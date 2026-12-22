@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Midtown Manhattan 2002 skyline silhouette (Empire State + Chrysler + Art Deco towers) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,69 L24,60 L27,60 L27,54 L31,54 L31,61 L33,61 L33,48 L36,48 L36,44 L38,44 L38,48 L41,48 L41,57 L43,57 L43,39 L45,39 L45,35 L47,35 L47,26 L48,26 L48,35 L50,35 L50,39 L52,39 L52,55 L55,55 L55,47 L60,47 L60,56 L63,56 L63,43 L65,43 L65,38 L66.5,33 L67.5,28 L68.5,33 L70,38 L70,43 L72,43 L72,56 L75,56 L75,49 L80,49 L80,58 L84,58 L84,66 L24,69 Z" />
+    <!-- Tilted NYC yellow-cab checkered stripe -->
+    <group
+        android:pivotX="54"
+        android:pivotY="74"
+        android:rotation="-2.8">
+        <!-- Upper checker row -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M24,71 h6 v4 h-6 z M36,71 h6 v4 h-6 z M48,71 h6 v4 h-6 z M60,71 h6 v4 h-6 z M72,71 h6 v4 h-6 z" />
+        <!-- Lower checker row -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M30,75 h6 v4 h-6 z M42,75 h6 v4 h-6 z M54,75 h6 v4 h-6 z M66,75 h6 v4 h-6 z M78,75 h6 v4 h-6 z" />
+    </group>
+</vector>

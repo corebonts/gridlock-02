@@ -49,11 +49,17 @@ echo "==> [3/5] Converting bytecode to DEX..."
   "$BUILD_DIR/classes/com/gridlock02/app/"*.class
 
 echo "==> [4/5] Packaging APK with aapt2..."
+rm -f "$BUILD_DIR/res.zip"
+"$BUILD_TOOLS/aapt2" compile \
+  --dir "$ANDROID_DIR/app/src/main/res" \
+  -o "$BUILD_DIR/res.zip"
+
 "$BUILD_TOOLS/aapt2" link \
   -o "$BUILD_DIR/gridlock-unaligned.apk" \
   -I "$PLATFORM_JAR" \
   --manifest "$ANDROID_DIR/app/src/main/AndroidManifest.xml" \
   -A "$ANDROID_DIR/app/src/main/assets" \
+  -R "$BUILD_DIR/res.zip" \
   --auto-add-overlay \
   --min-sdk-version 29 \
   --target-sdk-version 36

@@ -10,6 +10,8 @@
 
     <application
         android:label="Gridlock '02"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:isGame="true"
         android:appCategory="game"
         android:hasCode="true"

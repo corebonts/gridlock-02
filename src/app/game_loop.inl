@@ -163,7 +163,8 @@ struct Game {
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
-    const Input &k = control && !missions.keys(in) ? in : none;
+    const bool active = control && !missions.keys(in);
+    const Input &k = active ? in : none;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
@@ -175,7 +176,7 @@ struct Game {
     stuntStep(DT);
     player.step(k, DT);
     if (hero.mode == PM_BOARD) {
-      sk8.step(k);
+      sk8.step(k, active);
       hero.p = sk8.pos;
       hero.v = sk8.vel;
       hero.yaw = sk8.yaw;

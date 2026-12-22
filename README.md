@@ -26,7 +26,7 @@ Grab the latest pre-built ARM64 APK directly from GitHub Releases (automatically
 - **AAudio low-latency sound engine**: Procedural SFX, engine audio, and radio stations mixed in real time.
 - **Gamepad-first UX**: Auto-detects connected controllers and dynamically switches all HUD keycaps, mission hints, control sheets, and menu prompts between gamepad and keyboard/mouse.
 - **Auto-show/hide Touch OSD**: Touching the screen during gameplay smoothly reveals a multi-touch virtual gamepad (floating left thumbstick, drag-to-look camera, and context-aware action buttons for on-foot, vehicles, BMX, skateboard, and replay); pressing any gamepad button or moving a stick immediately hides it.
-- **Trigger-only throttle & brake**: On gamepad, `RT` / `LT` exclusively handle acceleration/push and braking/reversing on cars, motorcycles, BMX, and skateboards, keeping Left Stick Y free for wheelie/manual balance and air flips.
+- **THPS-style skating & trigger vehicles**: On skateboards, you auto-cruise at constant speed, hold `A` to crouch & speed up (release to ollie), and brake/stop with `LT` or Left Stick Down. On cars, motorcycles, and BMX, `RT` / `LT` handle acceleration and braking, keeping Left Stick Y free for wheelie/manual balance and air flips.
 - **Performance options** (in **Options**, saved to `save.txt`):
   - **Show FPS**: Live FPS, frame time (`ms`), and dynamic render scale overlay.
   - **FPS limit**: `30`, `40`, `60` (default), `90`, `120`, or `UNLIMITED` (vsync off), with precision frame pacing and per-target GPU budgets.
@@ -74,10 +74,10 @@ Progress is saved in `Android/data/com.gridlock02.app/files/save/save.txt`.
 
 | Input | On Foot | Driving / Moto / BMX | Skateboard |
 | --- | --- | --- | --- |
-| **Left Stick** | Analog walk / run | Analog steer; up/down for wheelie balance & air flips | Analog carve / spin; up/down for manual balance |
+| **Left Stick** | Analog walk / run | Analog steer; up/down for wheelie balance & air flips | Analog carve / spin; down to brake; up/down for manual balance |
 | **Right Stick** | Camera look / aim | Camera look | Camera look |
-| **RT / LT (R2 / L2)** | Fire / Aim (lock-on) | Analog gas / brake & reverse | Push / Brake (air: Method / Indy grab + flip modifiers) |
-| **A (Cross)** | Jump / climb / vault | Handbrake / BMX bunny hop | Hold & release to ollie |
+| **RT / LT (R2 / L2)** | Fire / Aim (lock-on) | Analog gas / brake & reverse | Optional push / Brake (air: Method / Indy grab + flip modifiers) |
+| **A (Cross)** | Jump / climb / vault | Handbrake / BMX bunny hop | Hold to speed up & crouch; release to ollie |
 | **B (Circle)** | Crouch / sneak | Horn / siren (air: trick) | Heelflip (`LT+B`: Hardflip) |
 | **X (Square)** | Punch / swing | Interact (air: trick) | Kickflip (`LT+X`: 360 Flip, `RT+X`: Impossible) |
 | **Y (Triangle)** | Enter / steal vehicle | Exit vehicle | Step off / take nearby ride |

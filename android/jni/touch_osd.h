@@ -123,7 +123,7 @@ struct TouchOsd {
     btns.push_back({OSD_LB, 112.f, H - 318.f, 46.f, 22.f, false, lbLbl, Ink::PAPER});
 
     // Right primary thumb cluster
-    const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? "PUSH" : (gunOut ? "FIRE" : "HIT");
+    const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? "GRAB" : (gunOut ? "FIRE" : "HIT");
     const char *aLbl = onBoard ? "OLLIE" : isBmx ? "HOP" : riding ? "DRIFT" : "JUMP";
     const char *xLbl = onBoard ? "FLIP" : onBike ? "TRICK" : inCar ? "USE" : "PUNCH";
     const char *bLbl = onBoard ? "HEEL" : riding ? "HORN" : "DUCK";
@@ -131,8 +131,14 @@ struct TouchOsd {
     const char *rbLbl = onBoard ? "MAN" : isBmx ? "MAN" : onBike ? "WHL" : inCar ? "HORN" : "USE";
     const char *utLbl = onBoard ? "RST" : riding ? "RADIO" : "WPN";
 
-    btns.push_back({OSD_RT, W - 94.f, H - 114.f, 54.f, 54.f, true, rtLbl, Ink::CAB});
-    btns.push_back({OSD_A, W - 216.f, H - 96.f, 46.f, 46.f, true, aLbl, Ink::GO});
+    if (onBoard) {
+      // THPS-style: OLLIE (hold to speed up, release to ollie) is the primary thumb button
+      btns.push_back({OSD_A, W - 94.f, H - 114.f, 54.f, 54.f, true, aLbl, Ink::GO});
+      btns.push_back({OSD_RT, W - 216.f, H - 96.f, 42.f, 42.f, true, rtLbl, Ink::CAB});
+    } else {
+      btns.push_back({OSD_RT, W - 94.f, H - 114.f, 54.f, 54.f, true, rtLbl, Ink::CAB});
+      btns.push_back({OSD_A, W - 216.f, H - 96.f, 46.f, 46.f, true, aLbl, Ink::GO});
+    }
     btns.push_back({OSD_X, W - 302.f, H - 178.f, 40.f, 40.f, true, xLbl, Ink::PAPER});
     btns.push_back({OSD_B, W - 208.f, H - 204.f, 40.f, 40.f, true, bLbl, Ink::PAPER});
     btns.push_back({OSD_Y, W - 98.f, H - 236.f, 40.f, 40.f, true, yLbl, Ink::CAB});

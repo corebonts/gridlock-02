@@ -5,7 +5,7 @@
 //     from projecting gravity and velocity onto whatever is underneath.
 // ============================================================================
 
-static const float DT = 1.f / 120, GRAV = 11.2f, PUSH_MAX = 8.6f, SPIN_RATE = 7.6f, COMBO_T = 1.0f;
+static const float DT = 1.f / 120, GRAV = 11.2f, CRUISE_MAX = 6.2f, PUSH_MAX = 8.8f, SPIN_RATE = 7.6f, COMBO_T = 1.0f;
 static const float STEP_UP = .16f, BUMP_UP = .26f, AIR_STEP = .24f,
                    SLAM = 6.0f;  // rolls over curbs, bumps up low pads, clips onto edges in the air, bails above this wall speed
 
@@ -82,7 +82,7 @@ struct Skater {
   Rng r{99};
   float steer = 0, crouch = 0, pushT = -1, airT = 0, spin = 0, spinV = 0, visY = 0, landT = 9, landAmt = 0, tl = 1, bailT = 0, fade = 1, pitchV = 0, wet = 0,
         brakeT = 0, airTop = 0;
-  bool charging = false, vert = false, boardRev = false, popped = false, align = false;
+  bool charging = false, vert = false, boardRev = false, popped = false, align = false, stopped = false;
   vec3 takeoff;
   const FlipDef *flip = nullptr, *flipBuf = nullptr;
   float flipT = 0, flipDur = 0, flipBufT = 0, popBufT = 0;
@@ -635,6 +635,7 @@ struct Skater {
     popBufT = 0;
     crouch = 0;
     charging = false;
+    stopped = false;
     steer = 0;
     vert = false;
     manual = manDead = false;
@@ -1052,7 +1053,7 @@ struct Skater {
       letGo("Lost the bumper");
       return;
     }
-    if (in.hit[K_ACT] || (in.gamepad ? in.lt > .35f : in.down[K_DOWN])) {
+    if (in.hit[K_ACT] || (in.gamepad ? (in.lt > .35f || in.ly < -.35f) : in.down[K_DOWN])) {
       letGo();
       return;
     }
@@ -1122,7 +1123,7 @@ struct Skater {
   }
 
   // ---- per-state updates ----
-  void ground_(const Input &in) {
+  void ground_(const Input &in, bool active) {
     Ground g = W.ground(pos.x, pos.z, pos.y + STEP_UP);
     n = g.n;
     vec3 F = fwd();
@@ -1151,20 +1152,39 @@ struct Skater {
       F = fwd();
       s = len(vel);
     }
-    bool brake = (in.gamepad ? in.lt > .25f : in.down[K_DOWN]) && !manual;
+    bool brake = active && (in.gamepad ? (in.lt > .25f || in.ly < -.35f) : in.down[K_DOWN]) && !manual && !held;
+    if (brake && s < .20f) stopped = true;
+    if (stopped && active && !brake && (in.down[K_OLLIE] || in.rt > .25f || (in.gamepad ? in.ly > .35f : in.down[K_UP]) || s > .6f)) stopped = false;
     float rate = lerp(3.0f, 1.65f, sat(s / 9)) * (manual ? .6f : brake ? 1.35f : 1.f);
     if (!held) yaw += steer * rate * DT;
     F = fwd();
-    bool wantPush = (in.gamepad ? in.rt > .25f : in.down[K_UP]) && !charging && !manual && !held;
-    if (wantPush && s < PUSH_MAX && n.y > .8f) {
+    const bool wantOllie = active && in.down[K_OLLIE];
+    if (wantOllie) {
+      charging = true;
+      crouch = std::min(1.f, crouch + DT / .38f);
+      pushT = -1;
+    }
+    const bool manualPush = active && (in.gamepad ? in.rt > .25f : in.down[K_UP]) && !wantOllie && !manual && !held && !brake;
+    const bool autoCruise = active && !stopped && !wantOllie && !manual && !held && !brake;
+    if (wantOllie && !brake && !manual && !held && n.y > .8f) {
+      if (s < PUSH_MAX) s = std::min(PUSH_MAX, s + (4.2f + 7.2f * (1.f - s / PUSH_MAX)) * DT);
+    } else if (manualPush && s < PUSH_MAX && n.y > .8f) {
       if (pushT < 0 || pushT > .78f) pushT = pushT < 0 ? .10f : 0;
       float w = pushT > .18f && pushT < .48f ? 1.f : 0;
       if (pushT >= .18f && pushT - DT < .18f) snd.play(SX_PUSH, .35f, 0, r.r(.9f, 1.1f));
       s += (1.6f + 13.f * w) * (1 - s / PUSH_MAX) * DT;
+    } else if (autoCruise && n.y > .8f && s < CRUISE_MAX) {
+      bool kick = s < CRUISE_MAX - .8f;
+      if (kick && (pushT < 0 || pushT > .78f)) pushT = pushT < 0 ? .10f : 0;
+      float w = pushT > .18f && pushT < .48f ? 1.f : 0;
+      if (pushT >= .18f && pushT - DT < .18f) snd.play(SX_PUSH, .30f, 0, r.r(.9f, 1.1f));
+      float accel = kick ? (1.8f + 11.f * w) * (1 - s / (CRUISE_MAX + .8f)) : 2.8f;
+      s = std::min(CRUISE_MAX, s + accel * DT);
     }
     if (pushT >= 0) {
       pushT += DT;
-      if (pushT > .78f && !wantPush) pushT = -1;
+      bool keepPush = manualPush || (autoCruise && s < CRUISE_MAX - .8f);
+      if (pushT > .78f && !keepPush) pushT = -1;
     }
     float drag = .16f + .0055f * s * s + (manual ? .25f : 0) + (wet > .5f ? .6f : 0);
     if (brake) {
@@ -1174,15 +1194,18 @@ struct Skater {
     }
     brakeT -= DT;
     if (!held) {
+      float floorS = 0;
+      if (!brake && n.y > .8f) {
+        if (wantOllie && !manual)
+          floorS = std::min(s, PUSH_MAX);
+        else if (autoCruise && s >= CRUISE_MAX)
+          floorS = CRUISE_MAX;
+      }
       s = fabsf(s) > drag * DT ? s - sgn(s) * drag * DT : 0;
+      if (floorS > 0 && s < floorS) s = floorS;
       vel = F * s;
     }
-    // charge and pop
-    if (in.down[K_OLLIE]) {
-      charging = true;
-      crouch = std::min(1.f, crouch + DT / .38f);
-      pushT = -1;
-    }
+    // pop / buffered tricks
     flipBufT -= DT;
     const FlipDef *fl = flipBufT > 0 ? flipBuf : nullptr;
     flipBuf = nullptr;
@@ -1257,6 +1280,7 @@ struct Skater {
       vec3 b = p + dir * .62f;
       if (W.ground(b.x, b.z, pos.y + .6f).y < hi.y + .05f) step = BUMP_UP;
     }
+    const bool wantDrive = manualPush || autoCruise || (wantOllie && !brake && !manual && !held);
     vec3 away;
     for (int i = 0; i < 2 && walls(p, .22f, step, 1.5f, wn, deckOf(g.id)); i++) {
       away += wn;
@@ -1273,12 +1297,12 @@ struct Skater {
         float d = wrapPi(atan2f(t.z, t.x) - yaw);
         if (len(t) > .4f && fabsf(d) < 1.4f)
           yaw += d * .25f;
-        else if (wantPush && vn < -.4f)
+        else if (wantDrive && vn < -.4f)
           yaw += d < 0 ? -.2f : .2f;
       }
     }
     press = damp(press, away, 8, DT);
-    if (wantPush && s < 1.8f && len(flat(vel)) < .4f && len(away) > .3f && len(press) > .02f) {  // out of a corner, or off along a single wall
+    if (wantDrive && s < 1.8f && len(flat(vel)) < .4f && len(away) > .3f && len(press) > .02f) {  // out of a corner, or off along a single wall
       float d = wrapPi(atan2f(press.z, press.x) - yaw);
       if (dot(norm(press), norm(away)) > .95f) d -= sgn(d) * std::min(fabsf(d), .95f);
       yaw += clampf(d * 3, -3.2f, 3.2f) * DT;
@@ -1478,7 +1502,7 @@ struct Skater {
     } else if (charging)
       popOut(lerp(3.6f, 5.0f, crouch));
   }
-  void step(const Input &in) {
+  void step(const Input &in, bool active = true) {
     tick++;
     float dw = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
     float want = fabsf(in.lx) > fabsf(dw) ? in.lx : dw;
@@ -1515,7 +1539,7 @@ struct Skater {
       return;
     }
     if (st == SK_GROUND)
-      ground_(in);
+      ground_(in, active);
     else if (st == SK_AIR)
       air_(in);
     else if (st == SK_GRIND)

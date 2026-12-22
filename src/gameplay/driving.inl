@@ -1299,7 +1299,8 @@ static void driveCar(Shell &b, float dt) {
   auto yaw = [&](float r) { c.w -= b.Y * r; };
   float turn = -dot(c.w, b.Y);
   if (down >= 2) {  // the arcade part: the handbrake throws the tail round, and slides catch themselves unless the player keeps asking for them
-    if (c.in.hand && V > 4 && turn * c.in.steer < 1.7f) yaw(c.in.steer * 4.2f * f.hand * sat(V / 9) * dt);
+    const float ds = c.in.steer * (sp < -1.f ? -1.f : 1.f);
+    if (c.in.hand && V > 4 && turn * ds < 1.7f) yaw(ds * 4.2f * f.hand * sat(V / 9) * dt);
     if (!c.in.hand && V > 4) {
       const bool past = fabsf(beta) > 1.62f;
       const float al = past ? beta - sgn(beta) * PI : beta;  // past broadside he swings on round, tail first, instead of back
@@ -2256,7 +2257,7 @@ struct BikeSim {  // one tick of one bike
     if (still) sp = 0, b.vl *= .8f;
     // lean first, then the turn follows
     float dir = sgn(sp), lock = tanf(t.steer), gl = BG * t.turn, lim = std::min(t.lean * std::min(1.f, .45f + .55f * mu), atanf(sp * sp * lock / (L() * gl)));
-    float want = in.steer * lim * dir;
+    float want = in.steer * lim;
     if (in.hand && asp > 4) want *= .8f;
     if (c.driver < 0) want = 0;
     if (b.man) want *= .55f;
@@ -2534,7 +2535,7 @@ struct BikeSim {  // one tick of one bike
     d = norm(d + vec3{0, -dot(d, n) / std::max(n.y, .05f), 0});
     float asp = fabsf(b.s), steer = in.steer * lerp(1.f, .75f, sat(asp / 9));
     b.ln = damp(b.ln, steer * .45f * sat(asp / 3), 7, dt);
-    float om = steer * std::min(3.4f, asp * tanf(t.steer) / L());
+    float om = steer * std::min(3.4f, asp * tanf(t.steer) / L()) * sgn(b.s);
     vec3 rt = cross(d, n);
     om += dot(vec3{0, -1, 0}, rt) * 2.1f * sat(asp / 2) * sgn(b.s);
     d = norm(d + rt * (om * dt));

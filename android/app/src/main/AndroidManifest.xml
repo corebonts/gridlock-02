@@ -16,6 +16,7 @@
         android:appCategory="game"
         android:hasCode="true"
         android:extractNativeLibs="false"
+        android:enableOnBackInvokedCallback="true"
         android:hardwareAccelerated="true">
 
         <activity

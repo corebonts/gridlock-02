@@ -1059,6 +1059,13 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeDestroy(JNIEnv
   android_host::gEngine.shutdown();
 }
 
+JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeBack(JNIEnv *, jobject) {
+  auto &st = android_host::gEngine.inp;
+  std::lock_guard<std::mutex> lk(st.mu);
+  st.pulses.push_back(K_PAUSE);
+  st.anyPressed = true;
+}
+
 JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeKey(JNIEnv *, jobject, jint keyCode, jboolean down, jboolean isGamepad) {
   auto &st = android_host::gEngine.inp;
   std::lock_guard<std::mutex> lk(st.mu);

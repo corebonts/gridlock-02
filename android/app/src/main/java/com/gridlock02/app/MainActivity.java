@@ -15,6 +15,8 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
 
@@ -24,6 +26,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private SurfaceView surfaceView;
+    private Object backCallback;
     private float lastTouchX = 0f, lastTouchY = 0f;
     private boolean touchDown = false;
 
@@ -33,6 +36,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private native void nativePause();
     private native void nativeResume();
     private native void nativeDestroy();
+    private native void nativeBack();
     private native void nativeKey(int keyCode, boolean down, boolean isGamepad);
     private native void nativeGamepadAxes(float lx, float ly, float rx, float ry, float lt, float rt, float hatX, float hatY);
     private native void nativePointer(float nx, float ny, boolean pressed, boolean clicked, float dx, float dy, float wheel);
@@ -85,6 +89,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
 
         nativeInit(getAssets(), saveDir.getAbsolutePath(), hz, hasGamepad);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OnBackInvokedCallback cb = this::nativeBack;
+            backCallback = cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+        }
     }
 
     private void hideSystemUi() {
@@ -131,11 +142,21 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
         nativeDestroy();
         super.onDestroy();
         if (isFinishing()) {
             android.os.Process.killProcess(android.os.Process.myPid());
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        nativeBack();
     }
 
     @Override
@@ -180,9 +201,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             return super.dispatchKeyEvent(event);
         }
         if (kc == KeyEvent.KEYCODE_BACK) {
-            if (event.getRepeatCount() == 0) {
-                boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
-                nativeKey(KeyEvent.KEYCODE_ESCAPE, down, false);
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                nativeBack();
             }
             return true;
         }

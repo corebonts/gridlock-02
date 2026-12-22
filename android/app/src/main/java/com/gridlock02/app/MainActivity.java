@@ -124,6 +124,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         super.onPause();
     }
 
+    public void finishFromNative() {
+        runOnUiThread(this::finishAndRemoveTask);
+    }
+
     @Override
     protected void onDestroy() {
         nativeDestroy();

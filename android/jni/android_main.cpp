@@ -20,10 +20,39 @@
 
 namespace android_host {
 
+static JavaVM *gJvm = nullptr;
+static jobject gActivityObj = nullptr;
+static jmethodID gFinishMethod = nullptr;
+
+static void requestActivityFinish() {
+  if (!gJvm || !gActivityObj || !gFinishMethod) return;
+  JNIEnv *env = nullptr;
+  bool attached = false;
+  if (gJvm->GetEnv((void **)&env, JNI_VERSION_1_6) != JNI_OK) {
+    if (gJvm->AttachCurrentThread(&env, nullptr) != JNI_OK || !env) return;
+    attached = true;
+  }
+  env->CallVoidMethod(gActivityObj, gFinishMethod);
+  if (env->ExceptionCheck()) env->ExceptionClear();
+  if (attached) gJvm->DetachCurrentThread();
+}
+
 static double now() {
   struct timespec ts {};
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+static void sleepUntil(double targetSec) {
+  struct timespec ts {};
+  ts.tv_sec = (time_t)targetSec;
+  ts.tv_nsec = (long)((targetSec - (double)ts.tv_sec) * 1e9);
+  if (ts.tv_nsec < 0) ts.tv_nsec = 0;
+  if (ts.tv_nsec >= 1000000000L) {
+    ts.tv_sec++;
+    ts.tv_nsec -= 1000000000L;
+  }
+  while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr) == EINTR) {}
 }
 
 static float deadzone(float v, float dz = 0.14f) {
@@ -672,46 +701,106 @@ struct Engine {
         __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Game initialized and warmed up!");
       }
 
-      snd.pollRestart();
+      double prevT = 0.0;
+      double fpsWinT = now();
+      int fpsWinFrames = 0;
+      double nextPresent = 0.0;
+      int appliedLimit = -1;
 
-      // Update surface dimensions if rotated/resized
-      EGLint sw = pw, sh = ph;
-      eglQuerySurface(display, surface, EGL_WIDTH, &sw);
-      eglQuerySurface(display, surface, EGL_HEIGHT, &sh);
-      if (sw > 0 && sh > 0 && (sw != pw || sh != ph)) {
-        pw = (int)sw;
-        ph = (int)sh;
-        scale = std::min(1.0f, 1700.0f / pw);
+      while (true) {
+        {
+          std::lock_guard<std::mutex> lk(mu);
+          if (quit || surfaceChanged || surfaceDestroyed || paused || surface == EGL_NO_SURFACE) break;
+        }
+
+        snd.pollRestart();
+
+        // Update surface dimensions if rotated/resized
+        EGLint sw = pw, sh = ph;
+        eglQuerySurface(display, surface, EGL_WIDTH, &sw);
+        eglQuerySurface(display, surface, EGL_HEIGHT, &sh);
+        if (sw > 0 && sh > 0 && (sw != pw || sh != ph)) {
+          pw = (int)sw;
+          ph = (int)sh;
+          scale = std::min(1.0f, 1700.0f / pw);
+        }
+
+        // Apply FPS limit option changes (vsync + GPU frame budget)
+        const int limHz = Front::fpsLimitHz(front.fpsLimit);
+        if (limHz != appliedLimit) {
+          appliedLimit = limHz;
+          eglSwapInterval(display, limHz == 0 ? 0 : 1);
+          R.budget = limHz == 30    ? 28.0f
+                     : limHz == 40  ? 21.0f
+                     : limHz == 60  ? 14.0f
+                     : limHz == 90  ? 9.5f
+                     : limHz == 120 ? 7.2f
+                                    : 13.5f;
+          nextPresent = 0.0;
+        }
+
+        const double t0 = now();
+        if (prevT > 0.0) {
+          fpsWinFrames++;
+          double winElapsed = t0 - fpsWinT;
+          if (winElapsed >= 0.25) {
+            float instFps = (float)(fpsWinFrames / winElapsed);
+            float instMs = (float)(winElapsed * 1000.0 / fpsWinFrames);
+            front.fpsNow = front.fpsNow < 1.f ? instFps : lerp(front.fpsNow, instFps, .45f);
+            front.frameMsNow = front.frameMsNow < .1f ? instMs : lerp(front.frameMsNow, instMs, .45f);
+            fpsWinT = t0;
+            fpsWinFrames = 0;
+          }
+        }
+        const float rawDt = prevT > 0.0 ? clampf((float)(t0 - prevT), 0.0005f, 0.05f) : (1.0f / 60.0f);
+        prevT = t0;
+        const float dt = limHz == 0 ? rawDt : pace.step(t0);
+
+        pumpInput(dt);
+        ears.away = paused;
+        R.dozing = paused;
+
+        game.frame(dt, 0, pw, ph, scale * R.scale);
+
+        // Invalidate MSAA depth after post pass to save Adreno TBDR writeback bandwidth
+        if (R.msFb) {
+          glBindFramebuffer(GL_FRAMEBUFFER, R.msFb);
+          gridlockInvalidate(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT);
+          glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
+
+        const double t1 = now();
+        pace.cost(std::max((float)((t1 - t0) * 1000.0), R.gpuMs));
+
+        // Precision FPS limiter (aligned with 120Hz divisors: 30, 40, 60, 90, 120)
+        if (limHz > 0) {
+          const double period = 1.0 / (double)limHz;
+          if (nextPresent <= 0.0 || t1 - nextPresent > period * 2.0) {
+            nextPresent = t1;
+          }
+          nextPresent += period;
+          const double wakeAt = nextPresent - 0.0012;  // 1.2ms before vsync beat
+          if (wakeAt > t1) {
+            glFlush();
+            sleepUntil(wakeAt);
+          }
+        }
+
+        const double tSwap0 = now();
+        eglSwapBuffers(display, surface);
+        pace.shown(tSwap0, now());
+
+        if (front.quit) {
+          break;
+        }
       }
-
-      const double t0 = now();
-      const float dt = pace.step(t0);
-      pumpInput(dt);
-      ears.away = paused;
-      R.dozing = paused;
-
-      game.frame(dt, 0, pw, ph, scale * R.scale);
-
-      // Invalidate MSAA depth after post pass to save Adreno TBDR writeback bandwidth
-      if (R.msFb) {
-        glBindFramebuffer(GL_FRAMEBUFFER, R.msFb);
-        gridlockInvalidate(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-      }
-
-      const double t1 = now();
-      pace.cost(std::max((float)((t1 - t0) * 1000.0), R.gpuMs));
-
-      const double tSwap0 = now();
-      eglSwapBuffers(display, surface);
-      pace.shown(tSwap0, now());
 
       if (front.quit) {
-        saves.quit();
         break;
       }
     }
 
+    const bool quittingApp = front.quit;
     if (initialized) {
       saves.quit();
       snd.stop();
@@ -725,6 +814,10 @@ struct Engine {
     if (pendingWin) {
       ANativeWindow_release(pendingWin);
       pendingWin = nullptr;
+    }
+    if (quittingApp) {
+      __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Save & quit complete; finishing Activity");
+      requestActivityFinish();
     }
   }
 
@@ -789,7 +882,14 @@ static Engine gEngine;
 extern "C" {
 
 JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeInit(
-    JNIEnv *env, jobject, jobject assetManager, jstring saveDir, jfloat refreshHz, jboolean hasGamepad) {
+    JNIEnv *env, jobject thiz, jobject assetManager, jstring saveDir, jfloat refreshHz, jboolean hasGamepad) {
+  env->GetJavaVM(&android_host::gJvm);
+  if (android_host::gActivityObj) env->DeleteGlobalRef(android_host::gActivityObj);
+  android_host::gActivityObj = env->NewGlobalRef(thiz);
+  jclass cls = env->GetObjectClass(thiz);
+  android_host::gFinishMethod = env->GetMethodID(cls, "finishFromNative", "()V");
+  env->DeleteLocalRef(cls);
+
   AAssetManager *mgr = AAssetManager_fromJava(env, assetManager);
   gFontBank.init(mgr);
   if (saveDir) {

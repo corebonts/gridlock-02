@@ -72573,9 +72573,14 @@ struct Chart {
     struct K {
       const char *k, *d;
     };
+    const char *mk1 = gGamepadActive ? "LS" : "W A S D";
+    const char *mk2 = gGamepadActive ? "LT RT" : "Q E";
+    const char *mk3 = gGamepadActive ? "A" : "ENTER";
+    const char *mk4 = gGamepadActive ? "R3" : "R";
+    const char *mk5 = gGamepadActive ? "SELECT" : "M";
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
-          K{"R", "Find me"}, K{"M", "Back"}}) {
+         {K{mk1, "Move"}, K{mk2, "Zoom"}, K{mk3, gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+          K{mk4, "Find me"}, K{mk5, "Back"}}) {
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;
@@ -72620,8 +72625,8 @@ struct SaveData {
   float armor = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
-  bool music = true, shake = true, invert = false, mute = false;
-  int gain = 2, sky = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
+  bool music = true, shake = true, invert = false, mute = false, showFps = false;
+  int gain = 2, sky = 0, fpsLimit = 2, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -72668,6 +72673,8 @@ struct SaveData {
     v.num("mouse", gain, 0, 4);
     v.num("weather", sky, 0, 3);
     v.num("radio_off", mute, 0, 1);
+    v.num("show_fps", showFps, 0, 1);
+    v.num("fps_limit", fpsLimit, 0, 5);
     v.row("camera", view, 2, 0, 2);
   }
   // What fits by itself but not together.
@@ -73043,8 +73050,13 @@ struct Front {
   float t = 0, pageT = 0;
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
-  bool shake = true, invert = false;
-  int gain = 2, sky = 0;
+  bool shake = true, invert = false, showFps = false;
+  int gain = 2, sky = 0, fpsLimit = 2;
+  float fpsNow = 0, frameMsNow = 0;
+  static int fpsLimitHz(int i) {
+    static const int F[] = {30, 40, 60, 90, 120, 0};
+    return F[i >= 0 && i < 6 ? i : 2];
+  }
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false;
@@ -73150,18 +73162,26 @@ struct Front {
       case 5:
         sky = (sky + d + 4) % 4;
         break;
+      case 6:
+        showFps = !showFps;
+        break;
+      case 7:
+        fpsLimit = (fpsLimit + d + 6) % 6;
+        break;
     }
   }
-  static const int OPT_N = 6;
+  static const int OPT_N = 8;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
-                      *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
+                      *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"}, *F[] = {"30 FPS", "40 FPS", "60 FPS", "90 FPS", "120 FPS", "UNLIMITED"};
     return i == 0   ? snd.music ? "ON" : "OFF"
            : i == 1 ? shake ? "ON" : "OFF"
            : i == 2 ? invert ? "ON" : "OFF"
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
-                    : S[sky];
+           : i == 5 ? S[sky]
+           : i == 6 ? showFps ? "ON" : "OFF"
+                    : F[fpsLimit];
   }
 
   // ---- handling. Returns what the game should do ----
@@ -73185,7 +73205,7 @@ struct Front {
     if (!asked) return "";
     if (id == 7) return "The new game takes the place of the saved one.";
     if (id == 5 && !title)
-      return saves.lost          ? "The save file cannot be written on this Mac."
+      return saves.lost          ? "The save file cannot be written on this device."
              : missions.cur >= 0 ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";
@@ -73416,8 +73436,8 @@ struct Front {
       ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .40f));
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
-    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
-                bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 48 - 14.f
+    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? (page == OPTIONS ? 204.f : 262.f) : (page == OPTIONS ? 132.f : 160.f),
+                bh = std::min(H - by - 74, page == OPTIONS ? 90 + OPT_N * 42 - 10.f
                                            : page == STATS ? 404.f
                                                            : 999.f);
     if (title) {
@@ -73435,7 +73455,10 @@ struct Front {
       column(74, 200, 1);
     }
     if (page == HOME) {
-      foot({{"W S", "Choose"}, {"ENTER", "Select"}, title ? KeyRow{"MOUSE", "Works too"} : KeyRow{"ESC", "Back to the street"}});
+      if (gGamepadActive)
+        foot({{"LS", "Choose"}, {"A", "Select"}, title ? KeyRow{"TOUCH", "Works too"} : KeyRow{"B", "Back to the street"}});
+      else
+        foot({{"W S", "Choose"}, {"ENTER", "Select"}, title ? KeyRow{"MOUSE", "Works too"} : KeyRow{"ESC", "Back to the street"}});
       if (W_ < 660) return;
       if (!title)
         summary(W_ - 340, 200, 296);
@@ -73450,16 +73473,18 @@ struct Front {
     if (page == KEYS) keys(bx, by, bw, bh);
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
-    const float ex = bx + bw - 96;
-    ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
-    ink.key(ex, by + 24, "ESC", 11.5f);
-    spots.push_back({ex - 8, by + 6, 84, 36, 99});
+    const char *bk = gGamepadActive ? "B" : "ESC";
+    const float bkw = ink.keyW(bk, 11.5f);
+    const float ex = bx + bw - bkw - 54;
+    ink.text(FN_BODY, 15, ex + bkw + 8, by + 24, C(Ink::PAPER, .8f), "Back");
+    ink.key(ex, by + 24, bk, 11.5f);
+    spots.push_back({ex - 8, by + 6, bkw + 56, 36, 99});
     if (page == KEYS)
-      foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
+      foot({{gGamepadActive ? "LS" : "A D", "Other vehicles"}, {bk, "Back"}});
     else if (page == OPTIONS)
-      foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
+      foot({{gGamepadActive ? "LS" : "W S", "Choose"}, {gGamepadActive ? "LS" : "A D", "Change"}, {bk, "Back"}});
     else
-      foot({{"ESC", "Back"}});
+      foot({{bk, "Back"}});
   }
   void keys(float x, float y, float w, float h) {
     const KeySheet &k = keySheet(tab);
@@ -73478,22 +73503,23 @@ struct Front {
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN};
+    const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", gGamepadActive ? "Look speed" : "Mouse speed", "Time of day", "Weather", "Show FPS",
+                            "FPS limit"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TAPE, IC_WRENCH};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
-    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    ink.checkRow(x + 22, y + 54, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
     for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 98 + i * 48;
+      float yy = y + 88 + i * 42;
       bool on = i == opt;
-      if (on) ink.box(x + 18, yy - 21, w - 36, 42, 8, C(0x34313b));
-      ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
-      ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
-      ink.box(vx, yy - 15, vw, 30, 6, C(on ? Ink::CAB : 0x24222a));
-      ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
-      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - 23, w - 36, 46, 200 + i});
+      if (on) ink.box(x + 18, yy - 19, w - 36, 38, 8, C(0x34313b));
+      ink.icon(I[i], x + 46, yy, 21, C(on ? Ink::CAB : Ink::PAPER));
+      ink.text(FN_BODY, 20, x + 74, yy, C(Ink::PAPER), N[i]);
+      ink.box(vx, yy - 14, vw, 28, 6, C(on ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, 16, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
+      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 11, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 200 + i});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
@@ -73680,6 +73706,14 @@ struct Front {
     }
     if (tape) hud.tape(replay, dt);
     if (!play && !tape) draw(s, dt);
+    if (showFps && fpsNow > .5f) {
+      std::string txt = fmt("%3.0f FPS  %4.1fms", fpsNow, frameMsNow);
+      if (R.scale < .99f) txt += fmt("  %.0f%%", R.scale * 100.f);
+      const float w = ink.width(FN_TAPE, 15, txt) + 22, x = (ink.W - w) * .5f, y = 14;
+      unsigned col = fpsNow >= 55 ? Ink::GO : fpsNow >= 36 ? Ink::CAB : Ink::STOP;
+      ink.plate(x, y, w, 28, .78f, 7);
+      ink.text(FN_TAPE, 15, x + w * .5f, y + 14.5f, C(col), txt, 0, Hud::ol(1.6f));
+    }
     ink.flush();
   }
 };
@@ -73693,6 +73727,8 @@ void Saves::keep(SaveData &d) const {
   d.invert = front.invert;
   d.gain = front.gain;
   d.sky = front.sky;
+  d.showFps = front.showFps;
+  d.fpsLimit = front.fpsLimit;
   d.mute = ears.mute;
   d.view[0] = cam.mode;
   d.view[1] = mcam.mode;
@@ -73704,6 +73740,8 @@ void Saves::options() const {
   front.invert = d.invert;
   front.gain = d.gain;
   front.sky = d.sky;
+  front.showFps = d.showFps;
+  front.fpsLimit = d.fpsLimit;
   ears.mute = d.mute;
   cam.mode = d.view[0];
   mcam.mode = d.view[1];

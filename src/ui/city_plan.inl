@@ -374,16 +374,11 @@ struct Chart {
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"MARINA", {-1222, -399}, 1},           {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
              {"SLANT TOWER", mid(ALEX, 53), 1}};
-    for (int law = 0; law < 2; law++) {
-      std::vector<const void *> seen;
-      for (auto &j : gMap.node) {
-        auto &r = player.refuge(j.p, law);
-        if (std::find(seen.begin(), seen.end(), &r) != seen.end()) continue;
-        seen.push_back(&r);
-        fixed.push_back({r.p, law ? 0x3d7bffu : 0xf4f1e8u, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});
+    for (int law = 0; law < 2; law++)
+      for (int i = 0; i < Player::REFUGE_N; i++) {
+        auto &r = Player::refuges(law)[i];
+        fixed.push_back({r.p, law ? 0x3d7bffu : 0xf7f0deu, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});
       }
-    }
-    fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
   }
 
   // ---- views ----
@@ -524,9 +519,9 @@ struct Chart {
 
   // ---- blips ----
   static int iconOf(int b) {
-    static const int k[] = {IC_DOT,    IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS,
-                            IC_SHIELD, IC_JOB,  IC_RAMP,  IC_CASH, IC_SKULL, IC_SMILE, IC_BOARD};
-    return b >= 0 && b < 15 ? k[b] : (int)IC_DOT;
+    static const int k[] = {IC_DOT, IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS, IC_SHIELD,
+                            IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS};
+    return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
   static bool pale(unsigned c) {
     vec3 k = rgb(c);
@@ -548,8 +543,23 @@ struct Chart {
       ink.ring(x, y, sz * (.5f + .8f * q), 1.8f, Ink::C(b.col, (1 - q) * a));
     }
     vec4 dark = Ink::C(Ink::NIGHT, a), c = Ink::C(b.col, a);
-    ink.box(x - sz * .56f, y - sz * .56f, sz * 1.12f, sz * 1.12f, sz * .30f, c, {0, 0, 0, -1}, sz * .09f, dark);
-    ink.icon(iconOf(b.icon), x, y, sz * .74f, pale(b.col) ? dark : Ink::C(Ink::PAPER, a));
+    vec4 rim = b.done ? Ink::C(0x46c872, a) : dark;
+    if (b.done) {
+      vec3 d = lerp(vec3{c.x, c.y, c.z}, rgb(0x2c3038), .58f);
+      c = {d.x, d.y, d.z, c.w};
+    }
+    ink.box(x - sz * .56f, y - sz * .56f, sz * 1.12f, sz * 1.12f, sz * .30f, c, {0, 0, 0, -1}, sz * .09f, rim);
+    vec4 fg = b.icon == BI_HOSPITAL ? Ink::C(0xd93025, a)
+            : b.icon == BI_PHARMACY ? Ink::C(0x169c54, a)
+            : b.done                ? Ink::C(Ink::PAPER, .75f * a)
+            : pale(b.col)           ? dark
+                                    : Ink::C(Ink::PAPER, a);
+    ink.icon(iconOf(b.icon), x, y, sz * .74f, fg);
+    if (b.done) {
+      float bx = x + sz * .44f, by = y - sz * .44f;
+      ink.disc(bx, by, sz * .30f, Ink::C(0x24b458, a), sz * .07f, dark);
+      ink.icon(IC_CHECK, bx, by, sz * .40f, Ink::C(Ink::PAPER, a));
+    }
     if (fabsf(dy) > 5.5f) {
       Ink::Fx f;
       f.ol = 1.2f;
@@ -751,19 +761,25 @@ struct Chart {
     const float lw = 196, lx = W_ - lw - 24;
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
-    static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot"};
+    static const char *what[] = {"",         "Destination", "Story job",   "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
+                                 "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary"};
+    bool anyDone = false;
     auto note = [&](const Blip &b) {
-      if (b.icon <= 0 || b.icon >= 15) return;
+      if (b.done) anyDone = true;
+      if (b.icon <= 0 || b.icon >= BI_N) return;
       for (auto &q : leg)
         if (q.first == b.icon) return;
       leg.push_back({b.icon, what[b.icon]});
       lc.push_back(b.col);
     };
     if (gDash.goalOn) note({gDash.goal, 0xffc531, BI_GOAL, true, nullptr});
-    for (auto &b : gDash.blips) note(b);
+    for (auto &b : gDash.blips)
+      if (!b.done) note(b);
+    for (auto &b : gDash.blips)
+      if (b.done) note(b);
     for (auto &b : fixed) note(b);
-    const float lh = 62 + (leg.size() + 1) * 23.f, ly = 24;
+    const int extra = (gDash.pinOn ? 1 : 0) + (anyDone ? 1 : 0);
+    const float lh = 62 + (leg.size() + 1 + extra) * 23.f, ly = 24;
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
     used.push_back({0, 0, 330, 104});
     used.push_back({0, H - 62, W_, 62});
@@ -865,9 +881,17 @@ struct Chart {
       ink.line(cur + d * 8.f, cur + d * 19.f, 2, Ink::C(0xffffff));
     }
     if (hover) {
-      float hw = ink.width(FN_CAPS, 14, hover->name) + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
+      float nw = ink.width(FN_CAPS, 14, hover->name);
+      float cw = hover->done ? ink.width(FN_CAPS, 11.5f, "CLEARED") + 28 : 0;
+      float hw = nw + cw + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
       ink.box(hx, cur.y - 38, hw, 25, 5, Ink::C(Ink::CAB));
       ink.text(FN_CAPS, 14, hx + 11, cur.y - 25.5f, Ink::C(Ink::NIGHT), hover->name);
+      if (hover->done) {
+        float px = hx + 11 + nw + 8;
+        ink.box(px, cur.y - 34.5f, cw - 8, 18, 4, Ink::C(0x1e8f48));
+        ink.icon(IC_CHECK, px + 9, cur.y - 25.5f, 10, Ink::C(Ink::PAPER));
+        ink.text(FN_CAPS, 11.5f, px + 17, cur.y - 25.5f, Ink::C(Ink::PAPER), "CLEARED");
+      }
     }
     ink.side(0, 0, 210, H, Ink::C(Ink::NIGHT, .42f), Ink::C(Ink::NIGHT, 0));
     ink.side(W_ - 210, 0, 210, H, Ink::C(Ink::NIGHT, 0), Ink::C(Ink::NIGHT, .42f));
@@ -894,6 +918,19 @@ struct Chart {
       yy += 23;
       blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
       ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), leg[i].second);
+    }
+    if (gDash.pinOn) {
+      yy += 23;
+      Ink::Fx pf;
+      pf.ol = 1.4f;
+      ink.icon(IC_PIN, lx + 27, yy - 2, 18, Ink::C(0xff5fa8), pf);
+      ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), "Pin");
+    }
+    if (anyDone) {
+      yy += 23;
+      ink.disc(lx + 27, yy, 7.2f, Ink::C(0x24b458), 1.4f, Ink::C(Ink::NIGHT));
+      ink.icon(IC_CHECK, lx + 27, yy, 9.5f, Ink::C(Ink::PAPER));
+      ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), "Cleared");
     }
     float x = 28, y = H - 27;
     struct K {

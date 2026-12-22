@@ -4970,7 +4970,10 @@ enum BlipIcon {
   BI_MONEY,
   BI_ENEMY,
   BI_FRIEND,
-  BI_SKATE
+  BI_SKATE,
+  BI_HOME,
+  BI_PHARMACY,
+  BI_N
 };
 struct Blip {
   vec3 p;
@@ -4978,11 +4981,12 @@ struct Blip {
   int icon;
   bool edge;
   const char *name;
-};  // edge: stays on the rim of the radar when it is far away; name: shown on the big map, may be null
+  bool done = false;
+};  // edge: stays on the rim of the radar when it is far away; name: shown on the big map, may be null; done: cleared/won state
 struct Dash {
   std::vector<Blip> blips;
-  void blip(vec3 p, unsigned col, int icon = BI_DOT, bool edge = false, const char *name = nullptr) {
-    if (blips.size() < 200) blips.push_back({p, col, icon, edge, name});
+  void blip(vec3 p, unsigned col, int icon = BI_DOT, bool edge = false, const char *name = nullptr, bool done = false) {
+    if (blips.size() < 240) blips.push_back({p, col, icon, edge, name, done});
   }  // the list is emptied before every tick: add yours in step()
   bool goalOn = false;
   vec3 goal;

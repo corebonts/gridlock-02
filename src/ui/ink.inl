@@ -52,6 +52,8 @@ enum Icon {
   IC_SWIM,
   IC_MAP,
   IC_KEY,
+  IC_HOME,
+  IC_CHECK,
   IC_N
 };
 
@@ -566,11 +568,22 @@ struct Ink {
         p.poly(W_, {{36, 6}, {60, 16}, {60, 90}, {36, 80}});
         p.poly(W_, {{64, 16}, {92, 6}, {92, 80}, {64, 90}});
         break;
-      default:
+      case IC_KEY:
         bar(36, 48, 88, 48, 12);
         p.ring(W_, 24, 48, 16, 11);
         bar(74, 48, 74, 30, 10);
         bar(86, 48, 86, 34, 10);
+        break;
+      case IC_HOME:
+        p.poly(W_, {{8, 50}, {48, 88}, {88, 50}});
+        p.fill(W_, 18, 10, 60, 44);
+        p.fill(K, 39, 10, 18, 26);
+        break;
+      case IC_CHECK:
+        bar(16, 48, 38, 22, 16);
+        bar(38, 22, 82, 74, 16);
+        break;
+      default:
         break;
     }
   }

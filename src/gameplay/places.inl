@@ -89,7 +89,7 @@ struct Beacons {
 static Beacons beacons;
 
 // ---- painted signs of our own ----
-static vec4 tSpraySign, tSurplus, tTapeLabel, tWanted, tLottSign, tMotors;
+static vec4 tSpraySign, tSurplus, tTapeLabel, tWanted, tLottSign, tMotors, tHospSign, tApothSign, tCopSign, tRedCross, tGreenCross;
 static void paintPlaces() {
   tSpraySign = gAtlas.add(512, 112, [](Paint &p) {
     p.all(0x14233a);
@@ -134,11 +134,41 @@ static void paintPlaces() {
     p.text("LOTT PARKING", F_IMPACT, 52, 160, 84, 0x141414, 296);
     p.text("WE PUT THE LOT IN LOTT", F_HELV, 18, 160, 34, 0xb3141b, 296);
   });
+  tHospSign = gAtlas.add(512, 96, [](Paint &p) {
+    p.all(0xf7f3ea);
+    p.fill(0xc62828, 0, 0, 512, 22);
+    p.text("HOSPITAL", F_FUTURA, 52, 256, 58, 0xc62828, 460);
+    p.text("EMERGENCY  *  24 HOURS", F_HELV, 16, 256, 11, 0xf7f3ea, 460);
+  });
+  tApothSign = gAtlas.add(512, 96, [](Paint &p) {
+    p.all(0x145238);
+    p.frame(0xd8c694, 4, 3);
+    p.text("APOTHECARY", F_FUTURA, 48, 256, 58, 0xf7f3ea, 460);
+    p.text("PHARMACY  *  FIRST AID  *  OPEN LATE", F_HELV, 16, 256, 20, 0xd8c694, 460);
+  });
+  tCopSign = gAtlas.add(512, 96, [](Paint &p) {
+    p.all(0x162c54);
+    p.frame(0xe8d070, 4, 3);
+    p.text("POLICE PRECINCT", F_FUTURA, 46, 256, 56, 0xf6f6f2, 470);
+    p.text("MIDTOWN PATROL  *  24 HRS", F_HELV, 16, 256, 20, 0xe8d070, 460);
+  });
+  tRedCross = gAtlas.add(128, 128, [](Paint &p) {
+    p.all(0xf8f5ec);
+    p.frame(0xc62828, 6, 4);
+    p.fill(0xd93025, 48, 22, 32, 84);
+    p.fill(0xd93025, 22, 48, 84, 32);
+  });
+  tGreenCross = gAtlas.add(128, 128, [](Paint &p) {
+    p.all(0xf8f5ec);
+    p.frame(0x16804a, 6, 4);
+    p.fill(0x189c54, 48, 22, 32, 84);
+    p.fill(0x189c54, 22, 48, 84, 32);
+  });
 }
 
 // ---- what lies about ----
-enum PickKind { PU_TAPE, PU_FOOD, PU_ARMOR, PU_BAT, PU_PISTOL, PU_SMG, PU_BRIBE, PU_CASH, PU_N };
-static const unsigned PICK_COL[PU_N] = {0xff5fa2, 0x5fe07a, 0x4aa8ff, 0xffa24a, 0xffa24a, 0xff6a3a, 0xffd84a, 0x7af08a};
+enum PickKind { PU_TAPE, PU_FOOD, PU_ARMOR, PU_BAT, PU_PISTOL, PU_SMG, PU_BRIBE, PU_CASH, PU_MEDKIT, PU_N };
+static const unsigned PICK_COL[PU_N] = {0xff5fa2, 0x5fe07a, 0x4aa8ff, 0xffa24a, 0xffa24a, 0xff6a3a, 0xffd84a, 0x7af08a, 0xf45a5a};
 struct Pick {
   int kind;
   vec3 p;
@@ -179,6 +209,20 @@ static const Pick PICKS[] = {
     {PU_BAT, {-78.6f, 1, 41.2f}, 40},
     {PU_PISTOL, {-78.6f, 1, 42}, 220},
     {PU_ARMOR, {-78.6f, 1, 42.8f}, 250},
+    // full-heal medkits at the 4 hospitals
+    {PU_MEDKIT, {-76.6f, 1, -888}, 0},
+    {PU_MEDKIT, {1836.6f, 1, 961}, 0},
+    {PU_MEDKIT, {979.4f, 1, 345}, 0},
+    {PU_MEDKIT, {-1545.2f, 41, -180}, 0},
+    // full-heal medkits at the 3 neighborhood apothecaries
+    {PU_MEDKIT, {76.6f, 1, 114}, 0},
+    {PU_MEDKIT, {275.4f, 1, 722}, 0},
+    {PU_MEDKIT, {1331.4f, 1, -570}, 0},
+    // body armor vests beside the 4 police stations
+    {PU_ARMOR, {172.0f, 1, -542.2f}, 0},
+    {PU_ARMOR, {172.0f, 1, 901.8f}, 0},
+    {PU_ARMOR, {1404.0f, 1, -314.2f}, 0},
+    {PU_ARMOR, {-1725.2f, 41, -185.0f}, 0},
 };
 static const int PICK_N = sizeof PICKS / sizeof *PICKS;
 
@@ -191,6 +235,10 @@ static const Booth SPRAY[] = {{"NO QUESTIONS AUTO PAINT", {-298.6f, CURB, -52}, 
                               {"NO QUESTIONS, SOUTH", {312, CURB, 649.5f}, PI / 2},
                               {"NO QUESTIONS, NEW JERSEY", {-1724.4f, NJ_Y, 177}, 0}};
 static const int SPRAY_N = 3;
+static const Booth APOTH[] = {{"HELL'S KITCHEN APOTHECARY", {75.0f, CURB, 114}, 0},
+                              {"GARMENT DISTRICT PHARMACY", {277.0f, CURB, 722}, PI},
+                              {"BEEKMAN APOTHECARY", {1333.0f, CURB, -570}, PI}};
+static const int APOTH_N = 3;
 static const Booth STALL[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
 static const Booth SAFE{"HOME", {54.6f, 1, -11.2f}, PI / 2}, WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
 
@@ -299,7 +347,12 @@ static const Jump JUMPS[] = {
 static const int JUMP_N = sizeof JUMPS / sizeof *JUMPS;
 
 struct Places {
-  GpuMesh mesh[PU_N], booth, door, stall, board, easel, ramp;
+  GpuMesh mesh[PU_N], booth, door, stall, board, easel, ramp, hospPortal, apothPortal, copPortal;
+  struct CopSlot {
+    int i = -1;
+    uint32_t gen = 0;
+  };
+  CopSlot copCar[Player::REFUGE_N];
   float back[PICK_N] = {};
   bool tape[TAPE_N] = {};
   int tapes = 0;
@@ -363,10 +416,22 @@ struct Places {
     for (auto &s : STALL) solid(s.p + vec3{0, .45f, 0}, {1.5f, .45f, .4f}, s.yaw - PI / 2);
     solid(WANTED.p + vec3{0, 1.1f, 0}, {.08f, 1.1f, .9f}, WANTED.yaw);
     for (auto &q : RAMPS) solid(q.p, RAMP_SIZE, q.yaw, true);
+    auto postSolids = [&](vec3 wall, float yaw, float reach, float hz) {
+      quat q = qaxis({0, 1, 0}, -yaw);
+      for (float s : {-1.f, 1.f}) solid(wall + qrot(q, {reach, 1.55f, s * hz}), {.12f, 1.55f, .12f}, yaw);
+    };
+    for (int i = 0; i < Player::REFUGE_N; i++) {
+      const auto &h = Player::refuges(false)[i];
+      if (h.portal) postSolids(h.wall, h.faceYaw, 2.25f, 2.55f);
+      const auto &p = Player::refuges(true)[i];
+      if (p.portal) postSolids(p.wall, p.faceYaw, 2.25f, 2.55f);
+    }
+    for (int i = 0; i < APOTH_N; i++) postSolids(APOTH[i].p, APOTH[i].yaw, 2.15f, 2.25f);
     makePicks();
     makeBooth();
     makeStall();
     makeRamp();
+    makePortals();
   }
   void makePicks() {
     Mesh m;
@@ -441,6 +506,72 @@ struct Places {
     b.st = S(0xe8dcb0, M_PLAIN, .7f);
     b.box({0, 0, 0}, {.022f, .038f, .058f});
     done(PU_CASH);
+    // first-aid medkit: white case with raised red cross on both faces and metallic carry handle
+    b.st = S(0xf6f3ea, M_PLAIN, .35f);
+    b.roundBox({0, 0, 0}, {.21f, .16f, .085f}, .024f);
+    b.st = S(0xd93025, M_PAINT, .4f);
+    for (float s : {-1.f, 1.f}) {
+      b.box({0, 0, s * .088f}, {.036f, .105f, .008f});
+      b.box({0, 0, s * .088f}, {.105f, .036f, .008f});
+    }
+    b.st = S(0xb8bcc2, M_METAL, .3f, 0, .7f);
+    b.box({0, .185f, 0}, {.075f, .018f, .016f});
+    for (float s : {-.065f, .065f}) b.box({s, .165f, 0}, {.012f, .025f, .016f});
+    done(PU_MEDKIT);
+  }
+  void makePortals() {
+    auto buildCanopy = [&](GpuMesh &dst, unsigned bodyCol, unsigned trimCol, unsigned frameCol, vec4 signUv, vec4 bladeUv, float reach, float hw,
+                           bool globes) {
+      Mesh m;
+      MB b(&m);
+      // flush vestibule framing against the building wall (local x = 0, projecting toward +x)
+      b.st = S(frameCol, M_STONE, .75f);
+      b.box({.08f, 1.55f, -hw - .18f}, {.10f, 1.55f, .22f});
+      b.box({.08f, 1.55f, hw + .18f}, {.10f, 1.55f, .22f});
+      b.box({.08f, 3.05f, 0}, {.12f, .22f, hw + .40f});
+      // recessed double glass doors
+      b.st = S(0x88b0c2, M_PLAIN, .08f);
+      b.box({.04f, 1.40f, 0}, {.03f, 1.40f, 1.55f});
+      b.st = S(0x282c32, M_METAL, .4f, 0, .6f);
+      b.box({.06f, 1.40f, 0}, {.03f, 1.42f, .04f});
+      b.box({.06f, 1.40f, -1.56f}, {.03f, 1.42f, .05f});
+      b.box({.06f, 1.40f, 1.56f}, {.03f, 1.42f, .05f});
+      // canopy box + front accent trim
+      b.st = S(bodyCol, M_PAINT, .5f);
+      b.box({reach * .5f, 3.48f, 0}, {reach * .5f, .38f, hw + .22f});
+      b.st = S(trimCol, M_PAINT, .45f);
+      b.box({reach * .5f + .03f, 3.16f, 0}, {reach * .5f + .03f, .08f, hw + .26f});
+      // front fascia sign
+      b.st = S(0xffffff, M_SIGN, .5f, .28f, 1);
+      b.quadUV({reach + .03f, 3.18f, hw}, {reach + .03f, 3.18f, -hw}, {reach + .03f, 3.82f, -hw}, {reach + .03f, 3.82f, hw}, signUv);
+      // canopy corner posts
+      b.st = S(globes ? 0x262c32u : 0xd4d8dc, M_METAL, .4f, 0, .65f);
+      for (float s : {-1.f, 1.f}) b.cyl({reach - .15f, 0, s * (hw - .08f)}, {reach - .15f, 3.12f, s * (hw - .08f)}, .085f, .085f, 8, false);
+      // under-canopy ceiling light bar
+      b.st = S(0xfff4dc, M_GLOW, .4f, .85f);
+      b.box({reach * .55f, 3.09f, 0}, {.22f, .02f, 1.2f});
+      if (globes) {
+        // classic NYC twin glowing blue-green precinct globe lamps flanking the entrance
+        for (float s : {-1.f, 1.f}) {
+          float gz = s * (hw - .08f);
+          b.st = S(0x22282e, M_METAL, .45f, 0, .6f);
+          b.cyl({reach - .15f, 0, gz}, {reach - .15f, 2.45f, gz}, .14f, .10f, 10, false);
+          b.st = S(0x4ee0ba, M_GLOW, .25f, .95f);
+          b.ball({reach - .15f, 2.72f, gz}, {.22f, .24f, .22f}, 10, 8);
+        }
+      } else {
+        // perpendicular glowing cross blade sign visible from down the avenue
+        b.st = S(0x282c32, M_METAL, .45f);
+        b.box({reach + .52f, 4.18f, 0}, {.52f, .52f, .05f});
+        b.st = S(0xffffff, M_SIGN, .45f, .55f, 1);
+        b.quadUV({reach + .06f, 3.72f, .055f}, {reach + .98f, 3.72f, .055f}, {reach + .98f, 4.64f, .055f}, {reach + .06f, 4.64f, .055f}, bladeUv);
+        b.quadUV({reach + .98f, 3.72f, -.055f}, {reach + .06f, 3.72f, -.055f}, {reach + .06f, 4.64f, -.055f}, {reach + .98f, 4.64f, -.055f}, bladeUv);
+      }
+      dst.upload(m);
+    };
+    buildCanopy(hospPortal, 0xf2eee4, 0xc62828, 0xe4dfd2, tHospSign, tRedCross, 2.4f, 2.65f, false);
+    buildCanopy(apothPortal, 0x145238, 0xd8c694, 0xdad4c2, tApothSign, tGreenCross, 2.3f, 2.35f, false);
+    buildCanopy(copPortal, 0x162c54, 0xd4ccb8, 0xc8c2b4, tCopSign, tRedCross, 2.4f, 2.65f, true);
   }
   // Sheets of plywood on scaffold tubes; the skirt goes on into the ground, which is not level everywhere.
   void makeRamp() {
@@ -704,6 +835,11 @@ struct Places {
         hero.hp = std::min(1.f, hero.hp + .4f);
         snd.play(SX_CATCH, .6f, 0, 1.3f);
         break;
+      case PU_MEDKIT:
+        hero.hp = 1.f;
+        snd.play(SX_CATCH, .7f, 0, 1.4f);
+        gDash.hint("Medkit: full health", 2.0f);
+        break;
       case PU_ARMOR:
         hero.armor = 1;
         snd.play(SX_RELOAD, .6f, 0, .8f);
@@ -725,10 +861,12 @@ struct Places {
     }
   }
   static const char *label(int kind) {
-    static const char *n[] = {"Tape", "Hot dog", "Vest", "Bat", "Pistol", "Submachine gun", "Bribe", "Cash"};
+    static const char *n[] = {"Tape", "Hot dog", "Vest", "Bat", "Pistol", "Submachine gun", "Bribe", "Cash", "Medkit"};
     return n[kind];
   }
-  bool full(int kind) const { return kind == PU_FOOD ? hero.hp > .99f : kind == PU_ARMOR ? hero.armor > .99f : kind == PU_BRIBE ? hero.heat <= 0 : false; }
+  bool full(int kind) const {
+    return kind == PU_FOOD || kind == PU_MEDKIT ? hero.hp > .99f : kind == PU_ARMOR ? hero.armor > .99f : kind == PU_BRIBE ? hero.heat <= 0 : false;
+  }
   void step(float dt) {
     clock += dt;
     if (dipT >= 0) {
@@ -752,7 +890,7 @@ struct Places {
       back[i] = std::max(0.f, back[i] - dt);
       const Pick &q = PICKS[i];
       if (back[i] > 0 || len2(flat(q.p - hero.p)) > 60 * 60) continue;
-      if (q.kind != PU_BRIBE || hero.heat > 0) gDash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
+      if (!q.price && (q.kind != PU_BRIBE || hero.heat > 0)) gDash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
       if (!up || !near2(onLand(q.p), hero.p, reach, 2.4f)) continue;
       if (q.price) {
         if (i == buy && (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")))
@@ -766,7 +904,7 @@ struct Places {
         }
       } else if (!full(q.kind)) {
         take(q.kind);
-        back[i] = q.kind == PU_BRIBE ? 180 : 120;
+        back[i] = q.kind == PU_MEDKIT ? 60 : q.kind == PU_BRIBE ? 180 : 120;
       }
     }
     for (int i = 0; i < TAPE_N; i++)
@@ -812,8 +950,35 @@ struct Places {
         i++;
     }
     for (int i = 0; i < SPRAY_N; i++) gDash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
+    for (int i = 0; i < APOTH_N; i++) gDash.blip(APOTH[i].p, 0xf7f0de, BI_PHARMACY, false, APOTH[i].name);
     for (auto &s : STALL) gDash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
-    gDash.blip(SAFE.p, 0x5fe07a, BI_FRIEND, false, SAFE.name);
+    gDash.blip(SAFE.p, 0x5fe07a, BI_HOME, false, SAFE.name);
+    for (int i = 0; i < JUMP_N; i++) gDash.blip(JUMPS[i].p, 0xffc531, BI_STUNT, false, JUMPS[i].name, jump[i]);
+    // parked police cruiser outside each precinct when nearby and clear
+    auto tileLoaded = [](vec3 p) {
+      for (auto &tl : W.tile)
+        if (tl->state == Tile::LIVE && tl->dist(p) <= 0) return true;
+      return false;
+    };
+    for (int i = 0; i < Player::REFUGE_N; i++) {
+      const auto &pr = Player::refuges(true)[i];
+      float D = len(flat(pr.cruiser - hero.p));
+      Vehicle *c = copCar[i].i >= 0 && cars.v[copCar[i].i].on && cars.v[copCar[i].i].gen == copCar[i].gen ? &cars.v[copCar[i].i] : nullptr;
+      if (copCar[i].i >= 0 && (!c || c->driver >= 0 || len(flat(c->p - pr.cruiser)) > 6.f)) {
+        if (D > 140) copCar[i] = CopSlot();
+      } else if (copCar[i].i < 0 && D < 120 && hero.heat < 1.f && tileLoaded(pr.cruiser)) {
+        bool clear = true;
+        for (auto &v : cars.v)
+          if (v.on && len(flat(v.p - pr.cruiser)) < 5.5f) {
+            clear = false;
+            break;
+          }
+        if (clear) {
+          int id = cars.spawn(VK_POLICE, onLand(pr.cruiser + vec3{0, .5f, 0}), pr.cruiserYaw, VM_PARKED);
+          if (id >= 0) copCar[i] = {id, cars.v[id].gen};
+        }
+      }
+    }
     if (len2(flat(SAFE.p - hero.p)) < 90 * 90) {
       vec3 p = onLand(SAFE.p);
       beacons.add(p, .7f, 0x5fe07a, false);
@@ -1010,6 +1175,23 @@ struct Places {
     if (near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + vec3{0, 0, -1.3f}, MOTORS.yaw));
     for (auto &q : RAMPS)
       if (near_(q.p, 420)) R.inst(&ramp, mAt(q.p, q.yaw));
+    for (int i = 0; i < Player::REFUGE_N; i++) {
+      const auto &h = Player::refuges(false)[i];
+      if (h.portal && near_(h.wall, 240)) {
+        R.inst(&hospPortal, mAt(h.wall, h.faceYaw));
+        if (near_(h.wall, 85)) R.light(h.wall + yawDir(h.faceYaw) * 1.4f + vec3{0, 2.9f, 0}, {1.05f, .96f, .92f}, 8);
+      }
+      const auto &pr = Player::refuges(true)[i];
+      if (pr.portal && near_(pr.wall, 240)) {
+        R.inst(&copPortal, mAt(pr.wall, pr.faceYaw));
+        if (near_(pr.wall, 85)) R.light(pr.wall + yawDir(pr.faceYaw) * 2.1f + vec3{0, 2.8f, 0}, {.40f, .95f, .88f}, 8.5f);
+      }
+    }
+    for (int i = 0; i < APOTH_N; i++)
+      if (near_(APOTH[i].p, 220)) {
+        R.inst(&apothPortal, mAt(APOTH[i].p, APOTH[i].yaw));
+        if (near_(APOTH[i].p, 80)) R.light(APOTH[i].p + yawDir(APOTH[i].yaw) * 1.3f + vec3{0, 2.8f, 0}, {.72f, 1.0f, .78f}, 7.5f);
+      }
     beacons.clear();
     if (replay.on) return;
     if (!player.gun[WP_BAT].n) player.makeGuns();

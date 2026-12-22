@@ -2835,11 +2835,13 @@ void Missions::idle(float dt) {
     return;
   }
   yard();
-  auto spot = [&](vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f) {
-    gDash.blip(p, col, icon, false, name);
+  if (done >> 2 & 1) gDash.blip(WANTED.p, 0x5fe07a, BI_MONEY, false, "LORRAINE'S ADOPTION LIST");
+  auto spot = [&](vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f,
+                  bool done_ = false) {
+    gDash.blip(p, col, icon, false, name, done_);
     if (len2(flat(p - hero.p)) > 110 * 110) return false;
     vec3 q = onLand(p);
-    beacons.add(q, 1, col, false);
+    beacons.add(q, 1, done_ ? 0x62b884u : col, false);
     if (!near2(q, hero.p, R, 3) || restT > 0) return false;
     if (!ok) {
       gDash.hint(std::string(name) + ": " + need_, .2f);
@@ -2856,8 +2858,9 @@ void Missions::idle(float dt) {
       const RaceDef &d = RACES[i];
       bool ok = c && (c->kind == d.kind || (d.kind == VK_SPORT && c->kind == VK_MUSCLE) || (d.kind == VK_MUSCLE && c->kind == VK_SPORT) ||
                       (d.kind == VK_SPORTBIKE && c->kind == VK_CHOPPER));
-      if (spot(d.gate[0], 0xff6a3a, BI_JOB, d.name, std::string(d.name) + ", purse $" + commas(d.purse), ok,
-               (std::string("bring a ") + VEH[d.kind].name).c_str(), 6)) {
+      bool won = (raced >> i & 1) != 0;
+      if (spot(d.gate[0], 0xff7a3a, BI_JOB, d.name, fmt("%s%s, purse $%s", d.name, won ? " (won)" : "", commas(won ? d.purse / 3 : d.purse).c_str()), ok,
+               (std::string("bring a ") + VEH[d.kind].name).c_str(), 6, won)) {
         sideBegin(STREET, i);
         return;
       }
@@ -2879,17 +2882,28 @@ void Missions::idle(float dt) {
       return;
     }
   }
-  if (spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
-           "bring anything with two wheels", 5)) {
+  if (spot(LAP_AT, 0xff7a3a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
+           "bring anything with two wheels", 5, best > 0)) {
     sideBegin(CROSS);
     return;
   }
-  for (int i = 0; i < SPOT_N; i++)
-    if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s points", SPOTS[i].name, commas(SPOTS[i].score).c_str()),
-             hero.mode == PM_BOARD || (c && c->kind == VK_BMX), "bring the board (G) or a BMX", 2.2f)) {
+  for (int i = 0; i < SPOT_N; i++) {
+    bool cleared = (beaten >> i & 1) != 0;
+    if (len2(flat(SPOTS[i].p - hero.p)) > 110 * 110) continue;
+    vec3 q = onLand(SPOTS[i].p);
+    beacons.add(q, 1, cleared ? 0x62b884u : 0xff8ad0u, false);
+    if (!near2(q, hero.p, 2.2f, 3) || restT > 0) continue;
+    if (!(hero.mode == PM_BOARD || (c && c->kind == VK_BMX))) {
+      gDash.hint(std::string(SPOTS[i].name) + ": bring the board (G) or a BMX", .2f);
+      continue;
+    }
+    gDash.hint("E: " + fmt("%s%s, %s points", SPOTS[i].name, cleared ? " (cleared)" : "", commas(SPOTS[i].score).c_str()), .2f);
+    if (gKeys.act) {
+      gKeys.act = false;
       sideBegin(TRICKS, i);
       return;
     }
+  }
   if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && restT <= 0) {
     giftT = giftT < 0 ? 0 : giftT + dt;
     if (giftT < 7) gDash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
@@ -2976,6 +2990,8 @@ void Missions::step(float dt) {
   fresh = enter;
   enter = false;
   pull = -1;
+  if (cur != TRICKS)
+    for (int i = 0; i < SPOT_N; i++) gDash.blip(SPOTS[i].p, 0xff8ad0, BI_SKATE, false, SPOTS[i].name, (beaten >> i & 1) != 0);
   if (cur >= 0) gDash.clearJob();
   if (cur >= 0 && cur < DEF_N)
     script(dt);

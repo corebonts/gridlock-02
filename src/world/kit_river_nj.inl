@@ -3637,6 +3637,79 @@
     m.ball({c.x, c.y + h + 13.1f, c.z}, {.3f, .3f, .3f}, 8, 6);
     if (fine) solid(SOL_CYL, c, {.85f, 0, .85f}, 0, c.y, c.y + h, c.y + h, SF_METAL);
   }
+  void clinicBuilding(const Rect &t, vec3 c, bool fine) {
+    if (!t.has(c.x, c.z)) return;
+    const float y = c.y;
+    MB m = mb();
+    // 2-story white/cream brick clinic facing West (-x) onto Palisade Ave
+    blk({c.x - 10, y, c.z - 15}, {c.x + 10, y + 8.4f, c.z + 15}, S(0xdcd6c8, M_BRICK, .88f, 0, .5f), fine, SF_BRICK);
+    m.st = S(0xece8dc, M_STONE, .75f, 0, 1);
+    m.bbox({c.x - 10.3f, y + 8.0f, c.z - 15.3f}, {c.x + 10.3f, y + 8.9f, c.z + 15.3f});
+    m.bbox({c.x - 10.15f, y + 4.3f, c.z - 15.1f}, {c.x - 9.95f, y + 4.65f, c.z + 15.1f});
+    // red accent band + windows along west facade
+    m.st = S(0xc62828, M_PAINT, .5f);
+    m.bbox({c.x - 10.22f, y + 7.55f, c.z - 15.2f}, {c.x - 10.0f, y + 7.95f, c.z + 15.2f});
+    panes({c.x - 10, y, c.z + 13}, {0, 0, -1}, {-1, 0, 0}, 26, 8, 1, 1.5f, 1.8f, 5.1f, 3, 710);
+    // concrete ER apron out to Palisade Ave sidewalk
+    m.st = S(0xb6b2a8, M_SIDEWALK, .92f);
+    m.quad({c.x - 22, y + .06f, c.z + 18}, {c.x - 10, y + .06f, c.z + 18}, {c.x - 10, y + .06f, c.z - 18}, {c.x - 22, y + .06f, c.z - 18});
+    // ER entrance canopy + double glass doors
+    m.st = S(0xf0ece2, M_PAINT, .55f);
+    m.bbox({c.x - 14.5f, y + 3.4f, c.z - 4.8f}, {c.x - 10.0f, y + 4.15f, c.z + 4.8f});
+    m.st = S(0xc62828, M_PAINT, .45f);
+    m.bbox({c.x - 14.58f, y + 3.55f, c.z - 4.86f}, {c.x - 10.0f, y + 3.92f, c.z + 4.86f});
+    m.st = S(0x9ab8c4, M_PLAIN, .08f);
+    m.bbox({c.x - 10.08f, y, c.z - 2.3f}, {c.x - 9.95f, y + 2.85f, c.z + 2.3f});
+    m.st = S(0x3a3e44, M_METAL, .4f, 0, .5f);
+    m.bbox({c.x - 10.12f, y, c.z - .05f}, {c.x - 9.98f, y + 2.88f, c.z + .05f});
+    sign({c.x - 10.34f, y + 8.05f, c.z + 9.0f}, {0, 0, -18}, {0, 1.05f, 0}, tTown[31], .35f);
+    sign({c.x - 14.62f, y + 3.38f, c.z + .9f}, {0, 0, -1.8f}, {0, 1.8f, 0}, tTown[33], .75f);
+    if (fine) {
+      m.st = S(0xd8dcd8, M_METAL, .4f, 0, .6f);
+      for (float s : {-4.4f, 4.4f}) {
+        m.cyl({c.x - 14.1f, y, c.z + s}, {c.x - 14.1f, y + 3.4f, c.z + s}, .11f, .11f, 8, false);
+        solid(SOL_CYL, {c.x - 14.1f, y, c.z + s}, {.14f, 0, .14f}, 0, y, y + 3.4f, y + 3.4f, SF_METAL);
+      }
+    }
+  }
+  void policeStation(const Rect &t, vec3 c, bool fine) {
+    if (!t.has(c.x, c.z)) return;
+    const float y = c.y;
+    MB m = mb();
+    // 2-story brick & limestone police station facing West (-x) onto Bergenline Ave
+    blk({c.x - 10, y, c.z - 14}, {c.x + 10, y + 8.4f, c.z + 14}, S(0x887664, M_BRICK, .88f, 0, .5f), fine, SF_BRICK);
+    m.st = S(0xd4ccb8, M_STONE, .8f, 0, 1);
+    m.bbox({c.x - 10.3f, y + 8.0f, c.z - 14.3f}, {c.x + 10.3f, y + 8.9f, c.z + 14.3f});
+    m.bbox({c.x - 10.2f, y + 4.3f, c.z - 14.1f}, {c.x - 9.95f, y + 4.65f, c.z + 14.1f});
+    m.st = S(0x1b3668, M_PAINT, .5f);
+    m.bbox({c.x - 10.24f, y + 7.45f, c.z - 14.2f}, {c.x - 10.0f, y + 7.95f, c.z + 14.2f});
+    panes({c.x - 10, y, c.z + 12}, {0, 0, -1}, {-1, 0, 0}, 24, 7, 1, 1.4f, 1.8f, 5.1f, 3, 730);
+    // concrete cruiser apron out to Bergenline Ave sidewalk
+    m.st = S(0xaeaaa0, M_SIDEWALK, .94f);
+    m.quad({c.x - 22, y + .06f, c.z + 22}, {c.x - 10, y + .06f, c.z + 22}, {c.x - 10, y + .06f, c.z - 17}, {c.x - 22, y + .06f, c.z - 17});
+    // stone portico + dark navy doors
+    m.st = S(0xd4ccb8, M_STONE, .75f, 0, .9f);
+    m.bbox({c.x - 13.4f, y + 3.3f, c.z - 3.8f}, {c.x - 10.0f, y + 4.05f, c.z + 3.8f});
+    m.st = S(0x1b3668, M_PAINT, .45f);
+    m.bbox({c.x - 10.10f, y, c.z - 1.9f}, {c.x - 9.95f, y + 2.8f, c.z + 1.9f});
+    m.st = S(0x88a8c0, M_PLAIN, .1f);
+    for (float s : {-.9f, .9f}) m.bbox({c.x - 10.13f, y + 1.25f, c.z + s - .55f}, {c.x - 10.08f, y + 2.45f, c.z + s + .55f});
+    sign({c.x - 10.34f, y + 8.05f, c.z + 9.0f}, {0, 0, -18}, {0, 1.05f, 0}, tTown[32], .35f);
+    if (fine) {
+      // twin classic glowing blue-green precinct globe lamps
+      for (float s : {-3.4f, 3.4f}) {
+        m.st = S(0x242a2e, M_METAL, .45f, 0, .5f);
+        m.cyl({c.x - 13.1f, y, c.z + s}, {c.x - 13.1f, y + 2.65f, c.z + s}, .14f, .10f, 8, false);
+        m.st = S(0x52e0b8, M_GLOW, .3f, .95f);
+        m.ball({c.x - 13.1f, y + 2.90f, c.z + s}, {.24f, .26f, .24f}, 10, 8);
+        solid(SOL_CYL, {c.x - 13.1f, y, c.z + s}, {.18f, 0, .18f}, 0, y, y + 3.1f, y + 3.1f, SF_METAL);
+      }
+      // flagpole
+      m.st = S(0xd8d8d2, M_METAL);
+      m.cyl({c.x - 15.5f, y, c.z - 11}, {c.x - 15.5f, y + 10.5f, c.z - 11}, .08f, .05f, 8, false);
+      decal(m, {c.x - 15.5f, y + 10.3f, c.z - 11.05f}, {0, -1.8f, 0}, {0, 0, -3.2f}, tStars);
+    }
+  }
   void fireHouse(const Rect &t, vec3 c, bool fine) {
     if (!t.has(c.x, c.z)) return;
     const float y = c.y;
@@ -4122,7 +4195,8 @@
           break;
         case 5:
           church(t, {b.x1 - 24, y, b.z0 + 32}, fine);
-          homes(t, {b.x0, b.x1, b.z0 + 60, b.z1}, id, fine, 2 | 4 | 8);
+          clinicBuilding(t, {b.x0 + 22, y, -180}, fine);
+          homes(t, {b.x0 + 48, b.x1, b.z0 + 60, b.z1}, id, fine, 2 | 8);
           homes(t, {b.x0, b.x0 + 62, b.z0, b.z0 + 60}, id + 50, fine, 1);
           break;
         case 7:
@@ -4151,6 +4225,10 @@
           skatePark(t, {b.x1 - 21.6f, y, b.z0 + 79}, fine);
           homes(t, {b.x0 + 66, b.x1, b.z0, b.z0 + 60}, id, fine, 1);
           homes(t, {b.x0, b.x1 - 62, b.z0 + 80, b.z1}, id + 50, fine, 2);
+          break;
+        case 15:
+          policeStation(t, {b.x0 + 22, y, -180}, fine);
+          homes(t, {b.x0 + 48, b.x1, b.z0, b.z1}, id, fine, 1 | 2 | 8);
           break;
         case 17:
           bodyShop(t, b, fine);
@@ -5100,7 +5178,7 @@
   void eastNear(int n) { east(n, true); }
   void eastFar(int n) { east(n, false); }
   // ---- printed matter: two atlas pages ----
-  inline static vec4 tGreen[16], tLine[4], tStars, tSay[64], tTown[32], tRoad[8];
+  inline static vec4 tGreen[16], tLine[4], tStars, tSay[64], tTown[34], tRoad[8];
   // Highway sign: green (or another colour) with a white border. lines: text, size, and an optional shield before it.
   static void highway(Paint &p, unsigned bg, std::vector<std::pair<const char *, float>> lines, const char *foot = nullptr) {
     p.all(bg);
@@ -5239,6 +5317,8 @@
                              {24, "WEEHAWK TERMINAL WAREHOUSE", nullptr, F_ROCK, 0, 0xf0e4c8, 0, 1000, 46},
                              {25, "CLIFFSIDE MARINA", "BAIT  FUEL  SLIPS", F_BRUSH, 0x1f3f5a, 0xffffff, 0xf2c21a, 380, 40},
                              {30, "EAT", "BREAKFAST ALL DAY   PIE ALL NIGHT", F_IMPACT, 0x1f6a72, 0xfff2d8, 0xffd060, 420, 120},
+                             {31, "PALISADE HOSPITAL", "EMERGENCY  *  24 HOURS", F_HELV, 0xf6f2e8, 0xc62828, 0x20242c, 640, 88},
+                             {32, "PALISADE HEIGHTS POLICE", "PRECINCT HEADQUARTERS", F_HELV, 0x1b3668, 0xffffff, 0xf2c21a, 640, 88},
                              {28, "HARGROVE OIL", nullptr, F_HELV, 0, 0x1f4a8a, 0, 400, 100}};
     for (auto &t : town)
       tTown[t.k] = A.add(t.w, t.h, [&](Paint &p) {
@@ -5279,6 +5359,12 @@
         p.fill(c[i], 12, 204 - i * 48.f, 256, 40);
         p.text(s[i], F_HELV, 26, 140, 224 - i * 48.f, 0xffffff, 240);
       }
+    });
+    tTown[33] = A.add(128, 128, [](Paint &p) {
+      p.all(0xf8f5ec);
+      p.frame(0xc62828, 5, 4);
+      p.fill(0xd93025, 48, 22, 32, 84);
+      p.fill(0xd93025, 22, 48, 84, 32);
     });
     tTown[26] = A.add(1000, 142, [](Paint &p) { p.text("MONTALVO COFFEE", F_ROCK, 112, 500, 74, 0xff3a28, 980); });
     tTown[27] = A.add(260, 260, [](Paint &p) {

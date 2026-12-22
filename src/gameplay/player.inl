@@ -1773,19 +1773,30 @@ struct Player {
     vec3 p;
     float yaw;
     const char *name;
+    vec3 wall;
+    float faceYaw;
+    bool portal;
+    vec3 cruiser;
+    float cruiserYaw;
   };
+  static constexpr int REFUGE_N = 4;
+  static const Refuge *refuges(bool law) {
+    static const Refuge H[REFUGE_N] = {
+        {{-77.6f, .14f, -888}, -PI * .5f, "ST. CLEMENT'S HOSPITAL", {-75.0f, .14f, -888}, PI, true, {0, 0, 0}, 0},
+        {{1836.5f, .14f, 961}, -PI * .5f, "EAST RIVER HOSPITAL", {1835.0f, .14f, 961}, 0, true, {0, 0, 0}, 0},
+        {{977.6f, .14f, 345}, -PI * .5f, "MIDTOWN GENERAL", {981.0f, .14f, 345}, PI, true, {0, 0, 0}, 0},
+        {{-1549, 40, -180}, PI, "PALISADE HOSPITAL", {-1544.0f, 40.14f, -180}, PI, false, {0, 0, 0}, 0}};
+    static const Refuge P[REFUGE_N] = {
+        {{176, .14f, -541.4f}, 0, "18TH PRECINCT", {176, .14f, -543.5f}, PI * .5f, true, {185, .14f, -536.2f}, 0},
+        {{176, .14f, 902.6f}, 0, "14TH PRECINCT", {176, .14f, 900.5f}, PI * .5f, true, {185, .14f, 907.8f}, PI},
+        {{1408, .14f, -313.4f}, 0, "17TH PRECINCT", {1408, .14f, -315.5f}, PI * .5f, true, {1417, .14f, -308.2f}, PI},
+        {{-1729, 40, -180}, PI, "PALISADE HEIGHTS POLICE", {-1724.0f, 40.14f, -180}, PI, false, {-1724, 40.14f, -165}, PI}};
+    return law ? P : H;
+  }
   static const Refuge &refuge(vec3 p, bool law) {
-    static const Refuge H[] = {{{-77.6f, .14f, -888}, -PI * .5f, "ST. CLEMENT'S HOSPITAL"},
-                               {{1836.5f, .14f, 961}, -PI * .5f, "EAST RIVER HOSPITAL"},
-                               {{977.6f, .14f, 345}, -PI * .5f, "MIDTOWN GENERAL"},
-                               {{-1549, 40, -180}, 0, "PALISADE HOSPITAL"}},
-                        P[] = {{{176, .14f, -541.4f}, 0, "18TH PRECINCT"},
-                               {{176, .14f, 902.6f}, 0, "14TH PRECINCT"},
-                               {{1408, .14f, -313.4f}, 0, "17TH PRECINCT"},
-                               {{-1729, 40, -180}, 0, "PALISADE HEIGHTS POLICE"}};
-    const Refuge *t = law ? P : H;
+    const Refuge *t = refuges(law);
     int b = 0;
-    for (int i = 1; i < 4; i++)
+    for (int i = 1; i < REFUGE_N; i++)
       if (len(t[i].p - p) < len(t[b].p - p)) b = i;
     return t[b];
   }

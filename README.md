@@ -13,11 +13,12 @@ GRIDLOCK '02 was originally created as a single-file C++ game for [Bijan Bowen](
 
 This fork targets **Android (ARM64 OpenGL ES 3.2 + AAudio)** and **Linux (headed SDL2 + headless Mesa EGL OpenGL ES 3.2)** natively, splitting the source into modular files under [`src/`](src/) for ongoing feature development. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for bundled font and library licenses.
 
-## Download APK
+## Downloads
 
-Grab the latest pre-built ARM64 APK directly from GitHub Releases (automatically built on every push to `main`):
+Grab the latest pre-built binaries directly from GitHub Releases (automatically built and smoke-tested on every push to `main`):
 
-- **Direct download:** [gridlock-02-arm64.apk](https://github.com/corebonts/gridlock-02/releases/latest/download/gridlock-02-arm64.apk)
+- **Android (ARM64 APK):** [gridlock-02-arm64.apk](https://github.com/corebonts/gridlock-02/releases/latest/download/gridlock-02-arm64.apk)
+- **Linux (x86_64 single-file binary):** [gridlock-02-linux-x86_64](https://github.com/corebonts/gridlock-02/releases/latest/download/gridlock-02-linux-x86_64) (`chmod +x gridlock-02-linux-x86_64 && ./gridlock-02-linux-x86_64`)
 - **All releases:** [GitHub Releases](https://github.com/corebonts/gridlock-02/releases)
 
 ## Features

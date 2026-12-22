@@ -48,6 +48,13 @@ Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
 
 This fork adds a native ARM64 Android port compiled AOT with Android NDK Clang (`-O3 -march=armv8.2-a+fp16+dotprod -flto=thin -static-libstdc++`, 16 KB page-aligned), running directly on Android system **OpenGL ES 3.2** drivers with **AAudio** low-latency audio, Adreno TBDR optimizations, and full analog + digital **gamepad** support.
 
+### Download APK
+
+Grab the latest pre-built ARM64 APK directly from GitHub Releases (automatically built on every push to `main`):
+
+- **Direct download:** [gridlock-02-arm64.apk](https://github.com/corebonts/gridlock-02/releases/latest/download/gridlock-02-arm64.apk)
+- **All releases:** [GitHub Releases](https://github.com/corebonts/gridlock-02/releases)
+
 ### Features on Android
 
 - **Native OpenGL ES 3.2 renderer** with full shaders, cascaded shadows, planar puddle reflections, SSAO, bloom, and dynamic resolution scaling.

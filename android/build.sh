@@ -80,20 +80,23 @@ PY
 echo "==> [5/5] Aligning (16KB page aligned) & signing APK..."
 "$BUILD_TOOLS/zipalign" -f -P 16 4 "$BUILD_DIR/gridlock-unaligned.apk" "$BUILD_DIR/gridlock-aligned.apk"
 
-KEYSTORE="$BUILD_DIR/debug.keystore"
+KEYSTORE="${KEYSTORE:-$BUILD_DIR/debug.keystore}"
+KEYSTORE_PASS="${KEYSTORE_PASS:-android}"
+KEY_PASS="${KEY_PASS:-android}"
+KEY_ALIAS="${KEY_ALIAS:-gridlock}"
 if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -v \
     -keystore "$KEYSTORE" \
-    -storepass android -keypass android \
-    -alias gridlock -keyalg RSA -keysize 2048 -validity 10000 \
+    -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS" \
+    -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Gridlock02,O=Dev,C=US" >/dev/null 2>&1
 fi
 
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" \
-  --ks-pass pass:android \
-  --key-pass pass:android \
-  --ks-key-alias gridlock \
+  --ks-pass "pass:$KEYSTORE_PASS" \
+  --key-pass "pass:$KEY_PASS" \
+  --ks-key-alias "$KEY_ALIAS" \
   --out "$BUILD_DIR/gridlock-02-arm64.apk" \
   "$BUILD_DIR/gridlock-aligned.apk"
 

@@ -1,71 +1,231 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+MODE="release"
+CLEAN=0
+for arg in "$@"; do
+  case "$arg" in
+    --dev) MODE="dev" ;;
+    --clean) CLEAN=1 ;;
+    -h|--help)
+      echo "Usage: $0 [--dev] [--clean]"
+      echo "  (default)  Release ARM64 AOT build (-O3 -flto=thin)"
+      echo "  --dev      Fast incremental dev build (-O1, no LTO)"
+      echo "  --clean    Clean cached object files for the selected mode before building"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg (use --dev, --clean, or --help)" >&2
+      exit 1
+      ;;
+  esac
+done
+
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT_DIR/android"
 BUILD_DIR="$ANDROID_DIR/build"
+OBJ_DIR="$BUILD_DIR/obj/$MODE"
+STAGE_DIR="$BUILD_DIR/apk_stage"
+SO_DIR="$STAGE_DIR/lib/arm64-v8a"
+SO_OUT="$SO_DIR/libgridlock.so"
+
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 NDK="$SDK/ndk/28.2.13676358"
 BUILD_TOOLS="$SDK/build-tools/36.0.0"
 PLATFORM_JAR="$SDK/platforms/android-36/android.jar"
 CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++"
 
-mkdir -p "$BUILD_DIR/obj" "$BUILD_DIR/classes" "$BUILD_DIR/apk_stage/lib/arm64-v8a"
+if [ "$CLEAN" -eq 1 ]; then
+  rm -rf "$OBJ_DIR" "$SO_OUT" "$SO_DIR/.mode"
+fi
 
-echo "==> [1/5] Compiling native ARM64-v8.2-A AOT library (libgridlock.so)..."
-# Note: -fno-math-errno -fno-trapping-math preserves NaN semantics needed by clampf/fine()
-"$CLANG" \
-  -std=c++17 \
-  -O3 \
-  -march=armv8.2-a+fp16+dotprod \
-  -flto=thin \
-  -fno-math-errno \
-  -fno-trapping-math \
-  -fvisibility=hidden \
-  -static-libstdc++ \
-  -fPIC \
-  -shared \
-  -Wl,--gc-sections \
-  -Wl,-z,max-page-size=16384 \
-  -I"$ROOT_DIR" \
-  "$ROOT_DIR/gridlock.cpp" \
-  -o "$BUILD_DIR/apk_stage/lib/arm64-v8a/libgridlock.so" \
-  -landroid -lEGL -lGLESv3 -laaudio -llog -lm -latomic
+mkdir -p "$OBJ_DIR" "$BUILD_DIR/classes" "$SO_DIR"
 
-echo "    Built libgridlock.so ($(du -h "$BUILD_DIR/apk_stage/lib/arm64-v8a/libgridlock.so" | cut -f1))"
+COMMON_CXXFLAGS=(
+  -std=c++17
+  -march=armv8.2-a+fp16+dotprod
+  -fno-math-errno
+  -fno-trapping-math
+  -fvisibility=hidden
+  -fPIC
+  -I"$ROOT_DIR"
+  -I"$ROOT_DIR/src"
+)
 
-echo "==> [2/5] Compiling Java Activity..."
-javac --release 11 \
-  -cp "$PLATFORM_JAR" \
-  -d "$BUILD_DIR/classes" \
-  "$ANDROID_DIR/app/src/main/java/com/gridlock02/app/MainActivity.java"
+if [ "$MODE" = "dev" ]; then
+  OPT_FLAGS=(-O1)
+  LINK_LTO_FLAGS=()
+  MODE_LABEL="DEV (-O1, no LTO)"
+else
+  OPT_FLAGS=(-O3 -flto=thin)
+  LINK_LTO_FLAGS=(-flto=thin)
+  MODE_LABEL="RELEASE (-O3 -flto=thin)"
+fi
 
-echo "==> [3/5] Converting bytecode to DEX..."
-"$BUILD_TOOLS/d8" \
-  --release \
-  --min-api 29 \
-  --lib "$PLATFORM_JAR" \
-  --output "$BUILD_DIR/apk_stage" \
-  "$BUILD_DIR/classes/com/gridlock02/app/"*.class
+# Invalidate object cache if compiler flags changed
+FLAGS_STAMP="$OBJ_DIR/.flags"
+CUR_FLAGS="${OPT_FLAGS[*]} ${COMMON_CXXFLAGS[*]}"
+if [ ! -f "$FLAGS_STAMP" ] || [ "$(cat "$FLAGS_STAMP")" != "$CUR_FLAGS" ]; then
+  rm -f "$OBJ_DIR"/*.o "$OBJ_DIR"/*.d
+  printf '%s' "$CUR_FLAGS" > "$FLAGS_STAMP"
+fi
+
+TUS=(
+  "core:$ROOT_DIR/src/core/core.cpp"
+  "audio_dsp:$ROOT_DIR/src/audio/audio_dsp.cpp"
+  "world_kit:$ROOT_DIR/src/world/world_kit.cpp"
+  "gridlock:$ROOT_DIR/src/gridlock.cpp"
+)
+
+# Determine which TUs are stale using GCC/Clang -MMD .d depfiles
+needs_compile() {
+  local src="$1" obj="$2" dep="$3"
+  python3 - "$src" "$obj" "$dep" <<'PY'
+import os, sys
+
+src, obj, dep = sys.argv[1], sys.argv[2], sys.argv[3]
+if not os.path.exists(obj) or not os.path.exists(dep):
+    sys.exit(0)
+obj_m = os.path.getmtime(obj)
+if os.path.getmtime(src) > obj_m:
+    sys.exit(0)
+with open(dep, 'r', encoding='utf-8', errors='replace') as f:
+    text = f.read().replace('\\\n', ' ')
+colon = text.find(':')
+if colon == -1:
+    sys.exit(0)
+# Parse space-separated paths (handling escaped spaces "\ ")
+deps = []
+buf = []
+it = iter(text[colon + 1:])
+for ch in it:
+    if ch == '\\':
+        nxt = next(it, '')
+        if nxt == ' ':
+            buf.append(' ')
+        else:
+            buf.append('\\')
+            buf.append(nxt)
+    elif ch.isspace():
+        if buf:
+            deps.append(''.join(buf))
+            buf = []
+    else:
+        buf.append(ch)
+if buf:
+    deps.append(''.join(buf))
+for p in deps:
+    if not os.path.exists(p) or os.path.getmtime(p) > obj_m:
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+echo "==> [1/5] Compiling native ARM64-v8.2-A library [$MODE_LABEL]..."
+PIDS=()
+NAMES=()
+OBJS=()
+REBUILT=0
+
+for entry in "${TUS[@]}"; do
+  name="${entry%%:*}"
+  src="${entry#*:}"
+  obj="$OBJ_DIR/${name}.o"
+  dep="$OBJ_DIR/${name}.d"
+  OBJS+=("$obj")
+  if needs_compile "$src" "$obj" "$dep"; then
+    echo "    [cc] $name.o"
+    "$CLANG" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -MMD -MF "$dep" -c "$src" -o "$obj" &
+    PIDS+=($!)
+    NAMES+=("$name")
+    REBUILT=1
+  else
+    echo "    [up-to-date] $name.o"
+  fi
+done
+
+FAIL=0
+for idx in "${!PIDS[@]}"; do
+  if ! wait "${PIDS[$idx]}"; then
+    echo "    ERROR: Failed compiling ${NAMES[$idx]}.o" >&2
+    FAIL=1
+  fi
+done
+if [ "$FAIL" -ne 0 ]; then
+  exit 1
+fi
+
+PREV_MODE=""
+[ -f "$SO_DIR/.mode" ] && PREV_MODE="$(cat "$SO_DIR/.mode")"
+
+if [ "$REBUILT" -eq 1 ] || [ ! -f "$SO_OUT" ] || [ "$PREV_MODE" != "$MODE" ]; then
+  echo "    [ld] libgridlock.so"
+  "$CLANG" \
+    "${OPT_FLAGS[@]}" \
+    "${LINK_LTO_FLAGS[@]}" \
+    -static-libstdc++ \
+    -shared \
+    -Wl,--gc-sections \
+    -Wl,--no-undefined \
+    -Wl,-z,max-page-size=16384 \
+    "${OBJS[@]}" \
+    -o "$SO_OUT" \
+    -landroid -lEGL -lGLESv3 -laaudio -llog -lm -latomic
+  printf '%s' "$MODE" > "$SO_DIR/.mode"
+  echo "    Built libgridlock.so ($(du -h "$SO_OUT" | cut -f1))"
+else
+  echo "    [up-to-date] libgridlock.so ($(du -h "$SO_OUT" | cut -f1))"
+fi
+
+JAVA_SRC="$ANDROID_DIR/app/src/main/java/com/gridlock02/app/MainActivity.java"
+DEX_OUT="$STAGE_DIR/classes.dex"
+if [ ! -f "$DEX_OUT" ] || [ "$JAVA_SRC" -nt "$DEX_OUT" ]; then
+  echo "==> [2/5] Compiling Java Activity..."
+  javac --release 11 \
+    -cp "$PLATFORM_JAR" \
+    -d "$BUILD_DIR/classes" \
+    "$JAVA_SRC"
+
+  echo "==> [3/5] Converting bytecode to DEX..."
+  "$BUILD_TOOLS/d8" \
+    --release \
+    --min-api 29 \
+    --lib "$PLATFORM_JAR" \
+    --output "$STAGE_DIR" \
+    "$BUILD_DIR/classes/com/gridlock02/app/"*.class
+else
+  echo "==> [2-3/5] Java/DEX up-to-date"
+fi
 
 echo "==> [4/5] Packaging APK with aapt2..."
-rm -f "$BUILD_DIR/res.zip"
-"$BUILD_TOOLS/aapt2" compile \
-  --dir "$ANDROID_DIR/app/src/main/res" \
-  -o "$BUILD_DIR/res.zip"
+RES_DIR="$ANDROID_DIR/app/src/main/res"
+RES_ZIP="$BUILD_DIR/res.zip"
+NEED_RES=0
+if [ ! -f "$RES_ZIP" ]; then
+  NEED_RES=1
+elif [ -n "$(find "$RES_DIR" -type f -newer "$RES_ZIP" -print -quit)" ]; then
+  NEED_RES=1
+fi
+
+if [ "$NEED_RES" -eq 1 ]; then
+  rm -f "$RES_ZIP"
+  "$BUILD_TOOLS/aapt2" compile \
+    --dir "$RES_DIR" \
+    -o "$RES_ZIP"
+fi
 
 "$BUILD_TOOLS/aapt2" link \
   -o "$BUILD_DIR/gridlock-unaligned.apk" \
   -I "$PLATFORM_JAR" \
   --manifest "$ANDROID_DIR/app/src/main/AndroidManifest.xml" \
   -A "$ANDROID_DIR/app/src/main/assets" \
-  -R "$BUILD_DIR/res.zip" \
+  -R "$RES_ZIP" \
   --auto-add-overlay \
   --min-sdk-version 29 \
   --target-sdk-version 36
 
 # Add classes.dex and uncompressed 16KB-aligned libgridlock.so into APK
-python3 - "$BUILD_DIR/gridlock-unaligned.apk" "$BUILD_DIR/apk_stage" <<'PY'
+python3 - "$BUILD_DIR/gridlock-unaligned.apk" "$STAGE_DIR" <<'PY'
 import os, sys, zipfile
 
 apk_path, stage_dir = sys.argv[1], sys.argv[2]
@@ -101,4 +261,4 @@ fi
   "$BUILD_DIR/gridlock-aligned.apk"
 
 "$BUILD_TOOLS/apksigner" verify "$BUILD_DIR/gridlock-02-arm64.apk"
-echo "==> SUCCESS: $BUILD_DIR/gridlock-02-arm64.apk ($(du -h "$BUILD_DIR/gridlock-02-arm64.apk" | cut -f1))"
+echo "==> SUCCESS [$MODE]: $BUILD_DIR/gridlock-02-arm64.apk ($(du -h "$BUILD_DIR/gridlock-02-arm64.apk" | cut -f1))"

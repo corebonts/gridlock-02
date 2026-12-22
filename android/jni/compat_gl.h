@@ -75,7 +75,7 @@ struct GlesCaps {
   }
 };
 
-static GlesCaps gGlesCaps;
+extern GlesCaps gGlesCaps;
 
 static inline void gridlockDrawBufferNone() {
   const GLenum none = GL_NONE;

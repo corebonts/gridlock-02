@@ -1,4 +1,4 @@
-# GRIDLOCK '02
+# GRIDLOCK '02 (Android)
 
 New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Midtown, or cross the bridge into New Jersey. There are twelve jobs to play through and a whole city to explore between them.
 
@@ -7,57 +7,23 @@ New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Mid
   <a href="midtown.jpg"><img src="midtown.jpg" width="49%" alt="Driving a yellow cab through Midtown at dusk"></a>
 </p>
 
-This is the game from Bijan Bowen’s Claude Opus 5.6 test. The entire game lives in [`gridlock.cpp`](gridlock.cpp). It generates the streets, vehicles, people, sound effects and music at startup.
+## Credits
 
-## Run it on macOS
+GRIDLOCK '02 was originally created as a single-file C++ game for [Bijan Bowen](https://www.youtube.com/@Bijanbowen)’s Claude Opus 5.6 test ([upstream](https://github.com/OminousIndustries/gridlock-02)). It procedurally generates the streets, landmarks, vehicles, people, sound effects, and music at startup.
 
-You’ll need Apple’s Command Line Tools. If you don’t have them, run `xcode-select --install` in Terminal first.
+This fork targets **Android (ARM64 OpenGL ES 3.2 + AAudio)** natively and splits the source into modular files under [`src/`](src/) for ongoing feature development.
 
-Choose **Code → Download ZIP**, unzip the folder, then open Terminal in the folder containing `gridlock.cpp` and run
-
-```sh
-clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
-  -framework Cocoa -framework OpenGL -framework CoreText \
-  -framework CoreGraphics -framework AudioToolbox
-./gridlock
-```
-
-The game uses macOS frameworks and needs no extra assets or libraries.
-
-## First ride
-
-Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land a trick or wreck a car, then hit **Z** to watch the replay.
-
-| Key | Action |
-| --- | --- |
-| WASD or arrow keys | Move or steer |
-| Mouse | Look around |
-| F | Get in or out of a vehicle |
-| G | Get on or off the skateboard |
-| Space | Jump, ollie, hop or use the handbrake |
-| Shift | Sprint, manual or wheelie |
-| E | Talk, buy something or answer the phone |
-| M | Open the city map |
-| Z | Replay the last trick, stunt or crash |
-| Tab | Show all controls |
-| Esc | Pause |
-
-Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
-
-## Run it on Android (ARM64 Native OpenGL ES 3.2 + Gamepad)
-
-This fork adds a native ARM64 Android port compiled AOT with Android NDK Clang (`-O3 -march=armv8.2-a+fp16+dotprod -flto=thin -static-libstdc++`, 16 KB page-aligned), running directly on Android system **OpenGL ES 3.2** drivers with **AAudio** low-latency audio, Adreno TBDR optimizations, and full analog + digital **gamepad** support.
-
-### Download APK
+## Download APK
 
 Grab the latest pre-built ARM64 APK directly from GitHub Releases (automatically built on every push to `main`):
 
 - **Direct download:** [gridlock-02-arm64.apk](https://github.com/corebonts/gridlock-02/releases/latest/download/gridlock-02-arm64.apk)
 - **All releases:** [GitHub Releases](https://github.com/corebonts/gridlock-02/releases)
 
-### Features on Android
+## Features
 
-- **Native OpenGL ES 3.2 renderer** with full shaders, cascaded shadows, planar puddle reflections, SSAO, bloom, and dynamic resolution scaling.
+- **Native ARM64 AOT + OpenGL ES 3.2 renderer**: Compiled with Android NDK Clang (`-O3 -march=armv8.2-a+fp16+dotprod -flto=thin -static-libstdc++`, 16 KB page-aligned) with full shaders, cascaded shadows, planar puddle reflections, SSAO, bloom, Adreno TBDR optimizations, and dynamic resolution scaling.
+- **AAudio low-latency sound engine**: Procedural SFX, engine audio, and radio stations mixed in real time.
 - **Gamepad-first UX**: Auto-detects connected controllers and dynamically switches all HUD keycaps, mission hints, control sheets, and menu prompts between gamepad and keyboard/mouse.
 - **Auto-show/hide Touch OSD**: Touching the screen during gameplay smoothly reveals a multi-touch virtual gamepad (floating left thumbstick, drag-to-look camera, and context-aware action buttons for on-foot, vehicles, BMX, skateboard, and replay); pressing any gamepad button or moving a stick immediately hides it.
 - **Trigger-only throttle & brake**: On gamepad, `RT` / `LT` exclusively handle acceleration/push and braking/reversing on cars, motorcycles, BMX, and skateboards, keeping Left Stick Y free for wheelie/manual balance and air flips.
@@ -65,18 +31,46 @@ Grab the latest pre-built ARM64 APK directly from GitHub Releases (automatically
   - **Show FPS**: Live FPS, frame time (`ms`), and dynamic render scale overlay.
   - **FPS limit**: `30`, `40`, `60` (default), `90`, `120`, or `UNLIMITED` (vsync off), with precision frame pacing and per-target GPU budgets.
 
-### Build & Deploy (AOT)
+## Source Layout
+
+The game is organized into modular files under [`src/`](src/) compiled as **4 parallel cached translation units** (`core.o`, `audio_dsp.o`, `world_kit.o`, and `gridlock.o`) with automatic header-dependency tracking:
+
+```text
+src/
+  gridlock.cpp          # Main gameplay/UI/host translation unit
+  core/                 # core.h/core.cpp + math, GLES 3.2 renderer/shaders, signage, road map
+  world/                # world_kit.h/world_kit.cpp (cached TU: props, blocks, landmarks, bridge/NJ)
+                        # + world_types.h, world_stream.inl (tile streaming & EventBus)
+  entities/             # procedural characters, vehicle meshes, garage, effects
+  audio/                # audio_dsp.h/audio_dsp.cpp (cached TU: SFX, synth, radio, mixer)
+                        # + audio.inl (game audio hooks & Ears)
+  gameplay/             # driving/crash/bikes, AI drivers, street life, police, skating,
+                        # player, replay/camera, traffic, places/pickups, missions
+  ui/                   # 2D SDF Ink renderer, HUD, city plan/minimap, saves, front end
+  app/                  # game loop & frame pacer
+android/
+  jni/                  # Android EGL/JNI host, Touch OSD, GLES/CG/AAudio compat layers
+  app/                  # Java Activity, manifest, launcher icons, bundled fonts
+  build.sh / deploy.sh  # Parallel incremental AOT/dev build and adb deploy scripts
+```
+
+## Build & Deploy (AOT)
 
 Requires Android SDK (`build-tools;36.0.0`, `platforms;android-36`, `ndk;28.2.13676358`), JDK 11+, Python 3, and `adb`.
 
 ```sh
-./android/build.sh    # Compiles libgridlock.so (ARM64 AOT) and signs android/build/gridlock-02-arm64.apk
-./android/deploy.sh   # Installs via adb, triggers full ART AOT (cmd package compile -m speed -f), and launches
+./android/build.sh           # Release ARM64 AOT (-O3 -flto=thin) -> android/build/gridlock-02-arm64.apk
+./android/build.sh --dev     # Fast incremental dev build (-O1, no LTO, skips unchanged TUs/Java/res)
+./android/build.sh --clean   # Wipe cached .o files for the selected mode before building
+./android/deploy.sh          # Release build, adb install, full ART AOT compile, and launch
+./android/deploy.sh --dev    # Fast dev build, adb install, and launch (skips ART AOT)
 ```
 
 Progress is saved in `Android/data/com.gridlock02.app/files/save/save.txt`.
 
-### Gamepad Controls
+## Controls
+
+### Gamepad
 
 | Input | On Foot | Driving / Moto / BMX | Skateboard |
 | --- | --- | --- | --- |
@@ -91,3 +85,19 @@ Progress is saved in `Android/data/com.gridlock02.app/files/save/save.txt`.
 | **L3 / R3** | Sprint / Look back | Horn-siren / Look back | Manual / Step off board |
 | **D-Pad** | Up/Down weapons, Left replay, Right camera | Up radio, Down camera, Left replay, Right flip car | Up music, Down camera, Left replay, Right reset |
 | **Select / Start** | City map / Pause | City map / Pause | City map / Pause |
+
+### Keyboard & Mouse
+
+| Key | Action |
+| --- | --- |
+| WASD or arrow keys | Move or steer |
+| Mouse | Look around |
+| F | Get in or out of a vehicle |
+| G | Get on or off the skateboard |
+| Space | Jump, ollie, hop or use the handbrake |
+| Shift | Sprint, manual or wheelie |
+| E | Talk, buy something or answer the phone |
+| M | Open the city map |
+| Z | Replay the last trick, stunt or crash |
+| Tab | Show all controls |
+| Esc | Pause |

@@ -14,7 +14,9 @@
 #include <string>
 #include <vector>
 
+#ifdef GRIDLOCK_CORE_IMPL
 #define STB_TRUETYPE_IMPLEMENTATION
+#endif
 #include "../../third_party/stb_truetype.h"
 
 // ============================================================================
@@ -240,7 +242,7 @@ struct FontBank {
   }
 };
 
-static FontBank gFontBank;
+extern FontBank gFontBank;
 
 struct CTFontObj : CFObj {
   const FontFaceData *face = nullptr;

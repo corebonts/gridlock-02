@@ -1,5 +1,4 @@
 android/build/
-gridlock
 *.apk
 *.keystore
 *.o

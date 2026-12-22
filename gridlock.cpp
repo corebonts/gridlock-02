@@ -34,10 +34,11 @@
 //    replays - pickups - jobs - screens and saved progress - game loop and window
 // ============================================================================
 
-#ifndef __APPLE__
-#error "This build targets macOS (Cocoa + OpenGL + Core Audio through the system frameworks)."
+#if !defined(__APPLE__) && !defined(__ANDROID__)
+#error "This build targets macOS or Android."
 #endif
 
+#if defined(__APPLE__)
 #define GL_SILENCE_DEPRECATION
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -46,11 +47,17 @@
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
-#include <dlfcn.h>
-#include <fcntl.h>
 #include <mach/mach_time.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#elif defined(__ANDROID__)
+#include "android/jni/compat_gl.h"
+#include "android/jni/compat_cg.h"
+#include "android/jni/compat_audio.h"
+static std::string gAndroidSaveDir;
+#endif
+#include <dlfcn.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -387,6 +394,9 @@ struct Input {
   bool down[K_COUNT] = {}, hit[K_COUNT] = {}, rel[K_COUNT] = {};
   bool any = false;
   float mx = 0, my = 0;
+  float lx = 0, ly = 0;  // gamepad left stick (-1..1, +x right, +y forward)
+  float rx = 0, ry = 0;  // gamepad right stick (-1..1, +x right, +y down)
+  float lt = 0, rt = 0;  // gamepad triggers (0..1)
 };  // mx, my: mouse travel since the last tick, points
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
@@ -761,6 +771,9 @@ layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=
 uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
 #ifdef MIRROR
 uniform float uPlane;
+#ifdef ANDROID_GLES
+out float vClip;
+#endif
 #endif
 #ifdef COLOUR
 out vec4 vN; out vec4 vC;
@@ -793,7 +806,14 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25;      // bit 24: this colour of car paint carries flakes; 25: the body is bent
 #endif
 #ifdef MIRROR
+#ifdef ANDROID_GLES
+  vClip=w.y-uPlane-.012;
+#else
   gl_ClipDistance[0]=w.y-uPlane-.012;
+#endif
+#endif
+#if defined(ANDROID_GLES)&&!defined(COLOUR)&&!defined(HAS_DEPTH_CLAMP)
+  if(gl_Position.z<-gl_Position.w) gl_Position.z=-gl_Position.w;
 #endif
 }
 )GLSL";
@@ -811,6 +831,9 @@ vec2 leafUV(vec2 uv,float par){ if(par>.75) return uv; vec2 k=floor(uv),f=uv-k; 
 // the GPU than one that knows everything. LOW: the mirror image in puddles.
 static const char *FS_SCENE = R"GLSL(
 in vec3 vP; in vec4 vN; in vec2 vUV; in vec4 vC; flat in int vId;
+#if defined(MIRROR)&&defined(ANDROID_GLES)
+in float vClip;
+#endif
 #ifdef P_BASE
 in vec3 vB; in vec3 vK;                           // cars: the point on the undamaged body, and how much the skin there is squeezed
 float fold(float x){ x=abs(fract(x)-.5)*2.; return x*x*1.7+x*.3-1.; }
@@ -996,6 +1019,9 @@ vec3 screenCol(int ch,vec2 u,float a,float seed){
 #endif
 
 void main(){
+#if defined(MIRROR)&&defined(ANDROID_GLES)
+  if(vClip<0.) discard;
+#endif
   vec3 Ng=normalize(cross(dFdx(vP),dFdy(vP))); vec3 V=uCam-vP; float dist=length(V); V/=dist; if(dot(Ng,V)<0.) Ng=-Ng;
   vec3 N=normalize(vN.xyz); if(dot(N,Ng)<0.) N=-N;
   int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=alb*em; vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
@@ -1276,7 +1302,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;
 static const char *VS_RAIN = R"GLSL(
 uniform mat4 uVP; uniform sampler2D uRoof; out vec2 vQ; out vec3 vC; 
 void main(){ int i=gl_VertexID/6,c=gl_VertexID%6; vec2 q=vec2(c==1||c==2||c==4?1.:-1.,c>1&&c!=3?1.:0.); float s=float(i); vec3 h=vec3(h11(s*.717+1.),h11(s*1.313+7.),h11(s*.531+3.)); const vec3 B=vec3(30.,16.,30.); vec3 v=vec3(-1.1,-8.6-1.6*h.x,.7);
-  vec3 p=uCam+mod(h*B+v*uTime-uCam,B)-B*.5; vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; bool dry=min(u.x,u.y)>0.&&max(u.x,u.y)<1.&&texture(uRoof,u).r<t.z*.5+.5-.0005;
+  vec3 p=uCam+mod(h*B+v*uTime-uCam,B)-B*.5; vec4 t=uRainM*vec4(p,1.); vec2 u=t.xy*.5+.5; bool dry=min(u.x,u.y)>0.&&max(u.x,u.y)<1.&&textureLod(uRoof,u,0.).r<t.z*.5+.5-.0005;
   vec3 e=p-uCam; float d=length(e); vec3 dir=normalize(v),sd=normalize(cross(dir,e)); float w=max(.0018,d*1.1/uRes.y),al=min(.0018/w*2.,1.)*smoothstep(15.,8.,d)*smoothstep(.8,3.5,d); vec3 l=uPal[8].rgb*.50+uSunCol*.05,sp=vec3(0.); lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp); vC=min(l,vec3(.8))*al; vQ=vec2(q.x,q.y);
   p+=sd*q.x*w+dir*(q.y*(.22+.16*h.x)); gl_Position=dry||h.z>uRain*1.05?vec4(0.,0.,2.,1.):uVP*vec4(p,1.); }
 )GLSL";
@@ -1390,7 +1416,22 @@ struct Prog {
 enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER };
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, const std::string &defs) {
   GLuint s = glCreateShader(t);
+#ifdef __ANDROID__
+  std::string hdr =
+      "#version 320 es\n"
+      "#define ANDROID_GLES 1\n"
+      "precision highp float;\n"
+      "precision highp int;\n"
+      "precision highp sampler2D;\n"
+      "precision highp sampler2DArray;\n"
+      "precision highp sampler2DArrayShadow;\n"
+      "precision highp usampler2D;\n"
+      "precision highp sampler2DMS;\n";
+  if (gGlesCaps.hasDepthClamp) hdr += "#define HAS_DEPTH_CLAMP 1\n";
+  const char *p[4] = {hdr.c_str(), defs.c_str(), common ? GLSL_COMMON : "", src};
+#else
   const char *p[4] = {"#version 410 core\n", defs.c_str(), common ? GLSL_COMMON : "", src};
+#endif
   glShaderSource(s, 4, p, nullptr);
   glCompileShader(s);
   GLint ok;
@@ -1398,6 +1439,9 @@ static GLuint compileStage(GLenum t, const char *name, const char *src, bool com
   if (!ok) {
     char log[4096];
     glGetShaderInfoLog(s, sizeof log, nullptr, log);
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "shader %s failed:\n%s", name, log);
+#endif
     fprintf(stderr, "shader %s failed:\n%s\n", name, log);
     exit(1);
   }
@@ -1415,6 +1459,9 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   if (!ok) {
     char log[4096];
     glGetProgramInfoLog(p.id, sizeof log, nullptr, log);
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "link %s failed:\n%s", name, log);
+#endif
     fprintf(stderr, "link %s failed:\n%s\n", name, log);
     exit(1);
   }
@@ -1936,7 +1983,11 @@ static GLuint makeTex(int w, int h, GLenum ifmt, GLenum fmt, GLenum type, const 
 static void mips() {
   glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+#ifdef __ANDROID__
+  gridlockSetAniso(GL_TEXTURE_2D, 8);
+#else
   glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
+#endif
 }
 
 struct View {
@@ -2272,18 +2323,26 @@ struct Renderer {
       for (int i = 0; i < n; i++) {
         glBindFramebuffer(GL_FRAMEBUFFER, fb[i]);
         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, t, 0, i);
+#ifdef __ANDROID__
+        gridlockDrawBufferNone();
+#else
         glDrawBuffer(GL_NONE);
+#endif
         glReadBuffer(GL_NONE);
         glClear(GL_DEPTH_BUFFER_BIT);
       }
     };
     depthArray(smTex, smFb, CASC, true);
     depthArray(keepTex, keepFb, 2, false);
-    roofTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr, false);
+    roofTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr, false);
     glGenFramebuffers(1, &roofFb);
     glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, roofTex, 0);
+#ifdef __ANDROID__
+    gridlockDrawBufferNone();
+#else
     glDrawBuffer(GL_NONE);
+#endif
     glReadBuffer(GL_NONE);
     defs.resize(DMAX * (LN + 1));
     defTex = makeTex(LN + 1, DMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, defs.data(), false);
@@ -2357,7 +2416,15 @@ struct Renderer {
       b.swap(t);
     }
     for (int i = 0; i < N * N; i++) px[i * 4 + 2] = b16(w[i] - b[i] + .5f);
+#ifdef __ANDROID__
+    {
+      std::vector<float> pxf((size_t)N * N * 4);
+      for (size_t i = 0; i < pxf.size(); i++) pxf[i] = px[i] * (1.f / 65535.f);
+      noise = makeTex(N, N, GL_RGBA16F, GL_RGBA, GL_FLOAT, pxf.data(), true, GL_REPEAT);
+    }
+#else
     noise = makeTex(N, N, GL_RGBA16, GL_RGBA, GL_UNSIGNED_SHORT, px.data(), true, GL_REPEAT);
+#endif
     mips();
   }
   void makeWear() {  // tiling road wear, 12 m across.  R: cracks  G: tar sealant  B: alligator cracking  A: drips
@@ -2481,7 +2548,11 @@ struct Renderer {
     for (int l = 0, n = N; n; l++, n /= 2) glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, n, n, K, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+#ifdef __ANDROID__
+    gridlockSetAniso(GL_TEXTURE_2D_ARRAY, 4);
+#else
     glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, 4);
+#endif
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     for (int k = 0; k < K; k++) {
       Rng r(77 + k);
@@ -2637,7 +2708,21 @@ struct Renderer {
     t.h = h;
     glGenFramebuffers(1, &t.fb);
     glBindFramebuffer(GL_FRAMEBUFFER, t.fb);
-    t.tex = makeTex(w, h, fmt, GL_RGBA, GL_FLOAT, nullptr);
+    GLenum srcFmt = GL_RGBA, srcType = GL_FLOAT;
+    if (fmt == GL_R11F_G11F_B10F) {
+      srcFmt = GL_RGB;
+      srcType = GL_FLOAT;
+    } else if (fmt == GL_R32F) {
+      srcFmt = GL_RED;
+      srcType = GL_FLOAT;
+    } else if (fmt == GL_RG16F) {
+      srcFmt = GL_RG;
+      srcType = GL_FLOAT;
+    } else if (fmt == GL_RG8) {
+      srcFmt = GL_RG;
+      srcType = GL_UNSIGNED_BYTE;
+    }
+    t.tex = makeTex(w, h, fmt, srcFmt, srcType, nullptr);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex, 0);
     if (dep) {
       t.depth = makeTex(w, h, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr, false);
@@ -2670,7 +2755,11 @@ struct Renderer {
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msCol);
     glGenTextures(1, &msDep);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, msDep);
+#ifdef __ANDROID__
+    glTexStorage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_DEPTH_COMPONENT32F, w, h, GL_TRUE);
+#else
     glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_DEPTH_COMPONENT32F, w, h, GL_TRUE);
+#endif
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, msDep,
                            0);  // a texture, so the post passes can read depth without a resolve
     for (Target *t : {&hdr, &refl, &zT, &ssrT, &aoT, &aoB, &airT}) freeTarget(*t);
@@ -3069,6 +3158,9 @@ struct Renderer {
   bool dozing = false;  // dozing: only a few pictures a second are made and the chip runs at its slowest, which says nothing about what it can do
   int tqTurn = 0;       // only one picture in four is timed: asking costs a break in the GPU's work
   void clockStart() {
+#ifdef __ANDROID__
+    if (!gGlesCaps.hasTimerQuery) return;
+#endif
     if (tqTurn = (tqTurn + 1) & 3; tqTurn) return;
     if (!tq[0]) glGenQueries(4, tq);
     if (tqOn[tqAt]) {
@@ -3087,6 +3179,9 @@ struct Renderer {
     glBeginQuery(GL_TIME_ELAPSED, tq[tqAt]);
   }
   void clockStop() {
+#ifdef __ANDROID__
+    if (!gGlesCaps.hasTimerQuery) return;
+#endif
     if (tqTurn) return;
     glEndQuery(GL_TIME_ELAPSED);
     tqOn[tqAt] = true;
@@ -3209,7 +3304,11 @@ struct Renderer {
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.6f, 2.f);
+#ifdef __ANDROID__
+    if (gGlesCaps.hasDepthClamp) glEnable(GL_DEPTH_CLAMP);
+#else
     glEnable(GL_DEPTH_CLAMP);
+#endif
     glViewport(0, 0, SM, SM);
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, 0);
     if (lit)
@@ -3243,7 +3342,11 @@ struct Renderer {
       cast(fr.rainM, true, nullptr, .6f);
     }  // what shelters the ground from the rain
     glDisable(GL_POLYGON_OFFSET_FILL);
+#ifdef __ANDROID__
+    if (gGlesCaps.hasDepthClamp) glDisable(GL_DEPTH_CLAMP);
+#else
     glDisable(GL_DEPTH_CLAMP);
+#endif
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, smTex);
     tex(TU_E, GL_TEXTURE_2D, roofTex);
 
@@ -3297,11 +3400,15 @@ struct Renderer {
       glScissor(rc[0], rc[1], rc[2], rc[3]);
       glClearColor(0, 0, 0, 0);
       glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
+#ifndef __ANDROID__
       glEnable(GL_CLIP_DISTANCE0);
+#endif
       see(Cull(RVP, true), all, rcam, px * 3, 0, 260);
       float w = (float)refl.w, h = (float)refl.h;
       opaque(low, RVP, rcam, w, h, inMirror);
+#ifndef __ANDROID__
       glDisable(GL_CLIP_DISTANCE0);
+#endif
       drawSky(RVP, rcam, w, h);
       glEnable(GL_BLEND);
       glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -3310,6 +3417,9 @@ struct Renderer {
       glDepthMask(GL_TRUE);
       glDisable(GL_BLEND);
       glDisable(GL_SCISSOR_TEST);
+#ifdef __ANDROID__
+      gridlockInvalidate(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT);
+#endif
       tex(TU_REFL, GL_TEXTURE_2D, refl.tex);
     }
     // main view
@@ -3318,7 +3428,9 @@ struct Renderer {
     glViewport(0, 0, W, H);
     glClearColor(0, 0, 0, 0);
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
+#ifndef __ANDROID__
     glEnable(GL_MULTISAMPLE);
+#endif
     see(view, all, v.eye, px, 0, 1e9f, &veil);
     opaque(scene, VP, v.eye, fw, fh, inMain);
     if (!fades.empty()) {
@@ -3370,6 +3482,9 @@ struct Renderer {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFb);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
     glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+#ifdef __ANDROID__
+    gridlockInvalidate(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0);
+#endif
     // post
     vec3 sp = v.eye + sun * 100.f;
     const float *m = VP.m;
@@ -3651,7 +3766,11 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#ifdef __ANDROID__
+    gridlockSetAniso(GL_TEXTURE_2D_ARRAY, 16);
+#else
     glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, 16);
+#endif
     page.clear();
     ctx.clear();
     page.shrink_to_fit();
@@ -42324,7 +42443,11 @@ struct Mixer {
   Radio radio;
   std::atomic<bool> music{true};
   std::atomic<int> station{0};
+#ifdef __APPLE__
   AudioUnit unit = nullptr;
+#elif defined(__ANDROID__)
+  AndroidAudioOut<Mixer> audioOut;
+#endif
   std::vector<Wave> bank[SX_N];
   std::atomic<bool> up[SX_N] = {}, songUp{false}, talkUp{false};
   Wave song, babble[4];
@@ -43352,6 +43475,7 @@ struct Audio : Mixer {
     for (auto &t : crew) t.join();
     crew.clear();
   }
+#ifdef __APPLE__
   void render(float *L, float *Rr, int n) {
     while (!unit && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     Mixer::render(L, Rr, n);
@@ -43398,6 +43522,26 @@ struct Audio : Mixer {
     join();
     radio.stop();
   }
+#elif defined(__ANDROID__)
+  void render(float *L, float *Rr, int n) {
+    while (!audioOut.running.load() && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    Mixer::render(L, Rr, n);
+  }
+  void start() {
+    prepare();
+    radio.start((double)(time(nullptr) % 90000));
+    audioOut.start(this, SR);
+  }
+  void pause() { audioOut.pause(); }
+  void resume() { audioOut.resume(); }
+  void pollRestart() { audioOut.pollRestart(); }
+  void stop() {
+    audioOut.stop();
+    job = SX_N + 3;
+    join();
+    radio.stop();
+  }
+#endif
   ~Audio() { stop(); }
 };
 static Audio snd;
@@ -46052,16 +46196,19 @@ static struct {
 // Turns the player's keys into controls. Call once per tick for the bike being ridden.
 static VehCtl bikeCtl(const Input &in, const Vehicle &c) {
   VehCtl k;
-  bool w = in.down[K_UP], s = in.down[K_DOWN];
+  float gas = std::max(in.down[K_UP] ? 1.f : 0.f, std::max(in.rt, std::max(0.f, in.ly)));
+  float brk = std::max(in.down[K_DOWN] ? 1.f : 0.f, std::max(in.lt, std::max(0.f, -in.ly)));
+  bool w = gas > .05f, s = brk > .05f;
   float sp = c.speed();
-  k.thr = w ? 1.f : 0;
+  k.thr = w ? gas : 0;
   if (s) {
     if (sp > .8f || w)
-      k.brk = c.s().cls == VC_BICYCLE && gBikes[c.id].man > 0 ? 0 : 1;
+      k.brk = c.s().cls == VC_BICYCLE && gBikes[c.id].man > 0 ? 0 : brk;
     else
-      k.thr = -.6f;
+      k.thr = -.6f * brk;
   }
-  k.steer = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
+  float ds = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
+  k.steer = fabsf(in.lx) > fabsf(ds) ? in.lx : ds;
   k.horn = in.down[K_HORN];
   k.lean = in.down[K_MANUAL] || in.down[K_X] ? 1.f : 0;
   if (c.s().cls == VC_BICYCLE)
@@ -55342,7 +55489,8 @@ struct Skater {
   }
   void step(const Input &in) {
     tick++;
-    float want = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
+    float dw = (in.down[K_RIGHT] ? 1.f : 0) - (in.down[K_LEFT] ? 1.f : 0);
+    float want = fabsf(in.lx) > fabsf(dw) ? in.lx : dw;
     steer = damp(steer, want, 13, DT);
     landT += DT;
     bannerT += DT;
@@ -55500,7 +55648,11 @@ struct Player {
   float turn = 0,
         mouseT = 0;  // aimAt: the point being aimed at; camEye: written by the camera; turn: aiming with the keys alone, left and right turn the camera
 
-  static float axis(const Input &in, Key a, Key b) { return (in.down[a] ? 1.f : 0) - (in.down[b] ? 1.f : 0); }
+  static float axis(const Input &in, Key a, Key b) {
+    float d = (in.down[a] ? 1.f : 0) - (in.down[b] ? 1.f : 0);
+    float g = (a == K_RIGHT && b == K_LEFT) ? in.lx : (a == K_UP && b == K_DOWN) ? in.ly : 0.f;
+    return fabsf(g) > fabsf(d) ? g : d;
+  }
   vec3 base() const { return hero.p + vec3{0, visY, 0}; }
   Skel world(const Skel &l) const { return moved(l, {0, 0, 0}, 0, base() + slide, hero.yaw); }
   void blend(float d) {
@@ -57100,18 +57252,21 @@ struct Player {
     if (c.door != 0) c.door = sgn(c.door) * std::max(0.f, fabsf(c.door) - dt * 3.6f);
     const bool two = c.s().cls != VC_CAR, air = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]);
     VehCtl k;
-    float v = c.speed(), go_ = axis(in, K_UP, K_DOWN);
+    float v = c.speed();
+    float gas = std::max(in.down[K_UP] ? 1.f : 0.f, std::max(in.rt, std::max(0.f, in.ly)));
+    float brk = std::max(in.down[K_DOWN] ? 1.f : 0.f, std::max(in.lt, std::max(0.f, -in.ly)));
+    float go_ = gas - brk;
     if (wire <= 0 && !hero.dead) {
-      if (go_ > 0) {
+      if (gas > .05f && brk <= .05f) {
         if (v < -1.5f)
-          k.brk = 1;
+          k.brk = gas;
         else
-          k.thr = 1;
-      } else if (go_ < 0) {
-        if (v > 1.2f)
-          k.brk = 1;
+          k.thr = gas;
+      } else if (brk > .05f) {
+        if (v > 1.2f || gas > .05f)
+          k.brk = brk;
         else
-          k.thr = -1;
+          k.thr = -brk;
       }
     } else
       k.hand = true;
@@ -72441,12 +72596,16 @@ struct Saves {
   }  // result: 1 written, 2 not
 
   static std::string folder() {
+#ifdef __ANDROID__
+    return gAndroidSaveDir;
+#else
     const char *h = getenv("HOME");
     if (!h || *h != '/') {
       const passwd *w = getpwuid(getuid());
       h = w ? w->pw_dir : nullptr;
     }
     return h && *h == '/' ? std::string(h) + "/Library/Application Support/GRIDLOCK 02" : "";
+#endif
   }
   static std::string text(SaveData d) {
     SaveOut o;
@@ -72896,8 +73055,10 @@ struct Front {
         chart.look = {hero.p.x, hero.p.z};
         chart.cur = {ink.W * .5f, ink.H * .5f};
       }
-      vec2 m{(float)(in.down[K_RIGHT] - in.down[K_LEFT]), (float)(in.down[K_DOWN] - in.down[K_UP])};
-      int s = chart.steer(dt, m, (float)(in.down[K_ACT] - in.down[K_Q]), wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
+      vec2 m{clampf((float)(in.down[K_RIGHT] - in.down[K_LEFT]) + in.lx, -1.f, 1.f),
+             clampf((float)(in.down[K_DOWN] - in.down[K_UP]) - in.ly, -1.f, 1.f)};
+      float zm = clampf((float)(in.down[K_ACT] - in.down[K_Q]) + (in.rt - in.lt), -1.f, 1.f);
+      int s = chart.steer(dt, m, zm, wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       return NOTHING;
     }
@@ -73890,7 +74051,14 @@ struct Game {
     if (mode != REPLAY) {
       if (mode == PLAY) {
         float g = Front::gainOf(front.gain);
-        mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
+        float sx = in.mx, sy = in.my;
+        if (fabsf(in.rx) > 1e-3f || fabsf(in.ry) > 1e-3f) {
+          float cx = in.rx * (.35f + .65f * fabsf(in.rx));
+          float cy = in.ry * (.35f + .65f * fabsf(in.ry));
+          sx += cx * dt * 760.f;
+          sy += cy * dt * 560.f;
+        }
+        mcam.look(sx * g, sy * (front.invert ? -g : g));
       }
       if (mode != PAUSE && !was) acc += dt;
       int n = 0;
@@ -74086,7 +74254,7 @@ struct Pacer {
   }
 };
 
-#ifndef GAME_TEST
+#if !defined(GAME_TEST) && defined(__APPLE__)
 // ---- Cocoa, spoken through the Objective-C runtime --------------------------
 template <class Ret, class... A>
 static Ret msg(id o, const char *s, A... a) {
@@ -74534,4 +74702,6 @@ int main() {
   msg<void>(pool, "drain");
   return 0;
 }
+#elif !defined(GAME_TEST) && defined(__ANDROID__)
+#include "android/jni/android_main.cpp"
 #endif

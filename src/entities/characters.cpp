@@ -1,70 +1,8 @@
-// ============================================================================
-//  6. CHARACTERS
-//     A person is 23 joint positions. The same representation is posed by the
-//     animator, simulated by the bail ragdoll, recorded for replays and skinned
-//     every frame, so all of those blend freely.
-// ============================================================================
+#define CHAR_NO_WORLD
+#include "entities/characters.h"
+#include "world/world_kit.h"
 
-enum Joint {
-  J_PELVIS,
-  J_CHEST,
-  J_NECK,
-  J_HEAD,
-  J_LOOK,
-  J_SHL,
-  J_ELL,
-  J_HAL,
-  J_SHR,
-  J_ELR,
-  J_HAR,
-  J_HIPL,
-  J_KNL,
-  J_ANL,
-  J_HIPR,
-  J_KNR,
-  J_ANR,
-  J_TOEL,
-  J_TOER,
-  J_SOL,
-  J_SOR,
-  J_PML,
-  J_PMR,
-  J_N
-};  // SO: sole under the ankle. PM: a point off the palm; the further out, the tighter the grip
-struct Skel {
-  vec3 j[J_N];
-};
-static const float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
-
-struct Look {
-  vec3 skin, top, pants, shoe, hair, hat;
-  int hatT = 0, topT = 0, hairT = 0, bag = 0;
-  float baggy = 1, scale = 1, bulk = 1;
-  vec3 bagC{.2f, .2f, .22f};
-  vec3 top2{.80f, .78f, .72f}, sole{.86f, .84f, .78f}, trim{.8f, .8f, .8f};
-  float belly = 0;
-  int shoeT = 0, beard = 0, hold = 0;
-  int wear = 0;
-  bool longS = false, fem = false, skirt = false, stripes = false, open = false, glasses = false, phones = false, capBack = false, hero = false;
-};  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
-    // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
-    // bun   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
-enum Wear {
-  WR_BELT = 1,
-  WR_BADGE = 2,
-  WR_VEST = 4,
-  WR_APRON = 8,
-  WR_CAMERA = 16,
-  WR_SCARF = 32,
-  WR_SHORTS = 64,
-  WR_BRASS = 128,
-  WR_POUCH = 256,
-  WR_PATCH = 512,
-  WR_TIE = 1024
-};  // Look::wear, extras worn on top: duty belt with holster, badge, reflective vest, apron, camera round the neck, scarf, short trousers, two rows of brass
-    // buttons, waist pouch, shoulder patches, collar and tie
-
-static vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole) {  // middle joint of a two-bone limb; clamps the target to reach
+vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole) {  // middle joint of a two-bone limb; clamps the target to reach
   vec3 d = c - a;
   float L = len(d), mx = (l1 + l2) * .999f;
   if (L > mx) {
@@ -79,15 +17,11 @@ static vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole) {  // middle joi
   return a + u * x + norm(p) * h;
 }
 // Palm direction of a relaxed hand: the thumb side turns to the front of the body.
-static vec3 restPalm(vec3 fd, vec3 front, vec3 spine, int q) {
+vec3 restPalm(vec3 fd, vec3 front, vec3 spine, int q) {
   vec3 t = norm(projPlane(front + spine * .45f, fd));
   return q ? cross(t, fd) : cross(fd, t);
 }
-struct BodyIn {
-  vec3 pelvis, up, hipR, spine, shR, anL, anR, toeL, toeR, haL, haR, look, kneeL, kneeR, elbL, elbR, upL{0, 1, 0}, upR{0, 1, 0}, pmL{0, 0, 0}, pmR{0, 0, 0};
-  float shW = .185f, girth = 1;
-};
-static Skel solveBody(BodyIn b) {
+Skel solveBody(BodyIn b) {
   Skel s;
   vec3 *j = s.j;
   j[J_PELVIS] = b.pelvis;
@@ -738,22 +672,6 @@ static void limb(Skin &sk, vec3 a, vec3 k, vec3 c, vec3 s0, vec3 s1, const LSec 
   }
   sk.tube(g, n, seg, c0, c1);
 }
-static mat4 frame(vec3 x, vec3 y, vec3 z, vec3 p, float s = 1) {
-  mat4 r;
-  r.m[0] = x.x * s;
-  r.m[1] = x.y * s;
-  r.m[2] = x.z * s;
-  r.m[4] = y.x * s;
-  r.m[5] = y.y * s;
-  r.m[6] = y.z * s;
-  r.m[8] = z.x * s;
-  r.m[9] = z.y * s;
-  r.m[10] = z.z * s;
-  r.m[12] = p.x;
-  r.m[13] = p.y;
-  r.m[14] = p.z;
-  return r;
-}
 
 // Body silhouette by height above the pelvis: half width, front depth, back depth.
 static vec3 torso(float v, bool fem) {
@@ -772,8 +690,8 @@ static vec3 torso(float v, bool fem) {
     }
   return {t[10][1], t[10][2], t[10][3]};
 }
-static int lodFor(float dist) { return dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
-static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 near, 1 middle, 2 far
+int lodFor(float dist) { return dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
+void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 near, 1 middle, 2 far
   const vec3 *j = s.j;
   static Skin sk;
   sk.mb = &m;
@@ -1471,8 +1389,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
 }
 
 // ---- the board: deck with kicks and concave, grip, graphic, trucks, wheels ----
-static const float DECK_Y = .105f, BOARD_HALF = .405f;
-static void buildBoard(MB &m, vec4 graphic) {
+void buildBoard(MB &m, vec4 graphic) {
   const int N = 26, K = 8;
   auto prof = [](float x) {
     float a = fabsf(x);
@@ -1531,41 +1448,7 @@ static void buildBoard(MB &m, vec4 graphic) {
 
 // ---- skater pose: a vector of parameters, every one eased toward a target ----
 // Feet are given on the deck: along the board, height over the grip, across toward the toes, then yaw toward the nose, pitch (toe up) and roll.
-enum PoseP {
-  P_CROUCH,
-  P_BEND,
-  P_TILT,
-  P_TWIST,
-  P_HIPTW,
-  P_SHX,
-  P_SHZ,
-  P_LX,
-  P_LY,
-  P_LZ,
-  P_LYAW,
-  P_LPIT,
-  P_LROL,
-  P_RX,
-  P_RY,
-  P_RZ,
-  P_RYAW,
-  P_RPIT,
-  P_RROL,
-  P_ALX,
-  P_ALY,
-  P_ALZ,
-  P_ARX,
-  P_ARY,
-  P_ARZ,
-  P_GRAB,
-  P_N
-};
-struct Pose {
-  float v[P_N] = {};
-  float &operator[](int i) { return v[i]; }
-  float operator[](int i) const { return v[i]; }
-};
-static Pose restPose() {
+Pose restPose() {
   Pose p;
   p[P_CROUCH] = .15f;
   p[P_BEND] = .20f;
@@ -1583,12 +1466,12 @@ static Pose restPose() {
   p[P_ARZ] = .10f;
   return p;
 }
-static float deckRise(float x) {
+float deckRise(float x) {
   float a = fabsf(x);
   return a > .245f ? powf((std::min(a, BOARD_HALF) - .245f) / .16f, 1.5f) * .062f : 0.f;
 }
 // Board frame: F toward the front (left) foot, U out of the deck, T = toe side. `body` is the up axis the rider balances around.
-static Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look, vec3 grabPt) {
+Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look, vec3 grabPt) {
   vec3 F = qrot(bq, {1, 0, 0}), U = qrot(bq, {0, 1, 0}), T = qrot(bq, {0, 0, 1});
   BodyIn b;
   vec3 top = board + U * DECK_Y;
@@ -1656,16 +1539,12 @@ static Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look,
 }
 
 // ---- walking, jogging, sprinting ----
-struct Move {
-  float phase = 0, speed = 0, dir = 0, lean = 0, acc = 0, crouch = 0;
-};  // dir: way of travel relative to the facing (strafing, backing up); lean: sideways into a turn; acc: -1 braking .. 1 setting off
-// Metres covered by one cycle of two steps. Advance phase by speed * dt * TAU / strideOf(speed) and planted feet stay where they are.
-static float strideOf(float v) {
+float strideOf(float v) {
   static const float T[][2] = {{0, 1.32f}, {1.6f, 1.32f}, {2.4f, 1.72f}, {3.9f, 2.45f}, {5.5f, 3.2f}, {7.2f, 3.9f}, {9, 4.5f}};
   return v < 1.6f ? 1.32f : curve(T, 7, v);
 }
-static vec3 shoulderAt(const BodyIn &b, int q) { return b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * .085f + b.shR * (q ? b.shW : -b.shW); }
-static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm) {
+vec3 shoulderAt(const BodyIn &b, int q) { return b.pelvis + b.spine * .36f + norm(b.spine + b.up * .5f) * .085f + b.shR * (q ? b.shW : -b.shW); }
+BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm) {
   BodyIn b;
   const bool back = fabsf(m.dir) > 1.95f;
   const float dir = back ? wrapPi(m.dir + PI) : m.dir;
@@ -1729,7 +1608,7 @@ static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm
   }
   return b;
 }
-static Skel sized(Skel k, vec3 p, float s) {
+Skel sized(Skel k, vec3 p, float s) {
   if (s != 1)
     for (auto &q : k.j) q = p + (q - p) * s;
   return k;
@@ -1737,7 +1616,7 @@ static Skel sized(Skel k, vec3 p, float s) {
 
 // ---- pedestrians ----
 // Pose from a walk phase. react throws the hands up (0..1), cheer celebrates, sit folds the legs.
-static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed) {
+Skel walkSkelImpl(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, float seatGroundY) {
   if (speed > 2.1f && !sit) {
     Move m;
     m.phase = phase;
@@ -1766,8 +1645,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   float lk = .32f * sinf(tm * .37f) + .12f * sinf(tm * 1.1f);
   b.look = norm(F + U * (-.06f + react * .05f) + R_ * (lk * (1 - st * .75f) * (1 - react)));
   if (sit) {
-    Ground g = W.ground(p.x + F.x * .5f, p.z + F.z * .5f, p.y - .05f);
-    float gy = std::max(g.y, p.y - .52f) - p.y;
+    float gy = std::max(seatGroundY, p.y - .52f) - p.y;
     b.pelvis = p + U * .115f - F * .02f;
     b.spine = norm(U + F * .22f);
     b.hipR = b.shR = R_;
@@ -1886,10 +1764,9 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   return k;
 }
 // Wardrobe: a character type first, then colours and extras that suit it.
-enum Role { RL_ANY, RL_COP, RL_WORKER, RL_TOURIST, RL_COOK, RL_NURSE, RL_DOORMAN, RL_COURIER, RL_CLERK, RL_N };
-static Look citizenLook(Rng &r);
+
 // Someone dressed for a job. Police wear a uniform of our own: dark blue, peaked cap, brass shield, blue and gold shoulder patch.
-static Look roleLook(int role, Rng &r) {
+Look roleLook(int role, Rng &r) {
   Look l = citizenLook(r);
   auto pk = [&](std::initializer_list<unsigned> c) { return rgb(c.begin()[r.i((int)c.size())]); };
   const bool man = !l.fem;
@@ -2022,7 +1899,7 @@ static vec3 worn(vec3 c) {
   const float L = dot(c, vec3{.21f, .72f, .07f});
   return lerp(vec3{1.02f, 1, .95f} * L, c, .62f) * (L > .30f ? .30f / L + (1 - .30f / L) * .6f : 1.f);
 }  // dye that has seen the wash: a street full of people stays quieter than the player and the signs
-static Look randomLook(Rng &r) {
+Look randomLook(Rng &r) {
   float k = r.f();
   Look l = k > .30f ? citizenLook(r)
                     : roleLook(k < .11f    ? RL_TOURIST
@@ -2036,7 +1913,7 @@ static Look randomLook(Rng &r) {
   for (vec3 *c : {&l.top, &l.top2, &l.pants, &l.hat, &l.bagC}) *c = worn(*c);
   return l;
 }
-static Look citizenLook(Rng &r) {
+Look citizenLook(Rng &r) {
   auto pk = [&](std::initializer_list<unsigned> c) { return rgb(c.begin()[r.i((int)c.size())]); };
   Look l;
   int sk = r.i(9);
@@ -2188,7 +2065,7 @@ static Look citizenLook(Rng &r) {
   }
   return l;
 }
-static Look skaterLook() {
+Look skaterLook() {
   Look l;
   l.hero = true;
   l.skin = rgb(0xb67f5a);
@@ -2209,41 +2086,6 @@ static Look skaterLook() {
 }
 // ---- keyframed poses -----------------------------------------------------------
 // A clip is a table of keys. The body is described in its own frame: x forward, y up, z outwards on either side; metres and radians.
-enum KeyP {
-  KP_T,
-  KP_X,
-  KP_Y,
-  KP_TILT,
-  KP_BEND,
-  KP_SIDE,
-  KP_HTW,
-  KP_STW,
-  KP_LX,
-  KP_LY,
-  KP_LZ,
-  KP_LP,
-  KP_RX,
-  KP_RY,
-  KP_RZ,
-  KP_RP,
-  KP_AX,
-  KP_AY,
-  KP_AZ,
-  KP_BX,
-  KP_BY,
-  KP_BZ,
-  KP_LOOK,
-  KP_N
-};
-struct PoseKey {
-  float v[KP_N];
-};  // time; pelvis forward and height, lean of the whole body, extra bend of the back, lean to the right, twist of hips and shoulders (right side forward);
-    // left foot x, sole y, z, toe-up pitch; right foot; left hand from its shoulder along the torso; right hand; gaze
-struct Clip {
-  const PoseKey *k;
-  int n;
-  float len() const { return k[n - 1].v[0]; }
-};
 static const PoseKey CK_JAB[] = {
     {{0, 0, .87f, .05f, .10f, 0, .15f, .25f, .16f, 0, .10f, 0, -.18f, 0, .13f, -.2f, .24f, -.06f, -.05f, .17f, -.09f, -.07f, -.02f}},
     {{.09f, .06f, .86f, .08f, .10f, 0, -.05f, -.55f, .22f, 0, .10f, 0, -.18f, 0, .13f, -.35f, .53f, .03f, -.10f, .16f, -.06f, -.08f, 0}},
@@ -2341,13 +2183,12 @@ static const PoseKey CK_SHAKE[] = {
     {{1.7f, 0, .950f, 0, .05f, 0, 0, 0, .04f, 0, .10f, 0, -.03f, 0, .11f, 0, .06f, -.50f, .06f, .06f, -.50f, .06f, -.05f}}};
 #define CLIP(a) \
   Clip { a, (int)(sizeof(a) / sizeof(a[0])) }
-static const Clip CL_JAB = CLIP(CK_JAB), CL_CROSS = CLIP(CK_CROSS), CL_HOOK = CLIP(CK_HOOK), CL_KICK = CLIP(CK_KICK), CL_BAT = CLIP(CK_BAT),
+extern const Clip CL_JAB = CLIP(CK_JAB), CL_CROSS = CLIP(CK_CROSS), CL_HOOK = CLIP(CK_HOOK), CL_KICK = CLIP(CK_KICK), CL_BAT = CLIP(CK_BAT),
                   CL_LAND = CLIP(CK_LAND), CL_ROLL = CLIP(CK_ROLL), CL_UPBACK = CLIP(CK_UPBACK), CL_UPFRONT = CLIP(CK_UPFRONT), CL_CLIMB = CLIP(CK_CLIMB),
                   CL_VAULT = CLIP(CK_VAULT), CL_COWER = CLIP(CK_COWER), CL_HANDSUP = CLIP(CK_HANDSUP), CL_FALLEN = CLIP(CK_FALLEN),
                   CL_STRETCH = CLIP(CK_STRETCH), CL_WATCH = CLIP(CK_WATCH), CL_SHAKE = CLIP(CK_SHAKE);
 #undef CLIP
-
-static PoseKey keyAt(const Clip &c, float t) {  // smooth through the keys, flat at both ends
+PoseKey keyAt(const Clip &c, float t) {  // smooth through the keys, flat at both ends
   if (t <= c.k[0].v[0]) return c.k[0];
   if (t >= c.len()) return c.k[c.n - 1];
   int i = 1;
@@ -2364,12 +2205,12 @@ static PoseKey keyAt(const Clip &c, float t) {  // smooth through the keys, flat
   }
   return o;
 }
-static PoseKey mixKey(const PoseKey &a, const PoseKey &b, float t) {
+PoseKey mixKey(const PoseKey &a, const PoseKey &b, float t) {
   PoseKey o;
   for (int i = 0; i < KP_N; i++) o.v[i] = lerp(a.v[i], b.v[i], t);
   return o;
 }
-static BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, float grip = 0) {
+BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, float grip) {
   const float *k = key.v;
   BodyIn b;
   const vec3 F = yawDir(yaw), U{0, 1, 0}, R_ = cross(F, U);
@@ -2400,24 +2241,24 @@ static BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, flo
   }
   return b;
 }
-static Skel clipSkel(vec3 p, float yaw, const Clip &c, float t, const Look &L, float grip = 0) {
+Skel clipSkel(vec3 p, float yaw, const Clip &c, float t, const Look &L, float grip) {
   return sized(solveBody(poseBody(p, yaw, keyAt(c, t), L, grip)), p, L.scale);
 }
 // Puts a hand somewhere definite. w 0..1 how much; pole: where the elbow points; palm: the way the palm faces (its length sets the grip, .11 is a fist).
-static void reachTo(BodyIn &b, int q, vec3 target, vec3 pole, float w, vec3 palm = {0, 0, 0}) {
+void reachTo(BodyIn &b, int q, vec3 target, vec3 pole, float w, vec3 palm) {
   vec3 &h = q ? b.haR : b.haL, &e = q ? b.elbR : b.elbL;
   h = lerp(h, target, w);
   e = lerp(norm(e), norm(pole), w);
   if (len(palm) > .01f && w > .5f) (q ? b.pmR : b.pmL) = palm;
 }
 // Turns a closed hand so that what it holds sticks out of the thumb side along t.
-static void gripAlong(BodyIn &b, int q, vec3 t) {
+void gripAlong(BodyIn &b, int q, vec3 t) {
   vec3 fd = norm((q ? b.haR : b.haL) - shoulderAt(b, q));
   vec3 pm = norm(cross(t, fd));
   (q ? b.pmR : b.pmL) = pm * (q ? .112f : -.112f);
 }
 // Both hands on a gun pointed along d. kick 0..1 is the recoil; small guns are held at arm's length, long ones close.
-static void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick) {
+void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick) {
   vec3 up = norm(projPlane({0, 1, 0}, d)), r = cross(d, up), ch = b.pelvis + b.spine * .36f;
   b.look = norm(lerp(b.look, d, w));
   vec3 f0 = norm(flat(d)), sr = cross(f0, vec3{0, 1, 0});
@@ -2430,10 +2271,7 @@ static void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick) {
 }
 
 // ---- working with finished skeletons ---------------------------------------------
-static const int8_t PARENT[J_N] = {-1,     J_PELVIS, J_CHEST,  J_NECK, J_HEAD, J_CHEST, J_SHL, J_ELL, J_CHEST, J_SHR, J_ELR, J_PELVIS,
-                                   J_HIPL, J_KNL,    J_PELVIS, J_HIPR, J_KNR,  J_ANL,   J_ANR, J_ANL, J_ANR,   J_HAL, J_HAR};
-// Between two poses, bone by bone, so that limbs keep their length on the way.
-static Skel blendSkel(const Skel &a, const Skel &b, float t) {
+Skel blendSkel(const Skel &a, const Skel &b, float t) {
   if (t <= 0) return a;
   if (t >= 1) return b;
   Skel o;
@@ -2448,7 +2286,7 @@ static Skel blendSkel(const Skel &a, const Skel &b, float t) {
   }
   return o;
 }
-static Skel moved(Skel k, vec3 from, float y0, vec3 to, float y1) {
+Skel moved(Skel k, vec3 from, float y0, vec3 to, float y1) {
   quat q = qaxis({0, 1, 0}, y0 - y1);
   for (auto &p : k.j) p = to + qrot(q, p - from);
   return k;

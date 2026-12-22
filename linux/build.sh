@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODE="dev"
+CLEAN=0
+CXX="${CXX:-g++}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dev) MODE="dev" ;;
+    --release) MODE="release" ;;
+    --asan) MODE="asan" ;;
+    --clean) CLEAN=1 ;;
+    --cxx)
+      shift
+      if [ "$#" -eq 0 ]; then
+        echo "ERROR: --cxx requires a compiler argument" >&2
+        exit 1
+      fi
+      CXX="$1"
+      ;;
+    --cxx=*) CXX="${1#--cxx=}" ;;
+    -h|--help)
+      echo "Usage: $0 [--dev | --release | --asan] [--clean] [--cxx <compiler>]"
+      echo "  --dev      Fast incremental dev build (-O1) [default]"
+      echo "  --release  Optimized release build (-O3)"
+      echo "  --asan     Debug build with AddressSanitizer + UBSan"
+      echo "  --clean    Clean cached object files for the selected mode before building"
+      echo "  --cxx CC   Select C++ compiler (default: g++ or \$CXX)"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1 (use --dev, --release, --asan, --clean, --cxx, or --help)" >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
+if ! command -v "$CXX" >/dev/null 2>&1; then
+  echo "ERROR: compiler '$CXX' not found in PATH" >&2
+  exit 1
+fi
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+LINUX_DIR="$ROOT_DIR/linux"
+BUILD_DIR="$LINUX_DIR/build"
+OBJ_DIR="$BUILD_DIR/obj/$MODE"
+
+if [ "$MODE" = "asan" ]; then
+  BIN_OUT="$BUILD_DIR/gridlock-asan"
+else
+  BIN_OUT="$BUILD_DIR/gridlock"
+fi
+
+if [ "$CLEAN" -eq 1 ]; then
+  rm -rf "$OBJ_DIR" "$BIN_OUT" "$BUILD_DIR/.mode-$(basename "$BIN_OUT")"
+fi
+
+mkdir -p "$OBJ_DIR" "$BUILD_DIR"
+
+COMMON_CXXFLAGS=(
+  -std=c++17
+  -fno-math-errno
+  -fno-trapping-math
+  -fPIC
+  -pthread
+  -I"$ROOT_DIR"
+  -I"$ROOT_DIR/src"
+  -I"$LINUX_DIR"
+)
+
+case "$MODE" in
+  dev)
+    OPT_FLAGS=(-O1 -g0)
+    LINK_FLAGS=()
+    MODE_LABEL="DEV (-O1)"
+    ;;
+  release)
+    OPT_FLAGS=(-O3 -DNDEBUG)
+    LINK_FLAGS=()
+    MODE_LABEL="RELEASE (-O3)"
+    ;;
+  asan)
+    OPT_FLAGS=(-O1 -g1 -fsanitize=address,undefined -fno-omit-frame-pointer)
+    LINK_FLAGS=(-fsanitize=address,undefined)
+    MODE_LABEL="ASAN+UBSAN (-O1 -g1)"
+    ;;
+esac
+
+# Invalidate object cache if compiler or flags changed
+FLAGS_STAMP="$OBJ_DIR/.flags"
+CUR_FLAGS="$("$CXX" --version | head -n 1) | ${OPT_FLAGS[*]} ${COMMON_CXXFLAGS[*]}"
+if [ ! -f "$FLAGS_STAMP" ] || [ "$(cat "$FLAGS_STAMP")" != "$CUR_FLAGS" ]; then
+  rm -f "$OBJ_DIR"/*.o "$OBJ_DIR"/*.d
+  printf '%s' "$CUR_FLAGS" > "$FLAGS_STAMP"
+fi
+
+# Collect all TUs (core, audio_dsp, world_kit, characters, vehicle_art, gridlock).
+# characters.cpp and vehicle_art.cpp are auto-included as soon as they exist in src/.
+TUS=(
+  "core:$ROOT_DIR/src/core/core.cpp"
+  "audio_dsp:$ROOT_DIR/src/audio/audio_dsp.cpp"
+  "world_kit:$ROOT_DIR/src/world/world_kit.cpp"
+)
+for pair in "characters:src/entities/characters.cpp" "vehicle_art:src/entities/vehicle_art.cpp"; do
+  name="${pair%%:*}"
+  rel="${pair#*:}"
+  if [ -f "$ROOT_DIR/$rel" ]; then
+    TUS+=("$name:$ROOT_DIR/$rel")
+  else
+    found="$(find "$ROOT_DIR/src" -maxdepth 3 -name "${name}.cpp" -print -quit)"
+    [ -n "$found" ] && TUS+=("$name:$found")
+  fi
+done
+TUS+=("gridlock:$ROOT_DIR/src/gridlock.cpp")
+
+needs_compile() {
+  local src="$1" obj="$2" dep="$3"
+  python3 - "$src" "$obj" "$dep" <<'PY'
+import os, sys
+
+src, obj, dep = sys.argv[1], sys.argv[2], sys.argv[3]
+if not os.path.exists(obj) or not os.path.exists(dep):
+    sys.exit(0)
+obj_m = os.path.getmtime(obj)
+if os.path.getmtime(src) > obj_m:
+    sys.exit(0)
+with open(dep, 'r', encoding='utf-8', errors='replace') as f:
+    text = f.read().replace('\\\n', ' ')
+colon = text.find(':')
+if colon == -1:
+    sys.exit(0)
+deps = []
+buf = []
+it = iter(text[colon + 1:])
+for ch in it:
+    if ch == '\\':
+        nxt = next(it, '')
+        if nxt == ' ':
+            buf.append(' ')
+        else:
+            buf.append('\\')
+            buf.append(nxt)
+    elif ch.isspace():
+        if buf:
+            deps.append(''.join(buf))
+            buf = []
+    else:
+        buf.append(ch)
+if buf:
+    deps.append(''.join(buf))
+for p in deps:
+    if not os.path.exists(p) or os.path.getmtime(p) > obj_m:
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+echo "==> Compiling Linux host [$MODE_LABEL] with $CXX (${#TUS[@]} TUs)..."
+PIDS=()
+NAMES=()
+OBJS=()
+REBUILT=0
+
+for entry in "${TUS[@]}"; do
+  name="${entry%%:*}"
+  src="${entry#*:}"
+  obj="$OBJ_DIR/${name}.o"
+  dep="$OBJ_DIR/${name}.d"
+  OBJS+=("$obj")
+  if needs_compile "$src" "$obj" "$dep"; then
+    echo "    [cc] $name.o"
+    "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -MMD -MF "$dep" -c "$src" -o "$obj" &
+    PIDS+=($!)
+    NAMES+=("$name")
+    REBUILT=1
+  else
+    echo "    [up-to-date] $name.o"
+  fi
+done
+
+# Assemble embedded TTF fonts (.incbin) so the Linux binary is a single portable file
+FONT_ASM="$LINUX_DIR/embedded_fonts.S"
+FONT_OBJ="$OBJ_DIR/embedded_fonts.o"
+FONT_DIR="$ROOT_DIR/android/app/src/main/assets/fonts"
+OBJS+=("$FONT_OBJ")
+NEED_FONTS=0
+if [ ! -f "$FONT_OBJ" ] || [ "$FONT_ASM" -nt "$FONT_OBJ" ]; then
+  NEED_FONTS=1
+else
+  for ttf in "$FONT_DIR"/*.ttf; do
+    if [ "$ttf" -nt "$FONT_OBJ" ]; then
+      NEED_FONTS=1
+      break
+    fi
+  done
+fi
+if [ "$NEED_FONTS" -eq 1 ]; then
+  echo "    [as] embedded_fonts.o"
+  "$CXX" -c -Wa,-I"$ROOT_DIR" "$FONT_ASM" -o "$FONT_OBJ" &
+  PIDS+=($!)
+  NAMES+=("embedded_fonts")
+  REBUILT=1
+else
+  echo "    [up-to-date] embedded_fonts.o"
+fi
+
+FAIL=0
+for idx in "${!PIDS[@]}"; do
+  if ! wait "${PIDS[$idx]}"; then
+    echo "    ERROR: Failed compiling ${NAMES[$idx]}.o" >&2
+    FAIL=1
+  fi
+done
+if [ "$FAIL" -ne 0 ]; then
+  exit 1
+fi
+
+MODE_STAMP="$BUILD_DIR/.mode-$(basename "$BIN_OUT")"
+PREV_MODE=""
+[ -f "$MODE_STAMP" ] && PREV_MODE="$(cat "$MODE_STAMP")"
+
+if [ "$REBUILT" -eq 1 ] || [ ! -f "$BIN_OUT" ] || [ "$PREV_MODE" != "$MODE" ]; then
+  echo "    [ld] $(basename "$BIN_OUT")"
+  "$CXX" \
+    "${OPT_FLAGS[@]}" \
+    "${LINK_FLAGS[@]}" \
+    -pthread \
+    "${OBJS[@]}" \
+    -o "$BIN_OUT" \
+    -ldl -lpthread -lm
+  printf '%s' "$MODE" > "$MODE_STAMP"
+  echo "==> SUCCESS [$MODE]: $BIN_OUT ($(du -h "$BIN_OUT" | cut -f1))"
+else
+  echo "==> [up-to-date] $BIN_OUT ($(du -h "$BIN_OUT" | cut -f1))"
+fi

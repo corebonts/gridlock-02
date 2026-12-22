@@ -1,0 +1,214 @@
+#pragma once
+#include "core/core.h"
+
+// ============================================================================
+//  6. CHARACTERS
+//     Public types, constants, pose clips and function prototypes.
+//     Heavy procedural mesh lofting lives in src/entities/characters.cpp.
+// ============================================================================
+
+enum Joint {
+  J_PELVIS,
+  J_CHEST,
+  J_NECK,
+  J_HEAD,
+  J_LOOK,
+  J_SHL,
+  J_ELL,
+  J_HAL,
+  J_SHR,
+  J_ELR,
+  J_HAR,
+  J_HIPL,
+  J_KNL,
+  J_ANL,
+  J_HIPR,
+  J_KNR,
+  J_ANR,
+  J_TOEL,
+  J_TOER,
+  J_SOL,
+  J_SOR,
+  J_PML,
+  J_PMR,
+  J_N
+};  // SO: sole under the ankle. PM: a point off the palm; the further out, the tighter the grip
+struct Skel {
+  vec3 j[J_N];
+};
+inline constexpr float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
+inline constexpr float DECK_Y = .105f, BOARD_HALF = .405f;
+
+struct Look {
+  vec3 skin, top, pants, shoe, hair, hat;
+  int hatT = 0, topT = 0, hairT = 0, bag = 0;
+  float baggy = 1, scale = 1, bulk = 1;
+  vec3 bagC{.2f, .2f, .22f};
+  vec3 top2{.80f, .78f, .72f}, sole{.86f, .84f, .78f}, trim{.8f, .8f, .8f};
+  float belly = 0;
+  int shoeT = 0, beard = 0, hold = 0;
+  int wear = 0;
+  bool longS = false, fem = false, skirt = false, stripes = false, open = false, glasses = false, phones = false, capBack = false, hero = false;
+};  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
+    // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
+    // bun   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
+enum Wear {
+  WR_BELT = 1,
+  WR_BADGE = 2,
+  WR_VEST = 4,
+  WR_APRON = 8,
+  WR_CAMERA = 16,
+  WR_SCARF = 32,
+  WR_SHORTS = 64,
+  WR_BRASS = 128,
+  WR_POUCH = 256,
+  WR_PATCH = 512,
+  WR_TIE = 1024
+};  // Look::wear, extras worn on top: duty belt with holster, badge, reflective vest, apron, camera round the neck, scarf, short trousers, two rows of brass
+    // buttons, waist pouch, shoulder patches, collar and tie
+
+struct BodyIn {
+  vec3 pelvis, up, hipR, spine, shR, anL, anR, toeL, toeR, haL, haR, look, kneeL, kneeR, elbL, elbR, upL{0, 1, 0}, upR{0, 1, 0}, pmL{0, 0, 0}, pmR{0, 0, 0};
+  float shW = .185f, girth = 1;
+};
+
+enum PoseP {
+  P_CROUCH,
+  P_BEND,
+  P_TILT,
+  P_TWIST,
+  P_HIPTW,
+  P_SHX,
+  P_SHZ,
+  P_LX,
+  P_LY,
+  P_LZ,
+  P_LYAW,
+  P_LPIT,
+  P_LROL,
+  P_RX,
+  P_RY,
+  P_RZ,
+  P_RYAW,
+  P_RPIT,
+  P_RROL,
+  P_ALX,
+  P_ALY,
+  P_ALZ,
+  P_ARX,
+  P_ARY,
+  P_ARZ,
+  P_GRAB,
+  P_N
+};
+struct Pose {
+  float v[P_N] = {};
+  float &operator[](int i) { return v[i]; }
+  float operator[](int i) const { return v[i]; }
+};
+
+struct Move {
+  float phase = 0, speed = 0, dir = 0, lean = 0, acc = 0, crouch = 0;
+};  // dir: way of travel relative to the facing (strafing, backing up); lean: sideways into a turn; acc: -1 braking .. 1 setting off
+// Metres covered by one cycle of two steps. Advance phase by speed * dt * TAU / strideOf(speed) and planted feet stay where they are.
+
+enum Role { RL_ANY, RL_COP, RL_WORKER, RL_TOURIST, RL_COOK, RL_NURSE, RL_DOORMAN, RL_COURIER, RL_CLERK, RL_N };
+
+enum KeyP {
+  KP_T,
+  KP_X,
+  KP_Y,
+  KP_TILT,
+  KP_BEND,
+  KP_SIDE,
+  KP_HTW,
+  KP_STW,
+  KP_LX,
+  KP_LY,
+  KP_LZ,
+  KP_LP,
+  KP_RX,
+  KP_RY,
+  KP_RZ,
+  KP_RP,
+  KP_AX,
+  KP_AY,
+  KP_AZ,
+  KP_BX,
+  KP_BY,
+  KP_BZ,
+  KP_LOOK,
+  KP_N
+};
+struct PoseKey {
+  float v[KP_N];
+};  // time; pelvis forward and height, lean of the whole body, extra bend of the back, lean to the right, twist of hips and shoulders (right side forward);
+    // left foot x, sole y, z, toe-up pitch; right foot; left hand from its shoulder along the torso; right hand; gaze
+struct Clip {
+  const PoseKey *k;
+  int n;
+  float len() const { return k[n - 1].v[0]; }
+};
+
+inline constexpr int8_t PARENT[J_N] = {-1,     J_PELVIS, J_CHEST,  J_NECK, J_HEAD, J_CHEST, J_SHL, J_ELL, J_CHEST, J_SHR, J_ELR, J_PELVIS,
+                                   J_HIPL, J_KNL,    J_PELVIS, J_HIPR, J_KNR,  J_ANL,   J_ANR, J_ANL, J_ANR,   J_HAL, J_HAR};
+
+extern const Clip CL_JAB, CL_CROSS, CL_HOOK, CL_KICK, CL_BAT,
+                  CL_LAND, CL_ROLL, CL_UPBACK, CL_UPFRONT, CL_CLIMB,
+                  CL_VAULT, CL_COWER, CL_HANDSUP, CL_FALLEN,
+                  CL_STRETCH, CL_WATCH, CL_SHAKE;
+
+vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole);
+vec3 restPalm(vec3 fd, vec3 front, vec3 spine, int q);
+Skel solveBody(BodyIn b);
+int lodFor(float dist);
+void drawPerson(MB &m, const Skel &s, const Look &L, int lod);
+void buildBoard(MB &m, vec4 graphic);
+Pose restPose();
+float deckRise(float x);
+Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look, vec3 grabPt);
+float strideOf(float v);
+vec3 shoulderAt(const BodyIn &b, int q);
+BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm);
+Skel sized(Skel k, vec3 p, float s);
+Skel walkSkelImpl(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, float seatGroundY);
+Look citizenLook(Rng &r);
+Look roleLook(int role, Rng &r);
+Look randomLook(Rng &r);
+Look skaterLook();
+PoseKey keyAt(const Clip &c, float t);
+PoseKey mixKey(const PoseKey &a, const PoseKey &b, float t);
+BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, float grip = 0);
+Skel clipSkel(vec3 p, float yaw, const Clip &c, float t, const Look &L, float grip = 0);
+void reachTo(BodyIn &b, int q, vec3 target, vec3 pole, float w, vec3 palm = {0, 0, 0});
+void gripAlong(BodyIn &b, int q, vec3 t);
+void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick);
+Skel blendSkel(const Skel &a, const Skel &b, float t);
+Skel moved(Skel k, vec3 from, float y0, vec3 to, float y1);
+inline mat4 frame(vec3 x, vec3 y, vec3 z, vec3 p, float s = 1) {
+  mat4 r;
+  r.m[0] = x.x * s;
+  r.m[1] = x.y * s;
+  r.m[2] = x.z * s;
+  r.m[4] = y.x * s;
+  r.m[5] = y.y * s;
+  r.m[6] = y.z * s;
+  r.m[8] = z.x * s;
+  r.m[9] = z.y * s;
+  r.m[10] = z.z * s;
+  r.m[12] = p.x;
+  r.m[13] = p.y;
+  r.m[14] = p.z;
+  return r;
+}
+
+#ifndef CHAR_NO_WORLD
+inline Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed) {
+  float gy = -1e9f;
+  if (sit) {
+    vec3 F = yawDir(yaw);
+    gy = W.ground(p.x + F.x * .5f, p.z + F.z * .5f, p.y - .05f).y;
+  }
+  return walkSkelImpl(p, yaw, phase, speed, react, cheer, sit, L, seed, gy);
+}
+#endif

@@ -14,7 +14,11 @@
 #include <vector>
 
 #include "core/math.inl"
+#if defined(__ANDROID__)
 #include "android/jni/compat_audio.h"
+#elif defined(__linux__)
+#include "linux/compat_audio.h"
+#endif
 
 // ============================================================================
 //  8. AUDIO DSP — declarations shared between audio_dsp.cpp and audio.inl
@@ -306,7 +310,7 @@ struct Mixer {
   Radio radio;
   std::atomic<bool> music{true};
   std::atomic<int> station{0};
-  AndroidAudioOut<Mixer> audioOut;
+  PlatformAudioOut<Mixer> audioOut;
   std::vector<Wave> bank[SX_N];
   std::atomic<bool> up[SX_N] = {}, songUp{false}, talkUp{false};
   Wave song, babble[4];

@@ -1,12 +1,16 @@
 #pragma once
 
-#ifndef __ANDROID__
-#error "This build targets Android (ARM64 OpenGL ES 3.2)."
-#endif
-
+#if defined(__ANDROID__)
 #include "android/jni/compat_gl.h"
 #include "android/jni/compat_cg.h"
 #include "android/jni/compat_audio.h"
+#elif defined(__linux__)
+#include "linux/compat_gl.h"
+#include "android/jni/compat_cg.h"
+#include "linux/compat_audio.h"
+#else
+#error "This build targets Android or Linux (OpenGL ES 3.2)."
+#endif
 
 #include <dlfcn.h>
 #include <fcntl.h>

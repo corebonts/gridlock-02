@@ -1,7 +1,9 @@
 #pragma once
 
+#ifdef __ANDROID__
 #include <android/asset_manager.h>
 #include <android/log.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -131,6 +133,7 @@ struct FontBank {
   bool initialized = false;
   std::mutex mu;
 
+#ifdef __ANDROID__
   static bool loadAsset(AAssetManager *mgr, const char *path, std::vector<uint8_t> &out) {
     if (!mgr) return false;
     AAsset *a = AAssetManager_open(mgr, path, AASSET_MODE_BUFFER);
@@ -143,6 +146,7 @@ struct FontBank {
     AAsset_close(a);
     return !out.empty();
   }
+#endif
 
   static bool loadFile(const char *path, std::vector<uint8_t> &out) {
     FILE *f = fopen(path, "rb");
@@ -158,6 +162,23 @@ struct FontBank {
     return !out.empty();
   }
 
+  void finalizeFace(int i, bool ok) {
+    FontFaceData &d = faces[i];
+    if (ok && stbtt_InitFont(&d.info, d.bytes.data(), stbtt_GetFontOffsetForIndex(d.bytes.data(), 0))) {
+      d.loaded = true;
+      int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+      int gh = stbtt_FindGlyphIndex(&d.info, 'H');
+      if (gh && stbtt_GetGlyphBox(&d.info, gh, &x0, &y0, &x1, &y1) && y1 > 0) {
+        float sc = stbtt_ScaleForPixelHeight(&d.info, 1.0f);
+        d.capRatio = (float)y1 * sc;
+      }
+      __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Loaded font slot %d (%zu bytes, capRatio=%.3f)", i, d.bytes.size(), d.capRatio);
+    } else {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Failed to load font slot %d", i);
+    }
+  }
+
+#ifdef __ANDROID__
   void init(AAssetManager *mgr) {
     std::lock_guard<std::mutex> lk(mu);
     if (initialized) return;
@@ -178,24 +199,62 @@ struct FontBank {
       FontFaceData &d = faces[i];
       bool ok = loadAsset(mgr, assetPaths[i], d.bytes);
       for (int k = 0; !ok && k < 3; k++) ok = loadFile(fallbackPaths[i][k], d.bytes);
-      if (ok && stbtt_InitFont(&d.info, d.bytes.data(), stbtt_GetFontOffsetForIndex(d.bytes.data(), 0))) {
-        d.loaded = true;
-        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-        int gh = stbtt_FindGlyphIndex(&d.info, 'H');
-        if (gh && stbtt_GetGlyphBox(&d.info, gh, &x0, &y0, &x1, &y1) && y1 > 0) {
-          float sc = stbtt_ScaleForPixelHeight(&d.info, 1.0f);
-          d.capRatio = (float)y1 * sc;
-        }
-        __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Loaded font slot %d (%zu bytes, capRatio=%.3f)", i, d.bytes.size(), d.capRatio);
-      } else {
-        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Failed to load font slot %d", i);
+      finalizeFace(i, ok);
+    }
+    initialized = true;
+  }
+#else
+  void initFromMemory(const uint8_t *const ptrs[F_SLOT_N], const size_t sizes[F_SLOT_N]) {
+    std::lock_guard<std::mutex> lk(mu);
+    if (initialized) return;
+    for (int i = 0; i < F_SLOT_N; i++) {
+      FontFaceData &d = faces[i];
+      bool ok = false;
+      if (ptrs && sizes && ptrs[i] && sizes[i] > 0) {
+        d.bytes.assign(ptrs[i], ptrs[i] + sizes[i]);
+        ok = true;
       }
+      finalizeFace(i, ok);
     }
     initialized = true;
   }
 
+  void initFromDir(const char *fontsDir) {
+    std::lock_guard<std::mutex> lk(mu);
+    if (initialized) return;
+    static const char *names[F_SLOT_N] = {
+        "sans_black.ttf",
+        "sans_bold.ttf",
+        "serif_bold.ttf",
+        "mono_bold.ttf",
+    };
+    static const char *fallbackPaths[F_SLOT_N][3] = {
+        {"/usr/share/fonts/truetype/lato/Lato-Black.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf"},
+        {"/usr/share/fonts/truetype/lato/Lato-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf"},
+        {"/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/dejavu-serif-fonts/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"},
+        {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf"},
+    };
+
+    for (int i = 0; i < F_SLOT_N; i++) {
+      FontFaceData &d = faces[i];
+      bool ok = false;
+      if (fontsDir && fontsDir[0]) {
+        std::string p = std::string(fontsDir) + "/" + names[i];
+        ok = loadFile(p.c_str(), d.bytes);
+      }
+      for (int k = 0; !ok && k < 3; k++) ok = loadFile(fallbackPaths[i][k], d.bytes);
+      finalizeFace(i, ok);
+    }
+    initialized = true;
+  }
+#endif
+
   const FontFaceData *pick(const std::string &name, float &scaleX, float &shear) {
+#ifdef __ANDROID__
     if (!initialized) init(nullptr);
+#else
+    if (!initialized) initFromDir(nullptr);
+#endif
     scaleX = 1.0f;
     shear = 0.0f;
     int slot = F_SANS_BOLD;

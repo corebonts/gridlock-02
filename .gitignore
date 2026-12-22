@@ -1,4 +1,5 @@
 android/build/
+linux/build/
 *.apk
 *.keystore
 *.o

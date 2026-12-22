@@ -133,3 +133,6 @@ struct AndroidAudioOut {
     }
   }
 };
+
+template <typename MixerT>
+using PlatformAudioOut = AndroidAudioOut<MixerT>;

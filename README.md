@@ -11,7 +11,7 @@ New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Mid
 
 GRIDLOCK '02 was originally created as a single-file C++ game for [Bijan Bowen](https://www.youtube.com/@Bijanbowen)’s Claude Opus 5.6 test ([upstream](https://github.com/OminousIndustries/gridlock-02)). It procedurally generates the streets, landmarks, vehicles, people, sound effects, and music at startup.
 
-This fork targets **Android (ARM64 OpenGL ES 3.2 + AAudio)** natively and splits the source into modular files under [`src/`](src/) for ongoing feature development.
+This fork targets **Android (ARM64 OpenGL ES 3.2 + AAudio)** and **Linux (headed SDL2 + headless Mesa EGL OpenGL ES 3.2)** natively, splitting the source into modular files under [`src/`](src/) for ongoing feature development. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for bundled font and library licenses.
 
 ## Download APK
 
@@ -33,7 +33,7 @@ Grab the latest pre-built ARM64 APK directly from GitHub Releases (automatically
 
 ## Source Layout
 
-The game is organized into modular files under [`src/`](src/) compiled as **4 parallel cached translation units** (`core.o`, `audio_dsp.o`, `world_kit.o`, and `gridlock.o`) with automatic header-dependency tracking:
+The game is organized into modular files under [`src/`](src/) compiled as **6 parallel cached translation units** (`core.o`, `audio_dsp.o`, `world_kit.o`, `characters.o`, `vehicle_art.o`, and `gridlock.o`) with automatic `-MMD -MF` header-dependency tracking:
 
 ```text
 src/
@@ -41,7 +41,9 @@ src/
   core/                 # core.h/core.cpp + math, GLES 3.2 renderer/shaders, signage, road map
   world/                # world_kit.h/world_kit.cpp (cached TU: props, blocks, landmarks, bridge/NJ)
                         # + world_types.h, world_stream.inl (tile streaming & EventBus)
-  entities/             # procedural characters, vehicle meshes, garage, effects
+  entities/             # characters.h/characters.cpp (cached TU: skeletons, outfits, clips)
+                        # vehicle_types.h/vehicle_art.cpp (cached TU: procedural car & bike meshes)
+                        # + vehicles.inl (garage, hero, fx, ragdoll)
   audio/                # audio_dsp.h/audio_dsp.cpp (cached TU: SFX, synth, radio, mixer)
                         # + audio.inl (game audio hooks & Ears)
   gameplay/             # driving/crash/bikes, AI drivers, street life, police, skating,
@@ -52,9 +54,16 @@ android/
   jni/                  # Android EGL/JNI host, Touch OSD, GLES/CG/AAudio compat layers
   app/                  # Java Activity, manifest, launcher icons, bundled fonts
   build.sh / deploy.sh  # Parallel incremental AOT/dev build and adb deploy scripts
+linux/
+  compat_gl.h           # Dynamic GLES 3.2 / EGL loader (zero -dev packages required)
+  compat_audio.h        # Dynamic SDL2 float audio driver + offline headless mixer pump
+  linux_main.cpp        # Unified headed (SDL2) + headless (Mesa EGL Pbuffer) host & smoke test
+  build.sh              # Parallel incremental dev/release/ASan+UBSan Linux build script
 ```
 
-## Build & Deploy (AOT)
+## Build & Deploy
+
+### Android (AOT)
 
 Requires Android SDK (`build-tools;36.0.0`, `platforms;android-36`, `ndk;28.2.13676358`), JDK 11+, Python 3, and `adb`.
 
@@ -67,6 +76,25 @@ Requires Android SDK (`build-tools;36.0.0`, `platforms;android-36`, `ndk;28.2.13
 ```
 
 Progress is saved in `Android/data/com.gridlock02.app/files/save/save.txt`.
+
+### Linux (Headed & Headless / ASan)
+
+Requires only `g++` (or `clang++`) and Python 3 to build — **no `-dev` packages needed** (loads `libEGL.so.1` and `libSDL2-2.0.so.0` dynamically at runtime). The 4 bundled fonts are embedded directly into the executable, making `linux/build/gridlock` a **single-file portable binary**.
+
+```sh
+./linux/build.sh             # Fast incremental dev build (-O1) -> linux/build/gridlock
+./linux/build.sh --release   # Optimized single-file Linux build (-O3)
+./linux/build.sh --asan      # AddressSanitizer + UBSan build -> linux/build/gridlock-asan
+
+# Headed desktop play (Wayland/X11 via SDL2 + OpenGL ES 3.2; lower --scale for integrated GPUs)
+./linux/build/gridlock --width 960 --height 540 --scale 0.6
+
+# Headless Mesa EGL smoke test (no display needed) + optional screenshot
+./linux/build/gridlock --headless --smoke-test --screenshot /tmp/frame.ppm
+./linux/build/gridlock-asan --headless --smoke-test
+```
+
+Progress is saved in `~/.local/share/gridlock-02/save.txt`.
 
 ## Controls
 

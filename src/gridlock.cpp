@@ -12,7 +12,7 @@
 #include "core/core.h"
 
 #include "world/world.inl"
-#include "entities/characters.inl"
+#include "entities/characters.h"
 #include "entities/vehicles.inl"
 #include "audio/audio.inl"
 #include "gameplay/driving.inl"
@@ -33,5 +33,9 @@
 #include "app/game_loop.inl"
 
 #ifndef GAME_TEST
+#if defined(__ANDROID__)
 #include "android/jni/android_main.cpp"
+#elif defined(__linux__)
+#include "linux/linux_main.cpp"
+#endif
 #endif

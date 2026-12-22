@@ -18,6 +18,8 @@
 #include <thread>
 #include <vector>
 
+#include "touch_osd.h"
+
 namespace android_host {
 
 static JavaVM *gJvm = nullptr;
@@ -118,6 +120,14 @@ struct InputState {
   bool ptrMoved = false, ptrPress = false, ptrClick = false;
   bool anyPressed = false;
   bool usingGamepad = false;
+  bool hideOsdRequested = false;
+
+  struct TouchEv {
+    int id, action;
+    float nx, ny;
+  };
+  std::vector<TouchEv> touchQueue;
+  uint32_t prevOsdMask = 0;
 
   // One-shot pulse queue for instant actions (weapon cycle, map, pause, etc.)
   std::vector<int> pulses;
@@ -243,6 +253,7 @@ struct Engine {
 
   Pacer pace;
   InputState inp;
+  TouchOsd osd;
 
   void initEGL() {
     display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -358,8 +369,9 @@ struct Engine {
     float rLx, rLy, rRx, rRy, rLt, rRt, hX, hY;
     float mx, my, wh;
     float px, py;
-    bool pMoved, pPress, pClick, any, useGp;
+    bool pMoved, pPress, pClick, any, useGp, hideOsd;
     std::vector<int> pulses;
+    std::vector<InputState::TouchEv> touches;
 
     {
       std::lock_guard<std::mutex> lk(inp.mu);
@@ -388,7 +400,21 @@ struct Engine {
       any = inp.anyPressed;
       inp.anyPressed = false;
       useGp = inp.usingGamepad;
+      hideOsd = inp.hideOsdRequested;
+      inp.hideOsdRequested = false;
       pulses.swap(inp.pulses);
+      touches.swap(inp.touchQueue);
+    }
+
+    // Update Touch OSD layout & process multi-touch events
+    const float canvasH = 720.f;
+    const float canvasW = canvasH * pw / std::max(1, ph);
+    osd.rebuildLayout(canvasW, canvasH, game.mode, hero.mode, hero.veh, hero.weapon);
+    if (hideOsd) osd.hide();
+    if (game.mode == Game::PLAY || game.mode == Game::REPLAY) {
+      for (const auto &te : touches) osd.onTouch(te.id, te.action, te.nx, te.ny, canvasW, canvasH, game.mode);
+    } else if (!osd.fingers.empty()) {
+      osd.resetTouches();
     }
 
     // Fold D-pad hat into gpDown slots
@@ -415,9 +441,20 @@ struct Engine {
       return gp[idx] && !inp.prevGp[idx];
     };
 
+    // Merge Touch OSD virtual stick, triggers, and camera look when OSD is visible
+    if (osd.visible && (game.mode == Game::PLAY || game.mode == Game::REPLAY)) {
+      if (fabsf(osd.lx) > fabsf(lx)) lx = osd.lx;
+      if (fabsf(osd.ly) > fabsf(ly)) ly = osd.ly;
+      if (osd.isDown(OSD_RT)) rt = 1.0f;
+      if (osd.isDown(OSD_LT)) lt = 1.0f;
+      mx += osd.lookDx;
+      my += osd.lookDy;
+      osd.lookDx = osd.lookDy = 0;
+    }
+
     Input &in = game.in;
     gGamepadActive = useGp;
-    in.gamepad = useGp;
+    in.gamepad = useGp || osd.visible;
     in.lx = lx;
     in.ly = ly;
     in.rx = rx;
@@ -632,6 +669,95 @@ struct Engine {
       }
     }
 
+    // 3. Touch OSD virtual buttons (merged cleanly alongside gamepad/KB)
+    if (osd.visible && (game.mode == Game::PLAY || game.mode == Game::REPLAY)) {
+      auto oOn = [&](int id) -> bool { return osd.isDown(id); };
+      auto oHit = [&](int id) -> bool { return ((osd.heldMask & (1u << id)) != 0) && ((inp.prevOsdMask & (1u << id)) == 0); };
+
+      if (inReplay) {
+        if (oOn(OSD_REP_BACK)) nextDown[K_PAUSE] = true;
+        if (oHit(OSD_REP_ANGLE)) extraHits.push_back(K_CAM);
+      } else {
+        if (oOn(OSD_PAUSE)) nextDown[K_PAUSE] = true;
+        if (oOn(OSD_MAP)) nextDown[K_METHOD] = true;
+        if (oHit(OSD_CAM)) extraHits.push_back(K_CAM);
+        if (oHit(OSD_REPLAY)) extraHits.push_back(K_REPLAY);
+        if (oOn(OSD_A)) nextDown[K_OLLIE] = true;
+        if (oHit(OSD_UTIL)) {
+          if (missions.failed >= 0)
+            extraHits.push_back(K_T);
+          else if (hero.mode == PM_FOOT)
+            cycleWeapon(+1, extraHits);
+          else if (inCar || onBike)
+            extraHits.push_back(K_MUSIC);
+          else
+            extraHits.push_back(K_RESET);
+        }
+
+        if (onBoard) {
+          if (oOn(OSD_RB)) nextDown[K_MANUAL] = true;
+          if (oOn(OSD_Y)) nextDown[player.nearVeh >= 0 ? K_ENTER : K_BOARD] = true;
+          if (inAirBoard) {
+            if (oOn(OSD_LT)) {
+              if (oOn(OSD_X))
+                nextDown[K_TRE] = true;
+              else if (oOn(OSD_B))
+                nextDown[K_HARD] = true;
+              else
+                nextDown[K_INDY] = true;
+            } else if (oOn(OSD_RT)) {
+              if (oOn(OSD_X))
+                nextDown[K_IMP] = true;
+              else
+                nextDown[K_METHOD] = true;
+            } else {
+              if (oOn(OSD_X)) nextDown[K_KICK] = true;
+              if (oOn(OSD_B)) nextDown[K_HEEL] = true;
+              if (oOn(OSD_LB)) nextDown[K_SHOVE] = true;
+            }
+          } else {
+            if (oOn(OSD_LB)) nextDown[K_ACT] = true;
+            if (oOn(OSD_X)) nextDown[K_KICK] = true;
+            if (oOn(OSD_B)) nextDown[K_HEEL] = true;
+          }
+        } else if (inCar || onBike) {
+          if (oOn(OSD_Y)) nextDown[K_ENTER] = true;
+          if (oOn(OSD_LB)) nextDown[K_V] = true;
+          if (inCar) {
+            if (oOn(OSD_RB) || oOn(OSD_B)) nextDown[K_HORN] = true;
+            if (oOn(OSD_X)) nextDown[K_ACT] = true;
+          } else {
+            if (oOn(OSD_RB)) nextDown[K_MANUAL] = true;
+            if (inAirBike) {
+              if (oOn(OSD_X)) nextDown[K_KICK] = true;
+              if (oOn(OSD_B)) nextDown[K_HEEL] = true;
+              if (oOn(OSD_LB)) nextDown[K_SHOVE] = true;
+            } else {
+              if (oOn(OSD_B)) nextDown[K_HORN] = true;
+              if (oOn(OSD_X)) nextDown[K_ACT] = true;
+            }
+          }
+        } else {
+          // On Foot / Swim
+          if (oOn(OSD_Y)) nextDown[K_ENTER] = true;
+          if (oOn(OSD_LB)) nextDown[K_BOARD] = true;
+          if (oOn(OSD_RB)) nextDown[K_ACT] = true;
+          if (oOn(OSD_B)) nextDown[K_X] = true;
+          if (oOn(OSD_X)) nextDown[K_KICK] = true;
+          if (oOn(OSD_LT)) {
+            nextDown[K_AIM] = true;
+            nextDown[K_Q] = true;
+          }
+          if (oOn(OSD_RT)) nextDown[K_FIRE] = true;
+          // Auto-sprint when left stick pushed near full deflection on foot
+          if (osd.stickActive && hypotf(osd.lx, osd.ly) > 0.90f && !oOn(OSD_LT)) nextDown[K_MANUAL] = true;
+        }
+      }
+      inp.prevOsdMask = osd.heldMask;
+    } else {
+      inp.prevOsdMask = 0;
+    }
+
     // Apply transitions -> in.down & in.hit
     for (int k = 0; k < K_COUNT; k++) {
       if (nextDown[k] && !inp.prevKey[k]) {
@@ -691,6 +817,10 @@ struct Engine {
 
       if (!initialized) {
         gGlesCaps.init();
+        gDrawTouchOsd = [this](float dt_) {
+          osd.draw(dt_, game.mode);
+          gTouchOsdAlpha = osd.alpha;
+        };
         saves.open(Saves::folder());
         game.init([this](float k) { showLoading(k * 0.92f); });
         game.warm(0, pw, ph, scale, [this](float k) { showLoading(0.92f + 0.08f * k); });
@@ -935,6 +1065,7 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeKey(JNIEnv *, 
   if (down) st.anyPressed = true;
   if (isGamepad) {
     st.usingGamepad = true;
+    if (down) st.hideOsdRequested = true;
     int slot = -1;
     switch (keyCode) {
       case AKEYCODE_BUTTON_A: slot = android_host::ASRC_GP_A; break;
@@ -958,7 +1089,10 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeKey(JNIEnv *, 
     }
     if (slot >= 0) st.gpDown[slot - android_host::ASRC_GP_BASE] = (down != JNI_FALSE);
   } else {
-    if (keyCode != AKEYCODE_ESCAPE) st.usingGamepad = false;
+    if (keyCode != AKEYCODE_ESCAPE) {
+      st.usingGamepad = false;
+      if (down) st.hideOsdRequested = true;
+    }
     if (keyCode >= 0 && keyCode < 256) st.kbDown[keyCode] = (down != JNI_FALSE);
   }
 }
@@ -978,8 +1112,17 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeGamepadAxes(
   if (fabsf(lx) > 0.25f || fabsf(ly) > 0.25f || fabsf(rx) > 0.25f || fabsf(ry) > 0.25f || lt > 0.25f || rt > 0.25f ||
       fabsf(hatX) > 0.5f || fabsf(hatY) > 0.5f) {
     st.usingGamepad = true;
+    st.hideOsdRequested = true;
     st.anyPressed = true;
   }
+}
+
+JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeTouch(
+    JNIEnv *, jobject, jint pointerId, jint action, jfloat nx, jfloat ny) {
+  auto &st = android_host::gEngine.inp;
+  std::lock_guard<std::mutex> lk(st.mu);
+  st.touchQueue.push_back({pointerId, action, nx, ny});
+  if (action == 0) st.anyPressed = true;
 }
 
 JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativePointer(

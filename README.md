@@ -52,6 +52,7 @@ This fork adds a native ARM64 Android port compiled AOT with Android NDK Clang (
 
 - **Native OpenGL ES 3.2 renderer** with full shaders, cascaded shadows, planar puddle reflections, SSAO, bloom, and dynamic resolution scaling.
 - **Gamepad-first UX**: Auto-detects connected controllers and dynamically switches all HUD keycaps, mission hints, control sheets, and menu prompts between gamepad and keyboard/mouse.
+- **Auto-show/hide Touch OSD**: Touching the screen during gameplay smoothly reveals a multi-touch virtual gamepad (floating left thumbstick, drag-to-look camera, and context-aware action buttons for on-foot, vehicles, BMX, skateboard, and replay); pressing any gamepad button or moving a stick immediately hides it.
 - **Trigger-only throttle & brake**: On gamepad, `RT` / `LT` exclusively handle acceleration/push and braking/reversing on cars, motorcycles, BMX, and skateboards, keeping Left Stick Y free for wheelie/manual balance and air flips.
 - **Performance options** (in **Options**, saved to `save.txt`):
   - **Show FPS**: Live FPS, frame time (`ms`), and dynamic render scale overlay.

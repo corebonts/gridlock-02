@@ -400,6 +400,8 @@ struct Input {
   float lt = 0, rt = 0;  // gamepad triggers (0..1)
 };  // mx, my: mouse travel since the last tick, points
 static bool gGamepadActive = false;
+static float gTouchOsdAlpha = 0.f;
+static std::function<void(float)> gDrawTouchOsd;
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
 
@@ -70402,7 +70404,7 @@ struct Hud {
     if (k == "SHIFT") return foot ? "L3" : "RB";
     if (k == "F") return "Y";
     if (k == "G") return board ? "Y" : "LB";
-    if (k == "E") return board ? "LB" : "RB";
+    if (k == "E") return board ? "LB" : hero.riding() ? "X" : "RB";
     if (k == "Q") return "LT";
     if (k == "X") return "B";
     if (k == "V") return "R3";
@@ -71539,7 +71541,7 @@ struct Hud {
     }
     // from the foot of the screen upwards
     float yb = H - 14;
-    bool strips = (playT < 240 || modeT < 20 || stillT > 6) && !over;
+    bool strips = (playT < 240 || modeT < 20 || stillT > 6) && !over && gTouchOsdAlpha < .25f;
     stripA = damp(stripA, strips ? 1.f : 0.f, 6, dt);
     const float side = 28 + 168 + 14, dialSide = dialA > .5f ? side + (s.mode == PM_CAR ? 58 : 0) : 28;
     float x0 = side, x1 = ink.W - dialSide;
@@ -73706,10 +73708,11 @@ struct Front {
     }
     if (tape) hud.tape(replay, dt);
     if (!play && !tape) draw(s, dt);
+    if (gDrawTouchOsd) gDrawTouchOsd(dt);
     if (showFps && fpsNow > .5f) {
       std::string txt = fmt("%3.0f FPS  %4.1fms", fpsNow, frameMsNow);
       if (R.scale < .99f) txt += fmt("  %.0f%%", R.scale * 100.f);
-      const float w = ink.width(FN_TAPE, 15, txt) + 22, x = (ink.W - w) * .5f, y = 14;
+      const float w = ink.width(FN_TAPE, 15, txt) + 22, x = (ink.W - w) * .5f, y = gTouchOsdAlpha > .25f ? 58.f : 14.f;
       unsigned col = fpsNow >= 55 ? Ink::GO : fpsNow >= 36 ? Ink::CAB : Ink::STOP;
       ink.plate(x, y, w, 28, .78f, 7);
       ink.text(FN_TAPE, 15, x + w * .5f, y + 14.5f, C(col), txt, 0, Hud::ol(1.6f));

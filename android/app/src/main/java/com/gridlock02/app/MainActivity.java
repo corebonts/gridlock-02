@@ -36,6 +36,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private native void nativeKey(int keyCode, boolean down, boolean isGamepad);
     private native void nativeGamepadAxes(float lx, float ly, float rx, float ry, float lt, float rt, float hatX, float hatY);
     private native void nativePointer(float nx, float ny, boolean pressed, boolean clicked, float dx, float dy, float wheel);
+    private native void nativeTouch(int pointerId, int action, float nx, float ny);
     private native void nativeMouseButton(int button, boolean down);
 
     @Override
@@ -265,22 +266,42 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     public boolean onTouchEvent(MotionEvent ev) {
         float w = Math.max(1f, surfaceView.getWidth());
         float h = Math.max(1f, surfaceView.getHeight());
+        int act = ev.getActionMasked();
+        int idx = ev.getActionIndex();
+
+        // Forward full multi-touch events to the native Touch OSD
+        if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
+            int pid = ev.getPointerId(idx);
+            nativeTouch(pid, 0, ev.getX(idx) / w, ev.getY(idx) / h);
+        } else if (act == MotionEvent.ACTION_MOVE) {
+            int count = ev.getPointerCount();
+            for (int i = 0; i < count; i++) {
+                nativeTouch(ev.getPointerId(i), 1, ev.getX(i) / w, ev.getY(i) / h);
+            }
+        } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP) {
+            int pid = ev.getPointerId(idx);
+            nativeTouch(pid, 2, ev.getX(idx) / w, ev.getY(idx) / h);
+        } else if (act == MotionEvent.ACTION_CANCEL) {
+            int count = ev.getPointerCount();
+            for (int i = 0; i < count; i++) {
+                nativeTouch(ev.getPointerId(i), 2, ev.getX(i) / w, ev.getY(i) / h);
+            }
+        }
+
+        // Also forward primary finger pointer events for Title / Pause / City Map menus
         float x = ev.getX();
         float y = ev.getY();
         float nx = x / w;
         float ny = y / h;
-        int act = ev.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
             lastTouchX = x;
             lastTouchY = y;
             touchDown = true;
             nativePointer(nx, ny, true, false, 0f, 0f, 0f);
         } else if (act == MotionEvent.ACTION_MOVE) {
-            float dx = touchDown ? (x - lastTouchX) * 0.65f : 0f;
-            float dy = touchDown ? (y - lastTouchY) * 0.65f : 0f;
             lastTouchX = x;
             lastTouchY = y;
-            nativePointer(nx, ny, true, false, dx, dy, 0f);
+            nativePointer(nx, ny, true, false, 0f, 0f, 0f);
         } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
             touchDown = false;
             nativePointer(nx, ny, false, act == MotionEvent.ACTION_UP, 0f, 0f, 0f);

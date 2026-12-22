@@ -393,11 +393,13 @@ enum Key {
 struct Input {
   bool down[K_COUNT] = {}, hit[K_COUNT] = {}, rel[K_COUNT] = {};
   bool any = false;
+  bool gamepad = false;  // true when last active input came from a gamepad
   float mx = 0, my = 0;
   float lx = 0, ly = 0;  // gamepad left stick (-1..1, +x right, +y forward)
   float rx = 0, ry = 0;  // gamepad right stick (-1..1, +x right, +y down)
   float lt = 0, rt = 0;  // gamepad triggers (0..1)
 };  // mx, my: mouse travel since the last tick, points
+static bool gGamepadActive = false;
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
 
@@ -2333,7 +2335,9 @@ struct Renderer {
       }
     };
     depthArray(smTex, smFb, CASC, true);
+#ifndef __ANDROID__
     depthArray(keepTex, keepFb, 2, false);
+#endif
     roofTex = makeTex(512, 512, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr, false);
     glGenFramebuffers(1, &roofFb);
     glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
@@ -3120,8 +3124,8 @@ struct Renderer {
     mat4 L = mLook(ctr + sn * D, ctr, {0, 1, 0});
     float tx = 2 * r / SM;
     vec3 o = xform(L, {0, 0, 0});
-    L.m[12] -= fmodf(o.x, tx);
-    L.m[13] -= fmodf(o.y, tx);
+    L.m[12] -= o.x - floorf(o.x / tx) * tx;
+    L.m[13] -= o.y - floorf(o.y / tx) * tx;
     return mOrtho(-r, r, -r, r, 1, D * 2 + 60) * L;
   }
   void cast(const mat4 &vp, bool still_, const std::vector<Batch> *moving, float fine) {
@@ -3297,8 +3301,10 @@ struct Renderer {
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
 
+    glDisable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
+    glClearDepthf(1.f);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
     glDepthFunc(GL_LEQUAL);
@@ -3314,6 +3320,15 @@ struct Renderer {
     if (lit)
       for (int c = 0; c < CASC; c++) {
         const mat4 &M_ = fr.sh[c];
+#ifdef __ANDROID__
+        // On Adreno TBDR, avoid depth-array glBlitFramebuffer + non-cleared depth draws (UBWC/LRZ flicker);
+        // fast-clear + direct render into smFb[c] is both flicker-free and skips DDR depth loads.
+        if (c == 3 && !redo[3]) continue;
+        if (c == 2 && !redo[2] && (farTurn = !farTurn)) continue;
+        glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        cast(M_, true, c < 3 ? &inSh[c] : nullptr, TX(c));
+#else
         if (c == 0 || c == 3) {
           if (!redo[c]) continue;
           glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
@@ -3332,6 +3347,7 @@ struct Renderer {
         glBlitFramebuffer(0, 0, SM, SM, 0, 0, SM, SM, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
         glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
         cast(M_, false, &inSh[c], 0);
+#endif
       }
     if (raining && (len(ra - roofAt) > .1f || roofVer != statVer)) {
       roofAt = ra;
@@ -46196,8 +46212,10 @@ static struct {
 // Turns the player's keys into controls. Call once per tick for the bike being ridden.
 static VehCtl bikeCtl(const Input &in, const Vehicle &c) {
   VehCtl k;
-  float gas = std::max(in.down[K_UP] ? 1.f : 0.f, std::max(in.rt, std::max(0.f, in.ly)));
-  float brk = std::max(in.down[K_DOWN] ? 1.f : 0.f, std::max(in.lt, std::max(0.f, -in.ly)));
+  // On gamepad, triggers exclusively control gas/pedal (RT) and brake/reverse (LT)
+  // so Left Stick Y stays free for wheelie/manual balance and air flips.
+  float gas = in.gamepad ? in.rt : std::max(in.down[K_UP] ? 1.f : 0.f, in.rt);
+  float brk = in.gamepad ? in.lt : std::max(in.down[K_DOWN] ? 1.f : 0.f, in.lt);
   bool w = gas > .05f, s = brk > .05f;
   float sp = c.speed();
   k.thr = w ? gas : 0;
@@ -55061,7 +55079,7 @@ struct Skater {
       letGo("Lost the bumper");
       return;
     }
-    if (in.hit[K_ACT] || in.down[K_DOWN]) {
+    if (in.hit[K_ACT] || (in.gamepad ? in.lt > .35f : in.down[K_DOWN])) {
       letGo();
       return;
     }
@@ -55160,11 +55178,11 @@ struct Skater {
       F = fwd();
       s = len(vel);
     }
-    bool brake = in.down[K_DOWN] && !manual;
+    bool brake = (in.gamepad ? in.lt > .25f : in.down[K_DOWN]) && !manual;
     float rate = lerp(3.0f, 1.65f, sat(s / 9)) * (manual ? .6f : brake ? 1.35f : 1.f);
     if (!held) yaw += steer * rate * DT;
     F = fwd();
-    bool wantPush = in.down[K_UP] && !charging && !manual && !held;
+    bool wantPush = (in.gamepad ? in.rt > .25f : in.down[K_UP]) && !charging && !manual && !held;
     if (wantPush && s < PUSH_MAX && n.y > .8f) {
       if (pushT < 0 || pushT > .78f) pushT = pushT < 0 ? .10f : 0;
       float w = pushT > .18f && pushT < .48f ? 1.f : 0;
@@ -57253,8 +57271,10 @@ struct Player {
     const bool two = c.s().cls != VC_CAR, air = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]);
     VehCtl k;
     float v = c.speed();
-    float gas = std::max(in.down[K_UP] ? 1.f : 0.f, std::max(in.rt, std::max(0.f, in.ly)));
-    float brk = std::max(in.down[K_DOWN] ? 1.f : 0.f, std::max(in.lt, std::max(0.f, -in.ly)));
+    // On gamepad, triggers exclusively control throttle (RT) and brake/reverse (LT);
+    // Left Stick Y never accelerates or brakes vehicles.
+    float gas = in.gamepad ? in.rt : std::max(in.down[K_UP] ? 1.f : 0.f, in.rt);
+    float brk = in.gamepad ? in.lt : std::max(in.down[K_DOWN] ? 1.f : 0.f, in.lt);
     float go_ = gas - brk;
     if (wire <= 0 && !hero.dead) {
       if (gas > .05f && brk <= .05f) {
@@ -70032,7 +70052,121 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
-                                 {"CMD F", "Full screen"}}};
+                                 {"CMD F", "Full screen"}}},
+                        GP_GAME = {"GAME",
+                                   {{"SELECT", "City map"},
+                                    {"START", "Pause, options"},
+                                    {"D-LEFT", "Replay"},
+                                    {"D-DOWN", "Camera"},
+                                    {"D-UP", "Music on / off"}}},
+                        GP_DIAL = {"GAME",
+                                   {{"SELECT", "City map"},
+                                    {"START", "Pause, options"},
+                                    {"D-LEFT", "Replay"},
+                                    {"D-DOWN", "Camera"},
+                                    {"D-UP", "Next radio station"}}};
+  static const KeySheet GP[GU_N] = {
+      {"ON FOOT",
+       IC_WALK,
+       {{"LS", "Move"}, {"L3", "Sprint"}, {"A", "Jump"}, {"Y", "Take a ride"}, {"LB", "Skateboard"}, {"X", "Punch"}, {"RB", "Use"}, {"SELECT", "Map"}},
+       {{"MOVE",
+         {{"LS", "Walk / run"},
+          {"L3", "Sprint"},
+          {"A", "Jump, climb, vault"},
+          {"B", "Crouch, sneak"},
+          {"RS", "Look around"},
+          {"R3", "Look back"}}},
+        {"RIDES, SHOPS", {{"Y", "Get in, steal it"}, {"LB", "Drop the skateboard"}, {"RB", "Buy, answer, go in"}}},
+        {"FIGHT",
+         {{"X", "Punch, swing"},
+          {"RT", "Fire / attack"},
+          {"LT", "Aim / lock on"},
+          {"D-UP D-DOWN", "Cycle weapons"}}},
+        {"GAME",
+         {{"SELECT", "City map"},
+          {"START", "Pause, options"},
+          {"D-LEFT", "Replay"},
+          {"D-RIGHT", "Camera"}}}}},
+      {"SKATEBOARD",
+       IC_BOARD,
+       {{"RT", "Push"}, {"LT", "Brake"}, {"LS", "Steer"}, {"A", "Ollie"}, {"X B LB", "Flips"}, {"RB", "Manual"}, {"Y", "Step off"}},
+       {{"RIDE",
+         {{"RT", "Push"},
+          {"LT", "Brake"},
+          {"LS", "Carve, spin, balance rail"},
+          {"A", "Hold, let go to ollie"},
+          {"RB", "Hold: manual, LS balance"},
+          {"LB", "Grab a car's bumper"}}},
+        {"FLIPS & GRABS IN AIR",
+         {{"X", "Kickflip"},
+          {"B", "Heelflip"},
+          {"LB", "Shove-it"},
+          {"LT+X", "360 flip"},
+          {"LT+B", "Hardflip"},
+          {"RT+X", "Impossible"},
+          {"LT", "Hold: indy grab"},
+          {"RT", "Hold: method grab"}}},
+        {"BOARD", {{"Y", "Step off / take ride"}, {"D-RIGHT", "Back to the block"}, {"RS", "Look around"}}},
+        GP_GAME}},
+      {"BMX",
+       IC_BMX,
+       {{"RT", "Pedal"}, {"LT", "Brake"}, {"LS", "Steer"}, {"A", "Hop"}, {"X B LB", "Tricks"}, {"RB", "Manual"}, {"Y", "Get off"}},
+       {{"RIDE",
+         {{"RT", "Pedal"},
+          {"LT", "Brake"},
+          {"LS", "Steer, spin, balance rail"},
+          {"A", "Hold, let go: bunny hop"},
+          {"RB", "Manual, LS balance"},
+          {"A", "Hold at a wall: wall ride"}}},
+        {"IN THE AIR",
+         {{"LS", "Up/Down: front/backflip"},
+          {"X", "Barspin"},
+          {"B", "Tailwhip"},
+          {"LB", "Hold: tabletop"},
+          {"LT+X", "Hold: superman"},
+          {"LT+B", "Hold: can-can"},
+          {"LT+LB", "Hold: no-hander"},
+          {"LT", "Hold: x-up"},
+          {"RT", "Hold: no-footer"}}},
+        {"BIKE", {{"Y", "Get off"}, {"L3", "Bell"}, {"R3", "Look back"}}},
+        GP_GAME}},
+      {"MOTORCYCLE",
+       IC_MOTO,
+       {{"RT", "Gas"}, {"LT", "Brake"}, {"LS", "Lean"}, {"A", "Slide"}, {"RB", "Wheelie"}, {"Y", "Get off"}, {"D-UP", "Radio"}},
+       {{"RIDE",
+         {{"RT", "Gas"},
+          {"LT", "Brake, reverse"},
+          {"LS", "Lean / wheelie balance"},
+          {"A", "Rear brake: slide"},
+          {"RT A", "Standing: burnout"},
+          {"RB", "Wheelie, LS balance"},
+          {"LT RB", "Stoppie"}}},
+        {"IN THE AIR",
+         {{"LS", "Up/Down: front/backflip"},
+          {"X", "Hold: heel clicker"},
+          {"B", "Hold: nac-nac"},
+          {"LB", "Hold: whip"},
+          {"LT+X", "Hold: superman"},
+          {"LT+B", "Hold: can-can"},
+          {"LT+LB", "Hold: no-hander"},
+          {"LT", "Hold: cliffhanger"},
+          {"RT", "Hold: lazyboy"}}},
+        {"BIKE", {{"Y", "Get off"}, {"L3", "Horn"}, {"R3", "Look back"}}},
+        GP_DIAL}},
+      {"CAR",
+       IC_CAR,
+       {{"RT", "Gas"}, {"LT", "Brake"}, {"LS", "Steer"}, {"A", "Handbrake"}, {"Y", "Get out"}, {"D-UP", "Radio"}, {"L3", "Horn"}},
+       {{"DRIVE", {{"RT", "Gas"}, {"LT", "Brake, reverse"}, {"LS", "Steer"}, {"A", "Handbrake"}, {"R3", "Look back"}, {"RS", "Look around"}}},
+        {"CAR", {{"Y", "Get out, bail at speed"}, {"L3", "Horn, siren in patrol car"}, {"D-RIGHT", "Back on the wheels"}, {"D-DOWN", "Chase, far, hood view"}}},
+        GP_DIAL}},
+      {"IN THE WATER",
+       IC_SWIM,
+       {{"LS", "Swim"}, {"L3", "Faster"}, {"A", "Climb out"}, {"SELECT", "Map"}},
+       {{"SWIM", {{"LS", "Swim"}, {"L3", "Faster"}, {"A", "Climb out at the bank"}}}, GP_GAME}},
+      {"REPLAY",
+       IC_TAPE,
+       {{"X", "New angles"}, {"A", "Back"}},
+       {{"TAPE", {{"X RB", "New camera angles"}, {"A B", "Back to the game"}, {"D-UP", "Music on / off"}}}}}};
   static const KeySheet S[GU_N] = {
       {"ON FOOT",
        IC_WALK,
@@ -70131,7 +70265,7 @@ static const KeySheet &keySheet(int g) {
        IC_TAPE,
        {{"Z", "New angles"}, {"SPACE", "Back"}},
        {{"TAPE", {{"Z C", "New camera angles"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
-  return S[g];
+  return gGamepadActive ? GP[g] : S[g];
 }
 
 struct Hud {
@@ -70246,6 +70380,44 @@ struct Hud {
       if (b == k) return true;
     return before.size() == 1 && isKey(before, "press") && !isdigit((unsigned char)w[0]);
   }
+  static std::string gpKey(const std::string &k) {
+    if (!gGamepadActive) return k;
+    const bool foot = hero.mode == PM_FOOT || hero.mode == PM_SWIM;
+    const bool board = hero.mode == PM_BOARD;
+    const bool bikeAir = hero.mode == PM_BIKE && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL;
+    if (k == "SPACE") return "A";
+    if (k == "W") return (foot || bikeAir) ? "LS" : "RT";
+    if (k == "S") return (foot || bikeAir) ? "LS" : "LT";
+    if (k == "A") return "LS";
+    if (k == "D") return "LS";
+    if (k == "WASD") return "LS";
+    if (k == "J") return foot && gun() ? "RT" : "X";
+    if (k == "K") return "B";
+    if (k == "L") return "LB";
+    if (k == "U") return "LT+X";
+    if (k == "I") return "LT+B";
+    if (k == "O") return board ? "RT+X" : "LT+LB";
+    if (k == "N") return "LT";
+    if (k == "M") return "SELECT";
+    if (k == "SHIFT") return foot ? "L3" : "RB";
+    if (k == "F") return "Y";
+    if (k == "G") return board ? "Y" : "LB";
+    if (k == "E") return board ? "LB" : "RB";
+    if (k == "Q") return "LT";
+    if (k == "X") return "B";
+    if (k == "V") return "R3";
+    if (k == "H") return "L3";
+    if (k == "Z") return "D-LEFT";
+    if (k == "C") return foot ? "D-RIGHT" : "D-DOWN";
+    if (k == "B") return "D-UP";
+    if (k == "R") return "D-RIGHT";
+    if (k == "T") return "D-RIGHT";
+    if (k == "TAB" || k == "P" || k == "ESC") return "START";
+    if (k == "ENTER") return "A";
+    if (k == "1") return "D-UP";
+    if (k == "4") return "D-DOWN";
+    return k;
+  }
   static std::vector<std::vector<Tok>> set(float z, const std::string &s, float room) {
     std::vector<std::vector<Tok>> o(1);
     std::string w, before;
@@ -70267,7 +70439,14 @@ struct Hud {
           k.pop_back();
         }
       bool key = br || isKey(k, before);
-      Tok q{key ? k : w, key, key ? ink.keyW(k, z * .74f) + z * .1f : ink.width(FN_BODY, z, w)};
+      std::string disp = key ? gpKey(k) : w;
+      // Avoid duplicate consecutive "[LS] [LS]" when translating "[A] [D]" or "[S] [W]" on gamepad
+      if (key && gGamepadActive && disp == "LS" && !o.back().empty() && o.back().back().key && o.back().back().s == "LS") {
+        before = k;
+        w.clear();
+        return;
+      }
+      Tok q{disp, key, key ? ink.keyW(disp, z * .74f) + z * .1f : ink.width(FN_BODY, z, w)};
       if (x > 0 && x + q.w > room) {
         o.push_back({});
         x = 0;
@@ -70310,7 +70489,7 @@ struct Hud {
   float strip(float cx, float y, float room, const std::vector<KeyRow> &row, float z = 12.5f) {
     const float gap = 15;
     auto wide = [&](const KeyRow &r) { return ink.keysW(r.k, z) + 6 + ink.width(FN_BODY, z * 1.2f, r.d) + gap; };
-    const KeyRow last{"TAB", "All keys"};
+    const KeyRow last{gGamepadActive ? "START" : "TAB", gGamepadActive ? "Pause" : "All keys"};
     float w = wide(last) - gap;
     std::vector<KeyRow> show;
     for (auto &r : row) {
@@ -70379,7 +70558,8 @@ struct Hud {
     ink.text(FN_STEN, 30, x + 66, top + 29, C(Ink::PAPER), k.name);
     float q = x + w - 26 - ink.width(FN_BODY, 15, "Hide");
     ink.text(FN_BODY, 15, q, top + 29, C(Ink::PAPER, .8f), "Hide");
-    ink.key(q - 8 - ink.keyW("TAB", 12), top + 29, "TAB", 12);
+    const char *hk = gGamepadActive ? "START" : "TAB";
+    ink.key(q - 8 - ink.keyW(hk, 12), top + 29, hk, 12);
     list(g, x + 28, top + 72, w - 56, 400, 16);
     take(x, top, w, h);
   }
@@ -71345,11 +71525,13 @@ struct Hud {
       promptT = damp(promptT, show ? 1.f : 0.f, 10, dt);
       if (promptT > .02f) {
         const char *m = k.last.bail ? "Watch the slam" : "Watch it again";
-        float x = 28 - 40 * (1 - promptT), w = 58 + ink.width(FN_BODY, 18, m);
+        const char *zk = gGamepadActive ? "D-LEFT" : "Z";
+        float kw = ink.keyW(zk, 15);
+        float x = 28 - 40 * (1 - promptT), w = kw + 36 + ink.width(FN_BODY, 18, m);
         Ink::Dim d(ink, promptT);
         ink.plate(x, y, w, 34, .80f, 8);
-        ink.key(x + 12, y + 17, "Z", 15, fmodf(t, 1.f) < .5f ? Ink::PAPER : Ink::CAB);
-        ink.text(FN_BODY, 18, x + 46, y + 17.5f, C(0xffffff), m);
+        ink.key(x + 12, y + 17, zk, 15, fmodf(t, 1.f) < .5f ? Ink::PAPER : Ink::CAB);
+        ink.text(FN_BODY, 18, x + 24 + kw, y + 17.5f, C(0xffffff), m);
         take(x, y, w, 34);
         y += 43;
       }
@@ -71368,7 +71550,8 @@ struct Hud {
         for (size_t i = 0; i < row.size(); i++)
           if (!strcmp(row[i].d, "Punch")) {
             row[i].d = gun() ? "Fire" : "Swing";
-            if (gun()) row.insert(row.begin() + (long)i + 1, {"Q", "Aim"});
+            if (gGamepadActive && gun()) row[i].k = "RT";
+            if (gun()) row.insert(row.begin() + (long)i + 1, {gGamepadActive ? "LT" : "Q", "Aim"});
             break;
           }
       if (g == GU_CAR && s.veh >= 0 && cars.v[s.veh].kind == VK_POLICE)
@@ -71390,10 +71573,12 @@ struct Hud {
       if (rideA > .02f) {
         Ink::Dim d(ink, rideA);
         std::string m = std::string(stealing ? "Steal the " : "Take the ") + rideName;
-        float w = ink.width(FN_BODY, 19, m) + 58;
+        const char *fk = gGamepadActive ? "Y" : "F";
+        float kw = ink.keyW(fk, 15.5f);
+        float w = ink.width(FN_BODY, 19, m) + kw + 36;
         ink.plate(X - w * .5f, yb - 36, w, 34, .82f, 8);
-        ink.key(X - w * .5f + 12, yb - 19, "F", 15.5f, Ink::CAB);
-        ink.text(FN_BODY, 19, X - w * .5f + 46, yb - 18.5f, C(0xffffff), m);
+        ink.key(X - w * .5f + 12, yb - 19, fk, 15.5f, Ink::CAB);
+        ink.text(FN_BODY, 19, X - w * .5f + 24 + kw, yb - 18.5f, C(0xffffff), m);
         take(X - w * .5f, yb - 36, w, 34);
         yb -= 42 * rideA;
       }

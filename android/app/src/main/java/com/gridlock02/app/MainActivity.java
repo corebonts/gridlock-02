@@ -27,7 +27,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private float lastTouchX = 0f, lastTouchY = 0f;
     private boolean touchDown = false;
 
-    private native void nativeInit(AssetManager assets, String saveDir, float refreshHz);
+    private native void nativeInit(AssetManager assets, String saveDir, float refreshHz, boolean hasGamepad);
     private native void nativeSurfaceCreated(Surface surface);
     private native void nativeSurfaceDestroyed();
     private native void nativePause();
@@ -70,7 +70,20 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         File saveDir = new File(saveBase, "save");
         saveDir.mkdirs();
 
-        nativeInit(getAssets(), saveDir.getAbsolutePath(), hz);
+        boolean hasGamepad = false;
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice dev = InputDevice.getDevice(id);
+            if (dev != null) {
+                int s = dev.getSources();
+                if ((s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                        || (s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                    hasGamepad = true;
+                    break;
+                }
+            }
+        }
+
+        nativeInit(getAssets(), saveDir.getAbsolutePath(), hz, hasGamepad);
     }
 
     private void hideSystemUi() {

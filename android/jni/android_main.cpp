@@ -88,6 +88,7 @@ struct InputState {
   float ptrX = 0.5f, ptrY = 0.5f;
   bool ptrMoved = false, ptrPress = false, ptrClick = false;
   bool anyPressed = false;
+  bool usingGamepad = false;
 
   // One-shot pulse queue for instant actions (weapon cycle, map, pause, etc.)
   std::vector<int> pulses;
@@ -328,7 +329,7 @@ struct Engine {
     float rLx, rLy, rRx, rRy, rLt, rRt, hX, hY;
     float mx, my, wh;
     float px, py;
-    bool pMoved, pPress, pClick, any;
+    bool pMoved, pPress, pClick, any, useGp;
     std::vector<int> pulses;
 
     {
@@ -357,6 +358,7 @@ struct Engine {
       inp.ptrMoved = inp.ptrClick = false;
       any = inp.anyPressed;
       inp.anyPressed = false;
+      useGp = inp.usingGamepad;
       pulses.swap(inp.pulses);
     }
 
@@ -385,6 +387,8 @@ struct Engine {
     };
 
     Input &in = game.in;
+    gGamepadActive = useGp;
+    in.gamepad = useGp;
     in.lx = lx;
     in.ly = ly;
     in.rx = rx;
@@ -486,9 +490,13 @@ struct Engine {
       if (gOn(ASRC_GP_SELECT)) nextDown[K_METHOD] = true;  // City Map
       if (gOn(ASRC_GP_A)) nextDown[K_OLLIE] = true;        // Jump / Ollie / Handbrake / BMX Hop
 
-      // Left stick also drives digital directional gates for manual balance, flips, pushing, etc.
-      if (ly > 0.38f) nextDown[K_UP] = true;
-      if (ly < -0.38f) nextDown[K_DOWN] = true;
+      // Left stick horizontal drives digital left/right for menus, rails, spin.
+      // Left stick vertical only drives K_UP/K_DOWN where appropriate (foot, swim, manual/wheelie balance, bike air flips) —
+      // NEVER accelerates/brakes cars, bikes, or skateboard (triggers exclusively handle gas/push and brake!).
+      if (!inCar) {
+        if (ly > 0.38f) nextDown[K_UP] = true;
+        if (ly < -0.38f) nextDown[K_DOWN] = true;
+      }
       if (lx < -0.38f) nextDown[K_LEFT] = true;
       if (lx > 0.38f) nextDown[K_RIGHT] = true;
 
@@ -507,14 +515,16 @@ struct Engine {
           extraHits.push_back(K_MUSIC);
       }
       if (gHit(ASRC_GP_DRIGHT)) {
-        if (hero.mode == PM_FOOT)
+        if (missions.failed >= 0)
+          extraHits.push_back(K_T);
+        else if (hero.mode == PM_FOOT)
           extraHits.push_back(K_CAM);
         else
           extraHits.push_back(K_RESET);
       }
 
       if (onBoard) {
-        // Skateboard mode (Tony Hawk-inspired layout)
+        // Skateboard mode (Tony Hawk-inspired layout; RT=push, LT=brake via Skater::ground)
         if (gOn(ASRC_GP_R1) || gOn(ASRC_GP_L3)) nextDown[K_MANUAL] = true;
         if (gOn(ASRC_GP_R3)) nextDown[K_BOARD] = true;
         if (gOn(ASRC_GP_Y)) {
@@ -524,7 +534,7 @@ struct Engine {
             nextDown[K_BOARD] = true;
         }
         if (inAirBoard) {
-          // Air tricks: X=Kickflip, B=Heelflip, LB=Shove-it; with L2/R2 modifiers: 360 Flip, Hardflip, Impossible; L2/R2 alone = Grabs
+          // Air tricks: X=Kickflip, B=Heelflip, LB=Shove-it; L2/R2 modifiers: 360 Flip, Hardflip, Impossible; L2/R2 alone = Grabs
           if (lt > 0.35f) {
             if (gOn(ASRC_GP_X))
               nextDown[K_TRE] = true;
@@ -543,15 +553,13 @@ struct Engine {
             if (gOn(ASRC_GP_L1)) nextDown[K_SHOVE] = true;
           }
         } else {
-          // On ground / rail
-          if (rt > 0.25f) nextDown[K_UP] = true;    // R2 push
-          if (lt > 0.25f) nextDown[K_DOWN] = true;  // L2 brake
+          // On ground / rail (push & brake come purely from in.rt / in.lt!)
           if (gOn(ASRC_GP_L1)) nextDown[K_ACT] = true;  // Grab car bumper / interact
           if (gOn(ASRC_GP_X)) nextDown[K_KICK] = true;  // Prep flip / kick
           if (gOn(ASRC_GP_B)) nextDown[K_HEEL] = true;
         }
       } else if (inCar || onBike) {
-        // Vehicle / BMX / Motorcycle mode (GTA layout)
+        // Vehicle / BMX / Motorcycle mode (GTA layout; RT=gas/pedal, LT=brake/reverse)
         if (gOn(ASRC_GP_Y)) nextDown[K_ENTER] = true;     // Exit vehicle
         if (gOn(ASRC_GP_L3)) nextDown[K_HORN] = true;     // Horn / Police Siren
         if (gOn(ASRC_GP_R3)) nextDown[K_V] = true;        // Look back
@@ -566,6 +574,8 @@ struct Engine {
               nextDown[K_IMP] = true;
             else
               nextDown[K_INDY] = true;
+          } else if (rt > 0.35f) {
+            nextDown[K_METHOD] = true;
           } else {
             if (gOn(ASRC_GP_X)) nextDown[K_KICK] = true;
             if (gOn(ASRC_GP_B)) nextDown[K_HEEL] = true;
@@ -779,7 +789,7 @@ static Engine gEngine;
 extern "C" {
 
 JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeInit(
-    JNIEnv *env, jobject, jobject assetManager, jstring saveDir, jfloat refreshHz) {
+    JNIEnv *env, jobject, jobject assetManager, jstring saveDir, jfloat refreshHz, jboolean hasGamepad) {
   AAssetManager *mgr = AAssetManager_fromJava(env, assetManager);
   gFontBank.init(mgr);
   if (saveDir) {
@@ -789,6 +799,11 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeInit(
       env->ReleaseStringUTFChars(saveDir, s);
     }
   }
+  {
+    std::lock_guard<std::mutex> lk(android_host::gEngine.inp.mu);
+    android_host::gEngine.inp.usingGamepad = (hasGamepad != JNI_FALSE);
+  }
+  gGamepadActive = (hasGamepad != JNI_FALSE);
   android_host::gEngine.refreshHz = refreshHz > 24.0f ? refreshHz : 60.0f;
   android_host::gEngine.startThread();
 }
@@ -819,6 +834,7 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeKey(JNIEnv *, 
   std::lock_guard<std::mutex> lk(st.mu);
   if (down) st.anyPressed = true;
   if (isGamepad) {
+    st.usingGamepad = true;
     int slot = -1;
     switch (keyCode) {
       case AKEYCODE_BUTTON_A: slot = android_host::ASRC_GP_A; break;
@@ -842,6 +858,7 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeKey(JNIEnv *, 
     }
     if (slot >= 0) st.gpDown[slot - android_host::ASRC_GP_BASE] = (down != JNI_FALSE);
   } else {
+    if (keyCode != AKEYCODE_ESCAPE) st.usingGamepad = false;
     if (keyCode >= 0 && keyCode < 256) st.kbDown[keyCode] = (down != JNI_FALSE);
   }
 }
@@ -858,7 +875,9 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeGamepadAxes(
   st.rawRt = rt;
   st.hatX = hatX;
   st.hatY = hatY;
-  if (fabsf(lx) > 0.35f || fabsf(ly) > 0.35f || fabsf(rx) > 0.35f || fabsf(ry) > 0.35f || lt > 0.35f || rt > 0.35f) {
+  if (fabsf(lx) > 0.25f || fabsf(ly) > 0.25f || fabsf(rx) > 0.25f || fabsf(ry) > 0.25f || lt > 0.25f || rt > 0.25f ||
+      fabsf(hatX) > 0.5f || fabsf(hatY) > 0.5f) {
+    st.usingGamepad = true;
     st.anyPressed = true;
   }
 }

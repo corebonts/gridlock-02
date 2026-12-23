@@ -22,14 +22,19 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | L4 | **Ninth Ave Market & Corner Diner** | `A9, 48` (9th–8th, 48th–49th) | Hell's Kitchen | **Easy** | Vibrant Hell's Kitchen open-air produce awning market, classic stainless-steel corner diner with warm neon sign, and pre-war brick walk-ups. |
 | L5 | **Hell's Kitchen Bus Garage & Rooftop Court** | `A11, 41` (11th–10th, 41st–42nd) | Hell's Kitchen | **Easy** | Industrial brick-and-corrugated-steel transit depot with wide roll-up bays, concrete skate apron, jersey barriers, and floodlights. |
 | L6 | **11th Ave Auto Row & Vintage Showroom** | `A11, 48` (11th–10th, 48th–49th) | Hell's Kitchen | **Easy** | Art Deco white terracotta dealership facade with large glass showroom bays, rooftop neon dealer sign, and open service courtyard. |
-| L8 | **The Daily Globe Building (Daily News-style)** | `A3, 42` (3rd–2nd, 42nd–43rd) | Midtown East | **Medium** | Iconic stripped-Art-Deco white-brick vertical-striped skyscraper with dramatic setbacks, carved stone entrance frieze, and recessed plaza steps. |
-| L9 | **The Tudor Overlook (Tudor City-style)** | `A2, 42` (2nd–1st, 42nd–43rd) | Turtle Bay | **Medium** | Red-brick Tudor Revival apartment towers with stone gothic gables, elevated pocket garden park overlooking the East River / World Council. |
-| L10 | **The Diamond Arcade** | `A6, 47` (6th–5th, 47th–48th) | Midtown | **Medium** | Bustling 47th St jewelry exchange block with ornate gilded archways, street clock monument, blade signs, and narrow mid-block arcade passage. |
-| L11 | **East Side Clocktower & Bank Hall** | `A3, 48` (3rd–2nd, 48th–49th) | Midtown East | **Medium** | Classical limestone bank rotunda with fluted columns and grand steps paired with a stepped 1920s clocktower rising behind it. |
+
+### Completed landmarks
+
+| ID | Landmark | Block |
+| --- | --- | --- |
+| L7 | The Kingswell Grand | `APARK, 49` |
+| L8 | Daily Globe | `A3, 42` |
+| L9 | Tudor Overlook | `A2, 42` |
+| L10 | Diamond Arcade | `A6, 47` |
+| L11 | East Side Clocktower & Bank Hall | `A3, 48` |
 
 ### Ready-to-Paste Prompts (Landmarks)
 - **Easy (`L1`)**: *"Follow `.agents/skills/gridlock-add-landmark/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to build **Paley Waterfall Pocket Park** (`paley_plaza`) on verified block `A5, 52`: a sunlit mid-block waterfall pocket plaza with granite skate ledges, autumn trees, and cafe umbrellas, flanked on east and west by two classic 1960s Midtown limestone/glass buildings. Run `python3 tools/gridlock_kit.py verify --landmark paley_plaza` and fix any issues."*
-- Completed L7 as **The Kingswell Grand** (`kingswell_grand`) at Park Avenue and 49th Street.
 
 ---
 

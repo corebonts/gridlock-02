@@ -1,3 +1,4 @@
+#include "../gameplay/airports.inl"
 // ============================================================================
 //  24. GAME LOOP + WINDOW
 // ============================================================================
@@ -190,6 +191,7 @@ struct Game {
     traffic.step(DT, hero.p);
     lots.step(hero.p);
     police.step(DT);
+    aviation.step();
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -396,6 +398,10 @@ struct Game {
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit);
     in.any = false;
     in.mx = in.my = 0;
+    W.projectileFocus.clear();
+    if (mode == PLAY)
+      for (auto &r : aviation.rounds)
+        if (r.ticks > 0) W.projectileFocus.push_back(r.p + r.d * 64);
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     return v;
   }

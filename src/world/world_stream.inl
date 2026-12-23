@@ -2,7 +2,7 @@
 static void paintBikes();
 extern void paintExtCarSigns();
 static void paintPlaces();
-enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER };
+enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_AIRFIELD, TK_WATER };
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
   int id = 0;
@@ -289,10 +289,17 @@ struct World {
     }
     for (int j = 0; j < 20; j++)
       for (int i = 0; i < 4; i++) addTile(TK_JERSEY, i, j, -1960 + 175.f * i, -1960 + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
+    for (int i = 0; i < 2; i++) {
+      auto p = AIRFIELD[i];
+      addTile(TK_AIRFIELD, i, 0, i ? RIVER_RD : p.x - 42, i ? p.x + 42 : SHORE_W, p.z - 180, p.z + 180);
+    }
     addTile(TK_WATER, 0, 0, MAP_X0 - 1500, MAP_X1 + 1500, MAP_Z0 - 1500, MAP_Z1 + 1500);
   }
   static void buildNear(const Tile &t, Kit &k) {
     switch (t.kind) {
+      case TK_AIRFIELD:
+        k.airfield(t.a, true);
+        break;
       case TK_BLOCK:
         k.blockNear(gMap.block[t.a]);
         break;
@@ -323,6 +330,9 @@ struct World {
   }
   static void buildFar(const Tile &t, Kit &k) {
     switch (t.kind) {
+      case TK_AIRFIELD:
+        k.airfield(t.a, false);
+        break;
       case TK_BLOCK:
         k.blockFar(gMap.block[t.a]);
         break;
@@ -561,6 +571,7 @@ struct World {
     for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
   }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
+  std::vector<vec3> projectileFocus;
   void stream(vec3 p, vec3 v, bool block = false) {
     for (;;) {
       std::vector<Tile *> want;
@@ -569,6 +580,9 @@ struct World {
       for (auto &t : tile) {
         if (t->kind == TK_WATER) continue;
         t->d = std::min(t->dist(p), t->dist(q));
+        if (!block)
+          for (auto focus : projectileFocus) t->d = std::min(t->d, t->dist(focus) + 65);
+        if (dot(v, v) > 6400) t->d = std::min(t->d, t->dist(p + v * .8f));
         int s = t->state;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::LIVE) {

@@ -943,6 +943,10 @@ struct LinuxInput {
     for (int sc = 0; sc < 512; sc++) {
       if (!kbDown[sc]) continue;
       int gk = mapScancode(sc);
+      if (hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT && game.mode != Game::PAUSE) {
+        if (sc == SC_UP) gk = K_DIVE_AIR;
+        if (sc == SC_DOWN) gk = K_CLIMB_AIR;
+      }
       if (gk >= 0) nextDown[gk] = true;
     }
     if (mouseLeft) nextDown[K_FIRE] = true;
@@ -1273,6 +1277,7 @@ static int auditLandmark(const ExtLandmarkDesc &d, const std::string &outDir, in
   return rc;
 }
 
+#include "flight_checks.inl"
 static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, float scale) {
   int rc = 0;
   const char *slug = vehSlug(kind);
@@ -1296,7 +1301,7 @@ static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, flo
   }
 
   // Spawn on clear flat street in Hell's Kitchen and run 120 physics ticks (settle + throttle + brake)
-  const vec3 spawnP{-33.f, 0.05f, 0.0f};
+  const vec3 spawnP = s.cls == VC_AIRCRAFT ? AIRFIELD[0] : vec3{-33.f, 0.05f, 0.0f};
   W.stream(spawnP, {0, 0, 0}, true);
   // Clear nearby cars so test vehicle has clean pavement
   for (auto &c : cars.v)
@@ -1439,6 +1444,7 @@ static int runHeadless(const Options &opt) {
     for (int k = VK_EXT_FIRST; k < VK_N; k++) {
       if (auditVehicle(k, "", pw, ph, baseScale) != 0) rc = 1;
     }
+    if (auditAirfields(pw, ph, baseScale)) rc = 1;
     if (drainGlErrors("verify-all-ext") != 0) rc = 1;
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== VERIFY ALL EXTENSIONS %s ===", rc == 0 ? "PASSED" : "FAILED");
   }

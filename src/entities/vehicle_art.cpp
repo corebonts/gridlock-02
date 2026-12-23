@@ -87,6 +87,7 @@ struct CarDef {
 };
 
 // ---- Extension vehicles (1-file registry) ----------------------------------
+#include "entities/ext/airframe.inl"
 #include "entities/ext/vehicles_includes.inc"
 
 extern const VehSpec VEH[VK_N] = {
@@ -3565,7 +3566,10 @@ void CarArt::init() {
         b.build();
       }
       CarModel f;
-      CarBuild(k, 1, d, f).silhouette(q.far);
+      if (VEH[k].cls == VC_AIRCRAFT)
+        q.far = q.m[1].body;
+      else
+        CarBuild(k, 1, d, f).silhouette(q.far);
       std::vector<int> ws;
       wheelsFor(k, ws);
       for (size_t i = 0; i < ws.size(); i++)

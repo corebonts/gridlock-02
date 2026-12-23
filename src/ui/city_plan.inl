@@ -270,6 +270,11 @@ struct Chart {
              : high                ? C(0xc8bba2)
                                    : road);
       }
+    for (auto p : AIRFIELD) {
+      rect(p.x - 42, p.z - 180, p.x + 42, p.z + 180, C(0x696970));
+      rect(p.x - 1, p.z - 170, p.x + 1, p.z + 170, C(0xffffff));
+      rect(std::min(p.x, p.x < -900 ? RIVER_RD : SHORE_W), p.z - 6, std::max(p.x, p.x < -900 ? RIVER_RD : SHORE_W), p.z + 6, C(0xbab5a5));
+    }
     for (float x : {BR_TOWER_E, BR_TOWER_W})
       for (float s : {-1.f, 1.f}) rect(x - 5, BR_Z + s * 15 - 4, x + 5, BR_Z + s * 15 + 4, C(0xb0563a));
   }
@@ -925,6 +930,8 @@ struct Chart {
         {"HELL'S KITCHEN", {-60, -330}}, {"THEATER DISTRICT", {440, -228}}, {"GARMENT DISTRICT", {330, 720}},    {"MIDTOWN", {790, 114}},
         {"MIDTOWN EAST", {1300, -420}},  {"TURTLE BAY", {1580, 114}},       {"PALISADE HEIGHTS", {-1600, -520}}, {"HUDSON PIERS", {-420, 560}},
         {"MURRAY HILL", {1320, 800}}};
+    for (int i = 0; i < 2; i++)
+      name(FN_CAPS, 14, {AIRFIELD[i].x, AIRFIELD[i].z}, Ink::C(Ink::CAB), i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", 0, .02f, 3, true);
     for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
     for (float z : {k < .55f ? 40.f : -330.f, 560.f})
       if (k >= .55f || z < 100) name(FN_DIN, 27, {-900, z}, Ink::C(0x7fb4c9, .9f), "HUDSON RIVER", -PI / 2, .30f, 4);

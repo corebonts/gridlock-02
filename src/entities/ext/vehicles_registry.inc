@@ -11,3 +11,6 @@
 // ============================================================================
 
 GRIDLOCK_EXT_VEHICLE(VK_AMBULANCE, ambulance, "entities/ext/veh_ambulance.inl")
+GRIDLOCK_EXT_VEHICLE(VK_HUDSON, hudson, "entities/ext/veh_hudson.inl")
+GRIDLOCK_EXT_VEHICLE(VK_FALCON, falcon, "entities/ext/veh_falcon.inl")
+GRIDLOCK_EXT_VEHICLE(VK_VIPER, viper, "entities/ext/veh_viper.inl")

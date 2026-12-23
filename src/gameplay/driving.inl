@@ -1656,6 +1656,10 @@ inline void Garage::explode(int i, int by) {
     c.soft = true;
     c.crushT = 0;
   }
+  blast(at, i, by);
+}
+inline void Garage::blast(vec3 at, int i, int by) {
+  Rng &q = debris.r;
   for (auto &o : v)
     if (o.on) {
       vec3 d = o.at({0, o.s().cy, 0}) - at;
@@ -1685,7 +1689,7 @@ inline void Garage::explode(int i, int by) {
       }
       if (!o.wrecked) {
         o.blame = by;
-        o.health = std::max(0.f, o.health - .75f * k);
+        o.health = std::max(0.f, o.health - (i < 0 ? 1.55f : .75f) * k);
         if (o.health <= 0) o.fireT = std::max(o.fireT, q.r(4.6f, 6.6f));
       }
     }
@@ -1700,6 +1704,7 @@ struct Crash {
   Contacts con;
 };
 static Crash crash;
+#include "flight.inl"
 inline void Garage::step(float dt) {
   std::vector<Shell> &sh = crash.sh;
   sh.resize(VEH_MAX);
@@ -1710,6 +1715,10 @@ inline void Garage::step(float dt) {
   for (Vehicle &c : v) {
     if (!c.on) continue;
     upkeep(c, dt);
+    if (c.s().cls == VC_AIRCRAFT) {
+      if (c.mode == VM_SIM) fly(c, dt);
+      continue;
+    }
     if (c.mode != VM_SIM) {
       if (c.soft && c.s().cls == VC_CAR) bendStep(c, {0, 0, 0}, dt);
       continue;
@@ -1845,7 +1854,8 @@ inline void Garage::write(Snap &s) const {
     o.loose = c.loose;
     o.lights = c.lights | (c.siren ? VL_SIREN : 0);
     o.driver = (int8_t)c.driver;
-    if (c.s().cls != VC_CAR) bikeWrite(c, o);
+    if (isBikeKind(c.kind)) bikeWrite(c, o);
+    if (c.s().cls == VC_AIRCRAFT) o.ex[0] = c.airborne && c.p.y > 15;
   }
   debris.write(s);
   for (const Vehicle &c : v)
@@ -3821,7 +3831,7 @@ static Skel carSkel(const VehS &o, const Look &L, float effort, int seat) {
   return solveBody(b);
 }
 // Joints of whoever drives or rides o; passengerSkel for anyone else on board.
-static Skel riderSkel(const VehS &o, const Look &L, float effort) { return VEH[o.kind].cls == VC_CAR ? driverSkel(o) : bikeSkel(o, L, effort); }
+static Skel riderSkel(const VehS &o, const Look &L, float effort) { return isBikeKind(o.kind) ? bikeSkel(o, L, effort) : driverSkel(o); }
 [[maybe_unused]] static Skel passengerSkel(const VehS &o, const Look &L, int seat) {
   if (VEH[o.kind].cls == VC_CAR) return carSkel(o, L, 0, seat);
   BikeFrame R{o.p, o.q};
@@ -4100,6 +4110,15 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                                                               [&](float x) { return sp.cls == VC_CAR ? bodyTop(k, x) : sp.cy + sp.half.y; }) +
                                                       .5f)
                                               : 0;
+    if (sp.cls == VC_AIRCRAFT) {
+      R.thin = 0;
+      const auto &g = A.lod[k][0];
+      mat4 model = mTrans(o.p) * mQuat(o.q);
+      R.inst(&g.body, model);
+      if (k != VK_VIPER || o.ex[0] < .5f) R.inst(&g.part[VP_BUMP_R], model);
+      if (k != VK_VIPER) R.inst(&g.part[VP_BUMP_F], model * mTrans({sp.half.x + .04f, sp.cy, 0}) * mQuat(qaxis({1, 0, 0}, o.spinF)));
+      continue;
+    }
     if (sp.cls != VC_CAR) {
       drawBike(o, vw, D);
       continue;

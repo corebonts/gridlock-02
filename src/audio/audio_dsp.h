@@ -175,6 +175,7 @@ struct RideIn {
   float rpm = 0, load = 0, speed = 0, slip = 0, scrape = 0, pedal = 0, spray = 0, soft = 0, deck = 0;
   bool horn = false, beep = false;
   float gain = 0, pan = 0, dop = 1, dull = 0;
+  int aircraft = 0;  // 1 trainer, 2 sport, 3 turbine
 };  // key: which vehicle, 0 = none. soft: wheels on grass or earth, deck: on the steel of the bridge. dull: 0 clear .. 1 behind walls
 // One vehicle as heard. Everything is smoothed here, since news arrives once a picture and the ear hears every step.
 struct Ride {

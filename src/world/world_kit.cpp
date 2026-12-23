@@ -8,6 +8,7 @@ struct Kit : KitData {
 #include "kit_east.inl"
 #include "kit_river_nj.inl"
 #include "world/ext/land_kit.inl"
+#include "world/ext/airfield.inl"
 };
 
 struct KitCall {
@@ -161,3 +162,7 @@ void Kit::signalHeads(int node, std::vector<SignalHead> &out) { gridlock_kit_imp
 void Kit::westLive(MB &b, vec3 eye) { gridlock_kit_impl::Kit::westLive(b, eye); }
 
 const std::vector<Kit::East::Way> &Kit::East::ways() { return gridlock_kit_impl::Kit::East::ways(); }
+void Kit::airfield(int i, bool fine) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->airfield(i, fine);
+}

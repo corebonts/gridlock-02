@@ -1401,6 +1401,7 @@ static ChaseCam cam;
 // ---- cameras on foot, in the water, at the wheel and at the end ------------------
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 struct ModeCam {
+  float flightYaw = 0, flightTilt = 0;
   float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
         back = 0, over = 0, lift = 0, blend = 1, clock = 0;
   vec3 eye, piv, oldEye, oldAt, relEye, relAt;
@@ -1410,6 +1411,14 @@ struct ModeCam {
   int mode = 0, was = -1;  // mode: C key, 0 normal 1 far 2 close. lift: looking down on him when his back is to a wall. climb: looking over the car behind his.
                            // dodge: a step sideways when something slim hides him. over: seconds since it all ended
   void look(float mx, float my) {
+    if (hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT) {
+      if (mx != 0 || my != 0) {
+        flightYaw = wrapPi(flightYaw + mx * .0032f);
+        flightTilt = clampf(flightTilt - my * .0028f, -.8f, .8f);
+        freeT = 1.1f;
+      }
+      return;
+    }
     if (mx == 0 && my == 0) return;
     float k = player.aimW > .5f ? .6f : 1;
     yaw = wrapPi(yaw + mx * .0032f * k);
@@ -1449,6 +1458,22 @@ struct ModeCam {
     freeT -= dt;
     over = ended ? over + dt : 0;
     const float sp = len(flat(s.vel)), big = vs ? VEH[vs->kind].half.x : 0, tall = vs ? VEH[vs->kind].half.y : 0;
+    if (vs && VEH[vs->kind].cls == VC_AIRCRAFT) {
+      View v;
+      vec3 f = qrot(vs->q, {1, 0, 0}), p = vs->p + vec3{0, VEH[vs->kind].cy, 0};
+      if (freeT <= 0) {
+        flightYaw = damp(flightYaw, 0, 5, dt);
+        flightTilt = damp(flightTilt, 0, 5, dt);
+      }
+      f = qrot(qaxis({0, 1, 0}, -flightYaw), qrot(qaxis(qrot(vs->q, {0, 0, 1}), flightTilt), f));
+      vec3 back = vec3{0, 4, 0} - f * (big + 10);
+      v.eye = p + norm(back) * std::max(.5f, W.ray(p, norm(back), len(back)) - .3f);
+      v.at = p + f * 95;
+      v.fov = 1 + sat(sp / 160) * .25f;
+      v.roll = qrot(vs->q, {0, 0, 1}).y * .15f;
+      player.camEye = v.eye;
+      return v;
+    }
     const bool bike = vs && VEH[vs->kind].cls != VC_CAR;
     vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (bike ? .55f : .25f), 0}
              : s.mode == PM_RAGDOLL ? lerp(s.sk.j[J_PELVIS] + vec3{0, .55f, 0}, s.sk.j[J_HEAD] + vec3{0, .1f, 0}, .5f)

@@ -130,3 +130,19 @@ Progress is saved in `~/.local/share/gridlock-02/save.txt`.
 | Z | Replay the last trick, stunt or crash |
 | Tab | Show all controls |
 | Esc | Pause |
+
+### Flying
+
+Find **Hudson Municipal** on the Manhattan waterfront near West 42nd Street or **Palisade Airfield** off River Road in New Jersey. Follow the causeway to the three marked bays at the south end of either runway. The Hudson 172 is the easiest plane to learn. The Falcon S-300 turns faster and the Viper F-16A carries unlimited rockets.
+
+| Action | Keyboard and mouse | Controller or touch |
+| --- | --- | --- |
+| Enter or exit when stopped | F | Y |
+| Accelerate / slow down | W / S | RT / LT |
+| Turn | A / D | Left stick horizontal |
+| Climb / dive | Down / Up arrow | Pull back / push forward |
+| Brake | Space | A |
+| Look around | Mouse | Right stick or drag |
+| Fire Viper rockets | Hold left mouse | Hold RB |
+
+Hold the accelerator for automatic takeoff, then pull back to climb over the skyline. Release the controls to level off and maintain speed. For landing, line up with the dashed centerline, slow down, and descend gently with wings level. Brake after touchdown. The fighter fires four rockets per second without reloading. Blasts can damage your own aircraft.

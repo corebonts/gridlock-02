@@ -74,6 +74,7 @@ struct Garage {
   void write(Snap &s) const;
   void solve(float dt);
   void people(float dt);
+  void blast(vec3 at, int i, int by);
   void explode(int i, int by = -1);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
   void draw(const Snap &s, const View &v);  // below, once Snap is known

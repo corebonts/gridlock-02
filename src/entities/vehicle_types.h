@@ -34,7 +34,7 @@ static_assert(VK_BASE_N == 15, "Built-in vehicle indices must stay fixed for sav
 static_assert(VK_N <= 64, "SaveData wanted bitmask supports up to 64 vehicle kinds");
 inline bool isBikeKind(int kind) { return kind >= VK_SPORTBIKE && kind <= VK_BMX; }
 inline bool isCarKind(int kind) { return kind >= 0 && kind < VK_N && !isBikeKind(kind); }
-enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
+enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE, VC_AIRCRAFT };
 struct VehSpec {
   const char *name;
   VehClass cls;
@@ -139,6 +139,9 @@ struct VehCtl {
 };  // thr -1..1 (negative reverses), steer -1..1 (positive turns right), lean -1..1 forward/back on two wheels
 enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
 struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits them, and a driverless SIM car that has come to rest goes back to PARKED
+  float pitch = 0, bank = 0, cooldown = 0;
+  int stand = -1;
+  bool airborne = false, port = false;
   bool on = false;
   int kind = 0, id = 0;
   VehMode mode = VM_PARKED;

@@ -58,6 +58,7 @@ struct Kit : KitData {
   void edgeFar(bool north, int a, float x0, float x1, float z0, float z1);
   void bridgeNear(float x0, float x1);
   void bridgeFar(float x0, float x1);
+  void airfield(int i, bool fine);
   void jerseyNear(float x0, float x1, float z0, float z1);
   void jerseyFar(float x0, float x1, float z0, float z1);
   void waterFar();

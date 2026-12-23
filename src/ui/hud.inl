@@ -1522,6 +1522,15 @@ struct Hud {
       }
       notes(k, y + 2);
     }
+    if (s.veh >= 0 && s.mode == PM_CAR && s.veh_[s.veh].kind >= 0 && VEH[s.veh_[s.veh].kind].cls == VC_AIRCRAFT) {
+      auto &o = s.veh_[s.veh];
+      bool jet = o.kind == VK_VIPER;
+      ink.plate(ink.W * .5f - 210, 28, 420, 38, .78f, 7);
+      ink.text(FN_CAPS, 16, ink.W * .5f - 200, 47, C(Ink::CAB),
+               fmt("%d KM/H   ALT %d M   HDG %03d   %d%%  %s", int(len(s.vel) * 3.6f), int(o.p.y), int(s.heading * 180 / PI + 450) % 360, int(o.thr * 100),
+                   jet ? (cars.v[s.veh].cooldown > 0 ? "FIRING" : "READY") : ""));
+      if (jet) ink.text(FN_CAPS, 26, ink.W * .5f - 7, H * .5f, C(0xffdf82), "+");
+    }
     // from the foot of the screen upwards
     float yb = H - 14;
     bool strips = (playT < 240 || modeT < 20 || stillT > 6) && !over && gTouchOsdAlpha < .25f;

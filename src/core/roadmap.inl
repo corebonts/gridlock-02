@@ -1354,3 +1354,10 @@ struct LawSigns {
     tail = gAtlas.add(300, 110, [](Paint &p) { p.text("AIR 4", F_HELV, 84, 150, 28, 0xf2f4f8, 280); });
   }
 };
+
+// Pier centres. The access causeways cross the gaps between existing wharves.
+static const vec3 AIRFIELD[] = {{-736, CURB, 365}, {-1080, NJ_LOW, 220}};
+static inline vec3 aircraftStand(int field, int bay) {
+  const float offset[] = {17, -17, -33};
+  return AIRFIELD[field] + vec3{offset[bay] * (field ? -1.f : 1.f), 0, 119};
+}

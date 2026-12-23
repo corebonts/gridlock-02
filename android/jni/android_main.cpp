@@ -483,6 +483,10 @@ struct Engine {
     for (int kc = 0; kc < 256; kc++) {
       if (!kb[kc]) continue;
       int gk = mapAndroidKey(kc);
+      if (hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT && game.mode != Game::PAUSE) {
+        if (kc == AKEYCODE_DPAD_UP) gk = K_DIVE_AIR;
+        if (kc == AKEYCODE_DPAD_DOWN) gk = K_CLIMB_AIR;
+      }
       if (gk >= 0) nextDown[gk] = true;
     }
     if (mL) nextDown[K_FIRE] = true;
@@ -726,6 +730,7 @@ struct Engine {
           if (oOn(OSD_Y)) nextDown[K_ENTER] = true;
           if (oOn(OSD_LB)) nextDown[K_V] = true;
           if (inCar) {
+            if (oOn(OSD_RB) && hero.veh >= 0 && cars.v[hero.veh].kind == VK_VIPER) nextDown[K_FIRE] = true;
             if (oOn(OSD_RB) || oOn(OSD_B)) nextDown[K_HORN] = true;
             if (oOn(OSD_X)) nextDown[K_ACT] = true;
           } else {

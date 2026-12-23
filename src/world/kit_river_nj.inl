@@ -1984,7 +1984,7 @@
       case 43:
         return {{262, 274}};
       case 42:
-        return {{320, 331}};
+        return {{320, 331}, {AIRFIELD[0].z - 6, AIRFIELD[0].z + 6}};
       case 41:
         return {{414, 424}};
       case 40:
@@ -5145,6 +5145,11 @@
   }
   inline static vec4 tStop;
   void paintJersey() {
+    for (int i = 0; i < 2; i++)
+      tAirfield[i] = gAtlas.add(512, 96, [i](Paint &p) {
+        p.all(0x173052);
+        p.text(i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", F_COND, 46, 256, 48, 0xffedbb, 490);
+      });
     tStop = gAtlas.add(200, 200, [](Paint &p) {
       std::vector<vec2> o;
       for (int i = 0; i < 8; i++) {

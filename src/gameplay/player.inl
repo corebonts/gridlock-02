@@ -159,7 +159,7 @@ struct Player {
     c.locked = false;
     c.in = VehCtl();
     hero.veh = target;
-    mode(c.s().cls == VC_CAR ? PM_CAR : PM_BIKE);
+    mode(isBikeKind(c.kind) ? PM_BIKE : PM_CAR);
     wire = c.engine || c.s().cls == VC_BICYCLE ? 0 : .5f;
     c.engine = c.s().cls != VC_BICYCLE;
     if (wire > 0) snd.play(SX_START, .7f);
@@ -1178,7 +1178,7 @@ struct Player {
   vec3 stallP;
   float stallT = 0;
   bool swapped = false;  // where he last made headway on his way to a door
-  static bool twoWheels(const Vehicle &c) { return c.s().cls != VC_CAR; }
+  static bool twoWheels(const Vehicle &c) { return isBikeKind(c.kind); }
   float homeSide(const Vehicle &c) const { return c.s().door.z < 0 ? -1.f : 1.f; }
   vec3 doorLocal(const Vehicle &c, float sd) const {
     const VehSpec &s = c.s();
@@ -1209,6 +1209,10 @@ struct Player {
     return best;
   }
   void beginEnter(int i) {
+    if (cars.v[i].s().cls == VC_AIRCRAFT) {
+      enter(i);
+      return;
+    }
     Vehicle &c = cars.v[i];
     float h = homeSide(c);
     vec3 a = doorSpot(c, h), b = doorSpot(c, -h);
@@ -1655,6 +1659,27 @@ struct Player {
     Vehicle &c = cars.v[hero.veh];
     if (!c.on) {
       toFoot(freeNear(hero.p, hero.p.y + 1), hero.yaw);
+      return;
+    }
+    if (c.s().cls == VC_AIRCRAFT) {
+      if (in.hit[K_ENTER] && sinceMode > .3f && !c.airborne && len(c.v) < 1) {
+        c.driver = DR_NONE;
+        c.engine = false;
+        c.in = {};
+        c.v = {};
+        c.mode = VM_PARKED;
+        toFoot(freeNear(c.at(c.s().door), c.p.y + 1), c.yaw());
+        return;
+      }
+      c.in.thr = std::max(in.rt, in.down[K_UP] ? 1.f : 0.f);
+      c.in.brk = std::max(in.lt, in.down[K_DOWN] ? 1.f : 0.f);
+      c.in.hand = in.down[K_OLLIE];
+      c.in.steer = axis(in, K_RIGHT, K_LEFT);
+      c.in.lean = clampf(axis(in, K_CLIMB_AIR, K_DIVE_AIR) - in.ly, -1.f, 1.f);
+      c.in.jump = in.down[K_FIRE] || in.down[K_MANUAL];
+      hero.p = c.p;
+      hero.v = c.v;
+      hero.yaw = c.yaw();
       return;
     }
     if (in.hit[K_ENTER] && sinceMode > .3f) {

@@ -546,6 +546,7 @@ struct Ears {
       RideIn &q = o.ride[k];
       q.key = t.gen;
       q.kind = audioKindOf(c.kind);
+      q.aircraft = c.kind == VK_VIPER ? 3 : c.kind == VK_FALCON ? 2 : c.kind == VK_HUDSON ? 1 : 0;
       q.own = mine && !rp;
       q.engine = c.engine && waterY(c.p.x, c.p.z) < c.p.y + .5f;
       q.rpm = t.rpm;

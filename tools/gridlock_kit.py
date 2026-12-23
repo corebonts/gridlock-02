@@ -621,6 +621,9 @@ def cmd_verify(args):
     print("==> Running --verify-all-ext & --smoke-test...")
     run_headless(bin_path, ["--headless", "--verify-all-ext", "--smoke-test", "--width", "320", "--height", "180"])
 
+    for field in ("hudson_municipal", "palisade_airfield"):
+        convert_and_stitch(Path("/tmp/gridlock-inspect") / field)
+
     inspect_targets = []
     if args.landmark:
         inspect_targets.append(("landmark", args.landmark))

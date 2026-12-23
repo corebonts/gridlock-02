@@ -3804,6 +3804,19 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
     e(spray, t.spray, 3);
     if (gain < .0008f && t.gain < .0008f) return false;
     memset(o, 0, sizeof(float) * n);
+    if (t.aircraft) {
+      const bool turbine = t.aircraft == 3;
+      float power = sat(rpm / 6200), hz = turbine ? 340 + 1100 * power : (t.aircraft == 2 ? 42 : 31) + power * 83;
+      wd.set(turbine ? 560 + power * 740 : 320, .75f);
+      for (int i = 0; i < n; ++i) {
+        whis += hz * dop / SR;
+        whis -= floorf(whis);
+        float tone = osc(whis), air = wd.bp(nz());
+        float sound = turbine ? .055f * tone + .86f * air : .22f * tone + .11f * osc(2 * whis) + .21f * air;
+        o[i] = sound * run * (.42f + .58f * power);
+      }
+      return true;
+    }
     if (m.cyl && run > .002f)
       motor.run(m, o, n, std::max(200.f, r0), std::max(200.f, rpm), load, run0 * .34f * (1 + 1.3f * (1 - sat(load * 1.3f))),
                 run * .34f * (1 + 1.3f * (1 - sat(load * 1.3f))), dop);

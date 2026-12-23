@@ -222,7 +222,7 @@ struct Chart {
       band({edge[i], edge[i] + vec2{11.f + 4 * (i & 1), 0}}, .8f, .5f, C(0x8c7f6c, .8f));  // hachures down the cliff face
     for (int k = -1; k < 10; k++)
       for (int i = 0; i < 4; i++) {
-        float x0 = i == 0 ? NJ_TOP - 6 : NJ_AV[i - 1] - 8, x1 = i < 3 ? NJ_AV[i] + 8 : -2100, z0 = k < 0 ? -1240 : NJ_ST[k] + 8,
+        float x0 = i == 0 ? NJ_TOP - 6 : NJ_AV[i - 1] - 8, x1 = i < 3 ? NJ_AV[i] + 8 : NJ_OLD_EDGE, z0 = k < 0 ? -1240 : NJ_ST[k] + 8,
               z1 = k < 9 ? NJ_ST[k + 1] - 8 : 700;
         if (i == 0 && k == 9) continue;
         if (x0 - x1 < 10) continue;
@@ -240,6 +240,8 @@ struct Chart {
           }
         }
       }
+    rect(MAP_X0 + 12, -1390, NJ_OLD_EDGE - 10, BR_Z - 48, C(GREEN));
+    rect(AIRPORT_RD + 36, BR_Z + 45, NJ_OLD_EDGE - 18, 1080, C(GREEN));
     rect(PIT_X0, PIT_Z0, PIT_X1, PIT_Z1, C(0x6a5c42));
     rect(PIT_X0 + 18, PIT_Z0 + 18, PIT_X1 - 18, PIT_Z1 - 18, C(SAND));
     {
@@ -392,7 +394,7 @@ struct Chart {
              {"FERRIES", {-510, 495}, 1},            {"BOAT HIRE", {621, -1010}, 1},
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"NJ MARINA", {-1222, -399}, 0},        {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
-             {"SLANT TOWER", mid(ALEX, 53), 1}};
+             {"SLANT TOWER", mid(ALEX, 53), 1},      {"HELMSLEY BUILDING", {avX(APARK), stZ(45) - ST_P * .5f}, 1}};
     for (int i = 0; i < EXT_LANDMARK_N; i++) {
       const ExtLandmarkDesc &d = EXT_LANDMARKS[i];
       if (d.mapLabel && d.mapLabel[0]) {
@@ -972,6 +974,7 @@ struct Chart {
     for (auto &r : gMap.road)
       if (r.kind == RK_JERSEY && k > .55f && fabsf(r.p[0].z - r.p.back().z) < 1) road({(r.p[0].x + r.p.back().x) * .5f, r.p[0].z}, r.name, NJ_HW, 0, .02f);
     for (float z : {-600.f, 430.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
+    road({AIRPORT_RD, (BR_Z + AIRFIELD[1].z) * .5f}, "AIRPORT RD", 6.f, -PI / 2, .04f);
     for (float z : {-300.f, 600.f}) road({EDR_X, z}, "EAST RIVER DR", EDR_HW, -PI / 2, .04f);
     // what is where
     if (gDash.search) {
@@ -1020,7 +1023,11 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    vec3 w3{w.x, w.x < NJ_SHORE ? NJ_Y : 0, w.y};
+    const float wy = w.x < NJ_SHORE ? NJ_Y
+                   : (fabsf(w.y - BR_Z) < 16 && w.x < BR_X0) ? std::max(5.f, bridgeY(w.x))
+                   : (w.x < SHORE_W && !onFill(w.x, w.y))    ? WATER_Y
+                                                             : 0.f;
+    vec3 w3{w.x, wy, w.y};
     if (!onPanel) {
       for (int i = 0; i < 4; i++) {
         vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};

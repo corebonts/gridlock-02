@@ -57,6 +57,105 @@ static int auditAirfields(int pw, int ph, float scale) {
     for (int tick = 0; tick < 5; tick++) salvo.step();
     if (salvo.rounds[0].ticks || cars.v[victim].health > 0 || cars.v[victim].blame != DR_PLAYER) ++failures;
     cars.remove(victim);
+    if (!i) {
+      // 1. Diving rocket ground impact must land on the surface (no underground overshoot) and damage a sedan 5 m beside it.
+      blasts.clear();
+      int beside = cars.spawn(VK_SEDAN, p + vec3{5.f, 0, 0}, 0);
+      if (beside < 0) return 1;
+      AirTraffic dive;
+      vec3 dir = norm(vec3{0, -1, -1});
+      dive.rounds[0] = {p + vec3{0, 12.f, 12.f}, dir, -1, 240};
+      for (int tick = 0; tick < 12 && dive.rounds[0].ticks > 0; tick++) dive.step();
+      float gnd = W.ground(dive.rounds[0].p.x, dive.rounds[0].p.z, p.y + 5.f).y;
+      if (dive.rounds[0].ticks || dive.rounds[0].p.y < gnd - .1f || dive.rounds[0].p.y > gnd + .35f ||
+          cars.v[beside].health > .35f || len(cars.v[beside].v) < 1.5f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "ROCKET GROUND TEST FAILED y=%.2f gnd=%.2f hp=%.2f v=%.2f",
+                            dive.rounds[0].p.y, gnd, cars.v[beside].health, len(cars.v[beside].v));
+        ++failures;
+      }
+      cars.remove(beside);
+
+      // 1b. Bare terrain diving rocket (no deck solid) must also stop right at terrainY, not underground.
+      AirTraffic diveTerr;
+      vec3 street{0, 0, 0};
+      diveTerr.rounds[0] = {street + vec3{0, 12.f, 12.f}, dir, -1, 240};
+      for (int tick = 0; tick < 12 && diveTerr.rounds[0].ticks > 0; tick++) diveTerr.step();
+      float tg = terrainY(diveTerr.rounds[0].p.x, diveTerr.rounds[0].p.z);
+      if (diveTerr.rounds[0].ticks || diveTerr.rounds[0].p.y < tg - .1f || diveTerr.rounds[0].p.y > tg + .35f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "ROCKET TERRAIN TEST FAILED y=%.2f tg=%.2f", diveTerr.rounds[0].p.y, tg);
+        ++failures;
+      }
+
+      // 2. Fuel Tanker hit by a rocket must take lethal damage (not reduced by mass scaling), detonate with secondary blasts,
+      //    and damage a bystander sedan 18 m away.
+      blasts.clear();
+      int tanker = cars.spawn(VK_FUELTRUCK, p + vec3{0, 0, -20}, 0);
+      int bystander = cars.spawn(VK_SEDAN, p + vec3{18.f, 0, -20}, 0);
+      if (tanker < 0 || bystander < 0) return 1;
+      AirTraffic vsTank;
+      vsTank.rounds[0] = {p + vec3{0, 1.5f, -10}, {0, 0, -1}, -1, 240};
+      for (int tick = 0; tick < 10; tick++) vsTank.step();
+      if (cars.v[tanker].health > 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FUEL TANKER ROCKET DAMAGE FAILED hp=%.2f", cars.v[tanker].health);
+        ++failures;
+      }
+      for (int tick = 0; tick < 60; tick++) {
+        upkeep(cars.v[tanker], DT);
+        blasts.step(DT);
+      }
+      if (!cars.v[tanker].wrecked || cars.v[bystander].health >= .99f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FUEL TANKER CHAIN FAILED wrecked=%d bystanderHp=%.2f",
+                            (int)cars.v[tanker].wrecked, cars.v[bystander].health);
+        ++failures;
+      }
+      cars.remove(tanker);
+      cars.remove(bystander);
+
+      // 3. Airfield Aviation Fuel Farm must react to a rocket hit with secondary tank blasts and damage a nearby vehicle.
+      blasts.clear();
+      vec3 tp = BlastSys::tankPos(0);
+      int apronCar = cars.spawn(VK_SEDAN, tp + vec3{-14.f, -2.15f, 0}, 0);
+      if (apronCar < 0) return 1;
+      blasts.detonate(tp + vec3{-4.f, 0, 0}, 1.4f, -1, DR_PLAYER);
+      for (int tick = 0; tick < 45; tick++) blasts.step(DT);
+      if (blasts.tankFire[0] <= 0 || cars.v[apronCar].health >= .95f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FUEL FARM TEST FAILED fire=%.2f carHp=%.2f",
+                            blasts.tankFire[0], cars.v[apronCar].health);
+        ++failures;
+      }
+      cars.remove(apronCar);
+
+      // 4. NJ Gas Station pump hit must chain-react across neighboring pumps in the forecourt.
+      blasts.clear();
+      vec3 gasP{NJ_AV[0] - NJ_HW - 25.f, NJ_Y + CURB, BR_Z - TOLL_HW - 21.f};
+      W.stream(gasP, {}, true);
+      int firstPump = -1, totalPumps = 0;
+      for (auto &t : W.tile)
+        if (t->state == Tile::LIVE && t->dist(gasP) < 40.f)
+          for (int j = t->prop0; j < t->prop0 + t->nprop; j++)
+            if (W.props[j].kind == PR_GASPUMP && !W.props[j].broken) {
+              if (firstPump < 0) firstPump = j;
+              ++totalPumps;
+            }
+      if (firstPump >= 0 && totalPumps >= 4) {
+        topple(firstPump, W.props[firstPump].p, {0, 0, 1}, 18.f, {0, 0, -6}, DR_PLAYER);
+        for (int tick = 0; tick < 90; tick++) blasts.step(DT);
+        int brokenPumps = 0;
+        for (auto &t : W.tile)
+          if (t->state == Tile::LIVE && t->dist(gasP) < 40.f)
+            for (int j = t->prop0; j < t->prop0 + t->nprop; j++)
+              if (W.props[j].kind == PR_GASPUMP && W.props[j].broken) ++brokenPumps;
+        if (brokenPumps < 4) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GAS STATION CHAIN FAILED broken=%d/%d", brokenPumps, totalPumps);
+          ++failures;
+        }
+      } else {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GAS STATION PUMPS NOT FOUND total=%d", totalPumps);
+        ++failures;
+      }
+      blasts.clear();
+      W.stream(p, {}, true);
+    }
     std::string dir = std::string("/tmp/gridlock-inspect/") + (i ? "palisade_airfield" : "hudson_municipal");
     ensureDir("/tmp/gridlock-inspect");
     ensureDir(dir);

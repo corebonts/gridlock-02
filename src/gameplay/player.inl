@@ -1173,6 +1173,10 @@ struct Player {
       else
         fx.burst(at - d * .05f, d * -.8f, 6, .8f, {.62f, .58f, .52f}, .35f, .06f, Fx::VAPOUR, .2f, .6f);
       noiseAt(SX_RICO, at, .26f, r.r(.9f, 1.3f));
+      if (sol >= 0 && W.sol[sol].prop >= 0) {
+        int pi = W.sol[sol].prop;
+        if (!W.props[pi].broken && W.props[pi].kind == PR_GASPUMP) topple(pi, at, -d, 18.f, d * 6.f, by);
+      }
     }
     return t;
   }
@@ -1974,15 +1978,19 @@ struct Player {
       } else if (e.type == EV_EXPLODE) {
         vec3 d = hero.p + vec3{0, .8f, 0} - e.p;
         float l = len(d);
+        float pwr = std::max(.6f, e.mag);
+        float R = clampf(9.5f * pwr, 6.f, 26.f);
+        float shakeR = 32.f * pwr;
+        if (l < shakeR) shake = std::max(shake, sat((1 - l / shakeR) * pwr * .85f));
         bool in_ = hero.veh >= 0 && e.who == hero.veh;
         if (in_) {
           hero.hurt(3);
           thrown(vec3{r.r(-2, 2), 6, r.r(-2, 2)}, r.dir() * 4);
-        } else if (l < 9 && hero.mode != PM_CAR) {
-          float k = 1 - l / 9;
-          hero.hurt(k * 1.1f);
-          shake = std::max(shake, k);
-          if (k > .2f) thrown(norm(d) * (4 + 9 * k) + vec3{0, 3 * k, 0}, r.dir() * 5);
+        } else if (l < R && hero.mode != PM_CAR) {
+          float k = 1 - l / R;
+          hero.hurt(k * 1.15f * std::max(.85f, pwr));
+          shake = std::max(shake, sat(k * pwr));
+          if (k > .2f) thrown(norm(d) * (4 + 9 * k * std::min(1.5f, pwr)) + vec3{0, 3 * k * std::min(1.5f, pwr), 0}, r.dir() * 5);
         }
       }
     }
@@ -3232,13 +3240,19 @@ void Police::hear() {
       crime(.3f, 1, e.p);
     else if (e.type == EV_WRECKED && me && c)
       crime(c->driver == DR_COP || c->siren ? 1.f : .8f, c->driver == DR_COP || c->siren ? 3 : 2, e.p, c->driver == DR_COP);
-    if (e.type == EV_EXPLODE)
+    if (e.type == EV_EXPLODE) {
+      float pwr = std::max(.6f, e.mag);
+      float R = clampf(9.f * pwr, 6.f, 24.f);
       for (int k = 0; k < LAW_N; k++)
         if (a[k].on) {
           vec3 d = a[k].p + vec3{0, .9f, 0} - e.p;
           float l = len(d);
-          if (l < 8) hit(k, a[k].p + vec3{0, .8f, 0}, norm(d) * (12 - l) + vec3{0, 4, 0}, 1.3f - l * .13f);
+          if (l < R) {
+            float f = 1 - l / R;
+            hit(k, a[k].p + vec3{0, .8f, 0}, norm(d) * (3 + 11 * f * std::min(1.5f, pwr)) + vec3{0, 2.5f + 3.5f * f, 0}, f * 1.35f * std::max(.85f, pwr));
+          }
         }
+    }
   }
 }
 void Police::watch(float dt) {
@@ -4030,8 +4044,9 @@ void Police::fly(float dt) {
     if (fmodf(c.t, .05f) < dt) fx.smoke(c.p + vec3{0, 1.6f, 0}, {0, 2, 0}, 1.4f, .9f, 2.2f);
     if (c.p.y < W.ground(c.p.x, c.p.z, c.p.y + 1).y + .8f || W.ray(c.p + vec3{0, 1, 0}, norm(c.v), 2.5f) < 2.5f) {
       fx.explode(c.p, 1.7f);
-      noiseAt(SX_BOOM, c.p, 1.1f);
-      gEvents.push(EV_EXPLODE, c.p, 1, -1, 0);
+      noiseAt(SX_BOOM, c.p, 1.25f, .9f);
+      gEvents.push(EV_EXPLODE, c.p, 1.7f, -1, 0);
+      cars.blast(c.p, -1, 0, 1.7f);
       c.on = false;
       heliT = 70;
     }

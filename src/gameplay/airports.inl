@@ -40,23 +40,14 @@ struct AirTraffic {
   }
 
   void impact(vec3 p) {
-    if (p.y <= waterY(p.x, p.z) + .01f) {
-      fx.splash(p, 2);
-      noiseAt(SX_BOOM, p, .7f);
+    float wy = waterY(p.x, p.z);
+    if (p.y <= wy + .05f && wy > terrainY(p.x, p.z) - .05f) {
+      fx.splash({p.x, wy, p.z}, 2.2f);
+      noiseAt(SX_BOOM, p, .8f);
       return;
     }
-    fx.explode(p, 1.3f);
-    noiseAt(SX_BOOM, p, 1.2f);
-    gEvents.push(EV_EXPLODE, p, 1, -1, DR_PLAYER);
-    cars.blast(p, -1, DR_PLAYER);
-    for (auto& t : W.tile)
-      if (t->state == Tile::LIVE && t->dist(p) < 15)
-        for (int j = t->prop0; j < t->prop0 + t->nprop; j++) {
-          auto& q = W.props[j];
-          if (q.broken || PROPS[q.kind].mass <= 0 || len(q.p - p) > 9) continue;
-          vec3 n = norm(q.p - p + vec3{0, .4f, 0});
-          topple(j, q.p, -n, 17, n * 9, DR_PLAYER);
-        }
+    p.y = std::max(p.y, terrainY(p.x, p.z) + .15f);
+    blasts.detonate(p, 1.4f, -1, DR_PLAYER);
   }
 
   void fire(Vehicle& c) {
@@ -79,15 +70,54 @@ struct AirTraffic {
       if (r.ticks > 0) {
         --r.ticks;
         float step = 310 * DT;
-        float d = carsRay(r.p, r.d, W.ray(r.p, r.d, step, true), nullptr, r.owner);
+        vec3 p0 = r.p;
+        float d = carsRay(p0, r.d, W.ray(p0, r.d, step, true), nullptr, r.owner);
         for (auto& n : life.npc)
           if (n.on) {
-            vec3 delta = n.p + vec3{0, .9f, 0} - r.p;
+            vec3 delta = n.p + vec3{0, .9f, 0} - p0;
             float t = clampf(dot(delta, r.d), 0, d);
             if (len(delta - r.d * t) < .85f) d = t;
           }
-        r.p += r.d * d;
-        if (d < step || r.p.y <= std::max(terrainY(r.p.x, r.p.z), waterY(r.p.x, r.p.z))) {
+        for (int k = 0; k < LAW_N; k++)
+          if (police.a[k].on) {
+            vec3 delta = police.a[k].p + vec3{0, .9f, 0} - p0;
+            float t = clampf(dot(delta, r.d), 0, d);
+            if (len(delta - r.d * t) < .85f) d = t;
+          }
+        bool hitHeli = false;
+        if (police.heli.on && !police.heli.down) {
+          vec3 delta = police.heli.p + vec3{0, 1.4f, 0} - p0;
+          float t = clampf(dot(delta, r.d), 0, d);
+          if (len(delta - r.d * t) < 3.2f) {
+            d = t;
+            hitHeli = true;
+          }
+        }
+        // Intersect the rocket segment with terrain/water so diving shots detonate on the surface, never underground.
+        bool hitGround = false;
+        float prevT = 0;
+        for (int s = 1; s <= 4; s++) {
+          float curT = d * (s / 4.f);
+          vec3 q = p0 + r.d * curT;
+          if (q.y <= std::max(terrainY(q.x, q.z), waterY(q.x, q.z))) {
+            float lo = prevT, hi = curT;
+            for (int it = 0; it < 5; it++) {
+              float mid = .5f * (lo + hi);
+              vec3 m = p0 + r.d * mid;
+              if (m.y <= std::max(terrainY(m.x, m.z), waterY(m.x, m.z)))
+                hi = mid;
+              else
+                lo = mid;
+            }
+            d = hi;
+            hitGround = true;
+            break;
+          }
+          prevT = curT;
+        }
+        r.p = p0 + r.d * d;
+        if (hitHeli) police.heli.hp = 0;
+        if (hitGround || d < step) {
           impact(r.p);
           r.ticks = 0;
         } else if (r.ticks % 2 == 0) {

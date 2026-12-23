@@ -2207,19 +2207,23 @@ struct Life {
           alarm(e.p, 44, L_GUN, 11);
           if (e.by == 0) report(e.p, 60, .3f);
           break;
-        case EV_EXPLODE:
+        case EV_EXPLODE: {
+          float pwr = std::max(.6f, e.mag);
+          float R = clampf(9.5f * pwr, 6.f, 26.f);
           for (int i = 0; i < NPC_N; i++)
             if (npc[i].on) {
               vec3 d = npc[i].p + vec3{0, .9f, 0} - e.p;
               float l = len(d);
-              if (l < 9) {
-                float k = 1 - l / 9;
-                hit(i, npc[i].p + vec3{0, .8f, 0}, norm(d) * (3 + 11 * k) + vec3{0, 2 + 4 * k, 0}, k * 1.2f);
+              if (l < R) {
+                float k = 1 - l / R;
+                hit(i, npc[i].p + vec3{0, .8f, 0}, norm(d) * (3 + 12 * k * std::min(1.6f, pwr)) + vec3{0, 2 + 4.5f * k * std::min(1.5f, pwr), 0},
+                    k * 1.25f * std::max(.85f, pwr));
               }
             }
-          alarm(e.p, 62, L_BOOM, 14);
-          report(e.p, 90, .5f);
+          alarm(e.p, std::min(120.f, 62 * pwr), L_BOOM, 14);
+          report(e.p, std::min(150.f, 90 * pwr), .5f);
           break;
+        }
         case EV_WRECKED:
           gather(e.p, 30, .3f, L_LOOK);
           break;

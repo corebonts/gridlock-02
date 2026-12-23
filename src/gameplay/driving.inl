@@ -1047,6 +1047,118 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   if (lim) *lim = l;
   return PROPS[kind].mass > 0 && v >= l;
 }
+static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by);
+
+// Delayed secondary explosions, prop-blasting, and airfield fuel-farm chain reactions.
+struct BlastSys {
+  struct Pending {
+    vec3 p;
+    float power, delay;
+    int skip, by;
+  };
+  std::vector<Pending> q;
+  float tankCool[4] = {}, tankFire[4] = {};
+  int tankBy[4] = {-1, -1, -1, -1};
+  int pumpBurst = 0;
+  float pumpBurstT = 0;
+  vec3 pumpBurstP{};
+
+  static vec3 tankPos(int idx) {
+    const int i = idx / 2, t = idx % 2;
+    const float side = i ? -1.f : 1.f;
+    const float ux = side * (i ? 66.f : 60.f);
+    const float uz = (i ? 120.f : 124.f) + (t ? 3.8f : -3.8f);
+    return AIRFIELD[i] + vec3{ux, 2.15f, uz};
+  }
+  void clear() {
+    q.clear();
+    for (int i = 0; i < 4; i++) tankCool[i] = tankFire[i] = 0;
+    pumpBurst = 0;
+    pumpBurstT = 0;
+  }
+  void queue(vec3 p, float power, float delay, int by, int skip = -1) {
+    if (q.size() < 32) q.push_back({p, power, std::max(0.f, delay), skip, by});
+  }
+  void notePump(vec3 p, int by) {
+    if (pumpBurstT <= 0 || len(p - pumpBurstP) > 28.f) {
+      pumpBurst = 1;
+      pumpBurstP = p;
+    } else {
+      pumpBurstP = lerp(pumpBurstP, p, .35f);
+      ++pumpBurst;
+    }
+    pumpBurstT = 4.f;
+    if (pumpBurst == 3) {
+      // Underground storage tank / canopy secondary detonation once multiple pumps blow.
+      queue(pumpBurstP + vec3{0, 1.5f, 0}, 1.9f, .45f, by);
+    }
+  }
+  void detonate(vec3 p, float power, int skip, int by) {
+    fx.explode(p, power);
+    noiseAt(SX_BOOM, p, clampf(.85f + power * .28f, .9f, 1.55f), clampf(1.12f - power * .12f, .72f, 1.15f));
+    gEvents.push(EV_EXPLODE, p, power, skip, by);
+    cars.blast(p, skip, by, power);
+  }
+  void blastProps(vec3 at, float radius, float power, int by) {
+    for (auto &t : W.tile)
+      if (t->state == Tile::LIVE && t->dist(at) < radius + 6.f)
+        for (int j = t->prop0; j < t->prop0 + t->nprop; j++) {
+          auto &pr = W.props[j];
+          if (pr.broken || PROPS[pr.kind].mass <= 0) continue;
+          float d = len(pr.p - at);
+          if (d > radius) continue;
+          float k = 1.f - d / std::max(1.f, radius);
+          vec3 n = norm(pr.p - at + vec3{0, .4f, 0});
+          topple(j, pr.p, -n, 14.f + 7.f * power * (.4f + .6f * k), n * (7.f + 4.5f * power * (.4f + .6f * k)), by);
+        }
+  }
+  void checkFuelFarms(vec3 at, float radius, int by) {
+    for (int idx = 0; idx < 4; idx++) {
+      if (tankCool[idx] > 0) continue;
+      vec3 tp = tankPos(idx);
+      if (len(at - tp) > radius + 5.8f) continue;
+      tankCool[idx] = 45.f;
+      tankFire[idx] = 22.f;
+      tankBy[idx] = by;
+      queue(tp, 2.4f, .15f, by);
+      queue(tp + vec3{-3.4f, .5f, 0}, 1.55f, .36f, by);
+      queue(tp + vec3{3.4f, .5f, 0}, 1.55f, .54f, by);
+    }
+  }
+  void step(float dt) {
+    if (pumpBurstT > 0) {
+      pumpBurstT -= dt;
+      if (pumpBurstT <= 0) pumpBurst = 0;
+    }
+    Rng &r = debris.r;
+    for (int idx = 0; idx < 4; idx++) {
+      if (tankCool[idx] > 0) tankCool[idx] = std::max(0.f, tankCool[idx] - dt);
+      if (tankFire[idx] > 0) {
+        tankFire[idx] = std::max(0.f, tankFire[idx] - dt);
+        vec3 tp = tankPos(idx);
+        if (len(tp - hero.p) < 260.f && r.chance(dt * 18.f)) {
+          vec3 p = tp + vec3{r.r(-4.5f, 4.5f), r.r(.2f, 1.6f), r.r(-1.2f, 1.2f)};
+          float k = sat(tankFire[idx] / 12.f);
+          if (k > .2f) fx.fire(p, {r.r(-.8f, .8f), r.r(2.2f, 5.2f), r.r(-.8f, .8f)}, r.r(.7f, 1.4f) * k, r.r(.4f, .85f));
+          fx.smoke(p + vec3{0, .8f, 0}, {r.r(-.7f, .7f), r.r(2.5f, 5.5f), r.r(-.7f, .7f)}, r.r(1.6f, 3.2f), .95f, r.r(2.4f, 4.4f));
+        }
+      }
+    }
+    if (q.empty()) return;
+    std::vector<Pending> ready;
+    for (size_t i = 0; i < q.size();) {
+      q[i].delay -= dt;
+      if (q[i].delay <= 0) {
+        ready.push_back(q[i]);
+        q.erase(q.begin() + (long)i);
+      } else
+        ++i;
+    }
+    for (const Pending &b : ready) detonate(b.p, b.power, b.skip, b.by);
+  }
+};
+static BlastSys blasts;
+
 // A fixture is hit at `at` with closing speed v by something moving at vc, n pointing back at it: it flies off, with its noise, water and glass.
 static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const Prop q = W.props[pi];
@@ -1068,8 +1180,16 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
       q.kind == PR_FRUITSTAND)
     fx.burst(at, vc * .3f + vec3{0, 1.2f, 0}, 10, 1.4f, {.65f, .52f, .38f}, .55f, .09f, Fx::VAPOUR, .3f, .7f);
   if (q.kind == PR_GASPUMP) {
-    fx.explode(q.p + vec3{0, 1.f, 0}, .75f);
-    noiseAt(SX_BOOM, at, 1.0f, 1.15f);
+    fx.sparks(q.p + vec3{0, 1.f, 0}, vc * .4f + vec3{0, 3.f, 0}, 20);
+    blasts.notePump(q.p, by);
+    blasts.queue(q.p + vec3{0, 1.f, 0}, 1.25f, v > 15.f ? debris.r.r(.12f, .28f) : .06f, by);
+  }
+  if ((q.kind == PR_HOTDOG || q.kind == PR_CART) && v > 12.f) {
+    // NYC street food cart propane tank pop.
+    blasts.queue(q.p + vec3{0, 1.f, 0}, .75f, debris.r.r(.10f, .22f), by);
+  }
+  if (q.kind == PR_STEAMSTACK) {
+    fx.burst(q.p + vec3{0, .8f, 0}, {0, 7.5f, 0}, 28, 2.2f, {.92f, .94f, .96f}, .75f, .35f, Fx::VAPOUR, -.45f, 2.2f);
   }
 }
 // Feet, boards and bicycle wheels kick traffic cones over.
@@ -1634,10 +1754,21 @@ inline void Garage::explode(int i, int by) {
   c.siren = false;
   c.idle = 0;
   vec3 at = c.at({0, c.s().cy, 0});
+  const bool fuelTanker = c.kind == VK_FUELTRUCK;
+  const bool aircraft = c.s().cls == VC_AIRCRAFT;
+  const float power = fuelTanker ? 2.2f : aircraft ? 1.6f : c.s().mass > 4000 ? 1.35f : 1.f;
   gEvents.push(EV_WRECKED, at, 0, i, by);
-  gEvents.push(EV_EXPLODE, at, 1, i, by);
-  fx.explode(at, c.s().mass > 4000 ? 1.6f : 1);
-  noiseAt(SX_BOOM, at, 1.2f, debris.r.r(.9f, 1.05f));
+  gEvents.push(EV_EXPLODE, at, power, i, by);
+  fx.explode(at, power);
+  noiseAt(SX_BOOM, at, clampf(1.0f + power * .25f, 1.0f, 1.55f), clampf(1.08f - power * .10f, .75f, 1.05f));
+  if (fuelTanker) {
+    // Staggered secondary ruptures along the 7.5 m aluminum Jet-A / AvGas tank.
+    blasts.queue(c.at({-2.4f, 1.8f, 0}), 1.6f, .16f, by, i);
+    blasts.queue(c.at({0.f, 2.1f, 0}), 1.8f, .32f, by, i);
+    blasts.queue(c.at({-1.2f, 1.9f, 0}), 1.4f, .50f, by, i);
+  } else if (aircraft) {
+    blasts.queue(c.at({0, 1.f, 0}), 1.1f, .24f, by, i);
+  }
   Rng &q = debris.r;
   if (c.s().cls == VC_CAR) {
     for (int p = 0; p < VP_N; p++)
@@ -1656,43 +1787,52 @@ inline void Garage::explode(int i, int by) {
     c.soft = true;
     c.crushT = 0;
   }
-  blast(at, i, by);
+  blast(at, i, by, power);
 }
-inline void Garage::blast(vec3 at, int i, int by) {
+inline void Garage::blast(vec3 at, int i, int by, float power) {
   Rng &q = debris.r;
+  const float pwr = clampf(power, .75f, 2.4f);
+  const float R = 11.f * pwr;
   for (auto &o : v)
     if (o.on) {
       vec3 d = o.at({0, o.s().cy, 0}) - at;
       float l = len(d);
-      if (o.id != i && l > 11) continue;
+      if (o.id != i && l > R) continue;
       if (o.mode != VM_SIM) {
         o.mode = VM_SIM;
         o.lane = -1;
       }
       o.idle = 0;
       if (o.id == i) {
-        o.v += vec3{q.r(-1, 1), 6.5f, q.r(-1, 1)};
+        o.v += vec3{q.r(-1, 1), 6.5f * std::min(1.4f, pwr), q.r(-1, 1)};
         o.w += q.dir() * 2.2f;
         continue;
       }
-      float k = 1 - l / 11;
-      k *= std::min(1.f, 1700 / o.s().mass);
+      float prox = 1.f - l / R;
+      float imp = prox * std::min(1.f, 1700.f / o.s().mass);
       vec3 n = norm(d + vec3{0, l * .3f, 0});
-      o.v += n * (11 * k);
-      o.w += cross(vec3{0, 1, 0}, n) * (2.5f * k) + q.dir() * k;
+      o.v += n * (11.f * imp * std::min(1.8f, pwr));
+      o.w += cross(vec3{0, 1, 0}, n) * (2.5f * imp) + q.dir() * imp;
       float full = 0;
       if (o.s().cls == VC_CAR) {
         vec3 m = qrot(qconj(o.q), flat(d) * (1 / std::max(.1f, len(flat(d))))), lp = o.local(at);
         lp = {clampf(lp.x, -o.s().half.x, o.s().half.x), o.s().cy, clampf(lp.z, -o.s().half.z, o.s().half.z)};
-        dent(o, -1, lp, m, .30f * k, full);
-        shed(o, 12 * k, n * 3.f);
+        dent(o, -1, lp, m, clampf(.30f * prox * pwr, .02f, .42f), full);
+        shed(o, 12.f * prox * pwr, n * 3.f);
       }
       if (!o.wrecked) {
         o.blame = by;
-        o.health = std::max(0.f, o.health - (i < 0 ? 1.55f : .75f) * k);
-        if (o.health <= 0) o.fireT = std::max(o.fireT, q.r(4.6f, 6.6f));
+        float dmg = (i < 0 ? 1.55f : .85f) * prox * std::max(.8f, pwr);
+        if (o.kind == VK_FUELTRUCK) dmg *= 1.45f;
+        o.health = std::max(0.f, o.health - dmg);
+        if (o.health <= 0) {
+          float fuse = (prox > .6f && pwr >= 1.3f) ? q.r(6.88f, 7.12f) : q.r(4.8f, 6.6f);
+          o.fireT = std::max(o.fireT, fuse);
+        }
       }
     }
+  blasts.blastProps(at, R * .85f, pwr, by);
+  blasts.checkFuelFarms(at, R, by);
 }
 
 // ---- one tick of every vehicle -----------------------------------------------
@@ -1713,6 +1853,7 @@ inline void Garage::step(float dt) {
   crash.con.hit.clear();
   bool on_[VEH_MAX] = {};
   debris.step(dt);  // on_: in motion this tick
+  blasts.step(dt);
   for (Vehicle &c : v) {
     if (!c.on) continue;
     upkeep(c, dt);

@@ -10,7 +10,12 @@ struct WaterTraffic {
     vec3 p;
     float yaw;
   };
+  struct Cruiser {
+    int kind;
+    float x, z0, speed;
+  };
   static constexpr int STAND_BASE = 100;
+  static constexpr int RIVER_BASE = 200;
 
   void step() {
     static const Mooring MOORINGS[] = {
@@ -74,6 +79,54 @@ struct WaterTraffic {
       if (id >= 0) {
         cars.v[id].stand = STAND_BASE + j;
         cars.v[id].engine = false;
+      }
+    }
+
+    // ---- Hudson River NPC small watercraft (live, collidable, wave-riding, boardable) ----
+    static const Cruiser CRUISERS[] = {
+        {VK_SAILBOAT, -920.f, -200.f, 2.2f},
+        {VK_RUNABOUT, -1060.f, 120.f, -7.2f},
+        {VK_SKIFF, -850.f, 560.f, -5.4f},
+        {VK_JETSKI, -1120.f, -420.f, 9.5f},
+        {VK_RUNABOUT, -810.f, -700.f, 6.8f},
+    };
+    static constexpr int CN = (int)(sizeof(CRUISERS) / sizeof(CRUISERS[0]));
+    bool cUsed[CN] = {};
+    for (auto& c : cars.v) {
+      if (!c.on || c.stand < RIVER_BASE || c.stand >= RIVER_BASE + CN) continue;
+      const int j = c.stand - RIVER_BASE;
+      const Cruiser& cr = CRUISERS[j];
+      if (c.driver != DR_PLAYER && len(flat(c.p - hero.p)) > 420.f) {
+        cars.remove(c.id);
+        continue;
+      }
+      cUsed[j] = true;
+      if (c.driver == DR_CIVIL) {
+        const float dir = cr.speed >= 0.f ? 1.f : -1.f;
+        const float targetSp = fabsf(cr.speed);
+        const float wantYaw = atan2f(dir * 35.f, clampf(cr.x - c.p.x, -20.f, 20.f));
+        c.in.steer = clampf(wrapPi(wantYaw - c.yaw()) * 1.8f, -1.f, 1.f);
+        const float fwdSp = dot(flat(c.v), yawDir(c.yaw()));
+        c.in.thr = clampf((targetSp - fwdSp) * .35f + .45f, 0.f, 1.f);
+        c.in.brk = 0.f;
+        c.in.hand = false;
+        if (c.p.z > 1900.f) c.p.z -= 3800.f;
+        if (c.p.z < -1900.f) c.p.z += 3800.f;
+      }
+    }
+    for (int j = 0; j < CN; j++) {
+      if (cUsed[j]) continue;
+      const Cruiser& cr = CRUISERS[j];
+      const float z = fmodf(cr.z0 + cr.speed * gTime + 1900.f + 38000.f, 3800.f) - 1900.f;
+      const vec3 p{cr.x, WATER_Y, z};
+      if (len(flat(p - hero.p)) > 360.f) continue;
+      const float yaw = cr.speed >= 0.f ? PI / 2 : -PI / 2;
+      int id = cars.spawn(cr.kind, p, yaw, VM_SIM);
+      if (id >= 0) {
+        cars.v[id].stand = RIVER_BASE + j;
+        cars.v[id].driver = DR_CIVIL;
+        cars.v[id].engine = true;
+        cars.v[id].v = {0.f, 0.f, cr.speed};
       }
     }
   }

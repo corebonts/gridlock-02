@@ -39,10 +39,11 @@ static void boatStep(Vehicle& c, float dt) {
   const bool pond = wy > -1.0f;
 
   float yaw = c.yaw();
-  const float thr = c.driver == DR_PLAYER ? clampf(c.in.thr, -1.f, 1.f) : 0.f;
-  const float brk = c.driver == DR_PLAYER ? clampf(c.in.brk, 0.f, 1.f) : 0.f;
-  const bool anchor = c.driver != DR_PLAYER || c.in.hand;
-  const float steerIn = c.driver == DR_PLAYER ? clampf(c.in.steer, -1.f, 1.f) : 0.f;
+  const bool driven = c.driver == DR_PLAYER || c.driver >= 0;
+  const float thr = driven ? clampf(c.in.thr, -1.f, 1.f) : 0.f;
+  const float brk = driven ? clampf(c.in.brk, 0.f, 1.f) : 0.f;
+  const bool anchor = !driven || c.in.hand;
+  const float steerIn = driven ? clampf(c.in.steer, -1.f, 1.f) : 0.f;
   c.steer = damp(c.steer, steerIn, jetski ? 6.5f : sail ? 3.2f : 4.5f, dt);
 
   vec3 f{cosf(yaw), 0, sinf(yaw)}, rt{-sinf(yaw), 0, cosf(yaw)};

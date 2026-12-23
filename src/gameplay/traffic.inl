@@ -770,7 +770,7 @@ inline void Traffic::step(float dt, vec3 c) {
 inline void Traffic::promote(vec3 c) {
   int other = 0;
   for (auto &v : cars.v) other += v.on && !slot[v.id];
-  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, room - std::min(kerb, room / 3));
+  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, room - std::min(kerb, room * 2 / 3));
   const vec3 q = c + flat(hero.v) * .7f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
@@ -879,7 +879,7 @@ inline void Traffic::parked(vec3 c) {
   }
   std::sort(o.begin(), o.end());
   kerb = 0;
-  for (auto &e : o) kerb += e.first < 55;
+  for (auto &e : o) kerb += e.first < 70;
   for (size_t e = 0; e < o.size(); e++) {
     Spot &k = spot[o[e].second];
     if ((int)e < most && o[e].first < 70) continue;

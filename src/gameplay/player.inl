@@ -4792,7 +4792,7 @@ void Skater::animate() {
 // ---- the harbour in motion ---------------------------------------------------
 // River traffic, buoys, gulls and the lights of the crossing. Everything here is a function of gTime and gEnv alone, so a replay shows it as it was.
 struct Harbor {
-  enum { RING, FERRY, TUG, BARGE, SAIL_A, RUNABOUT_A, SKIFF_A, JETSKI_A, BUOY_R, BUOY_G, N };
+  enum { RING, FERRY, TUG, BARGE, BUOY_R, BUOY_G, N };
   GpuMesh mesh[N];
   bool built = false;
   struct Run {
@@ -4806,10 +4806,6 @@ struct Harbor {
       MB m = k.mb();
       if (i == RING) k.tourBoat({0, 0, 0}, 0, 44, 9.5f, 2, 0xf4f4f0, 0x2a7a4a, 16, true);
       if (i == FERRY) k.tourBoat({0, 0, 0}, 0, 32, 9, 2, 0x1f3f8a, 0xf2c21a, 19, true);
-      if (i == SAIL_A) k.smallBoat({0, 0, 0}, 0, 2, 3, true);
-      if (i == RUNABOUT_A) k.smallBoat({0, 0, 0}, 0, 0, 11, true);
-      if (i == SKIFF_A) k.smallBoat({0, 0, 0}, 0, 1, 27, true);
-      if (i == JETSKI_A) k.smallBoat({0, 0, 0}, 0, 3, 41, true);
       if (i == TUG) {
         Kit::hull(m, 22, 7.4f, .2f, 1.6f, S(0x7a1f1c, M_METAL, .6f), 0x15161a, 12, .55f, .7f, .85f);
         m.st = S(0x6a4a3a, M_PLAIN, .8f);
@@ -4905,29 +4901,27 @@ struct Harbor {
   }
   void draw(MB &b, const View &v) {
     if (!built) build();
-    static const Run run[] = {{RING, -880, 300, 5.2f, 44, 9.5f},       {FERRY, -960, -500, -7.5f, 32, 9},
-                              {TUG, -1020, 700, 2.6f, 22, 7.4f},       {RING, -1000, -1300, -5.0f, 44, 9.5f},
-                              {SAIL_A, -920, -200, 2.2f, 7.2f, 2.5f},  {RUNABOUT_A, -1060, 120, -7.2f, 5.5f, 2.2f},
-                              {SKIFF_A, -850, 560, -5.4f, 5.6f, 2.3f}, {JETSKI_A, -1120, -420, 9.5f, 3.1f, 1.2f},
-                              {RUNABOUT_A, -810, -700, 6.8f, 5.5f, 2.2f}, {FERRY, 1985, 200, 6.4f, 32, 9}};
+    static const Run run[] = {{RING, -880, 300, 5.2f, 44, 9.5f},
+                              {FERRY, -960, -500, -7.5f, 32, 9},
+                              {TUG, -1020, 700, 2.6f, 22, 7.4f},
+                              {RING, -1000, -1300, -5.0f, 44, 9.5f},
+                              {FERRY, 1985, 200, 6.4f, 32, 9}};
     float n = gEnv.night();
     for (auto &r : run) {
       float z = fmodf(r.z0 + r.v * gTime + 1900 + 38000, 3800.f) - 1900, dir = sgn(r.v), t = gTime + r.x;
       vec3 p{r.x, .12f * sinf(t * .8f), z};
       if (len(p - v.eye) > 1700) continue;
       float yaw = dir > 0 ? PI / 2 : -PI / 2;
-      bool sail = r.mesh == SAIL_A, small = sail || r.mesh == RUNABOUT_A || r.mesh == SKIFF_A || r.mesh == JETSKI_A;
       mat4 X = mAt(p - vec3{0, 0, dir * r.L * .5f}, yaw) *
-               mQuat(qaxis({1, 0, 0}, sinf(t * .6f) * (sail ? .05f : small ? .035f : .012f) + (sail ? .08f : 0.f)));
+               mQuat(qaxis({1, 0, 0}, sinf(t * .6f) * .012f));
       R.inst(&mesh[r.mesh], X);
       wake(b, p - vec3{0, 0, dir * r.L * .5f}, dir, r.B, fabsf(r.v));
       if (r.mesh == TUG) R.inst(&mesh[BARGE], mAt(p + vec3{0, 0, dir * (r.L * .5f + .5f)}, yaw));
       if (n > .05f) {
         vec3 f{0, 0, dir}, s{-dir, 0, 0};
-        float topY = sail ? 7.2f : small ? -.8f : 9.4f, sideY = small ? -1.4f : 2.f;
-        bulb(b, p + vec3{0, topY, 0}, v.eye, rgb(0xfff2d8), small ? .07f : .1f, n);
-        bulb(b, p + f * (r.L * .3f) + s * (r.B * .5f) + vec3{0, sideY, 0}, v.eye, rgb(0x20ff70), small ? .06f : .08f, n);
-        bulb(b, p + f * (r.L * .3f) - s * (r.B * .5f) + vec3{0, sideY, 0}, v.eye, rgb(0xff3020), small ? .06f : .08f, n);
+        bulb(b, p + vec3{0, 9.4f, 0}, v.eye, rgb(0xfff2d8), .1f, n);
+        bulb(b, p + f * (r.L * .3f) + s * (r.B * .5f) + vec3{0, 2.f, 0}, v.eye, rgb(0x20ff70), .08f, n);
+        bulb(b, p + f * (r.L * .3f) - s * (r.B * .5f) + vec3{0, 2.f, 0}, v.eye, rgb(0xff3020), .08f, n);
       }
     }
     for (int i = 0; i < 14; i++) {

@@ -189,7 +189,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float speed() const { return dot(v, fwd()); }
   vec3 cg() const { return at({0, s().cgY, 0}); }
 };
-inline constexpr int VEH_MAX = 120, PED_HERO = 1000;
+inline constexpr int VEH_MAX = 200, PED_HERO = 1000;
 
 struct VehS {
   vec3 p;

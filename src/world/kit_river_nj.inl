@@ -1201,7 +1201,7 @@
 
   // USS Vigilance: flight deck 15 m above the river, reached by a long ramp from the pier; a stunt jump over the bow.
   void carrier(bool fine) {
-    const float XS = -488, L = 214, ZC = 46, Y = 15, B = 32;
+    const float XS = CARRIER_STERN.x, L = CARRIER_LENGTH, ZC = CARRIER_STERN.z, Y = CARRIER_STERN.y, B = 32;
     MB m = mb();
     vec3 p{XS, 0, ZC};
     m.X = mAt(p, PI);
@@ -1266,10 +1266,15 @@
       float x, z, a;
       int k;
     };
-    for (Pk q : {Pk{L * .70f, 16.6f, -2.6f, 0}, Pk{L * .30f, -11, -.4f, 1}, Pk{L * .21f, -11, -.4f, 1}, Pk{L * .60f, 15.6f, -2.6f, 0},
+    for (Pk q : {Pk{L * .70f, 16.6f, -2.6f, 0}, Pk{L * .60f, 15.6f, -2.6f, 0},
                  Pk{L * .50f, 16.6f, -2.6f, 0}, Pk{L * .40f, 16.6f, -2.6f, 1}})
       jet(W_({q.x, Y, q.z}), PI + q.a, q.k, fine);
-    helicopter(W_({L * .12f, Y, 9.5f}), 2.2f, 0x6a7a5a, 0x5a6a4c, fine);
+    // Two operational jets take the stern display slots. Stripes converge into the launch lane.
+    for (int bay = 0; bay < 2; ++bay) {
+      float z = ZC - carrierStand(bay).z;
+      mark({34, z - 5.6f}, {34, z + 5.6f}, .22f, 0xf2bd3a);
+      mark({54, z}, {110, z * .45f}, .21f, 0xf2bd3a);
+    }
     // the ramp up from the pier, and the pier's gangway shed
     vec3 a{-500, CURB, 17}, b{-606, Y, 17};
     Way w({a, b});
@@ -4011,6 +4016,24 @@
   // ---- everything on one tile of the Jersey side ----
   void jersey(const Rect &t, bool fine) {
     const float Y = NJ_Y, HW = NJ_HW, xe = NjLand::CX0, ZN = NJ_ST[0] - HW, ZS = NJ_ST[9] + HW;
+    if (t.x1 <= NJ_OLD_EDGE) {
+      // The old bridge road now reaches an airport access road. No edits to the mission lane graph.
+      noiseWall(t, fine);
+      grass(t.x0, t.x1, t.z0, t.z1, Y - .035f);
+      street_(t, {MAP_X0 - 6, Y, BR_Z}, {NJ_OLD_EDGE, Y, BR_Z}, 8, {AIRPORT_RD}, fine);
+      street_(t, {AIRPORT_RD, Y, BR_Z + 8}, {AIRPORT_RD, Y, AIRFIELD[1].z + 6}, 6, {BR_Z, AIRFIELD[1].z}, fine);
+      woods(t, MAP_X0 + 12, NJ_OLD_EDGE - 10, -1390, BR_Z - 48, Y, 25, fine);
+      woods(t, MAP_X0 + 12, MAP_X0 + 84, BR_Z + 45, 1060, Y, 18, fine);
+      woods(t, AIRPORT_RD + 36, NJ_OLD_EDGE - 18, BR_Z + 45, 1080, Y, 26, fine);
+      if (t.has(AIRPORT_RD + 16, BR_Z + 14)) {
+        vec3 post{AIRPORT_RD + 16, Y, BR_Z + 14};
+        MB m = mb();
+        m.st = S(0x696b6b, M_METAL);
+        m.cyl(post, post + vec3{0, 4, 0}, .12f, .12f, 8);
+        sign(post + vec3{.14f, 2, 4}, {0, 0, -8}, {0, 1.6f, 0}, tAirfield[1], .45f);
+      }
+      return;
+    }
     bank(t, fine);
     lowBank(t, fine);
     noiseWall(t, fine);
@@ -4786,7 +4809,9 @@
           m.quad({x, y, f}, {e, y, f}, {e, y, z}, {x, y, z});
         }
     };
-    q(-3400, -1960, -3000, 3000, NJ_Y);
+    q(-4200, NJ_OLD_EDGE - 875, -3000, 3000, NJ_Y);
+    q(NJ_OLD_EDGE - 875, NJ_OLD_EDGE, -3000, -1500, NJ_Y);
+    q(NJ_OLD_EDGE - 875, NJ_OLD_EDGE, 1200, 3000, NJ_Y);
     q(-1960, -1378, -3000, -1500, NJ_Y);
     q(-1960, -1378, 1200, 3000, NJ_Y);
     m.st = S(0x687a40, M_GRASS, .95f);
@@ -4802,14 +4827,14 @@
         m.quad({x, 18, z + 26}, {x + 40, 2, z + 26}, {x + 40, 2, z}, {x, 18, z});
       }
     for (int i = 0; i < 150; i++) {
-      float x = r.r(-2700, -1990), z = r.r(-2400, 2400), h = r.r(8, 13), w = r.r(14, 30), d = r.r(12, 24);
+      float x = r.r(-2700, -1990) - NJ_EXTENSION, z = r.r(-2400, 2400), h = r.r(8, 13), w = r.r(14, 30), d = r.r(12, 24);
       if (r.chance(.12f)) h = r.r(24, 62);
       m.st = S(rgb(r.chance(.5f) ? 0x8a7a68 : 0x9a5a48) * r.r(.7f, 1.2f), M_FACADE, .9f, 0, r.i(8) / 8.f);
       m.bbox({x, NJ_Y, z}, {x + w, NJ_Y + h, z + d}, 4);
     }
     // the next towns: streets of gabled houses that thin out to the west, trees between them, and a wooded ridge behind
     for (int k = 0; k < 8; k++) {
-      float x = -1996 - k * 92.f;
+      float x = -1996 - k * 92.f - NJ_EXTENSION;
       m.st = S(0x4c4c4e, M_ASPHALT, .95f);
       m.bbox({x - 4.5f, NJ_Y - 1, -2200}, {x + 4.5f, NJ_Y + .35f, 2200}, 4);
       for (float z = -2190; z < 2190; z += 14.5f)
@@ -4827,7 +4852,7 @@
     const int RN = 60, RM = 5;
     auto hill = [](int i, int j) {
       float z = -3000 + 6000.f * i / RN, u = (float)j / RM;
-      return vec3{-2700 - 680 * u, NJ_Y - 1 + sinf(u * 2.5f) * (46 + 62 * landNoise(z * .0021f, 5.5f) + 16 * landNoise(z * .013f, 1.7f)), z};
+      return vec3{-2700 - 680 * u - NJ_EXTENSION, NJ_Y - 1 + sinf(u * 2.5f) * (46 + 62 * landNoise(z * .0021f, 5.5f) + 16 * landNoise(z * .013f, 1.7f)), z};
     };
     const uint32_t v0 = (uint32_t)m.out->v.size();
     for (int i = 0; i <= RN; i++)
@@ -4854,12 +4879,12 @@
     }
     // refinery to the south-west: tanks, columns, striped stacks
     for (int i = 0; i < 26; i++) {
-      float x = r.r(-2300, -2020), z = r.r(850, 1500), k = r.r(12, 26);
+      float x = r.r(-2300, -2020) - NJ_EXTENSION, z = r.r(850, 1500), k = r.r(12, 26);
       m.st = S(rgb(0xd8d4c4) * r.r(.8f, 1.05f), M_PLAIN, .6f);
       m.cyl({x, NJ_Y, z}, {x, NJ_Y + r.r(9, 15), z}, k, k, 14);
     }
     for (int i = 0; i < 16; i++) {
-      float x = r.r(-2200, -2020), z = r.r(900, 1300), h = r.r(26, 70);
+      float x = r.r(-2200, -2020) - NJ_EXTENSION, z = r.r(900, 1300), h = r.r(26, 70);
       m.st = S(0x8a9294, M_METAL, .5f);
       m.cyl({x, NJ_Y, z}, {x, NJ_Y + h, z}, 2.6f, 2.0f, 8);
       if (i % 4 == 0)

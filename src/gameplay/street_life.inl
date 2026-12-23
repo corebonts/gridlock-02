@@ -136,7 +136,7 @@ struct WalkNet {
   std::vector<Node> node;
   std::vector<Link> link;
   static constexpr float CELL = 40;
-  static const int CX = 100, CZ = 66;
+  static const int CX = 100 + NJ_EXTENSION / 40, CZ = 66;
   std::vector<std::vector<int>> cell;
   struct Corner {
     int n;

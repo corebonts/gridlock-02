@@ -270,10 +270,16 @@ struct Chart {
              : high                ? C(0xc8bba2)
                                    : road);
       }
-    for (auto p : AIRFIELD) {
+    rect(MAP_X0, BR_Z - 8, NJ_AV[2], BR_Z + 8, road);
+    rect(AIRPORT_RD - 6, BR_Z, AIRPORT_RD + 6, AIRFIELD[1].z + 6, road);
+    for (int field = 0; field < 2; ++field) {
+      auto p = AIRFIELD[field];
       rect(p.x - 42, p.z - 180, p.x + 42, p.z + 180, C(0x696970));
       rect(p.x - 1, p.z - 170, p.x + 1, p.z + 170, C(0xffffff));
-      rect(std::min(p.x, p.x < -900 ? RIVER_RD : SHORE_W), p.z - 6, std::max(p.x, p.x < -900 ? RIVER_RD : SHORE_W), p.z + 6, C(0xbab5a5));
+      rect(p.x + 42, p.z - 6, field ? AIRPORT_RD : SHORE_W, p.z + 6, C(0xbab5a5));
+      vec3 park = AIR_PARK[field];
+      float w = field ? 10 : 23, h = field ? 30 : 18;
+      rect(park.x - w, park.z - h, park.x + w, park.z + h, C(0xd0a49a));
     }
     for (float x : {BR_TOWER_E, BR_TOWER_W})
       for (float s : {-1.f, 1.f}) rect(x - 5, BR_Z + s * 15 - 4, x + 5, BR_Z + s * 15 + 4, C(0xb0563a));

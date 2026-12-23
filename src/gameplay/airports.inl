@@ -7,7 +7,7 @@ struct AirTraffic {
   int launched = 0;
 
   void stands() {
-    bool used[6] = {};
+    bool used[8] = {};
     for (auto& c : cars.v)
       if (c.on && c.stand >= 0) {
         if (c.driver < 0 && len(flat(c.p - hero.p)) > 260)
@@ -16,10 +16,11 @@ struct AirTraffic {
           used[c.stand] = true;
       }
     const int types[] = {VK_HUDSON, VK_FALCON, VK_VIPER};
-    for (int j = 0; j < 6; j++) {
-      vec3 p = aircraftStand(j / 3,j % 3);
+    for (int j = 0; j < 8; j++) {
+      bool carrier = j >= 6;
+      vec3 p = carrier ? carrierStand(j - 6) : aircraftStand(j / 3, j % 3);
       if (used[j] || len(flat(p - hero.p)) > 200) continue;
-      int id = cars.spawn(types[j % 3], p, -PI / 2);
+      int id = cars.spawn(carrier ? VK_VIPER : types[j % 3], p, carrier ? carrierHeading(j - 6) : -PI / 2);
       if (id >= 0) cars.v[id].stand = j;
     }
   }

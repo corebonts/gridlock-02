@@ -11,7 +11,10 @@
 static const int AV_N = 14, ST_LO = 33, ST_HI = 60;  // avenues 12..1 (index 0..13), streets by their number
 static const float AV_P = 176, ST_P = 76, AV_X0 = -440, CURB = .14f, WALK_AV = 5, WALK_ST = 5.5f;
 static const float WATER_Y = -2.2f, SHORE_W = -478, SHORE_E = 1908, NJ_SHORE = -1270, NJ_TOP = -1375, NJ_Y = 40, NJ_LOW = 2, RIVERBED = -9;
-static const float MAP_X0 = -1860, MAP_X1 = 1990, MAP_Z0 = -1410, MAP_Z1 = 1120;  // the player is turned back here
+// Keep the existing 8 m collision, 40 m pedestrian and 48 m lane cells aligned.
+static constexpr int NJ_EXTENSION = 720;
+static constexpr float NJ_OLD_EDGE = -1960, AIRPORT_RD = -2140;
+static const float MAP_X0 = -1860 - NJ_EXTENSION, MAP_X1 = 1990, MAP_Z0 = -1410, MAP_Z1 = 1120;  // the player is turned back here
 enum Av { A12, A11, A10, A9, A8, A7, A6, A5, AMAD, APARK, ALEX, A3, A2, A1 };
 static const char *AV_NAME[AV_N] = {"12 AV", "11 AV",      "10 AV",   "9 AV",         "8 AV", "7 AV", "AV OF THE AMERICAS",
                                     "5 AV",  "MADISON AV", "PARK AV", "LEXINGTON AV", "3 AV", "2 AV", "1 AV"};
@@ -546,7 +549,7 @@ struct RoadMap {
   int grid[AV_N][ST_HI + 1], join = -1;  // join: where the ramps meet the bridge
   std::vector<std::vector<int>> bin;
   static constexpr float BIN = 48;
-  static const int BX = 82, BZ = 54;  // lanes hashed by where they pass
+  static const int BX = 82 + NJ_EXTENSION / 48, BZ = 54;  // lanes hashed by where they pass
 
   static void seal(Lane &l) {
     l.d.assign(l.p.size(), 0);
@@ -1355,9 +1358,16 @@ struct LawSigns {
   }
 };
 
-// Pier centres. The access causeways cross the gaps between existing wharves.
-static const vec3 AIRFIELD[] = {{-736, CURB, 365}, {-1080, NJ_LOW, 220}};
+// Hudson pier and the new plateau beyond the old city limits.
+static const vec3 AIRFIELD[] = {{-736, CURB, 365}, {AIRPORT_RD - 200, NJ_Y + .06f, BR_Z + 460}};
 static inline vec3 aircraftStand(int field, int bay) {
   const float offset[] = {17, -17, -33};
   return AIRFIELD[field] + vec3{offset[bay] * (field ? -1.f : 1.f), 0, 119};
 }
+
+static const vec3 AIR_PARK[] = {AIRFIELD[0] + vec3{73, 0, -24}, AIRFIELD[1] + vec3{92, 0, 36}};
+static const vec3 AIR_SPOT[] = {AIR_PARK[0] + vec3{0, .8f, 10}, AIR_PARK[1] + vec3{0, .8f, -13}};
+static const vec3 CARRIER_STERN{-488, 15, 46};
+static const float CARRIER_LENGTH = 214;
+static vec3 carrierStand(int bay) { return CARRIER_STERN + vec3{-44, 0, bay ? 6.f : -7.f}; }
+static float carrierHeading(int bay) { return PI + (bay ? .055f : -.055f); }

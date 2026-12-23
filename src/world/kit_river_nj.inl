@@ -1543,38 +1543,19 @@
     rail({a + vec3{0, .82f, 3.7f}, b + vec3{0, .82f, 3.7f}}, SF_CONCRETE, "Terminal Ramp");
     rail({{X1, H + .87f, Z0 + .15f}, {X0, H + .87f, Z0 + .15f}}, SF_CONCRETE, "Terminal Roof");
     rail({{X1 - .15f, H + .87f, Z1}, {X1 - .15f, H + .87f, Z0}}, SF_CONCRETE, "Terminal Roof");
-    Rng r(505);
     m.st = S(0xe8e4d8, M_PAINT, .7f);
     for (float z : {-300.f, -285.f, -262.f, -247.f})
-      for (float x = X0 + 14; x < X1 - 6; x += 2.8f) {
+      for (float x = X0 + 14; x < X1 - 6; x += 3.1f) {
         if (x > -645 && x < -628 && z > -290 && z < -255) continue;
         if (x < -570 && x > -592 && z > -250) continue;
-        bool far_ = z == -300 || z == -262;
         m.st = S(0xe8e4d8, M_PAINT, .7f);
         float a0 = z - 2.6f;
         m.quad({x, H + .012f, a0 + 5.2f}, {x + .1f, H + .012f, a0 + 5.2f}, {x + .1f, H + .012f, a0}, {x, H + .012f, a0});
-        if (r.chance(.24f)) tinCar({x + 1.45f, H, z}, far_ ? -PI / 2 : PI / 2, r.chance(.75f) ? 1 : 3, carTint(r), true);
       }
     for (float x : {-660.f, -600.f, -540.f})
       for (float z : {-292.f, -254.f}) prop(PR_LAMP, {x, H, z}, z < -270 ? PI / 2 : -PI / 2);
     kicker(-687, -273, PI, 6, 3.4f, 2.4f, H);
     docks({X1, CURB, -258}, {0, 0, -1}, {1, 0, 0}, 30, 4, 5, 3.8f);
-  }
-  static unsigned carTint(Rng &r) {
-    static const unsigned c[] = {0x8a1c1c, 0x1f3a5c, 0x2c4a38, 0xb8b4a8, 0x202226, 0x6a7276, 0x7a6a4a, 0x9aa2a4, 0x3a2a44, 0xd8d4c8};
-    return c[r.i(10)];
-  }
-  // A parked car whose wheels stand at p.y.
-  void parkedAt(vec3 p, float yaw, int kind, unsigned tint) {
-    size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size();
-    parked(p.x, p.z, yaw, kind, tint);
-    for (size_t i = v0; i < mesh.v.size(); i++) mesh.v[i].p.y += p.y;
-    for (size_t i = g0; i < glass.v.size(); i++) glass.v[i].p.y += p.y;
-    for (size_t i = s0; i < sol.size(); i++) {
-      sol[i].y0 += p.y;
-      sol[i].ya += p.y;
-      sol[i].yb += p.y;
-    }
   }
   void drivingRange(bool fine) {
     const float X0 = -690, Z0 = 772, Z1 = 830, ZB = Z0 + 11;
@@ -1762,7 +1743,6 @@
         say(12, {-513.9f, 7.4f, -627}, {0, 0, -42}, 2.6f, .1f);
         if (fine) {
           docks({-514, CURB, -626}, {0, 0, -1}, {1, 0, 0}, 44, 6, 5, 5, 0);
-          for (int i = 0; i < 3; i++) parkedAt({-505, CURB, -634.f - i * 11}, PI / 2, 4, 0xe8e4d8);
         }
         break;
       case 53:
@@ -1934,9 +1914,6 @@
           fence({-480, CURB, 640}, {-480, CURB, 675}, 2.6f);
           m.st = S(0xf2c21a, M_METAL, .5f);
           strut(m, {-480, 1.1f, 628.4f}, {-480, 1.1f, 633}, .1f, .12f);
-          for (float z : {627.f, 641.f, 655.f, 669.f})
-            for (float x = -622; x < (z > 641 ? -512 : -490); x += 3.1f)
-              if (r.chance(.62f) && (z != 641 || x < -520)) tinCar({x, CURB, z}, r.chance(.5f) ? PI / 2 : -PI / 2, r.chance(.8f) ? 1 : 3, carTint(r), true);
           for (float x : {-610.f, -570.f, -530.f}) prop(PR_LAMP, {x, 0, 634}, PI / 2);
         }
         break;
@@ -2682,109 +2659,6 @@
     m.bbox(lo, hi, skip);
     if (fine) solidBox(lo, hi, surf);
   }
-  // Sedan or van made of a few dozen faces, for car parks. p is the ground, nose +x.
-  void tinCar(vec3 p, float yaw, int kind, unsigned tint, bool fine) {
-    MB m = mb();
-    m.X = mAt(p, yaw);
-    Finish body = S(tint, M_CARPAINT, .3f);
-    if (!fine) {
-      m.st = body;
-      m.box({0, .72f, 0}, {2.4f, .3f, .9f}, 4);
-      m.st = S(0x1a2226, M_METAL, .12f, 0, .85f);
-      if (kind == 3)
-        m.box({-.6f, 1.45f, 0}, {1.9f, .5f, .84f}, 4);
-      else
-        m.box({-.3f, 1.2f, 0}, {1.0f, .25f, .74f}, 4);
-      return;
-    }
-    Finish gl = S(0x1a2226, M_METAL, .12f, 0, .85f);
-    const bool van = kind == 3;
-    const float L = van ? 2.6f : 2.45f, W_ = .92f, wr = van ? .82f : .68f;
-    std::vector<vec2> pr =
-        van ? std::vector<vec2>{{-L, .5f}, {-L, 1.1f}, {-L + .1f, 2.02f}, {.9f, 2.02f}, {1.7f, 1.2f}, {L, 1.02f}, {L, .45f}}
-            : std::vector<vec2>{{-L, .48f}, {-L, .98f}, {-1.55f, 1.02f}, {-.95f, 1.43f}, {.35f, 1.45f}, {1.05f, 1.0f}, {L - .08f, .86f}, {L, .45f}};
-    const float belt = van ? 1.2f : 1.0f;
-    auto wd = [&](float y) { return y > belt ? lerp(W_, wr, sat((y - belt) / (van ? .8f : .42f))) : y < .6f ? W_ - .05f : W_; };
-    for (size_t i = 0; i + 1 < pr.size(); i++) {
-      vec2 a = pr[i], b = pr[i + 1];
-      float wa = wd(a.y), wb = wd(b.y);
-      bool g = van ? i == 3 : i == 2 || i == 4;
-      m.st = body;
-      m.quad({a.x, a.y, wa}, {b.x, b.y, wb}, {b.x, b.y, -wb}, {a.x, a.y, -wa});
-      if (g) {
-        m.st = gl;
-        vec2 c = a + (b - a) * .12f, d = a + (b - a) * .9f;
-        vec2 n = norm(vec2{-(b.y - a.y), b.x - a.x}) * .012f;
-        float k = .86f;
-        m.quad({c.x + n.x, c.y + n.y, wd(c.y) * k}, {d.x + n.x, d.y + n.y, wd(d.y) * k}, {d.x + n.x, d.y + n.y, -wd(d.y) * k},
-               {c.x + n.x, c.y + n.y, -wd(c.y) * k});
-      }
-    }
-    for (float s : {-1.f, 1.f}) {
-      m.st = body;
-      auto Q = [&](vec2 v) { return vec3{v.x, v.y, s * wd(v.y)}; };
-      if (van) {
-        m.quad(Q(pr[0]), Q(pr[6]), Q(pr[5]), Q(pr[1]));
-        m.quad(Q(pr[1]), Q(pr[4]), Q(pr[3]), Q(pr[2]));
-      } else {
-        m.quad(Q(pr[0]), Q(pr[7]), Q(pr[6]), Q(pr[1]));
-        m.quad(Q(pr[1]), Q(pr[6]), Q(pr[5]), Q(pr[2]));
-        m.quad(Q(pr[2]), Q(pr[5]), Q(pr[4]), Q(pr[3]));
-      }
-      m.st = gl;
-      auto P = [&](float x, float y) { return vec3{x, y, s * (wd(y) + .012f)}; };
-      if (van)
-        m.quad(P(.1f, 1.25f), P(1.5f, 1.25f), P(.95f, 1.85f), P(.1f, 1.85f));
-      else
-        m.quad(P(-1.35f, 1.05f), P(.88f, 1.05f), P(.3f, 1.37f), P(-.88f, 1.37f));
-      if (fine) {
-        m.st = body;
-        m.quad(P(-.32f, 1.04f) + vec3{0, 0, s * .004f}, P(-.22f, 1.04f) + vec3{0, 0, s * .004f}, P(-.22f, 1.38f) + vec3{0, 0, s * .004f},
-               P(-.32f, 1.38f) + vec3{0, 0, s * .004f});
-      }
-      for (float x : {-1.5f, 1.52f}) {
-        m.st = S(0x141416, M_RUBBER, .9f);
-        m.cyl({x, .33f, s * (W_ - .2f)}, {x, .33f, s * (W_ + .015f)}, .33f, .33f, fine ? 14 : 6);
-        if (fine) {
-          m.st = S(0xa8acb0, M_METAL, .35f, 0, .9f);
-          m.cyl({x, .33f, s * (W_ + .01f)}, {x, .33f, s * (W_ + .025f)}, .19f, .19f, 10);
-        }
-      }
-      for (float x : {-1.02f, .12f, 1.0f})
-        if (!van || x > 0) {
-          m.st = S(rgb(tint) * .45f, M_PLAIN, .8f);
-          m.box({x, .74f, s * W_}, {.008f, .24f, .004f});
-        }
-      m.st = S(0x202224, M_PLAIN, .6f);
-      m.box({.78f, belt + .06f, s * (W_ + .1f)}, {.07f, .06f, .1f});
-      m.st = S(0xf4f0e0, M_PLAIN, .2f);
-      m.box({L - .02f, .7f, s * .62f}, {.035f, .07f, .16f});
-      m.st = S(0xa01818, M_PLAIN, .3f);
-      m.box({-L - .0f, .82f, s * .68f}, {.02f, .07f, .15f});
-    }
-    m.st = S(0x1a1b1d, M_PLAIN, .9f);
-    m.box({0, .3f, 0}, {L - .1f, .16f, W_ - .12f});
-    m.st = S(van ? 0x2c2e30 : 0x9a9fa2, M_METAL, .4f, 0, .6f);
-    m.box({L + .03f, .5f, 0}, {.07f, .09f, W_ - .04f});
-    m.box({-L - .03f, .54f, 0}, {.07f, .09f, W_ - .04f});
-    m.st = S(0x15161a, M_PLAIN, .6f);
-    m.box({L - .015f, .72f, 0}, {.03f, .08f, .42f});
-    m.st = S(0xe8e0c8, M_PLAIN, .6f);
-    m.box({-L - .02f, .76f, 0}, {.02f, .075f, .16f});
-    if (van) {
-      m.st = gl;
-      m.quad({-L + .03f, 1.35f, -.62f}, {-L + .03f, 1.35f, .62f}, {-L + .085f, 1.85f, .58f}, {-L + .085f, 1.85f, -.58f});
-    }
-    if (!fine) return;
-    vec3 f = yawDir(yaw);
-    if (van) {
-      solid(SOL_BOX, p - f * .75f, {1.85f, 0, .9f}, yaw, p.y, p.y + 2.0f, p.y + 2.0f, SF_METAL, true);
-      solid(SOL_WEDGE, p + f * 1.4f, {.5f, 0, .85f}, yaw + PI, p.y, p.y + 1.15f, p.y + 2, SF_METAL, true);
-    } else {
-      solid(SOL_BOX, p, {L, 0, .9f}, yaw, p.y, p.y + .93f, p.y + .93f, SF_METAL, true);
-      solid(SOL_BOX, p - f * .3f, {.66f, 0, .7f}, yaw, p.y, p.y + 1.44f, p.y + 1.44f, SF_METAL, true);
-    }
-  }
   // Clapboard: overlapping strips, each a little proud at its lower edge. width(y) narrows the wall under a gable. Far away it is one face.
   void clap(vec3 o, vec3 r, vec3 n, float w, float y0, float y1, unsigned c, bool fine, float gable = 0) {
     MB m = facade(o, r, n);
@@ -2994,10 +2868,6 @@
     m.st = S(0x8a8680, M_SIDEWALK, .95f);
     m.quad({-set - 11, .075f, -w * .5f + 3.0f}, {0, .075f, -w * .5f + 3.0f}, {0, .075f, -w * .5f + .4f}, {-set - 11, .075f, -w * .5f + .4f});
     m.quad({-set, .075f, hz + .6f}, {0, .075f, hz + .6f}, {0, .075f, hz - .6f}, {-set, .075f, hz - .6f});
-    if (r.chance(.42f)) {
-      vec3 q = Wd({-set - r.r(1, 6), .045f, -w * .5f + 1.7f});
-      tinCar(q, yaw + (r.chance(.8f) ? 0 : PI), r.chance(.75f) ? 1 : 3, carTint(r), true);
-    }
     if (r.chance(.3f)) {
       vec3 q = Wd({-.6f, 0, -w * .5f + 4.4f});
       prop(PR_GARBAGE, q, yaw);
@@ -3067,24 +2937,19 @@
     if (faces & 4) row(a, c, {x0, y, 0}, {0, 0, 1}, PI);
     if (faces & 8) row(a, c, {x1, y, 0}, {0, 0, 1}, 0);
   }
-  // Lot surface of asphalt with stalls. rows along x; cars fill a share of the stalls.
-  void carPark(const Rect &t, Rect b, float y, float full, int seed, bool fine, std::vector<float> rowsZ) {
+  // Lot surface of asphalt with stalls. Real vehicles are spawned into these stalls via Kit::extraSpots().
+  void carPark(const Rect &t, Rect b, float y, float /*full*/, int /*seed*/, bool fine, std::vector<float> rowsZ) {
     float a = std::max(b.x0, t.x0), c = std::min(b.x1, t.x1), e = std::max(b.z0, t.z0), f = std::min(b.z1, t.z1);
     if (c - a > 0 && f - e > 0) {
       MB m = mb();
       m.st = S(0x48484a, M_ASPHALT, .95f);
       m.quad({a, y + .03f, f}, {c, y + .03f, f}, {c, y + .03f, e}, {a, y + .03f, e});
     }
-    Rng r(seed);
+    if (!fine) return;
     for (size_t q = 0; q < rowsZ.size(); q++)
-      for (float x = b.x0 + 2; x < b.x1 - 4.6f; x += 2.75f) {
-        bool has = r.chance(full);
-        unsigned tint = carTint(r);
-        int kind = r.chance(.78f) ? 1 : 3;
-        bool rev = r.chance(.5f);
-        if (!t.has(x + 1.4f, rowsZ[q])) continue;
-        if (fine) line(x, rowsZ[q] - 2.6f, x, rowsZ[q] + 2.6f, .1f, 0xe0dccf, y + .042f);
-        if (has && (fine || !((int)(x * 4) & 7))) tinCar({x + 1.38f, y + .03f, rowsZ[q]}, rev ? PI / 2 : -PI / 2, kind, tint, fine);
+      for (float x = b.x0 + 2; x < b.x1 - 4.6f; x += 3.15f) {
+        if (!t.has(x + 1.55f, rowsZ[q])) continue;
+        line(x, rowsZ[q] - 2.6f, x, rowsZ[q] + 2.6f, .1f, 0xe0dccf, y + .042f);
       }
   }
   void poleSign(vec3 p, float yaw, float w, float h, vec4 uv, float up, bool fine) {
@@ -3306,9 +3171,6 @@
     m.quad({c.x - 1, y + .035f, c.z + 29}, {c.x + 17, y + .035f, c.z + 29}, {c.x + 17, y + .035f, c.z + 16}, {c.x - 1, y + .035f, c.z + 16});
     poleSign({c.x + 26, y, c.z + 27}, .0f, 7.5f, 5.6f, tTown[3], 7.5f, fine);
     if (!fine) return;
-    Rng r(88);
-    for (float x = c.x - 24; x < c.x + 24; x += 3)
-      if (r.chance(.4f)) tinCar({x, y + .025f, c.z + 6}, PI / 2, r.chance(.8f) ? 1 : 3, carTint(r), true);
     fence({c.x - 1, y, c.z + 16}, {c.x + 17, y, c.z + 16}, 1.2f);
     fence({c.x + 17, y, c.z + 16}, {c.x + 17, y, c.z + 29}, 1.2f);
     for (int i = 0; i < 4; i++) {
@@ -4531,8 +4393,6 @@
     sign({q.x - 21, Y + 3.05f, q.z - 10.45f}, {8, 0, 0}, {0, 1.3f, 0}, tTown[23], .3f);
     if (!fine) return;
     solidBox({q.x + 7, Y, q.z - 9}, {q.x + 9.44f, Y + 2.6f, q.z + 3.2f}, SF_METAL);
-    Rng r(4);
-    for (int i = 0; i < 16; i++) tinCar({-1258 + (i % 8) * 3.1f, Y, 590.f + (i / 8) * 16}, i & 1 ? PI / 2 : -PI / 2, r.chance(.75f) ? 1 : 3, carTint(r), true);
     for (float x : {-1255.f, -1215.f, -1172.f}) prop(PR_LAMP, {x, Y, 572}, -PI / 2);
     {
       vec3 a{-1254, Y, 628}, b{-1242, Y + 3.2f, 628};
@@ -4687,8 +4547,6 @@
       m.quad({b.x, Y, b.z + 5.4f}, {b.x, Y, b.z - 5.4f}, {b.x, b.y, b.z - 3.4f}, {b.x, b.y, b.z + 3.4f});
       if (fine) {
         slope(a, b, 3.4f, .4f, .02f, SF_DIRT);
-        Rng r(9);
-        for (int i = 0; i < 7; i++) tinCar({-1286, Y + .01f, 40.f + i * 6}, r.chance(.5f) ? 0 : PI, 1, carTint(r), true);
       }
     }  // dirt barge and a jump onto it
     if (on(330)) {
@@ -5404,4 +5262,164 @@
       if (x < SHORE_W || x + 200 > SHORE_E)
         for (float z = -3000; z < 3000; z += 200) m.quad({x, WATER_Y, z + 200}, {x + 200, WATER_Y, z + 200}, {x + 200, WATER_Y, z}, {x, WATER_Y, z});
     horizon();
+  }
+  // Deterministic real-vehicle parking spots outside Manhattan's curb grid (NJ lots/driveways, Hudson piers, Cruise Terminal & Bus Terminal roofs).
+  // want codes: 10 = general lot/driveway car, 11 = used car lot, 12 = warehouse/export, 13 = Pier 55 box truck (VK_TRUCK), 14 = Bus Terminal coach (VK_BUS).
+  static void extraSpots(std::vector<Spot> &out) {
+    // 1. Cruise Terminal Roof (Pier 50, H = 9.0)
+    {
+      const float X0 = -694, X1 = -492, H = 9;
+      Rng r(505);
+      for (float z : {-300.f, -285.f, -262.f, -247.f})
+        for (float x = X0 + 14; x < X1 - 6; x += 3.1f) {
+          if (x > -645 && x < -628 && z > -290 && z < -255) continue;
+          if (x < -570 && x > -592 && z > -250) continue;
+          bool far_ = z == -300 || z == -262;
+          if (r.chance(.26f)) out.push_back({{x + 1.55f, H, z}, far_ ? -PI / 2 : PI / 2, 10});
+        }
+    }
+    // 2. Pier 55 Freight Shed (3 box trucks)
+    for (int i = 0; i < 3; i++) out.push_back({{-505.f, CURB, -634.f - i * 11.f}, PI / 2, 13});
+    // 3. Pier 38 Tow Pound
+    {
+      Rng r(3801);
+      for (float z : {627.f, 641.f, 655.f, 669.f})
+        for (float x = -622; x < (z > 641 ? -512 : -490); x += 3.25f)
+          if (r.chance(.50f) && (z != 641 || x < -520)) out.push_back({{x, CURB, z}, r.chance(.5f) ? PI / 2 : -PI / 2, 10});
+    }
+    // 4. Port Authority Bus Terminal Roof (3 motor coaches)
+    for (int i = 0; i < 4; i++)
+      if (i != 2) out.push_back({{205.f + i * 4.5f, CURB + 13.4f, 510.6f}, i == 3 ? PI / 2 : -PI / 2, 14});
+    // 5. NJ Export Terminal (16 cars)
+    {
+      Rng r(4);
+      for (int i = 0; i < 16; i++)
+        out.push_back({{-1258.f + (i % 8) * 3.2f, NJ_LOW, 590.f + (i / 8) * 16.f}, i & 1 ? PI / 2 : -PI / 2, 12});
+    }
+    // 6. NJ Waterfront / Dirt Barge Bank (7 cars)
+    {
+      Rng r(9);
+      for (int i = 0; i < 7; i++) out.push_back({{-1286.f, NJ_LOW + .01f, 40.f + i * 6.f}, r.chance(.5f) ? 0.f : PI, 10});
+    }
+    // 7. Palisade Heights (NJ) car parks, motel, and residential driveways
+    auto addCarPark = [&](Rect b, float y, float full, int seed, int want, std::initializer_list<float> rowsZ) {
+      Rng r(seed);
+      for (float rz : rowsZ)
+        for (float x = b.x0 + 2; x < b.x1 - 4.6f; x += 3.15f) {
+          bool has = r.chance(full);
+          bool rev = r.chance(.5f);
+          if (has) out.push_back({{x + 1.55f, y + .03f, rz}, rev ? PI / 2 : -PI / 2, want});
+        }
+    };
+    auto addHomes = [&](Rect b, int id, int faces = 15) {
+      const float D = 34, WK = 3.4f, y = NJ_Y + CURB;
+      int n = 0;
+      auto row = [&](float a, float c, vec3 o, vec3 d, float yaw) {
+        int k = std::max(1, (int)((c - a) / 13.2f));
+        float w = (c - a) / k;
+        for (int i = 0; i < k; i++) {
+          vec3 p = o + d * (a + (i + .5f) * w);
+          int sd = id * 100 + n++;
+          Rng r(sd * 31 + 7);
+          float set = r.r(4.5f, 6.5f);
+          (void)r.r(.8f, 1.15f);
+          if (r.chance(.42f)) {
+            vec3 q = xform(mAt(p, yaw), {-set - r.r(1, 6), .075f, -w * .5f + 1.7f});
+            out.push_back({q, yaw + (r.chance(.8f) ? 0.f : PI), 10});
+          }
+        }
+      };
+      float x0 = b.x0 + WK, x1 = b.x1 - WK, z0 = b.z0 + WK, z1 = b.z1 - WK;
+      if (faces & 1) row(x0, x1, {0, y, z0}, {1, 0, 0}, -PI / 2);
+      if (faces & 2) row(x0, x1, {0, y, z1}, {1, 0, 0}, PI / 2);
+      float a = z0 + (faces & 1 ? D : 0), c = z1 - (faces & 2 ? D : 0);
+      if (faces & 4) row(a, c, {x0, y, 0}, {0, 0, 1}, PI);
+      if (faces & 8) row(a, c, {x1, y, 0}, {0, 0, 1}, 0);
+    };
+    const float Y = NJ_Y, HW = NJ_HW, xe = NjLand::CX0, ZN = NJ_ST[0] - HW, ZS = NJ_ST[9] + HW, y = Y + CURB;
+    struct Bk {
+      int c, k;
+      Rect r;
+    };
+    std::vector<Bk> bk;
+    for (int k = 0; k < 9; k++) {
+      float a = NJ_ST[k] + HW, b = NJ_ST[k + 1] - HW;
+      bk.push_back({0, k, {NJ_AV[1] + HW, NJ_AV[0] - HW, k == 2 ? BR_Z + TOLL_HW : a, k == 1 ? BR_Z - TOLL_HW : b}});
+      bk.push_back({1, k, {NJ_AV[2] + HW, NJ_AV[1] - HW, a, b}});
+      bk.push_back({2,
+                    k,
+                    {-1960, NJ_AV[2] - HW,
+                     k == 0   ? ZN
+                     : k == 2 ? BR_Z + 8
+                     : k == 1 ? NJ_ST[1]
+                              : NJ_ST[k],
+                     k == 1   ? BR_Z - 8
+                     : k == 8 ? ZS
+                              : NJ_ST[k + 1]}});
+      bk.push_back({3,
+                    k,
+                    {NJ_AV[0] + HW, xe,
+                     k == 0   ? ZN
+                     : k == 2 ? BR_Z + BR_HW
+                     : k == 4 ? NJ_ST[4] + 5
+                     : k == 8 ? NJ_ST[8] + HW
+                              : NJ_ST[k],
+                     k == 1   ? BR_Z - BR_HW
+                     : k == 3 ? NJ_ST[4] - 5
+                     : k == 7 ? NJ_ST[8] - HW
+                     : k == 8 ? ZS
+                              : NJ_ST[k + 1]}});
+    }
+    for (auto &q : bk) {
+      const Rect &b = q.r;
+      int id = q.c * 10 + q.k;
+      switch (id) {
+        case 1: {
+          vec3 mc{b.x0 + 40, y, b.z0 + 24};
+          Rng r(88);
+          for (float x = mc.x - 24; x < mc.x + 24; x += 3.2f)
+            if (r.chance(.4f)) out.push_back({{x, y + .025f, mc.z + 6}, PI / 2, 10});
+          addHomes({b.x0, b.x0 + 76, b.z0 + 62, b.z1}, id, 4 | 8);
+          addHomes({b.x0 + 78, b.x1, b.z0, b.z0 + 42}, id + 50, 1);
+          break;
+        }
+        case 2:
+          addCarPark({b.x0 + 4, b.x1 - 4, b.z0 + 4, b.z1 - 50}, y, .35f, 7, 10, {b.z0 + 40, b.z0 + 54});
+          addHomes({b.x0, b.x1, b.z1 - 45, b.z1}, id, 2);
+          break;
+        case 5:
+          addHomes({b.x0 + 48, b.x1, b.z0 + 60, b.z1}, id, 2 | 8);
+          addHomes({b.x0, b.x0 + 62, b.z0, b.z0 + 60}, id + 50, 1);
+          break;
+        case 7:
+          break;
+        case 11:
+          addCarPark({b.x0 + 4, b.x1 - 4, b.z0 + 28, b.z1 - 4}, y, .40f, 11, 10, {b.z0 + 44, b.z0 + 56, b.z0 + 74, b.z0 + 86, b.z0 + 104, b.z0 + 116});
+          break;
+        case 12:
+          addCarPark({b.x0 + 24, b.x1 - 24, b.z0 + 4, b.z1 - 24}, y, .45f, 12, 10, {b.z0 + 20, b.z0 + 34, b.z0 + 58, b.z0 + 72});
+          break;
+        case 14:
+          addHomes({b.x0 + 66, b.x1, b.z0, b.z0 + 60}, id, 1);
+          addHomes({b.x0, b.x1 - 62, b.z0 + 80, b.z1}, id + 50, 2);
+          break;
+        case 15:
+          addHomes({b.x0 + 48, b.x1, b.z0, b.z1}, id, 1 | 2 | 8);
+          break;
+        case 17:
+          addCarPark({b.x0 + 4, b.x0 + 80, b.z0 + 34, b.z1 - 4}, y, .30f, 19, 10, {b.z0 + 46, b.z0 + 60});
+          addCarPark({b.x1 - 78, b.x1 - 4, b.z0 + 4, b.z1 - 4}, y, .58f, 20, 11, {b.z0 + 60, b.z0 + 74, b.z0 + 88, b.z0 + 102});
+          break;
+        case 18:
+          addCarPark({b.x0 + 4, b.x1 - 4, b.z0 + 60, b.z0 + 84}, y, .40f, 18, 12, {b.z0 + 66, b.z0 + 78});
+          addHomes({b.x0, b.x1, b.z1 - 42, b.z1}, id, 2);
+          break;
+        default:
+          if (q.c == 2) {
+            addHomes({b.x0, b.x1, b.z0, b.z1}, id, 8);
+            if (q.k != 2 && q.k != 3) addHomes({-1960, -1826, b.z0, b.z1}, id + 50, 8);
+          } else if (q.c != 3)
+            addHomes(b, id);
+      }
+    }
   }

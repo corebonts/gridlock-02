@@ -2525,37 +2525,6 @@
         m.bbox({a - .6f, y - .6f, out + .34f}, {a + .6f, y + .6f, out + .44f}, 16);
       }
   }
-  void wCoach(vec3 p, float yaw, unsigned stripe) {  // a motor coach laid up for the night, nose along +x
-    MB m = mb();
-    m.X = mAt(p, yaw);
-    m.st = S(0xd8dadc, M_CARPAINT, .35f);
-    m.bbox({-5.9f, .42f, -1.27f}, {5.9f, 3.05f, 1.27f}, 0);
-    m.st = S(0xc8cacc, M_CARPAINT, .4f);
-    m.bbox({-5.7f, 3.05f, -1.12f}, {5.6f, 3.28f, 1.12f});
-    m.st = S(stripe, M_CARPAINT, .4f);
-    for (float s : {-1.f, 1.f}) {
-      m.bbox({-5.92f, .95f, s * 1.28f - .01f}, {5.92f, 1.32f, s * 1.28f + .01f});
-      m.st = S(0x1a2024, M_CARPAINT, .1f);
-      m.bbox({-5.3f, 1.55f, s * 1.285f - .01f}, {5.5f, 2.75f, s * 1.285f + .01f});
-      m.st = S(0x9a9ea0, M_METAL, .4f, 0, .7f);
-      for (int i = 0; i < 7; i++) m.bbox({-5.3f + i * 1.8f - .03f, 1.55f, s * 1.3f - .012f}, {-5.3f + i * 1.8f + .03f, 2.75f, s * 1.3f + .012f});
-      m.st = S(stripe, M_CARPAINT, .4f);
-    }
-    m.st = S(0x1a2024, M_CARPAINT, .1f);
-    m.bbox({5.88f, 1.35f, -1.15f}, {5.93f, 2.8f, 1.15f});
-    m.bbox({-5.93f, 1.9f, -.9f}, {-5.88f, 2.7f, .9f});
-    m.st = S(0x202224, M_RUBBER, .9f);
-    for (float x : {-3.6f, -2.5f, 3.9f})
-      for (float s : {-1.f, 1.f}) m.cyl({x, .5f, s * 1.0f}, {x, .5f, s * 1.29f}, .5f, .5f, 14);
-    for (float s : {-.95f, .95f}) {
-      m.st = S(0xfff4d8, M_GLOW, .3f, .02f);
-      m.bbox({5.9f, .8f, s - .18f}, {5.94f, 1.02f, s + .18f});
-      m.st = S(0xb01810, M_PLAIN, .4f);
-      m.bbox({-5.94f, .9f, s - .14f}, {-5.9f, 1.3f, s + .14f});
-    }
-    decal(m, {5.95f, 2.82f, .9f}, {0, 0, -1.8f}, {0, .2f, 0}, twBus[2], .1f);
-    solid(SOL_BOX, p, {5.9f, 0, 1.27f}, yaw, p.y, p.y + 3.28f, p.y + 3.28f, SF_METAL);
-  }
   void busTerminal(const Block &b, bool nr) {
     wStreet(b, nr);
     const float R1 = 13.4f, RN = 12.2f, L2 = 6.7f, zN0 = 394.5f, zN1 = 449.5f, zS0 = 462.5f, zS1 = 520.5f, x0 = 101, x1 = 251;
@@ -2791,8 +2760,6 @@
     for (float z = 488; z < 518; z += 6) m.bbox({180, CURB + R1 - 1.02f, z}, {190, CURB + R1 - .92f, z + .3f});
     ledge({226, CURB + R1, 488}, {238, CURB + R1 + .45f, 489.2f}, conc, SF_CONCRETE, "Roof Ledge", conc, false);
     pipeRail({200, CURB + R1 + .42f, 488}, {212, CURB + R1 + .42f, 488}, .036f, S(0xf2c21a, M_METAL, .35f), "Roof Bar", 3, true);
-    for (int i = 0; i < 4; i++)
-      if (i != 2) wCoach({205.f + i * 4.4f, CURB + R1, 510.6f}, i == 3 ? PI / 2 : -PI / 2, i & 1 ? 0x1f4fae : 0xb0301c);
     prop(PR_GARBAGE, {x1 - 2, CURB + R1, 466}, 1);
   }
   // ---- the park behind the library: one double block from 42nd to 40th. Tile 41 owns the library and the north half of the park, tile 40 the south half ----

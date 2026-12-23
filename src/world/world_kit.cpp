@@ -158,6 +158,7 @@ int Kit::parkSurf(float x, float z) { return gridlock_kit_impl::Kit::parkSurf(x,
 std::vector<Kit::Lot> Kit::plan(const Block &b) { return gridlock_kit_impl::Kit::plan(b); }
 Kit::Street Kit::furnish(const Block &b, const std::vector<Lot> &lots) { return gridlock_kit_impl::Kit::furnish(b, lots); }
 void Kit::kerbSpots(const Block &b, std::vector<Spot> &out) { gridlock_kit_impl::Kit::kerbSpots(b, out); }
+void Kit::extraSpots(std::vector<Spot> &out) { gridlock_kit_impl::Kit::extraSpots(out); }
 void Kit::signalHeads(int node, std::vector<SignalHead> &out) { gridlock_kit_impl::Kit::signalHeads(node, out); }
 void Kit::westLive(MB &b, vec3 eye) { gridlock_kit_impl::Kit::westLive(b, eye); }
 

@@ -75,6 +75,7 @@ struct Kit : KitData {
   static std::vector<Lot> plan(const Block &b);
   static Street furnish(const Block &b, const std::vector<Lot> &lots);
   static void kerbSpots(const Block &b, std::vector<Spot> &out);
+  static void extraSpots(std::vector<Spot> &out);
   static void signalHeads(int node, std::vector<SignalHead> &out);
   static void westLive(MB &b, vec3 eye);
 };

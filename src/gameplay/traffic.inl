@@ -307,6 +307,32 @@ inline void Traffic::init() {
           spot.push_back(o);
         }
   }
+  {
+    std::vector<Kit::Spot> ex;
+    Kit::extraSpots(ex);
+    Rng q(90210);
+    for (auto &k : ex) {
+      Spot o;
+      o.p = k.p;
+      o.yaw = k.yaw;
+      if (k.want == 13)
+        o.kind = VK_TRUCK;
+      else if (k.want == 14)
+        o.kind = VK_BUS;
+      else {
+        float f = q.f();
+        if (k.want == 11) {  // NJ used car lot: varied mix with sport/muscle
+          o.kind = f < .28f ? VK_SEDAN : f < .48f ? VK_COMPACT : f < .64f ? VK_SUV : f < .76f ? VK_MUSCLE : f < .88f ? VK_SPORT : VK_VAN;
+        } else if (k.want == 12) {  // NJ warehouse / export terminal
+          o.kind = f < .34f ? VK_SEDAN : f < .54f ? VK_VAN : f < .72f ? VK_SUV : f < .84f ? VK_SPORT : f < .94f ? VK_COMPACT : VK_TRUCK;
+        } else {  // general NJ/pier lot or residential driveway
+          o.kind = f < .40f ? VK_SEDAN : f < .62f ? VK_COMPACT : f < .80f ? VK_SUV : f < .93f ? VK_VAN : VK_MUSCLE;
+        }
+      }
+      o.locked = q.chance(.32f);
+      spot.push_back(o);
+    }
+  }
   Rng keep = cars.r;
   cars.r = Rng(5150);
   for (auto &o : spot)
@@ -736,7 +762,7 @@ inline void Traffic::step(float dt, vec3 c) {
     promote(c);
     record();
   }
-  if (tick % 5 == 0) parked(c);
+  if ((tick & 1) == 0) parked(c);
 }
 
 // ---- which of them are real --------------------------------------------------
@@ -821,7 +847,7 @@ inline void Traffic::parked(vec3 c) {
       else if (slot[v.id] < PARKED)
         moving++;
     }
-  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, std::min(room - moving, std::max(room / 3, 6)));
+  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, room - moving);
   const vec3 q = c + flat(hero.v) * .5f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
@@ -870,6 +896,11 @@ inline void Traffic::parked(vec3 c) {
     for (auto &v : cars.v) free_ += !v.on;
     if (free_ <= KEEP) break;
     const vec3 p = k.p;
+    if (p.y > .5f || p.x < -460.f) {
+      bool live = false;
+      for (auto &t : W.tile) live |= t->state == Tile::LIVE && t->dist({p.x, 0, p.z}) <= 0;
+      if (!live) continue;
+    }
     const float R = VEH[k.kind].half.x;
     bool taken = len(flat(hero.p - p)) < 1.2f && !hero.riding();
     for (auto &v : cars.v)

@@ -1,4 +1,5 @@
 #include "../gameplay/airports.inl"
+#include "../gameplay/marinas.inl"
 // ============================================================================
 //  24. GAME LOOP + WINDOW
 // ============================================================================
@@ -260,6 +261,7 @@ struct Game {
     lots.step(hero.p);
     police.step(DT);
     aviation.step();
+    marinas.step();
     cars.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {

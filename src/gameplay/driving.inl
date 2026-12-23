@@ -1705,6 +1705,7 @@ struct Crash {
 };
 static Crash crash;
 #include "flight.inl"
+#include "boating.inl"
 inline void Garage::step(float dt) {
   std::vector<Shell> &sh = crash.sh;
   sh.resize(VEH_MAX);
@@ -1717,6 +1718,10 @@ inline void Garage::step(float dt) {
     upkeep(c, dt);
     if (c.s().cls == VC_AIRCRAFT) {
       if (c.mode == VM_SIM) fly(c, dt);
+      continue;
+    }
+    if (c.s().cls == VC_BOAT) {
+      boatStep(c, dt);
       continue;
     }
     if (c.mode != VM_SIM) {
@@ -4117,6 +4122,17 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       R.inst(&g.body, model);
       if (k != VK_VIPER || o.ex[0] < .5f) R.inst(&g.part[VP_BUMP_R], model);
       if (k != VK_VIPER) R.inst(&g.part[VP_BUMP_F], model * mTrans({sp.half.x + .04f, sp.cy, 0}) * mQuat(qaxis({1, 0, 0}, o.spinF)));
+      continue;
+    }
+    if (sp.cls == VC_BOAT) {
+      R.thin = 0;
+      const auto &g = A.lod[k][D < 55 ? 0 : 1];
+      mat4 model = mTrans(o.p) * mQuat(o.q);
+      R.inst(&g.body, model);
+      if (g.part[VP_BUMP_F].n) {
+        const float sc = k == VK_SKIFF ? 1.05f : .95f;
+        R.inst(&g.part[VP_BUMP_F], model * mTrans({-sp.half.x - .44f * sc, -.22f * sc, 0}) * mQuat(qaxis({1, 0, 0}, o.spinF)));
+      }
       continue;
     }
     if (sp.cls != VC_CAR) {

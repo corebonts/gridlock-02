@@ -160,8 +160,9 @@ struct Player {
     c.in = VehCtl();
     hero.veh = target;
     mode(isBikeKind(c.kind) ? PM_BIKE : PM_CAR);
-    wire = c.engine || c.s().cls == VC_BICYCLE ? 0 : .5f;
-    c.engine = c.s().cls != VC_BICYCLE;
+    const bool silentCraft = c.s().cls == VC_BICYCLE || c.kind == VK_SAILBOAT || c.kind == VK_ROWBOAT;
+    wire = c.engine || silentCraft ? 0 : .5f;
+    c.engine = !silentCraft;
     if (wire > 0) snd.play(SX_START, .7f);
     act = A_MOVE;
     aiming = false;
@@ -829,8 +830,10 @@ struct Player {
       fx.burst({p.x + cosf(hero.yaw) * .6f, wy, p.z + sinf(hero.yaw) * .6f}, hv * .4f + vec3{0, .8f, 0}, 7, .9f, {.86f, .93f, 1}, .5f, .02f, Fx::DROP, 9.8f,
                .5f);
     if ((in.hit[K_OLLIE] || (wl > .1f && fmodf(clock, .2f) < dt)) && climbOut(wl > .1f ? norm(w) : yawDir(hero.yaw))) return;
-    if (in.hit[K_ENTER]) {
-      nearVeh = canEnter();
+    nearVeh = canEnter();
+    if (in.hit[K_ENTER] && sinceMode > .2f && nearVeh >= 0) {
+      beginEnter(nearVeh);
+      return;
     }
   }
   // Up a bank, a pier or the river wall. The land's own edge has no solid, so it is found by its height.
@@ -1193,11 +1196,12 @@ struct Player {
     int best = -1;
     float bd = 1e9f;
     for (auto &c : cars.v) {
-      if (!carNear(c, hero.p, 4)) continue;
+      const bool boat = c.s().cls == VC_BOAT;
+      if (!carNear(c, hero.p, boat ? 6.f : 4.f)) continue;
       if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
       float d = len(vec3{std::max(0.f, fabsf(l.x) - h.x), std::max(0.f, fabsf(l.y - c.s().cy) - h.y), std::max(0.f, fabsf(l.z) - h.z)});
-      if (d > (c.driver > 0 ? 3.2f : 3.6f)) continue;
+      if (d > (boat ? 4.6f : c.driver > 0 ? 3.2f : 3.6f)) continue;
       vec3 to = c.at({clampf(l.x, -h.x, h.x), 0, clampf(l.z, -h.z, h.z)}) - hero.p;
       d -= 1.6f * dot(norm(flat(to) + norm(flat(c.p - hero.p)) * .3f),
                       norm(yawDir(hero.yaw) + flat(hero.look) * .5f));  // what he faces wins over what he brushes against
@@ -1209,7 +1213,8 @@ struct Player {
     return best;
   }
   void beginEnter(int i) {
-    if (cars.v[i].s().cls == VC_AIRCRAFT) {
+    if (cars.v[i].s().cls == VC_AIRCRAFT || cars.v[i].s().cls == VC_BOAT) {
+      if (cars.v[i].s().cls == VC_BOAT) snd.play(SX_SPLASH, .45f);
       enter(i);
       return;
     }
@@ -1677,6 +1682,83 @@ struct Player {
       c.in.steer = axis(in, K_RIGHT, K_LEFT);
       c.in.lean = clampf(axis(in, K_CLIMB_AIR, K_DIVE_AIR) - in.ly, -1.f, 1.f);
       c.in.jump = in.down[K_FIRE] || in.down[K_MANUAL];
+      hero.p = c.p;
+      hero.v = c.v;
+      hero.yaw = c.yaw();
+      return;
+    }
+    if (c.s().cls == VC_BOAT) {
+      if (in.hit[K_ENTER] && sinceMode > .3f) {
+        const int idx = hero.veh;
+        const VehSpec &sp = c.s();
+        c.driver = DR_NONE;
+        c.engine = false;
+        c.in = VehCtl();
+        // Prefer stepping onto a nearby dock, pier, or bank if one is right alongside
+        vec3 dockP;
+        bool foundDock = false;
+        const vec3 probes[] = {
+            {0, 0, -(sp.half.z + 1.55f)}, {0, 0, sp.half.z + 1.55f},
+            {0, 0, -(sp.half.z + 2.55f)}, {0, 0, sp.half.z + 2.55f},
+            {sp.half.x + 1.35f, 0, 0},    {-(sp.half.x + 1.35f), 0, 0},
+        };
+        for (vec3 l : probes) {
+          vec3 q = c.at(l);
+          float g = W.ground(q.x, q.z, c.p.y + 3.4f).y;
+          float wy = waterY(q.x, q.z);
+          if (g > wy + .25f && g < c.p.y + 3.0f && roomAt({q.x, g, q.z}, idx)) {
+            dockP = {q.x, g, q.z};
+            foundDock = true;
+            break;
+          }
+        }
+        if (foundDock) {
+          toFoot(dockP, c.yaw());
+        } else {
+          vec3 p = c.at({0, 0, -(sp.half.z + .95f)});
+          float wy = waterY(p.x, p.z);
+          if (wy < -50.f) {
+            p = c.at({0, 0, sp.half.z + .95f});
+            wy = waterY(p.x, p.z);
+          }
+          if (wy < -50.f) wy = c.p.y;
+          p.y = wy - 1.3f;
+          hero.veh = -1;
+          hero.p = p;
+          hero.v = c.v * .35f;
+          vy = 0;
+          fx.splash({p.x, wy, p.z}, .8f);
+          snd.play(SX_SPLASH, .6f);
+          swim0();
+          ignoreCar = idx;
+          ignoreT = 1.6f;
+        }
+        return;
+      }
+      wire = std::max(0.f, wire - dt);
+      float gas = in.gamepad ? in.rt : std::max(in.down[K_UP] ? 1.f : 0.f, in.rt);
+      float brk = in.gamepad ? in.lt : std::max(in.down[K_DOWN] ? 1.f : 0.f, in.lt);
+      VehCtl k;
+      float v = c.speed();
+      if (wire <= 0 && !hero.dead) {
+        if (gas > .05f && brk <= .05f) {
+          if (v < -1.0f)
+            k.brk = gas;
+          else
+            k.thr = gas;
+        } else if (brk > .05f) {
+          if (v > 1.0f || gas > .05f)
+            k.brk = brk;
+          else
+            k.thr = -brk;
+        }
+      } else
+        k.hand = true;
+      k.steer = axis(in, K_RIGHT, K_LEFT);
+      k.hand |= in.down[K_OLLIE];
+      k.horn = in.down[K_HORN];
+      if (k.horn && in.hit[K_HORN] && c.kind != VK_SAILBOAT && c.kind != VK_ROWBOAT) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
+      c.in = k;
       hero.p = c.p;
       hero.v = c.v;
       hero.yaw = c.yaw();

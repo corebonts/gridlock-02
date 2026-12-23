@@ -244,8 +244,8 @@ static const KeySheet &keySheet(int g) {
         DIAL}},
       {"IN THE WATER",
        IC_SWIM,
-       {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out"}, {"M", "Map"}},
-       {{"SWIM", {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out at the bank"}}}, GAME}},
+       {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out"}, {"F", "Board boat"}, {"M", "Map"}},
+       {{"SWIM", {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out at the bank"}, {"F", "Board nearby boat"}}}, GAME}},
       {"REPLAY",
        IC_TAPE,
        {{"Z", "New angles"}, {"SPACE", "Back"}},
@@ -262,6 +262,19 @@ static const KeySheet &keySheet(int g) {
       {{"FLIGHT", {{"RT","Accelerate"},{"LT","Slow down"},{"LS","Turn, pull back to climb"},{"RS","Look around"}}},
        {"AIRCRAFT", {{"RB","Fire rockets (Viper)"},{"A","Brake"},{"Y","Exit when stopped"}}}, GP_DIAL}};
     return gGamepadActive ? padFlight : flight;
+  }
+  if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_BOAT) {
+    static const KeySheet boat = {
+      "WATERCRAFT", IC_SWIM,
+      {{"W", "Throttle"}, {"S", "Reverse"}, {"A D", "Steer"}, {"SPACE", "Anchor"}, {"F", "Disembark"}, {"C", "Camera"}, {"M", "Map"}},
+      {{"HELM", {{"W", "Throttle forward"}, {"S", "Brake, reverse"}, {"A D", "Steer"}, {"SPACE", "Anchor / stop"}, {"MOUSE", "Look around"}}},
+       {"WATERCRAFT", {{"F", "Step onto dock or swim"}, {"H", "Horn (motorboats)"}, {"C", "Chase, far view"}}}, DIAL}};
+    static const KeySheet padBoat = {
+      "WATERCRAFT", IC_SWIM,
+      {{"RT", "Throttle"}, {"LT", "Reverse"}, {"LS", "Steer"}, {"A", "Anchor"}, {"Y", "Disembark"}},
+      {{"HELM", {{"RT", "Throttle forward"}, {"LT", "Brake, reverse"}, {"LS", "Steer"}, {"A", "Anchor / stop"}, {"RS", "Look around"}}},
+       {"WATERCRAFT", {{"Y", "Step onto dock or swim"}, {"B", "Horn (motorboats)"}}}, GP_DIAL}};
+    return gGamepadActive ? padBoat : boat;
   }
   return gGamepadActive ? GP[g] : S[g];
 }
@@ -1186,6 +1199,16 @@ struct Hud {
                fmt("%d KM/H   ALT %d M   HDG %03d   %d%%  %s", int(len(s.vel) * 3.6f), int(o.p.y), int(s.heading * 180 / PI + 450) % 360, int(o.thr * 100),
                    jet ? (cars.v[s.veh].cooldown > 0 ? "FIRING" : "READY") : ""));
       take(X - 210, y, 420, 38);
+      y += 46;
+    }
+    if (s.veh >= 0 && s.mode == PM_CAR && s.veh_[s.veh].kind >= 0 && VEH[s.veh_[s.veh].kind].cls == VC_BOAT) {
+      auto &o = s.veh_[s.veh];
+      const float spMs = len(flat(s.vel));
+      ink.plate(ink.W * .5f - 185, y, 370, 38, .78f, 7);
+      ink.text(FN_CAPS, 16, ink.W * .5f - 172, y + 19, C(Ink::CAB),
+               fmt("%d KT   %d KM/H   HDG %03d   %s", int(spMs * 1.944f + .5f), int(spMs * 3.6f + .5f), int(s.heading * 180 / PI + 450) % 360,
+                   VEH[o.kind].name));
+      take(X - 185, y, 370, 38);
       y += 46;
     }
     if (tuneT < 4 && !station.empty()) {

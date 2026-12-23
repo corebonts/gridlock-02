@@ -88,6 +88,7 @@ struct CarDef {
 
 // ---- Extension vehicles (1-file registry) ----------------------------------
 #include "entities/ext/airframe.inl"
+#include "entities/ext/watercraft.inl"
 #include "entities/ext/vehicles_includes.inc"
 
 extern const VehSpec VEH[VK_N] = {
@@ -3570,7 +3571,7 @@ void CarArt::init(const std::function<void()> &pump) {
           b.build();
         }
         CarModel f;
-        if (VEH[k].cls == VC_AIRCRAFT)
+        if (VEH[k].cls == VC_AIRCRAFT || VEH[k].cls == VC_BOAT)
           q.far = q.m[1].body;
         else
           CarBuild(k, 1, d, f).silhouette(q.far);
@@ -3580,8 +3581,10 @@ void CarArt::init(const std::function<void()> &pump) {
           for (int l = 0; l < 3; l++) buildWheel(q.w[i][l], VEH[k].wheelR, VEH[k].wheelW, ws[i], l);
         for (int l = 0; l < 2; l++) {
           CarModel &m = q.m[l];
-          m.body = road(m.body, VEH[k].wheelR);
-          for (auto &a : m.part) a = road(a, VEH[k].wheelR);
+          if (VEH[k].cls != VC_BOAT) {
+            m.body = road(m.body, VEH[k].wheelR);
+            for (auto &a : m.part) a = road(a, VEH[k].wheelR);
+          }
           q.whole[l] = m.body;
           for (int i = 0; i < VP_N; i++) {
             if (!m.part[i].i.empty()) addMesh(q.whole[l], m.part[i]);

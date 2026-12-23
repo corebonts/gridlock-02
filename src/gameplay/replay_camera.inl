@@ -1483,8 +1483,9 @@ struct ModeCam {
       player.camEye = v.eye;
       return v;
     }
-    const bool bike = vs && VEH[vs->kind].cls != VC_CAR;
-    vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (bike ? .55f : .25f), 0}
+    const bool bike = vs && (VEH[vs->kind].cls == VC_MOTO || VEH[vs->kind].cls == VC_BICYCLE);
+    const bool boat = vs && VEH[vs->kind].cls == VC_BOAT;
+    vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (bike ? .55f : boat ? .65f : .25f), 0}
              : s.mode == PM_RAGDOLL ? lerp(s.sk.j[J_PELVIS] + vec3{0, .55f, 0}, s.sk.j[J_HEAD] + vec3{0, .1f, 0}, .5f)
              : s.mode == PM_SWIM    ? s.pos + vec3{0, 1.75f, 0}
                                     : s.pos + vec3{0, 1.52f, 0};
@@ -1549,7 +1550,7 @@ struct ModeCam {
         yaw = wrapPi(yaw + clampf(d * (1 - expf(-(tumble ? 1.8f : 2.2f + sp * .10f) * dt)), -q, q));
         pitch = damp(pitch, bike ? .15f : .13f + big * .012f, 2, dt);
       }
-      D = (bike ? 3.3f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
+      D = (bike ? 3.3f : boat ? 3.8f + big * 1.45f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
       if (big > 3.5f) D += (big - 3.5f) * .6f;
       wantFov = 1.02f + .30f * smooth(8, 48, sp);
       D *= 1 - .10f * smooth(8, 48, sp);

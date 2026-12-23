@@ -9,7 +9,7 @@ struct AirTraffic {
   void stands() {
     bool used[8] = {};
     for (auto& c : cars.v)
-      if (c.on && c.stand >= 0) {
+      if (c.on && c.stand >= 0 && c.stand < 8) {
         if (c.driver < 0 && len(flat(c.p - hero.p)) > 260)
           cars.remove(c.id);
         else

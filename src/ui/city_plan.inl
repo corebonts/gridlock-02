@@ -196,6 +196,8 @@ struct Chart {
       if (p.k == 1) rect(p.x + 6, p.z0 + 5, SHORE_W - 14, p.z1 - 5, C(0x35333a));
       if (p.k == 2) rect(p.x + 8, p.z0 + 6, SHORE_W - 40, p.z1 - 6, C(GREEN));
     }
+    // Manhattan Hudson Boat Basin floating dock (between Pier 44 & 45)
+    rect(-562, 148, SHORE_W + 1, 154, C(0x8c7050));
     fill({{-488, 30}, {-618, 27}, {-690, 37}, {-702, 40}, {-702, 52}, {-690, 56}, {-638, 67}, {-512, 67}, {-488, 61}}, C(0x5c666e));
     for (vec2 h : {vec2{-502, 948}, vec2{-525, 948}, vec2{-548, 948}}) disc(h.x, h.y, 7, C(0x2c2b31));
     // New Jersey: the bank, the cliff, the town, the quarry
@@ -386,9 +388,10 @@ struct Chart {
              {"PUBLIC LIBRARY", {735, 456}, 1},      {"HERALD SQUARE", {bwayX(960), 960}, 1}, {"POST OFFICE", mid(A9, 33), 1},
              {"CROWN TOWER", mid(ALEX, 42), 1},      {"ST. PATRICK'S", mid(A5, 50), 1},       {"THE CONCERT HALL", mid(A7, 56), 1},
              {"MODERN ART", mid(A6, 53), 1},         {"GRAND PLAZA", mid(A6, 58), 1},         {"SHIP TERMINAL", {-596, -273}, 1},
-             {"HELIPORT", {-522, 946}, 1},           {"GREEN PIER", {-566, 191}, 1},          {"FERRIES", {-510, 495}, 1},
+             {"HELIPORT", {-522, 946}, 1},           {"GREEN PIER", {-566, 191}, 1},          {"NYC MARINA", {-522, 151}, 0},
+             {"FERRIES", {-510, 495}, 1},            {"BOAT HIRE", {621, -1010}, 1},
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
-             {"MARINA", {-1222, -399}, 1},           {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
+             {"NJ MARINA", {-1222, -399}, 0},        {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
              {"SLANT TOWER", mid(ALEX, 53), 1}};
     for (int i = 0; i < EXT_LANDMARK_N; i++) {
       const ExtLandmarkDesc &d = EXT_LANDMARKS[i];

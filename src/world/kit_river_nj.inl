@@ -1840,6 +1840,47 @@
           for (float x = -640; x < -490; x += 26) prop(PR_LAMP, {x, 0, 190.5f}, 0);
           pipeRail({-649, 1.05f, 170}, {-649, 1.05f, 212}, .04f, S(0x9aa0a2, M_METAL, .3f, 0, .9f), "Pier Railing", 2.4f);
         }
+        // Manhattan Hudson Boat Basin: floating wooden marina dock + gangway ramp from 12th Ave promenade
+        {
+          const float dockY = -1.25f;
+          const Finish wd = S(0x7c6448, M_WOOD, .88f);
+          m.st = wd;
+          m.bbox({-562, dockY - .35f, 148}, {-484, dockY, 154}, 4);
+          if (fine) {
+            solidBox({-562, RIVERBED, 148}, {-484, dockY, 154}, SF_WOOD);
+            // Floating dock pontoons & timber pilings
+            m.st = S(0x3a322a, M_WOOD, .92f);
+            for (float px = -560; px <= -486; px += 12)
+              for (float pz : {148.3f, 153.7f}) m.cyl({px, WATER_Y - 1.2f, pz}, {px, dockY, pz}, .18f, .16f, 6, false);
+          }
+          // Timber entrance arch at 12th Ave promenade (SHORE_W = -478, z = 151)
+          m.st = S(0x4a3c30, M_WOOD, .88f);
+          for (float sz : {148.2f, 153.8f}) {
+            m.cyl({SHORE_W + .4f, CURB, sz}, {SHORE_W + .4f, CURB + 3.4f, sz}, .16f, .14f, 6, false);
+            if (fine) solidBox({SHORE_W + .2f, CURB, sz - .2f}, {SHORE_W + .6f, CURB + 3.4f, sz + .2f}, SF_WOOD);
+          }
+          m.bbox({SHORE_W + .15f, CURB + 3.2f, 147.8f}, {SHORE_W + .65f, CURB + 3.75f, 154.2f});
+          sign({SHORE_W + .70f, CURB + 3.25f, 153.8f}, {0, 0, -5.6f}, {0, .48f, 0}, tTown[25], .3f);
+          if (fine) {
+            // Walkable gangway ramp down from 12th Ave promenade to the floating dock
+            slope({SHORE_W + .4f, CURB, 151}, {-485.f, dockY, 151}, 2.4f, .4f, .02f, SF_WOOD);
+            slope({-485.f, dockY, 151}, {SHORE_W + .4f, CURB, 151}, 2.4f, .3f, .02f, SF_WOOD);
+            m.st = wd;
+            m.quad({SHORE_W + .4f, CURB + .02f, 148.8f}, {SHORE_W + .4f, CURB + .02f, 153.2f}, {-485.f, dockY + .02f, 153.2f},
+                   {-485.f, dockY + .02f, 148.8f});
+            // Mooring pilings & warm marina bollard lights along the floating dock
+            for (int i = 0; i < 11; i++) {
+              float px = -558.f + i * 7.2f;
+              m.st = S(0x4a3c30, M_WOOD, .9f);
+              for (float s : {-1.f, 1.f}) m.cyl({px, dockY, 151 + s * 2.82f}, {px, dockY + .76f, 151 + s * 2.82f}, .11f, .10f, 6, false);
+              if (i % 3 == 1) {
+                m.st = S(0xffe0a8, M_GLOW, .3f, .65f);
+                m.ball({px, dockY + .84f, 151}, {.08f, .10f, .08f}, 6, 4);
+                lights.push_back({{px, dockY + 1.0f, 151}, {1.f, .82f, .52f}, 11.f, 1.4f});
+              }
+            }
+          }
+        }
         break;
       }
       case 43:
@@ -1960,9 +2001,9 @@
       case 46:
         return {{2, 23}};
       case 45:
-        return {{108, 114}};
+        return {{108, 114}, {147, 155}};
       case 44:
-        return {{168, 214}};
+        return {{147, 155}, {168, 214}};
       case 43:
         return {{262, 274}};
       case 42:
@@ -4993,18 +5034,7 @@
             for (float s : {-1.f, 1.f})
               m.cyl({-1258 + i * 6.4f + 2.8f, dockY, z + s * 2.82f}, {-1258 + i * 6.4f + 2.8f, dockY + .72f, z + s * 2.82f}, .11f, .10f, 6, false);
         }
-      for (int k = 0; k < 3; k++)
-        for (int i = 0; i < 11; i++)
-          for (int s = 0; s < 2; s++) {
-            int seed = k * 100 + i * 2 + s;
-            Rng r(seed);
-            if (r.chance(.18f)) continue;
-            int kind = i < 2 ? (r.chance(.65f) ? SB_JETSKI : SB_RUNABOUT)
-                             : i >= 8 ? (r.chance(.65f) ? SB_SAILBOAT : SB_SKIFF)
-                                      : (r.chance(.36f) ? SB_RUNABOUT : r.chance(.55f) ? SB_SKIFF : r.chance(.55f) ? SB_JETSKI : SB_SAILBOAT);
-            float x = -1258 + i * 6.4f, z = -449 + k * 50.f + (s ? 3.95f : -3.95f);
-            smallBoat({x, 0, z}, s ? PI / 2 : -PI / 2, kind, seed, fine);
-          }
+      // All marina slips are populated with live player-usable watercraft by WaterTraffic (marinas.inl).
       blk({-1290, Y, -372}, {-1276, Y + 6, -330}, S(0x8fa4b0, M_PLAIN, .8f), fine, SF_WOOD);
       {
         MB q = mb();
@@ -5800,7 +5830,17 @@
     m.st = S(0x2a4a50, M_RIVER, .05f, 0, .3f);
     for (float x = -3400; x < 3400; x += 200)
       if (x < SHORE_W || x + 200 > SHORE_E)
-        for (float z = -3000; z < 3000; z += 200) m.quad({x, WATER_Y, z + 200}, {x + 200, WATER_Y, z + 200}, {x + 200, WATER_Y, z}, {x, WATER_Y, z});
+        for (float z = -3000; z < 3000; z += 200) {
+          const bool nearRiver = ((x >= -1400 && x < -400) || (x >= 1800 && x < 2200)) && z >= -1200 && z < 1200;
+          if (nearRiver) {
+            const float step = 10.f;
+            for (float ix = x; ix < x + 200; ix += step)
+              for (float iz = z; iz < z + 200; iz += step)
+                m.quad({ix, WATER_Y, iz + step}, {ix + step, WATER_Y, iz + step}, {ix + step, WATER_Y, iz}, {ix, WATER_Y, iz});
+          } else {
+            m.quad({x, WATER_Y, z + 200}, {x + 200, WATER_Y, z + 200}, {x + 200, WATER_Y, z}, {x, WATER_Y, z});
+          }
+        }
     horizon();
   }
   // Deterministic real-vehicle parking spots outside Manhattan's curb grid (NJ lots/driveways, Hudson piers, Cruise Terminal & Bus Terminal roofs).

@@ -1313,8 +1313,8 @@ static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, flo
     rc = 1;
   }
 
-  // Spawn on clear flat street in Hell's Kitchen and run 120 physics ticks (settle + throttle + brake)
-  const vec3 spawnP = s.cls == VC_AIRCRAFT ? AIRFIELD[0] : vec3{-33.f, 0.05f, 0.0f};
+  // Spawn on clear flat street in Hell's Kitchen (or Hudson River for watercraft) and run physics ticks
+  const vec3 spawnP = s.cls == VC_AIRCRAFT ? AIRFIELD[0] : s.cls == VC_BOAT ? vec3{-900.f, WATER_Y, 0.f} : vec3{-33.f, 0.05f, 0.0f};
   W.stream(spawnP, {0, 0, 0}, true);
   // Clear nearby cars so test vehicle has clean pavement
   for (auto &c : cars.v)
@@ -1338,7 +1338,9 @@ static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, flo
       c.in.brk = 1.0f;
     }
     cars.step(DT);
-    if (!c.on || !isVecFinite(c.p) || !isVecFinite(c.v) || c.p.y < -1.0f || c.p.y > 10.0f) {
+    const float minY = s.cls == VC_BOAT ? WATER_Y - 1.5f : -1.0f;
+    const float maxY = s.cls == VC_BOAT ? WATER_Y + 2.5f : 10.0f;
+    if (!c.on || !isVecFinite(c.p) || !isVecFinite(c.v) || c.p.y < minY || c.p.y > maxY) {
       __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: unstable physics at tick %d (p=%.2f,%.2f,%.2f)", slug, t, c.p.x, c.p.y, c.p.z);
       rc = 1;
       break;

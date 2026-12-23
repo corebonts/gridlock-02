@@ -3882,12 +3882,7 @@
           cyl({q.x, -1.8f, q.y}, 2.7f, .11f, .10f, 8, wd, SF_WOOD);
         k.rail({{621.6f, .33f, -1018.5f}, {621.6f, .33f, -1002.5f}}, SF_WOOD, "Boat Jetty");
       }
-      static const unsigned bc[] = {0x2a6a4a, 0xb8342a, 0x2a5a8a, 0xe0d8c0, 0x2a6a4a, 0xc88a2a};
-      for (int i = 0; i < 6; i++)
-        rowboat({i < 3 ? 623.6f : 617.2f - (i & 1) * .6f, POND_Y, i < 3 ? -1016 + i * 5.2f : -1019 + (i - 3) * 4.4f + (i > 4 ? 6.4f : 0)},
-                i < 3 ? .2f * i : PI + .3f, bc[i]);
-      rowboat({648, POND_Y, -988}, .9f, 0xb8342a);
-      rowboat({668, POND_Y, -1000}, 2.6f, 0x2a5a8a);
+      // All Central Park pond rowboats are live playable VK_ROWBOATs spawned by WaterTraffic (marinas.inl).
       {
         float y = gy(592, -1006) + .1f;
         box({588, y - 1, -1009}, {594, y + 2.9f, -1003}, S(0x4a6a50, M_WOOD, .9f), SF_WOOD);

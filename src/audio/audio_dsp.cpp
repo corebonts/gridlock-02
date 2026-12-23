@@ -3817,6 +3817,24 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
       }
       return true;
     }
+    if (t.boat) {
+      const float spFrac = sat(speed / 18.f);
+      const float power = sat(rpm / 6200.f);
+      const float hz = t.boat == 1 ? (68.f + power * 185.f) : (36.f + power * 96.f);
+      wd.set(t.boat >= 3 ? 280.f + spFrac * 420.f : 420.f + spFrac * 680.f, .7f);
+      for (int i = 0; i < n; ++i) {
+        whis += hz * dop / SR;
+        whis -= floorf(whis);
+        float wake = wd.bp(nz()) * (.04f + .32f * spFrac);
+        if (t.boat >= 3) {
+          o[i] = wake * (t.boat == 3 ? .85f : .65f);
+        } else {
+          float tone = osc(whis) * .55f + osc(2.f * whis) * .28f + osc(3.f * whis) * .12f;
+          o[i] = (tone * .24f * run * (.32f + .68f * power) + wake) * (t.boat == 1 ? .85f : .95f);
+        }
+      }
+      return true;
+    }
     if (m.cyl && run > .002f)
       motor.run(m, o, n, std::max(200.f, r0), std::max(200.f, rpm), load, run0 * .34f * (1 + 1.3f * (1 - sat(load * 1.3f))),
                 run * .34f * (1 + 1.3f * (1 - sat(load * 1.3f))), dop);

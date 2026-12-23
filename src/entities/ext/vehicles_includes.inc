@@ -3,3 +3,8 @@
 #include "entities/ext/veh_hudson.inl"
 #include "entities/ext/veh_falcon.inl"
 #include "entities/ext/veh_viper.inl"
+#include "entities/ext/veh_jetski.inl"
+#include "entities/ext/veh_runabout.inl"
+#include "entities/ext/veh_skiff.inl"
+#include "entities/ext/veh_sailboat.inl"
+#include "entities/ext/veh_rowboat.inl"

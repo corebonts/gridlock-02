@@ -34,7 +34,7 @@ static_assert(VK_BASE_N == 15, "Built-in vehicle indices must stay fixed for sav
 static_assert(VK_N <= 64, "SaveData wanted bitmask supports up to 64 vehicle kinds");
 inline bool isBikeKind(int kind) { return kind >= VK_SPORTBIKE && kind <= VK_BMX; }
 inline bool isCarKind(int kind) { return kind >= 0 && kind < VK_N && !isBikeKind(kind); }
-enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE, VC_AIRCRAFT };
+enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE, VC_AIRCRAFT, VC_BOAT };
 struct VehSpec {
   const char *name;
   VehClass cls;

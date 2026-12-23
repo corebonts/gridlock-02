@@ -1,6 +1,6 @@
 # GRIDLOCK '02 (Android)
 
-New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Midtown, or cross the bridge into New Jersey. There are twelve jobs to play through and a whole city to explore between them.
+New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Midtown, cross the bridge into New Jersey, or take off from Hudson Municipal or Palisade Airfield. There are twelve jobs to play through and a whole city to explore between them.
 
 <p align="center">
   <a href="hells-kitchen.jpg"><img src="hells-kitchen.jpg" width="49%" alt="Skating toward a block party in Hell’s Kitchen"></a>
@@ -28,6 +28,7 @@ Grab the latest pre-built binaries directly from GitHub Releases (automatically 
 - **Gamepad-first UX**: Auto-detects connected controllers and dynamically switches all HUD keycaps, mission hints, control sheets, and menu prompts between gamepad and keyboard/mouse.
 - **Auto-show/hide Touch OSD**: Touching the screen during gameplay smoothly reveals a multi-touch virtual gamepad (floating left thumbstick, drag-to-look camera, and context-aware action buttons for on-foot, vehicles, BMX, skateboard, and replay); pressing any gamepad button or moving a stick immediately hides it.
 - **THPS-style skating & trigger vehicles**: On skateboards, you auto-cruise at constant speed, hold `A` to crouch & speed up (release to ollie), and brake/stop with `LT` or Left Stick Down. On cars, motorcycles, and BMX, `RT` / `LT` handle acceleration and braking, keeping Left Stick Y free for wheelie/manual balance and air flips.
+- **Flyable Fall 2002 aircraft**: Three planes — the easy Hudson 172 trainer, nimble Falcon S-300, and rocket-armed Viper F-16A — operate from Hudson Municipal on the Manhattan waterfront and Palisade Airfield in New Jersey, each with three marked bays, runway markings, and auto-takeoff flight handling (see **Controls → Flying**).
 - **Performance options** (in **Options**, saved to `save.txt`):
   - **Show FPS**: Live FPS, frame time (`ms`), and dynamic render scale overlay.
   - **FPS limit**: `30`, `40`, `60` (default), `90`, `120`, or `UNLIMITED` (vsync off), with precision frame pacing and per-target GPU budgets.
@@ -41,15 +42,17 @@ src/
   gridlock.cpp          # Main gameplay/UI/host translation unit
   core/                 # core.h/core.cpp + math, GLES 3.2 renderer/shaders, signage, road map
   world/                # world_kit.h/world_kit.cpp (cached TU: props, blocks, landmarks, bridge/NJ)
-                        # + world_types.h, world_stream.inl (tile streaming & EventBus)
+                        # + world_types.h, world_stream.inl (tile streaming & EventBus), airfield.inl (runways & bays)
+                        # + ext/ (1-file landmark/shop/vignette registries, land_kit.inl, world_ext_api.h, lm_*.inl, vig_ext_api.inl)
   entities/             # characters.h/characters.cpp (cached TU: skeletons, outfits, clips)
                         # vehicle_types.h/vehicle_art.cpp (cached TU: procedural car & bike meshes)
                         # + vehicles.inl (garage, hero, fx, ragdoll)
+                        # + ext/ (1-line vehicle registry, veh_ext_api.h, veh_*.inl, airframe.inl)
   audio/                # audio_dsp.h/audio_dsp.cpp (cached TU: SFX, synth, radio, mixer)
                         # + audio.inl (game audio hooks & Ears)
   gameplay/             # driving/crash/bikes, AI drivers, street life, police, skating,
-                        # player, replay/camera, traffic, places/pickups, missions
-  ui/                   # 2D SDF Ink renderer, HUD, city plan/minimap, saves, front end
+                        # player, replay/camera, traffic, places/pickups, missions, airports/flight
+  ui/                   # 2D SDF Ink renderer, HUD, city plan/minimap, saves, front end, loading_preview.h
   app/                  # game loop & frame pacer
 android/
   jni/                  # Android EGL/JNI host, Touch OSD, GLES/CG/AAudio compat layers

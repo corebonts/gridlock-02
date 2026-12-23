@@ -65,6 +65,7 @@ Use this guide whenever creating landmarks, vehicles, shops, or street vignettes
 | `M_RUBBER` | `0.85–0.90` | `0.0` | Tires, bumper rub strips |
 | `M_PANE` | `0.08` | `0.0` | Dark reflective vehicle/door windows |
 | `M_WATER` | `0.06–0.10` | `0.0` | Fountain basins & reflecting pools |
+| `M_SCREEN` | `0.30–0.50` | `0.0–0.9375` (channel/16) | Animated TV billboards/screens (`emis ≈ 0.25–0.30`, `param` selects the broadcast channel) |
 
 ---
 
@@ -87,11 +88,11 @@ Use this guide whenever creating landmarks, vehicles, shops, or street vignettes
 - **Landmark solids**: `≤ 250` per block
 - **Landmark point lights**: `≤ 24` per block (radius `≤ 24m`)
 - **Vehicle LOD0**: `≤ 40,000` triangles
-- **Atlas textures**: Keep each `gAtlas.add(w, h, ...)` compact (`≤ 640×256` for banners/liveries, `≤ 512×128` for signs) so VRAM stays lean on Android phones.
+- **Atlas textures**: Keep each `gAtlas.add(w, h, ...)` compact (`≤ 640×256` for banners/liveries, `≤ 512×256` for signs) so VRAM stays lean on Android phones (each atlas page is `2048×2048`, allocated in whole pages).
 
 ---
 
 ## 5. Signage & Naming Tone
 Use grounded, slightly wry New York names and short punchy copy:
-- **Fonts**: `F_COND` (condensed sans), `F_IMPACT` (bold signage), `F_FUTURA` (modern/mid-century), `F_COPPER` (classic limestone/institutional), `F_ROCK` (slab serif deli/hardware), `F_BRUSH` (bakery/Italian), `F_MARK` (hand-lettered/graffiti), `F_HELV` (clean subtitles), `F_VCR` (LED/digital).
+- **Fonts**: `F_COND` (condensed sans), `F_IMPACT` (bold signage), `F_FUTURA` (modern/mid-century), `F_COPPER` (classic limestone/institutional), `F_ROCK` (slab serif deli/hardware), `F_BRUSH` (bakery/Italian), `F_MARK` (hand-lettered/graffiti), `F_HELV` (clean subtitles), `F_CHALK` (sidewalk chalk/park posters), `F_VCR` (LED/digital).
 - **Examples**: `"ENGINE 48 * LADDER 14"`, `"CLINTON BAGELS — FRESH BAKED * LOX * COFFEE"`, `"CHANNEL 9 EYEWITNESS NEWS"`, `"CHILLER'S SOFT SERVE"`, `"THE KINGSWELL GRAND — EST. 1929"`.

@@ -32,6 +32,9 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | L9 | Tudor Overlook | `A2, 42` |
 | L10 | Diamond Arcade | `A6, 47` |
 | L11 | East Side Clocktower & Bank Hall | `A3, 48` |
+| L12 | Engine 48 Firehouse & Clinton Pocket Plaza | `A10, 48` |
+| L13 | Atlantic Crown | `A6, 51` |
+| L14 | Manhattan Broadcast Tower | `A11, 46` |
 
 ### Ready-to-Paste Prompts (Landmarks)
 - **Easy (`L1`)**: *"Follow `.agents/skills/gridlock-add-landmark/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to build **Paley Waterfall Pocket Park** (`paley_plaza`) on verified block `A5, 52`: a sunlit mid-block waterfall pocket plaza with granite skate ledges, autumn trees, and cafe umbrellas, flanked on east and west by two classic 1960s Midtown limestone/glass buildings. Run `python3 tools/gridlock_kit.py verify --landmark paley_plaza` and fix any issues."*

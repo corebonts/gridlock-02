@@ -10,3 +10,4 @@
 #include "world/ext/lm_ninth_market.inl"
 #include "world/ext/lm_waterfall_court.inl"
 #include "world/ext/lm_piece_goods.inl"
+#include "world/ext/lm_west_depot.inl"

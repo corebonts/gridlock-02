@@ -338,8 +338,18 @@ struct Engine {
     }
   }
 
+  double lastLoadDraw = -1.0;
+  float lastLoadK = -1.0f;
   void showLoading(float k) {
     if (surface == EGL_NO_SURFACE) return;
+    {
+      std::lock_guard<std::mutex> lk(mu);
+      if (quit || surfaceDestroyed) return;
+    }
+    const double nowT = now();
+    if (lastLoadDraw >= 0.0 && (nowT - lastLoadDraw) < 0.016 && fabsf(k - lastLoadK) < 0.05f) return;
+    lastLoadDraw = nowT;
+    lastLoadK = k;
     EGLint w = pw, h = ph;
     eglQuerySurface(display, surface, EGL_WIDTH, &w);
     eglQuerySurface(display, surface, EGL_HEIGHT, &h);

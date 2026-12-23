@@ -3550,83 +3550,116 @@ void CarArt::wheelsFor(int k, std::vector<int> &w) {
                                          {WS_BUS}};
     w = t[k];
   }
-void CarArt::init() {
+void CarArt::init(const std::function<void()> &pump) {
     struct Out {
       Mesh far;
       CarModel m[2];
       Mesh w[3][3];
+      Mesh whole[2], glass[2], midMesh;
+      Mesh hBody, hWheel, hGuts, hPart[VP_N];
+      Mesh crk[8], shd[8];
     };
     std::vector<Out> out(VK_N);
-    artParallel(VK_N, [&](int k) {
-      if (!isCarKind(k)) return;
-      Out &q = out[k];
-      CarDef d = CarBuild::defOf(k);
-      for (int l = 0; l < 2; l++) {
-        CarBuild b(k, l, d, q.m[l]);
-        b.build();
+    auto buildAll = [&] {
+      artParallel(VK_N, [&](int k) {
+        if (!isCarKind(k)) return;
+        Out &q = out[k];
+        CarDef d = CarBuild::defOf(k);
+        for (int l = 0; l < 2; l++) {
+          CarBuild b(k, l, d, q.m[l]);
+          b.build();
+        }
+        CarModel f;
+        if (VEH[k].cls == VC_AIRCRAFT)
+          q.far = q.m[1].body;
+        else
+          CarBuild(k, 1, d, f).silhouette(q.far);
+        std::vector<int> ws;
+        wheelsFor(k, ws);
+        for (size_t i = 0; i < ws.size(); i++)
+          for (int l = 0; l < 3; l++) buildWheel(q.w[i][l], VEH[k].wheelR, VEH[k].wheelW, ws[i], l);
+        for (int l = 0; l < 2; l++) {
+          CarModel &m = q.m[l];
+          m.body = road(m.body, VEH[k].wheelR);
+          for (auto &a : m.part) a = road(a, VEH[k].wheelR);
+          q.whole[l] = m.body;
+          for (int i = 0; i < VP_N; i++) {
+            if (!m.part[i].i.empty()) addMesh(q.whole[l], m.part[i]);
+            if (!m.pane[i].i.empty()) addMesh(q.glass[l], m.pane[i]);
+          }
+          for (int i = 0; i < 4; i++)
+            if (!m.dpane[i].i.empty()) addMesh(q.glass[l], m.dpane[i]);
+          if (l) {
+            q.midMesh = q.whole[l];
+            addMesh(q.midMesh, q.glass[l]);
+            for (int i = 0; i < 4; i++) {
+              Mesh t = q.w[0][1];
+              vec3 h = hub(k, i, SUSP_REST);
+              for (auto &v : t.v) {
+                if (!(i & 1)) {
+                  v.p.x = -v.p.x;
+                  v.p.z = -v.p.z;
+                  v.n.x = -v.n.x;
+                  v.n.z = -v.n.z;
+                }
+                v.p += h;
+              }
+              addMesh(q.midMesh, t);
+            }
+          }
+        }
+        CarModel &m0 = q.m[0];
+        q.hBody = burnt(m0.body);
+        q.hWheel = burnt(q.w[0][1]);
+        if (!m0.guts.i.empty()) q.hGuts = burnt(m0.guts);
+        for (int i = 0; i < VP_N; i++)
+          if (!m0.part[i].i.empty()) q.hPart[i] = burnt(m0.part[i]);
+        for (int i = 0; i < 8; i++) {
+          const Mesh &a = i < 4 ? m0.pane[VP_GLASS_F + i] : m0.dpane[i - 4];
+          if (!a.i.empty()) {
+            q.crk[i] = printed(a, i < 2, CarSigns::crack);
+            q.shd[i] = printed(a, i < 2, CarSigns::shard);
+          }
+        }
+      });
+    };
+    if (pump) {
+      std::atomic<bool> done{false};
+      std::thread worker([&] {
+        buildAll();
+        done.store(true, std::memory_order_release);
+      });
+      while (!done.load(std::memory_order_acquire)) {
+        pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
       }
-      CarModel f;
-      if (VEH[k].cls == VC_AIRCRAFT)
-        q.far = q.m[1].body;
-      else
-        CarBuild(k, 1, d, f).silhouette(q.far);
-      std::vector<int> ws;
-      wheelsFor(k, ws);
-      for (size_t i = 0; i < ws.size(); i++)
-        for (int l = 0; l < 3; l++) buildWheel(q.w[i][l], VEH[k].wheelR, VEH[k].wheelW, ws[i], l);
-    });
+      worker.join();
+    } else {
+      buildAll();
+    }
     for (int k = 0; k < VK_N; k++) {
       if (!isCarKind(k)) continue;
       Out &q = out[k];
       for (int l = 0; l < 2; l++) {
         CarModel &m = q.m[l];
-        m.body = road(m.body, VEH[k].wheelR);
-        for (auto &a : m.part) a = road(a, VEH[k].wheelR);
         Lod &g = lod[k][l];
-        Mesh w = m.body, p;
         g.body.upload(m.body);
         for (int i = 0; i < VP_N; i++) {
-          if (!m.part[i].i.empty()) {
-            g.part[i].upload(m.part[i]);
-            addMesh(w, m.part[i]);
-          }
-          if (!m.pane[i].i.empty()) {
-            g.pane[i].upload(m.pane[i]);
-            addMesh(p, m.pane[i]);
-          }
+          if (!m.part[i].i.empty()) g.part[i].upload(m.part[i]);
+          if (!m.pane[i].i.empty()) g.pane[i].upload(m.pane[i]);
         }
         for (int i = 0; i < 4; i++)
-          if (!m.dpane[i].i.empty()) {
-            g.dpane[i].upload(m.dpane[i]);
-            addMesh(p, m.dpane[i]);
-          }
-        g.whole.upload(w);
-        if (!p.i.empty()) g.glass.upload(p);
-        if (l) {
-          addMesh(w, p);
-          for (int i = 0; i < 4; i++) {
-            Mesh t = q.w[0][1];
-            vec3 h = hub(k, i, SUSP_REST);
-            for (auto &v : t.v) {
-              if (!(i & 1)) {
-                v.p.x = -v.p.x;
-                v.p.z = -v.p.z;
-                v.n.x = -v.n.x;
-                v.n.z = -v.n.z;
-              }
-              v.p += h;
-            }
-            addMesh(w, t);
-          }
-          mids[k].upload(w);
-        }
+          if (!m.dpane[i].i.empty()) g.dpane[i].upload(m.dpane[i]);
+        g.whole.upload(q.whole[l]);
+        if (!q.glass[l].i.empty()) g.glass.upload(q.glass[l]);
+        if (l) mids[k].upload(q.midMesh);
       }
       CarModel &m = q.m[0];
-      husk[k].body.upload(burnt(m.body));
-      husk[k].wheel.upload(burnt(q.w[0][1]));
-      if (!m.guts.i.empty()) husk[k].guts.upload(burnt(m.guts));
+      husk[k].body.upload(q.hBody);
+      husk[k].wheel.upload(q.hWheel);
+      if (!q.hGuts.i.empty()) husk[k].guts.upload(q.hGuts);
       for (int i = 0; i < VP_N; i++)
-        if (!m.part[i].i.empty()) husk[k].part[i].upload(burnt(m.part[i]));
+        if (!q.hPart[i].i.empty()) husk[k].part[i].upload(q.hPart[i]);
       for (int i = 0; i < LT_N; i++)
         if (!m.lit[i].i.empty()) lit[k][i].upload(m.lit[i]);
       if (!m.guts.i.empty()) guts[k].upload(m.guts);
@@ -3659,13 +3692,13 @@ void CarArt::init() {
       for (int i = 0; i < 4; i++)
         if (!m.livery[i].i.empty()) livery[k][i].upload(m.livery[i]);
       for (int i = 0; i < 8; i++) {
-        const Mesh &a = i < 4 ? m.pane[VP_GLASS_F + i] : m.dpane[i - 4];
-        if (!a.i.empty()) {
-          crack[k][i].upload(printed(a, i < 2, CarSigns::crack));
-          shard[k][i].upload(printed(a, i < 2, CarSigns::shard));
+        if (!q.crk[i].i.empty()) {
+          crack[k][i].upload(q.crk[i]);
+          shard[k][i].upload(q.shd[i]);
         }
       }
       info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}};
+      if (pump) pump();
     }
     {
       Mesh m;

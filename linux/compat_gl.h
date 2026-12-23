@@ -106,6 +106,11 @@ using GLsync = struct __GLsync *;
 #define GL_UNPACK_ALIGNMENT 0x0CF5
 #define GL_PACK_ALIGNMENT 0x0D05
 
+#define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
+#define GL_PROGRAM_BINARY_LENGTH 0x8741
+#define GL_NUM_PROGRAM_BINARY_FORMATS 0x87FE
+#define GL_COMPLETION_STATUS_KHR 0x91B1
+
 #define GL_TEXTURE_2D 0x0DE1
 
 #define GL_UNSIGNED_BYTE 0x1401
@@ -250,8 +255,12 @@ struct GridlockGlesProcs {
   GLenum (*GetError)(void) = nullptr;
   void (*GetFloatv)(GLenum pname, GLfloat *data) = nullptr;
   void (*GetIntegerv)(GLenum pname, GLint *data) = nullptr;
+  void (*GetProgramBinary)(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary) = nullptr;
   void (*GetProgramInfoLog)(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) = nullptr;
   void (*GetProgramiv)(GLuint program, GLenum pname, GLint *params) = nullptr;
+  void (*ProgramBinary)(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length) = nullptr;
+  void (*ProgramParameteri)(GLuint program, GLenum pname, GLint value) = nullptr;
+  void (*DeleteProgram)(GLuint program) = nullptr;
   void (*GetQueryObjectuiv)(GLuint id, GLenum pname, GLuint *params) = nullptr;
   void (*GetShaderInfoLog)(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog) = nullptr;
   void (*GetShaderiv)(GLuint shader, GLenum pname, GLint *params) = nullptr;
@@ -383,8 +392,12 @@ bool gridlockLoadGles3(void *(*getProc)(const char *)) {
   loadReq(gGles.GetError, "glGetError");
   loadReq(gGles.GetFloatv, "glGetFloatv");
   loadReq(gGles.GetIntegerv, "glGetIntegerv");
+  loadOpt(gGles.GetProgramBinary, "glGetProgramBinary");
   loadReq(gGles.GetProgramInfoLog, "glGetProgramInfoLog");
   loadReq(gGles.GetProgramiv, "glGetProgramiv");
+  loadOpt(gGles.ProgramBinary, "glProgramBinary");
+  loadOpt(gGles.ProgramParameteri, "glProgramParameteri");
+  loadReq(gGles.DeleteProgram, "glDeleteProgram");
   loadReq(gGles.GetQueryObjectuiv, "glGetQueryObjectuiv");
   loadReq(gGles.GetShaderInfoLog, "glGetShaderInfoLog");
   loadReq(gGles.GetShaderiv, "glGetShaderiv");
@@ -498,10 +511,20 @@ static inline void glGenerateMipmap(GLenum target) { gGles.GenerateMipmap(target
 static inline GLenum glGetError(void) { return gGles.GetError(); }
 static inline void glGetFloatv(GLenum pname, GLfloat *data) { gGles.GetFloatv(pname, data); }
 static inline void glGetIntegerv(GLenum pname, GLint *data) { gGles.GetIntegerv(pname, data); }
+static inline void glGetProgramBinary(GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary) {
+  if (gGles.GetProgramBinary) gGles.GetProgramBinary(program, bufSize, length, binaryFormat, binary);
+}
 static inline void glGetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {
   gGles.GetProgramInfoLog(program, bufSize, length, infoLog);
 }
 static inline void glGetProgramiv(GLuint program, GLenum pname, GLint *params) { gGles.GetProgramiv(program, pname, params); }
+static inline void glProgramBinary(GLuint program, GLenum binaryFormat, const void *binary, GLsizei length) {
+  if (gGles.ProgramBinary) gGles.ProgramBinary(program, binaryFormat, binary, length);
+}
+static inline void glProgramParameteri(GLuint program, GLenum pname, GLint value) {
+  if (gGles.ProgramParameteri) gGles.ProgramParameteri(program, pname, value);
+}
+static inline void glDeleteProgram(GLuint program) { gGles.DeleteProgram(program); }
 static inline void glGetQueryObjectuiv(GLuint id, GLenum pname, GLuint *params) { gGles.GetQueryObjectuiv(id, pname, params); }
 static inline void glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {
   gGles.GetShaderInfoLog(shader, bufSize, length, infoLog);
@@ -582,6 +605,8 @@ struct GlesCaps {
   bool hasTimerQuery = false;
   bool hasColorBufferFloat = false;
   bool hasNorm16 = false;
+  bool hasParallelShaderCompile = false;
+  bool hasProgramBinary = false;
   PFNGLGETQUERYOBJECTUI64VEXTPROC_GL getQueryObjectui64vEXT = nullptr;
 
   static bool hasExt(const char *exts, const char *name) {
@@ -624,13 +649,18 @@ struct GlesCaps {
     hasTimerQuery = checkExt("GL_EXT_disjoint_timer_query");
     hasColorBufferFloat = checkExt("GL_EXT_color_buffer_float");
     hasNorm16 = checkExt("GL_EXT_texture_norm16");
+    hasParallelShaderCompile = checkExt("GL_KHR_parallel_shader_compile") || checkExt("GL_ARB_parallel_shader_compile");
+    GLint numBinFmts = 0;
+    glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &numBinFmts);
+    hasProgramBinary = (numBinFmts > 0 && gGles.GetProgramBinary && gGles.ProgramBinary && gGles.ProgramParameteri);
     if (hasTimerQuery) {
       getQueryObjectui64vEXT = gGles.GetQueryObjectui64vEXT;
       if (!getQueryObjectui64vEXT) hasTimerQuery = false;
     }
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
-                        "GLES Caps: aniso=%d(%.0f) depthClamp=%d timerQuery=%d fp16RT=%d norm16=%d",
-                        hasAniso, maxAniso, hasDepthClamp, hasTimerQuery, hasColorBufferFloat, hasNorm16);
+                        "GLES Caps: aniso=%d(%.0f) depthClamp=%d timerQuery=%d fp16RT=%d norm16=%d parShader=%d progBin=%d(%d)",
+                        hasAniso, maxAniso, hasDepthClamp, hasTimerQuery, hasColorBufferFloat, hasNorm16, hasParallelShaderCompile, hasProgramBinary,
+                        (int)numBinFmts);
   }
 };
 

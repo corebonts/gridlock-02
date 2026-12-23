@@ -178,6 +178,7 @@ struct Options {
   bool smokeTest = false;
   bool verifyAllExt = false;
   bool dumpAtlasStats = false;
+  bool profileInit = false;
   bool noAudio = false;
   int frames = 30;
   int width = 0;
@@ -225,6 +226,8 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       opt.dumpAtlasStats = true;
       opt.headless = true;
       opt.noAudio = true;
+    } else if (strcmp(a, "--profile-init") == 0) {
+      opt.profileInit = true;
     } else if (strcmp(a, "--inspect-landmark") == 0) {
       const char *v = needVal(a);
       if (!v) return false;
@@ -679,6 +682,8 @@ struct SdlApi {
   void *(*glGetProcAddress)(const char *) = nullptr;
   int (*pollEvent)(SdlEvent *) = nullptr;
   int (*setRelativeMouseMode)(int) = nullptr;
+  int (*setHint)(const char *, const char *) = nullptr;
+  void (*stopTextInput)(void) = nullptr;
   int (*numJoysticks)(void) = nullptr;
   int (*isGameController)(int) = nullptr;
   SDL_GameController *(*gameControllerOpen)(int) = nullptr;
@@ -714,7 +719,9 @@ struct SdlApi {
            req(glDeleteContext, "SDL_GL_DeleteContext") && req(glMakeCurrent, "SDL_GL_MakeCurrent") &&
            req(glSetSwapInterval, "SDL_GL_SetSwapInterval") && req(glSwapWindow, "SDL_GL_SwapWindow") &&
            req(glGetProcAddress, "SDL_GL_GetProcAddress") && req(pollEvent, "SDL_PollEvent") &&
-           req(setRelativeMouseMode, "SDL_SetRelativeMouseMode") && req(numJoysticks, "SDL_NumJoysticks") &&
+           req(setRelativeMouseMode, "SDL_SetRelativeMouseMode") &&
+           req(setHint, "SDL_SetHint") && req(stopTextInput, "SDL_StopTextInput") &&
+           req(numJoysticks, "SDL_NumJoysticks") &&
            req(isGameController, "SDL_IsGameController") && req(gameControllerOpen, "SDL_GameControllerOpen") &&
            req(gameControllerClose, "SDL_GameControllerClose") &&
            req(gameControllerGetJoystick, "SDL_GameControllerGetJoystick") &&
@@ -754,6 +761,7 @@ enum {
 
 struct LinuxInput {
   bool kbDown[512] = {};
+  bool kbPulse[512] = {};
   bool gpDown[GP_COUNT] = {};
   bool prevGp[GP_COUNT] = {};
   bool prevKey[K_COUNT] = {};
@@ -888,6 +896,7 @@ struct LinuxInput {
 
   void clearFocusLost() {
     memset(kbDown, 0, sizeof(kbDown));
+    memset(kbPulse, 0, sizeof(kbPulse));
     mouseLeft = mouseRight = false;
     ptrPress = false;
     accMx = accMy = accWheel = 0.0f;
@@ -941,13 +950,17 @@ struct LinuxInput {
 
     // 1. Keyboard + mouse buttons
     for (int sc = 0; sc < 512; sc++) {
-      if (!kbDown[sc]) continue;
+      if (!kbDown[sc] && !kbPulse[sc]) continue;
       int gk = mapScancode(sc);
       if (hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT && game.mode != Game::PAUSE) {
         if (sc == SC_UP) gk = K_DIVE_AIR;
         if (sc == SC_DOWN) gk = K_CLIMB_AIR;
       }
-      if (gk >= 0) nextDown[gk] = true;
+      if (gk >= 0) {
+        if (kbDown[sc]) nextDown[gk] = true;
+        if (kbPulse[sc]) extraHits.push_back(gk);
+      }
+      kbPulse[sc] = false;
     }
     if (mouseLeft) nextDown[K_FIRE] = true;
     if (mouseRight) nextDown[K_AIM] = true;
@@ -1425,6 +1438,7 @@ static int runHeadless(const Options &opt) {
 
   gGlesCaps.init();
   saves.open(Saves::folder());
+  game.profileInit = opt.profileInit;
   game.init([](float) {});
   game.warm(0, pw, ph, baseScale, [](float) {});
   game.in = Input();
@@ -1665,6 +1679,7 @@ static int runHeaded(const Options &opt) {
   if (opt.noAudio) gLinuxNoAudio = true;
 
   if (!gSdl.load()) return 1;
+  gSdl.setHint("SDL_IME_SHOW_UI", "0");
   if (gSdl.init(kSdlInitVideo | kSdlInitGameController) != 0) {
     __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "SDL_Init failed: %s", gSdl.getError());
     return 1;
@@ -1688,6 +1703,7 @@ static int runHeaded(const Options &opt) {
     gSdl.quit();
     return 1;
   }
+  gSdl.stopTextInput();
 
   SDL_GLContext ctx = gSdl.glCreateContext(win);
   if (!ctx) {
@@ -1747,7 +1763,25 @@ static int runHeaded(const Options &opt) {
   initLinuxFonts(opt.fontsDir);
   gAndroidSaveDir = defaultSaveDir();
 
+  bool loadCancelled = false;
+  double lastLoadDraw = -1.0;
+  float lastLoadK = -1.0f;
   auto showLoading = [&](float k) {
+    SdlEvent ev;
+    while (gSdl.pollEvent(&ev)) {
+      if (ev.type == kSdlQuit || (ev.type == kSdlWindowEvent && ev.window.event == kSdlWindowEventClose)) {
+        loadCancelled = true;
+      } else if (ev.type == kSdlWindowEvent && ev.window.event == kSdlWindowEventSizeChanged) {
+        gSdl.glGetDrawableSize(win, &pw, &ph);
+        pw = std::max(1, pw);
+        ph = std::max(1, ph);
+        if (opt.scaleOverride <= 0.0f) baseScale = std::min(1.0f, 1700.0f / pw);
+      }
+    }
+    const double nowT = nowSec();
+    if (lastLoadDraw >= 0.0 && (nowT - lastLoadDraw) < 0.016 && fabsf(k - lastLoadK) < 0.05f) return;
+    lastLoadDraw = nowT;
+    lastLoadK = k;
     gSdl.glGetDrawableSize(win, &pw, &ph);
     pw = std::max(1, pw);
     ph = std::max(1, ph);
@@ -1758,10 +1792,11 @@ static int runHeaded(const Options &opt) {
 
   gGlesCaps.init();
   saves.open(Saves::folder());
+  game.profileInit = opt.profileInit;
   game.init([&](float k) { showLoading(k * 0.92f); });
-  game.warm(0, pw, ph, baseScale, [&](float k) { showLoading(0.92f + 0.08f * k); });
+  if (!loadCancelled) game.warm(0, pw, ph, baseScale, [&](float k) { showLoading(0.92f + 0.08f * k); });
   game.in = Input();
-  snd.start();
+  if (!loadCancelled) snd.start();
 
   Pacer pace;
   pace.screen(refreshHz);
@@ -1770,7 +1805,7 @@ static int runHeaded(const Options &opt) {
   LinuxInput inp;
   if (!controllers.empty()) inp.usingGamepad = true;
 
-  bool running = true;
+  bool running = !loadCancelled;
   bool focused = true;
   bool relMouse = false;
   double prevT = 0.0;
@@ -1796,6 +1831,7 @@ static int runHeaded(const Options &opt) {
             if (opt.scaleOverride <= 0.0f) baseScale = std::min(1.0f, 1700.0f / pw);
           } else if (ev.window.event == kSdlWindowEventFocusGained) {
             focused = true;
+            gSdl.stopTextInput();
           } else if (ev.window.event == kSdlWindowEventFocusLost) {
             focused = false;
             inp.clearFocusLost();
@@ -1810,7 +1846,10 @@ static int runHeaded(const Options &opt) {
             gSdl.setWindowFullscreen(win, (fl & kSdlWindowFullscreenDesktop) ? 0u : kSdlWindowFullscreenDesktop);
             break;
           }
-          if (sc >= 0 && sc < 512) inp.kbDown[sc] = down;
+          if (sc >= 0 && sc < 512) {
+            inp.kbDown[sc] = down;
+            if (down && !ev.key.repeat) inp.kbPulse[sc] = true;
+          }
           if (down) {
             inp.anyPressed = true;
             if (sc != SC_ESCAPE) inp.usingGamepad = false;

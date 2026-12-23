@@ -15,10 +15,10 @@ struct Garage {
   Vehicle v[VEH_MAX];
   Rng r{808};
   uint32_t gens = 0;
-  void init() {
+  void init(const std::function<void()> &pump = nullptr) {
     gDents.init();
     for (int i = 0; i < VEH_MAX; i++) v[i].id = i;
-    carArt.init();
+    carArt.init(pump);
   }
   int spawn(int kind, vec3 p, float yaw, VehMode m = VM_PARKED, vec3 col = {-1, 0, 0}) {  // returns the index, or -1 when the pool is full
     for (int i = 0; i < VEH_MAX; i++)

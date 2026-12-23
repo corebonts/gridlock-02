@@ -529,44 +529,86 @@ struct World {
       });
     for (auto &t : v) t.join();
   }
-
-  void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
-    gMap.build();
-    gAtlas.begin();
-    {
-      Kit k;
-      k.paintProps();
-      k.paintShops();
-      k.paintCity();
-      k.paintWest();
-      k.paintEast();
-      k.paintJersey();
-      k.paintExt();
+  template <class F>
+  static void parallelPump(int n, F &&f, const std::function<void()> &pump) {
+    if (!pump) {
+      parallel(n, std::forward<F>(f));
+      return;
     }
-    CarSigns::paint();
-    paintExtCarSigns();
-    LawSigns::paint();
-    paintBikes();
-    paintPlaces();
-    gAtlas.finish();
-    show(.56f);
+    int k = std::max(1, (int)std::thread::hardware_concurrency());
+    std::atomic<int> at{0}, left{k};
+    std::mutex m;
+    std::condition_variable cvDone;
+    std::vector<std::thread> v;
+    for (int i = 0; i < k; i++)
+      v.emplace_back([&] {
+        for (int j; (j = at++) < n;) f(j);
+        if (--left == 0) {
+          std::lock_guard<std::mutex> lk(m);
+          cvDone.notify_one();
+        }
+      });
+    {
+      std::unique_lock<std::mutex> lk(m);
+      while (left.load() > 0) {
+        cvDone.wait_for(lk, std::chrono::milliseconds(16));
+        lk.unlock();
+        pump();
+        lk.lock();
+      }
+    }
+    for (auto &t : v) t.join();
+  }
+
+  static void paintAtlasCpu() {
+    gAtlas.begin();
+    // Run all 12 independent signage/shop/decal groups in parallel; each writes to disjoint static UV handles.
+    parallel(12, [](int job) {
+      switch (job) {
+        case 0: { Kit k; k.paintShops(); } break;
+        case 1: { Kit k; k.paintProps(); } break;
+        case 2: { Kit k; k.paintCity(); } break;
+        case 3: { Kit k; k.paintWest(); } break;
+        case 4: { Kit k; k.paintEast(); } break;
+        case 5: { Kit k; k.paintJersey(); } break;
+        case 6: { Kit k; k.paintExt(); } break;
+        case 7: CarSigns::paint(); break;
+        case 8: paintExtCarSigns(); break;
+        case 9: LawSigns::paint(); break;
+        case 10: paintBikes(); break;
+        case 11: paintPlaces(); break;
+      }
+    });
+    gAtlas.unpremultiplyCpu();
+  }
+
+  void initGeometry(const std::function<void(float)> &show, const std::function<void()> &pump = nullptr) {
     cell.resize(GX * GZ);
     rcell.resize(GX * GZ);
+    parallelPump(
+        PR_COUNT,
+        [&](int i) {
+          proto[i].protoProp(i);
+          proto[i].edges();
+        },
+        pump);
     for (int i = 0; i < PR_COUNT; i++) {
-      proto[i].protoProp(i);
-      proto[i].edges();
       if (!proto[i].mesh.i.empty()) propMesh[i].upload(proto[i].mesh);
       if (!proto[i].glass.i.empty()) propGlass[i].upload(proto[i].glass);
     }
+    if (pump) pump();
     listTiles();
     const int n = (int)tile.size(), PART = 90;  // a part at a time, so that the next one finds the memory of the last
     for (int a = 0; a < n; a += PART) {
       std::vector<Cooked> far(std::min(PART, n - a));
-      parallel((int)far.size(), [&](int i) {
-        Kit k;
-        buildFar(*tile[a + i], k);
-        far[i] = cook(k.mesh, 128);
-      });
+      parallelPump(
+          (int)far.size(),
+          [&](int i) {
+            Kit k;
+            buildFar(*tile[a + i], k);
+            far[i] = cook(k.mesh, 128);
+          },
+          pump);
       for (size_t i = 0; i < far.size(); i++)
         if (!far[i].i.empty()) tile[a + i]->far.commit(far[i]);
       show(.56f + .16f * std::min(n, a + PART) / n);
@@ -574,9 +616,17 @@ struct World {
     workers = std::max(2, std::min(6, (int)std::thread::hardware_concurrency() - 3));
     for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
   }
+
+  void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
+    gMap.build();
+    paintAtlasCpu();
+    gAtlas.uploadGpu();
+    show(.56f);
+    initGeometry(show);
+  }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   std::vector<vec3> projectileFocus;
-  void stream(vec3 p, vec3 v, bool block = false) {
+  void stream(vec3 p, vec3 v, bool block = false, const std::function<void()> &pump = nullptr) {
     for (;;) {
       std::vector<Tile *> want;
       int busy = 0;
@@ -627,6 +677,7 @@ struct World {
       for (auto &t : tile)
         if (t->state != Tile::LIVE && t->kind != TK_WATER) gap |= block ? t->d < NEAR_R : t->d < 1;
       if (!gap) return;
+      if (pump) pump();
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }
   }

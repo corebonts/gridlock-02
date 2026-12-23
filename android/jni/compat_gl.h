@@ -28,6 +28,9 @@
 #ifndef GL_RGBA16
 #define GL_RGBA16 0x805B
 #endif
+#ifndef GL_COMPLETION_STATUS_KHR
+#define GL_COMPLETION_STATUS_KHR 0x91B1
+#endif
 
 using PFNGLGETQUERYOBJECTUI64VEXTPROC_GL = void (*)(GLuint id, GLenum pname, GLuint64 *params);
 
@@ -38,6 +41,8 @@ struct GlesCaps {
   bool hasTimerQuery = false;
   bool hasColorBufferFloat = false;
   bool hasNorm16 = false;
+  bool hasParallelShaderCompile = false;
+  bool hasProgramBinary = false;
   PFNGLGETQUERYOBJECTUI64VEXTPROC_GL getQueryObjectui64vEXT = nullptr;
 
   static bool hasExt(const char *exts, const char *name) {
@@ -65,13 +70,18 @@ struct GlesCaps {
     hasTimerQuery = hasExt(exts, "GL_EXT_disjoint_timer_query");
     hasColorBufferFloat = hasExt(exts, "GL_EXT_color_buffer_float");
     hasNorm16 = hasExt(exts, "GL_EXT_texture_norm16");
+    hasParallelShaderCompile = hasExt(exts, "GL_KHR_parallel_shader_compile") || hasExt(exts, "GL_ARB_parallel_shader_compile");
+    GLint numBinFmts = 0;
+    glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &numBinFmts);
+    hasProgramBinary = (numBinFmts > 0);
     if (hasTimerQuery) {
       getQueryObjectui64vEXT = (PFNGLGETQUERYOBJECTUI64VEXTPROC_GL)eglGetProcAddress("glGetQueryObjectui64vEXT");
       if (!getQueryObjectui64vEXT) hasTimerQuery = false;
     }
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
-                        "GLES Caps: aniso=%d(%.0f) depthClamp=%d timerQuery=%d fp16RT=%d norm16=%d",
-                        hasAniso, maxAniso, hasDepthClamp, hasTimerQuery, hasColorBufferFloat, hasNorm16);
+                        "GLES Caps: aniso=%d(%.0f) depthClamp=%d timerQuery=%d fp16RT=%d norm16=%d parShader=%d progBin=%d(%d)",
+                        hasAniso, maxAniso, hasDepthClamp, hasTimerQuery, hasColorBufferFloat, hasNorm16, hasParallelShaderCompile, hasProgramBinary,
+                        (int)numBinFmts);
   }
 };
 

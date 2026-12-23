@@ -98,41 +98,77 @@ struct Paint {  // thin drawing helper around a CGContext, y up, pixels
 struct Atlas {  // pages of a texture array. A UV's page is the whole part of its u, so any mesh can use any page
   static const int N = 2048;
   static constexpr size_t BYTES = (size_t)N * N * 4;
+  std::mutex mu;
   std::vector<uint8_t *> page;
-  std::vector<CGContextRef> ctx;
   int cx = 4, cy = 4, rowH = 0, lastPages = 0, lastCy = 0;
-  void turn() {
+  void turnLocked() {
     page.push_back((uint8_t *)mmap(nullptr, BYTES, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    ctx.push_back(CGBitmapContextCreate(page.back(), N, N, 8, N * 4, cs, kCGImageAlphaPremultipliedLast));
-    CGColorSpaceRelease(cs);
     cx = cy = 4;
     rowH = 0;
   }
-  void begin() { turn(); }
-  // Paints a w x h pixel picture (at most 2040 each way) and returns its UVs as (left, bottom, right, top). Similar heights in a row pack best.
+  void begin() {
+    std::lock_guard<std::mutex> lk(mu);
+    turnLocked();
+  }
+  int remainingY() {
+    std::lock_guard<std::mutex> lk(mu);
+    return std::max(0, N - 4 - cy - (cx > 4 ? rowH + 8 : 0));
+  }
+  // Paints a w x h pixel picture (at most 2040 each way) and returns its UVs as (left, bottom, right, top). Thread-safe: locks only for rect reservation.
   vec4 add(int w, int h, const std::function<void(Paint &)> &fn) {
-    if (cx + w + 4 > N) {
-      cx = 4;
-      cy += rowH + 8;
-      rowH = 0;
+    uint8_t *buf = nullptr;
+    int rx = 0, ry = 0;
+    float pg = 0;
+    {
+      std::lock_guard<std::mutex> lk(mu);
+      if (cx + w + 4 > N) {
+        cx = 4;
+        cy += rowH + 8;
+        rowH = 0;
+      }
+      if (cy + h + 4 > N) turnLocked();
+      buf = page.back();
+      pg = (float)page.size() - 1;
+      rx = cx;
+      ry = cy;
+      cx += w + 8;
+      rowH = std::max(rowH, h);
     }
-    if (cy + h + 4 > N) turn();
-    CGContextRef g = ctx.back();
-    float pg = (float)page.size() - 1;
-    CGContextSaveGState(g);
-    CGContextTranslateCTM(g, cx, cy);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef g = CGBitmapContextCreate(buf, N, N, 8, N * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    CGContextTranslateCTM(g, rx, ry);
     CGContextClipToRect(g, CGRectMake(0, 0, w, h));
     Paint p{g, (float)w, (float)h};
     fn(p);
-    CGContextRestoreGState(g);
+    CGContextRelease(g);
     float o = .5f;
-    vec4 r{pg + (cx + o) / N, (N - cy - o) / N, pg + (cx + w - o) / N, (N - cy - h + o) / N};
-    cx += w + 8;
-    rowH = std::max(rowH, h);
-    return r;
+    return {pg + (rx + o) / N, (N - ry - o) / N, pg + (rx + w - o) / N, (N - ry - h + o) / N};
   }
-  void finish() {
+  void unpremultiplyCpu() {
+    const size_t np = page.size();
+    if (!np) return;
+    const int nThr = std::max(1, std::min((int)np, (int)std::thread::hardware_concurrency()));
+    std::atomic<size_t> next{0};
+    std::vector<std::thread> tv;
+    for (int ti = 0; ti < nThr; ti++) {
+      tv.emplace_back([&] {
+        for (size_t k; (k = next++) < np;) {
+          uint8_t *px = page[k];
+          for (size_t i = 0; i < BYTES; i += 4) {
+            int a = px[i + 3];
+            if (a && a < 255) {
+              px[i + 0] = (uint8_t)std::min(255, px[i + 0] * 255 / a);
+              px[i + 1] = (uint8_t)std::min(255, px[i + 1] * 255 / a);
+              px[i + 2] = (uint8_t)std::min(255, px[i + 2] * 255 / a);
+            }
+          }
+        }
+      });
+    }
+    for (auto &t : tv) t.join();
+  }
+  void uploadGpu(const std::function<void(float)> &show = nullptr) {
     glGenTextures(1, &R.atlas);
     glBindTexture(GL_TEXTURE_2D_ARRAY, R.atlas);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 5);
@@ -141,15 +177,10 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
                    nullptr);  // all sizes at once, and every page waited for: else the driver keeps two more copies of the lot, 400 MB
     for (size_t k = 0; k < page.size(); k++) {
       uint8_t *px = page[k];
-      for (size_t i = 0; i < BYTES; i += 4) {
-        int a = px[i + 3];
-        if (a && a < 255)
-          for (int c = 0; c < 3; c++) px[i + c] = (uint8_t)std::min(255, px[i + c] * 255 / a);
-      }
       glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, (GLint)k, N, N, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
       glFinish();
-      CGContextRelease(ctx[k]);
       munmap(px, BYTES);
+      if (show) show((float)(k + 1) / (float)page.size());
     }  // from the system and back to it: freed the usual way these pages would stay with the program
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -160,8 +191,11 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
     lastPages = (int)page.size();
     lastCy = cy + rowH;
     page.clear();
-    ctx.clear();
     page.shrink_to_fit();
+  }
+  void finish(const std::function<void(float)> &show = nullptr) {
+    unpremultiplyCpu();
+    uploadGpu(show);
   }
 };
 extern Atlas gAtlas;
@@ -180,11 +214,12 @@ struct UI {
   float cap[T_COUNT];
   float W = 1280, H = 720;
   static constexpr float BAKE = 88;
-  void init() {
+  std::vector<uint8_t> fontPx, wordsPx;
+  void bakeCpu() {
     const int N = 2048;
-    std::vector<uint8_t> px(N * N, 0);
+    fontPx.assign((size_t)N * N, 0);
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
-    CGContextRef g = CGBitmapContextCreate(px.data(), N, N, 8, N, cs, kCGImageAlphaNone);
+    CGContextRef g = CGBitmapContextCreate(fontPx.data(), N, N, 8, N, cs, kCGImageAlphaNone);
     CGColorSpaceRelease(cs);
     CGContextSetGrayFillColor(g, 1, 1);
     const char *names[] = {F_COND, F_MARK, F_VCR};
@@ -224,20 +259,14 @@ struct UI {
       }
       CFRelease(ft);
     }
-    words();
     CGContextRelease(g);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    R.font = makeTex(N, N, GL_R8, GL_RED, GL_UNSIGNED_BYTE, px.data());
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    bakeWordsCpu();
   }
-  // Lettering for the animated screens: four long lines that scroll, then words of 512 x 128 pixels. The order is the one the screen shader asks for.
-  static void words() {
+  void bakeWordsCpu() {
     const int N = 2048, M = 1024;
-    std::vector<uint8_t> px((size_t)N * M, 0);
+    wordsPx.assign((size_t)N * M, 0);
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
-    CGContextRef g = CGBitmapContextCreate(px.data(), N, M, 8, N, cs, kCGImageAlphaNone);
+    CGContextRef g = CGBitmapContextCreate(wordsPx.data(), N, M, 8, N, cs, kCGImageAlphaNone);
     CGColorSpaceRelease(cs);
     Paint p{g, (float)N, (float)M};
     static const char *line[] = {"SUBWAY FARE STAYS AT $1.50 ... CITY PLANTS 10,000 TREES ... FERRIES ADD LATE BOATS ... CAB STRIKE CALLED OFF ... ",
@@ -250,11 +279,24 @@ struct UI {
                       *face[] = {F_BRUSH, F_HELV, F_FUTURA, F_HELV, F_FUTURA, F_COND, F_COPPER, F_IMPACT, F_IMPACT, F_COPPER, F_ROCK, F_COND, F_COND};
     for (int i = 0; i < 13; i++) p.text(word[i], face[i], 96, 256 + (i % 4) * 512.f, M - 256 - 64 - (i / 4) * 128.f, 0xffffff, 460);
     CGContextRelease(g);
+  }
+  void uploadGpu() {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    R.words = makeTex(N, M, GL_R8, GL_RED, GL_UNSIGNED_BYTE, px.data());
+    R.font = makeTex(2048, 2048, GL_R8, GL_RED, GL_UNSIGNED_BYTE, fontPx.data());
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    R.words = makeTex(2048, 1024, GL_R8, GL_RED, GL_UNSIGNED_BYTE, wordsPx.data());
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     mips();
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 3);
+    std::vector<uint8_t>().swap(fontPx);
+    std::vector<uint8_t>().swap(wordsPx);
+  }
+  void init() {
+    bakeCpu();
+    uploadGpu();
   }
   void quad(vec2 a, vec2 b, vec2 c, vec2 d, vec4 t, vec4 ca, vec4 cb) {  // a b top edge, d c bottom edge
     V v[4] = {{a.x, a.y, t.x, t.y, ca.x, ca.y, ca.z, ca.w},

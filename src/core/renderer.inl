@@ -1012,8 +1012,7 @@ struct Prog {
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
 enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER };
-static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, const std::string &defs) {
-  GLuint s = glCreateShader(t);
+static std::string shaderHeader() {
   std::string hdr =
       "#version 320 es\n"
       "#define ANDROID_GLES 1\n"
@@ -1025,10 +1024,18 @@ static GLuint compileStage(GLenum t, const char *name, const char *src, bool com
       "precision highp usampler2D;\n"
       "precision highp sampler2DMS;\n";
   if (gGlesCaps.hasDepthClamp) hdr += "#define HAS_DEPTH_CLAMP 1\n";
+  return hdr;
+}
+static GLuint submitStage(GLenum t, const char *src, bool common, const std::string &defs) {
+  GLuint s = glCreateShader(t);
+  std::string hdr = shaderHeader();
   const char *p[4] = {hdr.c_str(), defs.c_str(), common ? GLSL_COMMON : "", src};
   glShaderSource(s, 4, p, nullptr);
   glCompileShader(s);
-  GLint ok;
+  return s;
+}
+static void checkStage(GLuint s, const char *name) {
+  GLint ok = 0;
   glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
   if (!ok) {
     char log[4096];
@@ -1037,6 +1044,23 @@ static GLuint compileStage(GLenum t, const char *name, const char *src, bool com
     fprintf(stderr, "shader %s failed:\n%s\n", name, log);
     exit(1);
   }
+}
+static void bindProgUniforms(Prog &p) {
+  GLuint k = glGetUniformBlockIndex(p.id, "Frame");
+  if (k != GL_INVALID_INDEX) glUniformBlockBinding(p.id, k, 0);
+  p.use();
+  static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
+                                                    {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
+                                                    {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}};
+  for (auto &q : un) {
+    GLint l = glGetUniformLocation(p.id, q.first);
+    if (l >= 0) glUniform1i(l, q.second);
+  }
+}
+static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, const std::string &defs) {
+  GLuint s = submitStage(t, src, common, defs);
+  checkStage(s, name);
   return s;
 }
 static Prog makeProg(const char *name, const char *vs, const char *fs, const std::string &defs = "", bool vsCommon = false, bool fsCommon = true) {
@@ -1057,17 +1081,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   }
   glDeleteShader(a);
   glDeleteShader(b);
-  GLuint k = glGetUniformBlockIndex(p.id, "Frame");
-  if (k != GL_INVALID_INDEX) glUniformBlockBinding(p.id, k, 0);
-  p.use();
-  static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
-                                                    {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
-                                                    {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}};
-  for (auto &q : un) {
-    GLint l = glGetUniformLocation(p.id, q.first);
-    if (l >= 0) glUniform1i(l, q.second);
-  }
+  bindProgUniforms(p);
   return p;
 }
 
@@ -1861,35 +1875,214 @@ struct Renderer {
     bulbs.clear();
   }  // farther away lampGlow in the shaders takes over
 
-  void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come, 0 .. 1 of the whole start
+  struct CpuTexData {
+    std::vector<uint8_t> wearPx;
+    std::vector<float> wavePx;
+    std::vector<std::vector<uint8_t>> leafMips[5];
+  };
+
+  static uint64_t fnv1a64(const void *data, size_t len, uint64_t h = 14695981039346656037ULL) {
+    const uint8_t *p = (const uint8_t *)data;
+    for (size_t i = 0; i < len; i++) {
+      h ^= p[i];
+      h *= 1099511628211ULL;
+    }
+    return h;
+  }
+  static uint64_t fnv1aStr(const char *s, uint64_t h) { return s ? fnv1a64(s, strlen(s), h) : h; }
+
+  void initPrograms(const std::function<void(float)> &show) {
+    struct Spec {
+      Prog *dst;
+      const char *name;
+      const char *vs;
+      const char *fs;
+      std::string defs;
+      bool vsCommon = false;
+      bool fsCommon = true;
+      uint64_t key = 0;
+      GLuint vsId = 0, fsId = 0;
+      bool fromCache = false;
+    };
+    std::vector<Spec> specs;
+    specs.reserve(28);
     static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE"};
     for (int f = 0; f < FM_N; f++) {
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
-      scene[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d);
-      if (f != FM_PANE) low[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d + "#define LOW\n#define MIRROR\n");
-      show(.1f + .05f * (f + 1));
+      specs.push_back({&scene[f], fam[f], VS_SCENE, FS_SCENE, d, false, true});
+      if (f != FM_PANE) specs.push_back({&low[f], fam[f], VS_SCENE, FS_SCENE, d + "#define LOW\n#define MIRROR\n", false, true});
     }
-    depth = makeProg("depth", VS_SCENE, "void main(){}", "", false, false);
-    depthCut = makeProg("depth cut-out", VS_SCENE, FS_DEPTH, std::string("#define CUTDEPTH\n") + LEAF_GLSL, false, false);
-    sky = makeProg("sky", VS_FULL, FS_SKY);
-    part = makeProg("particles", VS_PART, FS_PART, "", true);
-    rainP = makeProg("rain", VS_RAIN, FS_RAIN, "", true);
-    linz = makeProg("depth resolve", VS_FULL, FS_LINZ);
-    ssr = makeProg("reflections", VS_FULL, FS_SSR);
-    ssrMix = makeProg("reflection mix", VS_FULL, FS_SSRMIX);
-    air = makeProg("air light", VS_FULL, FS_AIR);
-    copy = makeProg("copy", VS_FULL, FS_COPY);
-    meter = makeProg("exposure meter", VS_FULL, FS_METER);
-    ao = makeProg("ao", VS_FULL, FS_AO);
-    blur = makeProg("blur", VS_FULL, FS_BLUR);
-    down = makeProg("down", VS_FULL, FS_DOWN);
-    up = makeProg("up", VS_FULL, FS_UP);
-    post = makeProg("post", VS_FULL, FS_POST);
-    ui = makeProg("ui", VS_UI, FS_UI, "", false, false);
+    specs.push_back({&depth, "depth", VS_SCENE, "void main(){}", "", false, false});
+    specs.push_back({&depthCut, "depth cut-out", VS_SCENE, FS_DEPTH, std::string("#define CUTDEPTH\n") + LEAF_GLSL, false, false});
+    specs.push_back({&sky, "sky", VS_FULL, FS_SKY, "", false, true});
+    specs.push_back({&part, "particles", VS_PART, FS_PART, "", true, true});
+    specs.push_back({&rainP, "rain", VS_RAIN, FS_RAIN, "", true, true});
+    specs.push_back({&linz, "depth resolve", VS_FULL, FS_LINZ, "", false, true});
+    specs.push_back({&ssr, "reflections", VS_FULL, FS_SSR, "", false, true});
+    specs.push_back({&ssrMix, "reflection mix", VS_FULL, FS_SSRMIX, "", false, true});
+    specs.push_back({&air, "air light", VS_FULL, FS_AIR, "", false, true});
+    specs.push_back({&copy, "copy", VS_FULL, FS_COPY, "", false, true});
+    specs.push_back({&meter, "exposure meter", VS_FULL, FS_METER, "", false, true});
+    specs.push_back({&ao, "ao", VS_FULL, FS_AO, "", false, true});
+    specs.push_back({&blur, "blur", VS_FULL, FS_BLUR, "", false, true});
+    specs.push_back({&down, "down", VS_FULL, FS_DOWN, "", false, true});
+    specs.push_back({&up, "up", VS_FULL, FS_UP, "", false, true});
+    specs.push_back({&post, "post", VS_FULL, FS_POST, "", false, true});
+    specs.push_back({&ui, "ui", VS_UI, FS_UI, "", false, false});
+
+    // Compute per-program source hash and driver fingerprint for GLES 3.0 program binary cache
+    const std::string hdr = shaderHeader();
+    uint64_t envHash = fnv1aStr((const char *)glGetString(GL_VENDOR), 14695981039346656037ULL);
+    envHash = fnv1aStr((const char *)glGetString(GL_RENDERER), envHash);
+    envHash = fnv1aStr((const char *)glGetString(GL_VERSION), envHash);
+    envHash = fnv1a64(hdr.data(), hdr.size(), envHash);
+    for (auto &s : specs) {
+      uint64_t h = envHash;
+      h = fnv1aStr(s.name, h);
+      h = fnv1a64(s.defs.data(), s.defs.size(), h);
+      h = fnv1aStr(s.vs, h);
+      h = fnv1aStr(s.fs, h);
+      if (s.vsCommon) h = fnv1aStr(GLSL_COMMON, h);
+      if (s.fsCommon) h = fnv1aStr(GLSL_COMMON, h);
+      s.key = h;
+    }
+
+    struct CachedBin {
+      GLenum fmt = 0;
+      std::vector<uint8_t> bytes;
+    };
+    std::unordered_map<uint64_t, CachedBin> cache;
+    const std::string cachePath = (!gAndroidSaveDir.empty() && gGlesCaps.hasProgramBinary) ? (gAndroidSaveDir + "/shader_cache.bin") : "";
+    if (!cachePath.empty()) {
+      FILE *f = fopen(cachePath.c_str(), "rb");
+      if (f) {
+        char magic[8] = {};
+        uint64_t fileEnv = 0;
+        uint32_t count = 0;
+        if (fread(magic, 1, 8, f) == 8 && memcmp(magic, "GL02SHC1", 8) == 0 && fread(&fileEnv, 8, 1, f) == 1 && fileEnv == envHash &&
+            fread(&count, 4, 1, f) == 1 && count <= 128) {
+          for (uint32_t i = 0; i < count; i++) {
+            uint64_t key = 0;
+            uint32_t fmt = 0, sz = 0;
+            if (fread(&key, 8, 1, f) != 1 || fread(&fmt, 4, 1, f) != 1 || fread(&sz, 4, 1, f) != 1 || sz > (16u << 20)) break;
+            CachedBin cb;
+            cb.fmt = (GLenum)fmt;
+            cb.bytes.resize(sz);
+            if (sz > 0 && fread(cb.bytes.data(), 1, sz, f) != sz) break;
+            cache[key] = std::move(cb);
+          }
+        }
+        fclose(f);
+      }
+    }
+
+    // 1. Try loading cached binaries first; submit all cache misses in one non-blocking batch
+    int pending = 0;
+    int cacheHits = 0;
+    for (auto &s : specs) {
+      s.dst->id = glCreateProgram();
+      auto it = cache.find(s.key);
+      if (it != cache.end() && !it->second.bytes.empty()) {
+        glProgramBinary(s.dst->id, it->second.fmt, it->second.bytes.data(), (GLsizei)it->second.bytes.size());
+        GLint ok = 0;
+        glGetProgramiv(s.dst->id, GL_LINK_STATUS, &ok);
+        if (ok) {
+          s.fromCache = true;
+          bindProgUniforms(*s.dst);
+          cacheHits++;
+          continue;
+        }
+      }
+      if (gGlesCaps.hasProgramBinary) glProgramParameteri(s.dst->id, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+      s.vsId = submitStage(GL_VERTEX_SHADER, s.vs, s.vsCommon, s.defs);
+      s.fsId = submitStage(GL_FRAGMENT_SHADER, s.fs, s.fsCommon, s.defs);
+      glAttachShader(s.dst->id, s.vsId);
+      glAttachShader(s.dst->id, s.fsId);
+      glLinkProgram(s.dst->id);
+      pending++;
+    }
+    show(.12f + .26f * (float)cacheHits / (float)specs.size());
+
+    // 2. If driver supports KHR_parallel_shader_compile, poll non-blockingly while pumping OS events
+    if (pending > 0 && gGlesCaps.hasParallelShaderCompile) {
+      for (;;) {
+        int done = cacheHits;
+        for (auto &s : specs) {
+          if (s.fromCache) continue;
+          GLint ready = 0;
+          glGetProgramiv(s.dst->id, GL_COMPLETION_STATUS_KHR, &ready);
+          if (ready) done++;
+        }
+        show(.12f + .26f * (float)done / (float)specs.size());
+        if (done >= (int)specs.size()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+      }
+    }
+
+    // 3. Finalize links, check errors, bind uniforms
+    int doneCount = cacheHits;
+    for (auto &s : specs) {
+      if (s.fromCache) continue;
+      GLint ok = 0;
+      glGetProgramiv(s.dst->id, GL_LINK_STATUS, &ok);
+      if (!ok) {
+        checkStage(s.vsId, s.name);
+        checkStage(s.fsId, s.name);
+        char log[4096];
+        glGetProgramInfoLog(s.dst->id, sizeof log, nullptr, log);
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "link %s failed:\n%s", s.name, log);
+        fprintf(stderr, "link %s failed:\n%s\n", s.name, log);
+        exit(1);
+      }
+      glDeleteShader(s.vsId);
+      glDeleteShader(s.fsId);
+      bindProgUniforms(*s.dst);
+      doneCount++;
+      if (!gGlesCaps.hasParallelShaderCompile) show(.12f + .26f * (float)doneCount / (float)specs.size());
+    }
+
+    // 4. Write updated binary cache if any program was freshly compiled
+    if (!cachePath.empty() && pending > 0) {
+      std::string tmpPath = cachePath + ".tmp";
+      FILE *f = fopen(tmpPath.c_str(), "wb");
+      if (f) {
+        std::vector<std::tuple<uint64_t, GLenum, std::vector<uint8_t>>> blobs;
+        blobs.reserve(specs.size());
+        for (auto &s : specs) {
+          GLint len = 0;
+          glGetProgramiv(s.dst->id, GL_PROGRAM_BINARY_LENGTH, &len);
+          if (len > 0 && len <= (16 << 20)) {
+            GLenum fmt = 0;
+            GLsizei actual = 0;
+            std::vector<uint8_t> buf((size_t)len);
+            glGetProgramBinary(s.dst->id, len, &actual, &fmt, buf.data());
+            if (actual > 0) {
+              buf.resize((size_t)actual);
+              blobs.emplace_back(s.key, fmt, std::move(buf));
+            }
+          }
+        }
+        const uint32_t count = (uint32_t)blobs.size();
+        fwrite("GL02SHC1", 1, 8, f);
+        fwrite(&envHash, 8, 1, f);
+        fwrite(&count, 4, 1, f);
+        for (auto &b : blobs) {
+          uint64_t key = std::get<0>(b);
+          uint32_t fmt = (uint32_t)std::get<1>(b);
+          uint32_t sz = (uint32_t)std::get<2>(b).size();
+          fwrite(&key, 8, 1, f);
+          fwrite(&fmt, 4, 1, f);
+          fwrite(&sz, 4, 1, f);
+          if (sz > 0) fwrite(std::get<2>(b).data(), 1, sz, f);
+        }
+        fclose(f);
+        rename(tmpPath.c_str(), cachePath.c_str());
+      }
+    }
+  }
+
+  void initGpuState() {
     glGenVertexArrays(1, &emptyVao);
-    makeWear();
-    makeWaves();
-    makeLeaves();
     glGenBuffers(1, &ubo);
     glGenBuffers(1, &ivb);
     auto depthArray = [&](GLuint &t, GLuint *fb, int n, bool cmp) {
@@ -1948,39 +2141,76 @@ struct Renderer {
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 4, GL_FLOAT, 0, 32, (void *)16);
   }
+
+  void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come, 0 .. 1 of the whole start
+    initPrograms(show);
+    initGpuState();
+    CpuTexData td;
+    bakeWearCpu(td);
+    bakeWavesCpu(td);
+    for (int k = 0; k < 5; k++) bakeLeavesCpu(td, k);
+    uploadWear(td);
+    uploadWaves(td);
+    uploadLeaves(td);
+  }
   void makeNoise() {  // R,G: tiling fbm   B: fine grain   A: fbm for cracks
     const int N = 512;
     std::vector<uint16_t> px(N * N * 4);
     Rng r(5);
-    std::vector<float> g(N * N * 4);
+    std::vector<float> g(N * N * 4, 0.f);
     auto b16 = [](float v) { return (uint16_t)(sat(v) * 65535 + .5f); };  // 16 bits, or the broad layers would show steps
-    auto layer = [&](int ch, int f, float amp) {
-      std::vector<float> l(f * f);
-      for (auto &v : l) v = r.f();
-      for (int y = 0; y < N; y++)
-        for (int x = 0; x < N; x++) {
-          float u = (float)x * f / N, v = (float)y * f / N;
-          int a = (int)u, b = (int)v;
-          u -= a;
-          v -= b;
-          u = u * u * (3 - 2 * u);
-          v = v * v * (3 - 2 * v);
-          float t = lerp(lerp(l[b * f + a], l[b * f + (a + 1) % f], u), lerp(l[(b + 1) % f * f + a], l[(b + 1) % f * f + (a + 1) % f], u), v);
-          g[(y * N + x) * 4 + ch] += t * amp;
-        }
+    struct Layer {
+      int ch, f;
+      float amp;
+      std::vector<float> l;
     };
+    std::vector<Layer> layers;
     for (int c : {0, 1, 3}) {
       float a = .5f;
       for (int f = 8; f <= 256; f *= 2) {
-        layer(c, f, a);
+        Layer ly{c, f, a, std::vector<float>(f * f)};
+        for (auto &v : ly.l) v = r.f();
+        layers.push_back(std::move(ly));
         a *= .5f;
       }
     }
-    for (int i = 0; i < N * N; i++) {
-      for (int c : {0, 1, 3}) px[i * 4 + c] = b16((g[i * 4 + c] / .984f - .5f) * 1.5f + .5f);
-    }
     std::vector<float> w(N * N), b(N * N);
     for (auto &v : w) v = r.f() - .5f;  // grain with its low frequencies removed, so tiling never shows as bands
+    const int nThr = std::max(1, std::min(8, (int)std::thread::hardware_concurrency()));
+    {
+      std::vector<std::thread> tv;
+      for (int ti = 0; ti < nThr; ti++) {
+        int y0 = ti * N / nThr, y1 = (ti + 1) * N / nThr;
+        tv.emplace_back([&, y0, y1] {
+          for (const auto &ly : layers) {
+            const int f = ly.f, ch = ly.ch;
+            const float amp = ly.amp;
+            for (int y = y0; y < y1; y++) {
+              float v = (float)y * f / N;
+              int bi = (int)v;
+              v -= bi;
+              v = v * v * (3 - 2 * v);
+              int bi1 = (bi + 1) % f;
+              for (int x = 0; x < N; x++) {
+                float u = (float)x * f / N;
+                int ai = (int)u;
+                u -= ai;
+                u = u * u * (3 - 2 * u);
+                int ai1 = (ai + 1) % f;
+                float t = lerp(lerp(ly.l[bi * f + ai], ly.l[bi * f + ai1], u), lerp(ly.l[bi1 * f + ai], ly.l[bi1 * f + ai1], u), v);
+                g[(y * N + x) * 4 + ch] += t * amp;
+              }
+            }
+          }
+          for (int y = y0; y < y1; y++)
+            for (int x = 0; x < N; x++) {
+              int i = y * N + x;
+              for (int c : {0, 1, 3}) px[i * 4 + c] = b16((g[i * 4 + c] / .984f - .5f) * 1.5f + .5f);
+            }
+        });
+      }
+      for (auto &t : tv) t.join();
+    }
     for (int pass = 0; pass < 2; pass++) {
       const auto &src = pass ? b : w;
       std::vector<float> t(N * N);
@@ -2000,10 +2230,11 @@ struct Renderer {
     }
     mips();
   }
-  void makeWear() {  // tiling road wear, 12 m across.  R: cracks  G: tar sealant  B: alligator cracking  A: drips
+  static void bakeWearCpu(CpuTexData &td) {  // tiling road wear, 12 m across.  R: cracks  G: tar sealant  B: alligator cracking  A: drips
     const int N = 2048;
     const float S = N / 12.f;
-    std::vector<uint8_t> px((size_t)N * N * 4, 0);
+    td.wearPx.assign((size_t)N * N * 4, 0);
+    auto &px = td.wearPx;
     Rng r(41);
     auto dab = [&](float x, float y, float rad, int ch, float v) {
       int q = (int)ceilf(rad + .5f), ix = (int)floorf(x), iy = (int)floorf(y);
@@ -2068,12 +2299,15 @@ struct Renderer {
         dab(x + cosf(a) * d, y + sinf(a) * d, r.r(.8f, 5.5f) * (1 - .6f * d / sp), 3, r.r(.25f, .8f));
       }
     }
-    wear = makeTex(N, N, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, px.data(), true, GL_REPEAT);
+  }
+  void uploadWear(const CpuTexData &td) {
+    wear = makeTex(2048, 2048, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, td.wearPx.data(), true, GL_REPEAT);
     mips();
   }
-  void makeWaves() {  // tiling wind waves. RG: slope  B: slope squared, so that mip levels know how rough the water inside a pixel is  A: height
+  static void bakeWavesCpu(CpuTexData &td) {  // tiling wind waves. RG: slope  B: slope squared, so that mip levels know how rough the water inside a pixel is  A: height
     const int N = 256;
-    std::vector<float> g((size_t)N * N * 4, 0);
+    td.wavePx.assign((size_t)N * N * 4, 0);
+    auto &g = td.wavePx;
     Rng r(99);
     struct Wv {
       int a, b;
@@ -2109,21 +2343,16 @@ struct Renderer {
       g[i + 2] = g[i] * g[i] + g[i + 1] * g[i + 1];
       g[i + 3] = sat(g[i + 3] * 1.4f + .5f);
     }
-    wave = makeTex(N, N, GL_RGBA16F, GL_RGBA, GL_FLOAT, g.data(), true, GL_REPEAT);
+  }
+  void uploadWaves(const CpuTexData &td) {
+    wave = makeTex(256, 256, GL_RGBA16F, GL_RGBA, GL_FLOAT, td.wavePx.data(), true, GL_REPEAT);
     mips();
   }
-  void makeLeaves() {  // R: light and shade on each leaf  G: its hue  B: how near the front it lies  A: cover. See LEAF_GLSL for the layers
-    const int N = 512, K = 5;
+  static void bakeLeavesCpu(CpuTexData &td, int k) {  // R: light and shade on each leaf  G: its hue  B: how near the front it lies  A: cover. See LEAF_GLSL for the layers
+    const int N = 512;
     std::vector<vec4> px((size_t)N * N);
-    std::vector<uint8_t> out;
-    glGenTextures(1, &leaf);
-    glBindTexture(GL_TEXTURE_2D_ARRAY, leaf);
-    for (int l = 0, n = N; n; l++, n /= 2) glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, n, n, K, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    gridlockSetAniso(GL_TEXTURE_2D_ARRAY, 4);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    for (int k = 0; k < K; k++) {
+    td.leafMips[k].clear();
+    {
       Rng r(77 + k);
       std::fill(px.begin(), px.end(), vec4{0, 0, 0, 0});
       auto one = [&](float cx, float cy, float a, float L, float w, float tone, float hue,
@@ -2209,7 +2438,7 @@ struct Renderer {
           (c / (n * n) < cov ? lo : hi) = m;
         }
         float sc = l ? lo : 1;
-        out.resize((size_t)n * n * 4);
+        std::vector<uint8_t> out((size_t)n * n * 4);
         for (int i = 0; i < n * n; i++) {
           const vec4 &q = a[i];
           float w = q.w > 1e-3f ? 1 / q.w : 0;
@@ -2219,9 +2448,25 @@ struct Renderer {
           out[i * 4 + 2] = MB::b8(o.z);
           out[i * 4 + 3] = MB::b8(o.w);
         }
-        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, k, n, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, out.data());
+        td.leafMips[k].push_back(std::move(out));
       }
     }
+  }
+  void uploadLeaves(const CpuTexData &td) {
+    const int N = 512, K = 5;
+    glGenTextures(1, &leaf);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, leaf);
+    for (int l = 0, n = N; n; l++, n /= 2) glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, n, n, K, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gridlockSetAniso(GL_TEXTURE_2D_ARRAY, 4);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    for (int k = 0; k < K; k++) {
+      for (int l = 0, n = N; n; l++, n /= 2) {
+        glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, k, n, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, td.leafMips[k][l].data());
+      }
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   }
   // Height of the mirror plane: the street, the raised park or the fountain pool, whichever water is closest in view.
   float mirrorPlane(vec3 eye, vec3 fwd) const {

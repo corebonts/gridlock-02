@@ -355,7 +355,7 @@
   void pack(void (Kit::*paint)(Sheet &)) {
     Sheet s;
     (this->*paint)(s);
-    s.layout(Atlas::N - 4 - gAtlas.cy - (gAtlas.cx > 4 ? gAtlas.rowH + 8 : 0));
+    s.layout(gAtlas.remainingY());
     s.uv.resize(s.high.size());
     for (size_t i = 0; i <= s.high.size(); i++) {
       s.pass = (int)i;

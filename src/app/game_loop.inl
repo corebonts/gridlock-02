@@ -13,15 +13,75 @@ struct Game {
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
+  bool profileInit = false;
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
   void init(const std::function<void(float)> &show = [](float) {}) {
+    using Clk = std::chrono::steady_clock;
+    auto msSince = [](Clk::time_point t0) { return std::chrono::duration<double, std::milli>(Clk::now() - t0).count(); };
+    const auto tStart = Clk::now();
+    auto tStage = tStart;
+    auto logStage = [&](const char *name) {
+      if (profileInit) {
+        __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "INIT PROFILE: %-22s %7.1f ms", name, msSince(tStage));
+        tStage = Clk::now();
+      }
+    };
+
+    float lastK = 0.f;
+    auto stepShow = [&](float k) {
+      lastK = k;
+      show(k);
+    };
+    auto pump = [&] { show(lastK); };
+
     ink.init();
     R.makeNoise();
-    show(.1f);
-    R.init(show);
-    ui.init();
-    show(.55f);
-    W.init(show);
+    stepShow(.08f);
+    logStage("ink + noise");
+
+    // Overlap CPU procedural texture baking + road map + parallel 12-way signage atlas painting
+    // with GPU shader compilation/linking on the main thread.
+    Renderer::CpuTexData texData;
+    std::atomic<bool> cpuDone{false};
+    std::thread cpuWorker([&] {
+      gMap.build();
+      // Run wear, waves, 5 leaf layers, UI font/words, and 12 atlas paint groups across worker threads
+      World::parallel(8, [&](int j) {
+        if (j == 0)
+          Renderer::bakeWearCpu(texData);
+        else if (j == 1)
+          Renderer::bakeWavesCpu(texData);
+        else if (j == 2)
+          ui.bakeCpu();
+        else
+          Renderer::bakeLeavesCpu(texData, j - 3);
+      });
+      World::paintAtlasCpu();
+      cpuDone.store(true, std::memory_order_release);
+    });
+
+    R.initPrograms(stepShow);
+    R.initGpuState();
+    logStage("shaders + gpu state");
+
+    while (!cpuDone.load(std::memory_order_acquire)) {
+      pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+    cpuWorker.join();
+    logStage("wait cpu tex+atlas");
+
+    R.uploadWear(texData);
+    R.uploadWaves(texData);
+    R.uploadLeaves(texData);
+    ui.uploadGpu();
+    gAtlas.uploadGpu([&](float frac) { stepShow(.40f + .15f * frac); });
+    stepShow(.55f);
+    logStage("upload tex+atlas");
+
+    W.initGeometry(stepShow, pump);
+    logStage("world proto+far");
+
     chart.init();
     Kit().puddles();
     {
@@ -30,18 +90,24 @@ struct Game {
       buildBoard(b, Kit::tBoard);
       life.boardMesh.upload(m);
     }
-    W.stream({-33, 0, -1}, {0, 0, 0}, true);
-    show(.75f);
-    cars.init();
-    show(.85f);
+    W.stream({-33, 0, -1}, {0, 0, 0}, true, pump);
+    stepShow(.76f);
+    logStage("chart+puddles+stream");
+
+    cars.init(pump);
+    stepShow(.86f);
+    logStage("cars");
+
     bikeArt.init();
     helmetArt.init();
-    show(.9f);
+    stepShow(.90f);
+    logStage("bikes+helmets");
+
     life.init();
     traffic.init();
     police.init();
     missions.init();
-    show(.95f);
+    stepShow(.95f);
     snd.prepare();
     sk8.respawn({-33, 0, -1}, 0);
     sk8.fade = 1;
@@ -49,6 +115,8 @@ struct Game {
     for (int i = 0; i < 4; i++) tick(false);
     prev = cur;
     cam.snapTo(cur);
+    logStage("life+missions+ticks");
+    if (profileInit) __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "INIT PROFILE: %-22s %7.1f ms", "TOTAL game.init", msSince(tStart));
   }
   // One small thing of every kind in daylight, at night and in the rain, drawn behind the loading picture: the graphics driver finishes a shader when something
   // is first drawn with it, and nobody should meet that pause in the street.

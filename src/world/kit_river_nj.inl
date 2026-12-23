@@ -4193,51 +4193,568 @@
     jersey({x0, x1, z0, z1}, false);
     extVignettesIn(VZ_JERSEY, x0, x1, z0, z1, false);
   }
-  // ---- the low bank of the Jersey side: piers, marina, works, export terminal; and what can be seen beyond ----
-  void sailBoat(vec3 p, float yaw, float L, int seed, bool fine) {
-    Rng r(seed);
+  // ---- small playable-ready watercraft (motorboats, center-console skiffs, daysailers, jet skis) ----
+  // Player height is ~1.75 m, WATER_Y = -2.2 m. Local +x = bow, x = 0 = stern, +z = starboard.
+  enum SmallBoatKind { SB_RUNABOUT = 0, SB_SKIFF = 1, SB_SAILBOAT = 2, SB_JETSKI = 3, SB_N = 4 };
+
+  static float smallHullW(float t, float B, float full, float stern) {
+    float q = t < full ? 0.f : (t - full) / (1.f - full);
+    return B * .5f * powf(std::max(0.f, 1.f - q * q), .72f) * lerp(stern, 1.f, smooth(0.f, .16f, t));
+  }
+
+  // Open-cockpit V-hull with boot stripe, hull accent stripe, rubber rub-rail, foredeck, side gunwales, and recessed cockpit liner.
+  static void smallHull(MB &m, float L, float B, float gunY, float soleY, float draft, float rake, float sheer, float full, float stern,
+                        float deckStart, float aftDeck, float coamW, unsigned hullC, unsigned stripeC, unsigned bootC, unsigned deckC, unsigned soleC,
+                        int segs) {
+    auto P = [&](float t, float v, float s) {
+      float f = full - .08f * (1.f - v), q = t < f ? 0.f : (t - f) / (1.f - f);
+      float w = B * .5f * powf(std::max(0.f, 1.f - q * q), lerp(1.12f, .72f, v)) * lerp(stern, 1.f, smooth(0.f, .16f, t)) *
+                lerp(.68f, 1.f, smooth(0.f, .45f, v));
+      return vec3{t * (L - rake * (1.f - v)), lerp(WATER_Y - draft, gunY + sheer * t * t, v), s * std::max(w, .03f)};
+    };
+    const float hTot = (gunY - (WATER_Y - draft));
+    const float vBoot = clampf((draft + .12f) / std::max(.1f, hTot), .15f, .55f);
+    const float vStr0 = clampf(vBoot + .20f * (1.f - vBoot), vBoot + .04f, .72f);
+    const float vStr1 = clampf(vStr0 + .12f * (1.f - vBoot), vStr0 + .04f, .82f);
+    // Outer hull bands: antifouling boot, main hull, accent stripe, upper sheer lip
+    for (float s : {-1.f, 1.f}) {
+      const float va[4] = {0.f, vBoot, vStr0, vStr1}, vb[4] = {vBoot, vStr0, vStr1, 1.f};
+      const Finish ff[4] = {S(bootC, M_METAL, .58f), S(hullC, M_CARPAINT, .30f), S(stripeC, M_CARPAINT, .28f), S(hullC, M_CARPAINT, .30f)};
+      for (int k = 0; k < 4; k++) {
+        m.st = ff[k];
+        patch(m, segs, 1, [&](float u, float v) { return P(s > 0 ? u : 1.f - u, lerp(va[k], vb[k], v), s); }, {0, 0, L, gunY});
+      }
+    }
+    // Stern transom
+    m.st = S(hullC, M_CARPAINT, .32f);
+    for (int k = 0; k < 3; k++) m.quad(P(0, k / 3.f, -1), P(0, k / 3.f, 1), P(0, (k + 1) / 3.f, 1), P(0, (k + 1) / 3.f, -1));
+    // Rubber rub-rail wrapping around the gunwale edge
+    m.st = S(0x1b1d20, M_RUBBER, .86f);
+    for (int i = 0; i < segs; i++) {
+      float a = (float)i / segs, b = (i + 1.f) / segs;
+      for (float s : {-1.f, 1.f}) {
+        vec3 p0 = P(a, 1.f, s), p1 = P(b, 1.f, s);
+        m.cyl(p0 + vec3{0, -.02f, s * .018f}, p1 + vec3{0, -.02f, s * .018f}, .032f, .032f, 5, false);
+      }
+    }
+    // Foredeck (deckStart .. 1.0)
+    m.st = S(deckC, M_CARPAINT, .38f);
+    for (int i = 0; i < 5; i++) {
+      float a = lerp(deckStart, 1.f, i / 5.f), b = lerp(deckStart, 1.f, (i + 1.f) / 5.f);
+      float wa = smallHullW(a, B, full, stern), wb = smallHullW(b, B, full, stern);
+      m.quad({a * L, gunY + sheer * a * a, wa}, {b * L, gunY + sheer * b * b, wb}, {b * L, gunY + sheer * b * b, -wb},
+             {a * L, gunY + sheer * a * a, -wa});
+    }
+    // Aft transom deck (0 .. aftDeck)
+    if (aftDeck > .01f) {
+      float w0 = smallHullW(0.f, B, full, stern), w1 = smallHullW(aftDeck, B, full, stern);
+      m.quad({0, gunY, w0}, {aftDeck * L, gunY + sheer * aftDeck * aftDeck, w1}, {aftDeck * L, gunY + sheer * aftDeck * aftDeck, -w1}, {0, gunY, -w0});
+    }
+    // Port & starboard gunwale strips + recessed cockpit liner walls
+    int cSegs = std::max(3, segs / 2);
+    for (int i = 0; i < cSegs; i++) {
+      float a = lerp(aftDeck, deckStart, (float)i / cSegs), b = lerp(aftDeck, deckStart, (i + 1.f) / cSegs);
+      float ya = gunY + sheer * a * a, yb = gunY + sheer * b * b;
+      float wa = smallHullW(a, B, full, stern), wb = smallHullW(b, B, full, stern);
+      float ia = std::max(.22f, wa - coamW), ib = std::max(.22f, wb - coamW);
+      m.st = S(deckC, M_CARPAINT, .38f);
+      // Starboard gunwale top (+z)
+      m.quad({a * L, ya, wa}, {b * L, yb, wb}, {b * L, yb, ib}, {a * L, ya, ia});
+      // Port gunwale top (-z)
+      m.quad({a * L, ya, -ia}, {b * L, yb, -ib}, {b * L, yb, -wb}, {a * L, ya, -wa});
+      // Inner cockpit walls
+      m.st = S(0xe8e5dc, M_PLAIN, .55f);
+      m.quad({b * L, soleY, ib}, {a * L, soleY, ia}, {a * L, ya, ia}, {b * L, yb, ib});
+      m.quad({a * L, soleY, -ia}, {b * L, soleY, -ib}, {b * L, yb, -ib}, {a * L, ya, -ia});
+      // Cockpit sole (non-slip / teak floor)
+      m.st = S(soleC, soleC == 0xb49668 ? M_WOOD : M_PLAIN, .78f);
+      m.quad({a * L, soleY, ia}, {b * L, soleY, ib}, {b * L, soleY, -ib}, {a * L, soleY, -ia});
+    }
+    // Cockpit front & rear bulkheads
+    float wf = std::max(.22f, smallHullW(deckStart, B, full, stern) - coamW);
+    float wr = std::max(.22f, smallHullW(aftDeck, B, full, stern) - coamW);
+    m.st = S(0xe8e5dc, M_PLAIN, .55f);
+    m.quad({deckStart * L, soleY, -wf}, {deckStart * L, soleY, wf}, {deckStart * L, gunY + sheer * deckStart * deckStart, wf},
+           {deckStart * L, gunY + sheer * deckStart * deckStart, -wf});
+    m.quad({aftDeck * L, soleY, wr}, {aftDeck * L, soleY, -wr}, {aftDeck * L, gunY + sheer * aftDeck * aftDeck, -wr},
+           {aftDeck * L, gunY + sheer * aftDeck * aftDeck, wr});
+  }
+
+  // Detailed transom-mounted outboard motor (cowling, accent band, lower leg, cavitation plate, prop).
+  static void outboardMotor(MB &m, float transomY, unsigned cowlC, unsigned bandC, float scale = 1.f) {
+    // Mounting bracket on transom
+    m.st = S(0x2a2d32, M_METAL, .42f, 0, .7f);
+    m.bbox({-.14f * scale, transomY - .26f * scale, -.11f * scale}, {.06f * scale, transomY + .06f * scale, .11f * scale});
+    // Mid-section leg & lower gearcase extending into the water
+    m.st = S(0x23262b, M_METAL, .36f, 0, .65f);
+    m.bbox({-.30f * scale, WATER_Y - .28f * scale, -.065f * scale}, {-.10f * scale, transomY + .10f * scale, .065f * scale});
+    // Anti-cavitation plate + torpedo hub + propeller
+    m.bbox({-.42f * scale, WATER_Y - .14f * scale, -.13f * scale}, {-.08f * scale, WATER_Y - .10f * scale, .13f * scale});
+    m.cyl({-.42f * scale, WATER_Y - .22f * scale, 0}, {-.12f * scale, WATER_Y - .22f * scale, 0}, .055f * scale, .04f * scale, 7);
+    m.st = S(0xb8bec4, M_METAL, .24f, 0, .85f);
+    for (int b = 0; b < 3; b++) {
+      float a = b * TAU / 3.f;
+      vec3 d{0, cosf(a) * .13f * scale, sinf(a) * .13f * scale};
+      m.cyl({-.44f * scale, WATER_Y - .22f * scale, 0}, vec3{-.45f * scale, WATER_Y - .22f * scale, 0} + d, .024f * scale, .016f * scale, 4, false);
+    }
+    // Engine cowling + sporty accent stripe
+    m.st = S(cowlC, M_CARPAINT, .26f);
+    m.roundBox({-.22f * scale, transomY + .30f * scale, 0}, {.22f * scale, .21f * scale, .16f * scale}, .07f * scale);
+    m.st = S(bandC, M_CARPAINT, .28f);
+    m.bbox({-.43f * scale, transomY + .25f * scale, -.165f * scale}, {-.01f * scale, transomY + .33f * scale, .165f * scale});
+  }
+
+  // Helm steering wheel + throttle control lever.
+  static void steeringHelm(MB &m, vec3 c, float r = .17f) {
+    // Steering column
+    m.st = S(0x2a2d32, M_METAL, .35f, 0, .75f);
+    m.cyl(c + vec3{.14f, -.04f, 0}, c, .036f, .028f, 6, false);
+    // Wheel rim (6 segments) + 3 spokes
+    m.st = S(0x181a1d, M_RUBBER, .82f);
+    for (int i = 0; i < 6; i++) {
+      float a0 = i * TAU / 6.f, a1 = (i + 1) * TAU / 6.f;
+      vec3 p0 = c + vec3{-.03f, cosf(a0) * r, sinf(a0) * r};
+      vec3 p1 = c + vec3{-.03f, cosf(a1) * r, sinf(a1) * r};
+      m.cyl(p0, p1, .018f, .018f, 5, false);
+    }
+    m.st = S(0xc8ced4, M_METAL, .18f, 0, .9f);
+    for (int i = 0; i < 3; i++) {
+      float a = i * TAU / 3.f + .5f;
+      m.cyl(c + vec3{-.02f, 0, 0}, c + vec3{-.03f, cosf(a) * r, sinf(a) * r}, .012f, .012f, 4, false);
+    }
+    // Side throttle lever + red knob
+    m.st = S(0xbec4ca, M_METAL, .22f, 0, .85f);
+    m.cyl(c + vec3{.04f, -.06f, .24f}, c + vec3{.09f, .08f, .24f}, .012f, .012f, 5, false);
+    m.st = S(0xb82424, M_PLAIN, .4f);
+    m.ball(c + vec3{.09f, .09f, .24f}, {.024f, .024f, .032f}, 5, 4);
+  }
+
+  // Orange maritime life ring mounted vertically on a console or stern rail.
+  static void lifeRing(MB &m, vec3 c, bool alongX, float r = .22f) {
+    for (int i = 0; i < 8; i++) {
+      float a0 = i * TAU / 8.f, a1 = (i + 1) * TAU / 8.f;
+      m.st = S((i & 1) ? 0xe85a1c : 0xf4f2ea, M_PLAIN, .55f);
+      vec3 o0 = alongX ? vec3{cosf(a0) * r, sinf(a0) * r, 0} : vec3{0, sinf(a0) * r, cosf(a0) * r};
+      vec3 o1 = alongX ? vec3{cosf(a1) * r, sinf(a1) * r, 0} : vec3{0, sinf(a1) * r, cosf(a1) * r};
+      m.cyl(c + o0, c + o1, .045f, .045f, 5, false);
+    }
+  }
+
+  // Cleats, port/starboard nav lights, and stern white pole light.
+  static void boatHardware(MB &m, float L, float B, float gunY, float sheer, float full, float stern, bool sternPole) {
+    // Bow & stern chrome cleats
+    m.st = S(0xd0d5da, M_METAL, .18f, 0, .92f);
+    m.bbox({L * .86f - .09f, gunY + sheer * .74f, -.03f}, {L * .86f + .09f, gunY + sheer * .74f + .045f, .03f});
+    for (float s : {-1.f, 1.f}) {
+      float ws = smallHullW(.06f, B, full, stern) - .09f;
+      m.bbox({L * .06f - .08f, gunY, s * ws - .025f}, {L * .06f + .08f, gunY + .04f, s * ws + .025f});
+    }
+    // Port (red) and starboard (green) navigation lamps near bow
+    float wb = smallHullW(.80f, B, full, stern) - .06f;
+    float yb = gunY + sheer * .64f + .03f;
+    m.st = S(0xd82820, M_GLOW, .35f, .45f);
+    m.ball({L * .80f, yb, -wb}, {.04f, .028f, .028f}, 5, 4);
+    m.st = S(0x1ec854, M_GLOW, .35f, .45f);
+    m.ball({L * .80f, yb, wb}, {.04f, .028f, .028f}, 5, 4);
+    // White stern anchor light pole
+    if (sternPole) {
+      float ws = smallHullW(.04f, B, full, stern) - .10f;
+      m.st = S(0xc8ced4, M_METAL, .22f, 0, .9f);
+      m.cyl({L * .04f, gunY, ws}, {L * .04f, gunY + .72f, ws}, .012f, .010f, 5, false);
+      m.st = S(0xfff4d8, M_GLOW, .3f, .55f);
+      m.ball({L * .04f, gunY + .74f, ws}, {.032f, .038f, .032f}, 5, 4);
+    }
+  }
+
+  // Painted boat name decals on both hull sides (and optionally on the transom), with automatic contrast tint.
+  static void boatNameDecals(MB &m, float L, float B, float gunY, float sheer, float full, float stern, int nameIdx, unsigned hullC, bool onTransom) {
+    vec3 hc = rgb(hullC);
+    bool darkHull = (hc.x * .299f + hc.y * .587f + hc.z * .114f) < .45f;
+    vec3 tint = darkHull ? rgb(0xf4f0e4) : rgb(0x162436);
+    float t0 = .20f, t1 = .56f;
+    float w = std::min((t1 - t0) * L, 1.48f);
+    float h = w * .155f;
+    float y0 = gunY - h - .06f;
+    float zSide = smallHullW((t0 + t1) * .5f, B, full, stern) + .022f;
+    float xStart = L * .20f;
+    decal(m, {xStart, y0, zSide}, {w, 0, 0}, {0, h, 0}, tSay[nameIdx], 0, tint);
+    decal(m, {xStart + w, y0, -zSide}, {-w, 0, 0}, {0, h, 0}, tSay[nameIdx], 0, tint);
+    if (onTransom) {
+      float wt = std::min(smallHullW(0.f, B, full, stern) * 1.10f, 1.05f);
+      float ht = wt * .155f;
+      decal(m, {-.025f, gunY - ht - .08f, -wt * .5f}, {0, 0, wt}, {0, ht, 0}, tSay[nameIdx], 0, tint);
+    }
+  }
+
+  // Unified player-scaled small watercraft builder.
+  // kind: SB_RUNABOUT (0), SB_SKIFF (1), SB_SAILBOAT (2), SB_JETSKI (3), or -1 to choose deterministically from seed.
+  void smallBoat(vec3 p, float yaw, int kind, int seed, bool fine) {
+    Rng r(seed + 17);
+    if (kind < 0 || kind >= SB_N) {
+      float u = r.f();
+      kind = u < .30f ? SB_RUNABOUT : u < .58f ? SB_SKIFF : u < .84f ? SB_SAILBOAT : SB_JETSKI;
+    }
     MB m = mb();
     m.X = mAt(p, yaw);
-    static const unsigned hc[] = {0xf2f0ea, 0x1f3a5c, 0xf2f0ea, 0x7a1f1c, 0xe4ddc8};
-    const float B = L * .3f;
-    unsigned hc_ = hc[r.i(5)];
-    if (!fine) {
-      m.st = S(hc_, M_CARPAINT, .35f);
-      m.quad({0, -1, B * .4f}, {L * .6f, -1, B * .5f}, {L, -.6f, 0}, {L, -.6f, 0});
-      m.quad({L * .6f, -1, -B * .5f}, {0, -1, -B * .4f}, {L, -.6f, 0}, {L, -.6f, 0});
-      m.quad({0, -2.3f, B * .4f}, {L * .6f, -2.3f, B * .45f}, {L * .6f, -1, B * .5f}, {0, -1, B * .4f});
-      m.quad({L * .6f, -2.3f, -B * .45f}, {0, -2.3f, -B * .4f}, {0, -1, -B * .4f}, {L * .6f, -1, -B * .5f});
-      m.st = S(0xf0eee6, M_PLAIN, .45f);
-      if (r.chance(.6f)) {
-        m.st = S(0xd8dcdc, M_METAL, .3f, 0, .8f);
-        strip(m, {L * .55f, -1, 0}, {L * .55f, L * 1.15f, 0}, {0, 0, 1}, .1f);
-      } else
-        m.box({L * .5f, -.2f, 0}, {L * .2f, .8f, B * .3f}, 4);
+
+    // Fall 2002 NYC/NJ authentic marine palettes (hull, accent stripe, seat/canvas, boot)
+    static const unsigned HULL_C[] = {0xf2f0ea, 0xeae5d8, 0xf4f4f0, 0x1d3557, 0x7a1f24, 0x224a38, 0x3b5872, 0xd8d4c8};
+    static const unsigned ACCENT_C[] = {0x1b3c6e, 0x9e2222, 0x1e5a3e, 0x1b7278, 0xc87a1c, 0x2a3444, 0xd8a61c, 0x7a2428};
+    static const unsigned CANVAS_C[] = {0x1a345c, 0x1e5238, 0x7e2226, 0x384452, 0xb8a88a};
+    static const int SAIL_NAMES[] = {40, 41, 44, 45, 46, 47};
+    static const int MOTOR_NAMES[] = {42, 43, 44, 46, 48, 50};
+    static const int JET_NAMES[] = {43, 49, 50, 51};
+    const int nameIdx = kind == SB_SAILBOAT ? SAIL_NAMES[r.i(6)] : kind == SB_JETSKI ? JET_NAMES[r.i(4)] : MOTOR_NAMES[r.i(6)];
+
+    if (kind == SB_JETSKI) {
+      // ---- 1. JET SKI / PERSONAL WATERCRAFT (~3.1 m long, ~1.22 m wide, player straddles saddle) ----
+      const float L = r.r(3.0f, 3.25f), B = r.r(1.18f, 1.26f);
+      const float gunY = WATER_Y + .40f, soleY = WATER_Y + .24f;
+      static const unsigned JS_TOP[] = {0xf2f0ea, 0xf4f4f0, 0xe8e4d8, 0x1b4a78, 0xb82424, 0xe2ae1a};
+      static const unsigned JS_ACC[] = {0x1b7a7e, 0xb82424, 0x1f4a8a, 0xe2ae1a, 0x26323e, 0xd85a1c};
+      unsigned topC = JS_TOP[r.i(6)], accC = JS_ACC[r.i(6)], botC = r.chance(.5f) ? 0x1e2228 : accC;
+
+      if (!fine) {
+        m.st = S(topC, M_CARPAINT, .30f);
+        m.quad({0, gunY, B * .44f}, {L * .65f, gunY, B * .5f}, {L, gunY + .18f, 0}, {L, gunY + .18f, 0});
+        m.quad({L * .65f, gunY, -B * .5f}, {0, gunY, -B * .44f}, {L, gunY + .18f, 0}, {L, gunY + .18f, 0});
+        m.st = S(accC, M_CARPAINT, .30f);
+        m.box({L * .52f, gunY + .22f, 0}, {L * .24f, .18f, B * .24f}, 4);
+        return;
+      }
+
+      // Sculpted V-hull
+      auto JP = [&](float t, float v, float s) {
+        float q = t < .48f ? 0.f : (t - .48f) / .52f;
+        float w = B * .5f * powf(std::max(0.f, 1.f - q * q), lerp(1.15f, .68f, v)) * lerp(.82f, 1.f, smooth(0.f, .15f, t)) *
+                  lerp(.65f, 1.f, smooth(0.f, .5f, v));
+        return vec3{t * (L - .28f * (1.f - v)), lerp(WATER_Y - .24f, gunY + .16f * t * t, v), s * std::max(w, .025f)};
+      };
+      for (float s : {-1.f, 1.f}) {
+        m.st = S(botC, M_CARPAINT, .32f);
+        patch(m, 8, 1, [&](float u, float v) { return JP(s > 0 ? u : 1.f - u, lerp(0.f, .65f, v), s); }, {0, 0, L, gunY});
+        m.st = S(topC, M_CARPAINT, .26f);
+        patch(m, 8, 1, [&](float u, float v) { return JP(s > 0 ? u : 1.f - u, lerp(.65f, 1.f, v), s); }, {0, 0, L, gunY});
+      }
+      // Stern transom + recessed jet pump nozzle
+      m.st = S(botC, M_CARPAINT, .35f);
+      m.quad(JP(0, 0, -1), JP(0, 0, 1), JP(0, 1, 1), JP(0, 1, -1));
+      m.st = S(0x1c1e22, M_METAL, .40f, 0, .7f);
+      m.cyl({-.10f, WATER_Y - .02f, 0}, {.05f, WATER_Y - .02f, 0}, .085f, .07f, 7);
+      // Full-perimeter black rubber bumper rub-rail
+      m.st = S(0x181a1d, M_RUBBER, .88f);
+      for (int i = 0; i < 8; i++) {
+        float a = i / 8.f, b = (i + 1.f) / 8.f;
+        for (float s : {-1.f, 1.f}) m.cyl(JP(a, 1, s) + vec3{0, 0, s * .02f}, JP(b, 1, s) + vec3{0, 0, s * .02f}, .038f, .038f, 5, false);
+      }
+      // Footwell deck + non-slip rubber mats
+      m.st = S(topC, M_CARPAINT, .30f);
+      for (int i = 0; i < 6; i++) {
+        float a = i / 6.f, b = (i + 1.f) / 6.f;
+        vec3 pa = JP(a, 1, 1), pb = JP(b, 1, 1);
+        m.quad({pa.x, pa.y, pa.z}, {pb.x, pb.y, pb.z}, {pb.x, pb.y, -pb.z}, {pa.x, pa.y, -pa.z});
+      }
+      m.st = S(0x202226, M_RUBBER, .88f);
+      for (float s : {-1.f, 1.f}) m.bbox({L * .10f, gunY + .01f, s * .24f - .12f}, {L * .56f, gunY + .03f, s * .24f + .12f});
+      // Rear boarding step mat
+      m.bbox({L * .02f, gunY + .01f, -.32f}, {L * .14f, gunY + .035f, .32f});
+      // Sculpted tapered front hood/cowl + accent deck
+      m.st = S(accC, M_CARPAINT, .24f);
+      m.roundBox({L * .64f, gunY + .16f, 0}, {L * .18f, .14f, B * .24f}, .09f);
+      m.cyl({L * .72f, gunY + .16f, 0}, {L * .95f, gunY + .13f, 0}, B * .22f, .05f, 8);
+      m.st = S(topC, M_CARPAINT, .24f);
+      m.roundBox({L * .58f, gunY + .27f, 0}, {L * .13f, .13f, B * .19f}, .07f);
+      // Tinted wind deflector & side mirrors
+      m.st = S(0x16222a, M_PANE, .08f);
+      m.quad({L * .68f, gunY + .36f, .18f}, {L * .56f, gunY + .50f, .15f}, {L * .56f, gunY + .50f, -.15f}, {L * .68f, gunY + .36f, -.18f});
+      m.st = S(accC, M_CARPAINT, .28f);
+      for (float s : {-1.f, 1.f}) m.roundBox({L * .62f, gunY + .38f, s * .24f}, {.06f, .04f, .05f}, .02f);
+      // Stepped 2-person padded straddle saddle (rider hip height ~WATER_Y + 0.68 m)
+      m.st = S(0x1c1e22, M_RUBBER, .82f);
+      m.roundBox({L * .35f, gunY + .24f, 0}, {L * .20f, .12f, .19f}, .07f);
+      m.st = S(accC, M_CLOTH, .75f);
+      m.roundBox({L * .22f, gunY + .29f, 0}, {L * .09f, .09f, .17f}, .05f);
+      // Rear passenger grab bar
+      m.st = S(0x222428, M_METAL, .4f, 0, .6f);
+      m.cyl({L * .12f, gunY + .28f, -.14f}, {L * .12f, gunY + .28f, .14f}, .018f, .018f, 5, false);
+      // Steering column + swept handlebars + grips + gauge pod
+      vec3 hb{L * .54f, gunY + .48f, 0};
+      m.st = S(0x22252a, M_METAL, .35f, 0, .7f);
+      m.cyl({L * .58f, gunY + .32f, 0}, hb, .035f, .028f, 6, false);
+      m.roundBox(hb + vec3{.05f, -.01f, 0}, {.05f, .035f, .09f}, .02f);
+      for (float s : {-1.f, 1.f}) {
+        m.st = S(0xbec4ca, M_METAL, .22f, 0, .85f);
+        m.cyl(hb, hb + vec3{-.06f, .02f, s * .25f}, .016f, .015f, 5, false);
+        m.st = S(0x181a1d, M_RUBBER, .88f);
+        m.cyl(hb + vec3{-.06f, .02f, s * .23f}, hb + vec3{-.09f, .02f, s * .34f}, .020f, .020f, 5, false);
+      }
+      // Side registration / name decal
+      vec3 tc = rgb(botC);
+      vec3 jTint = (tc.x * .299f + tc.y * .587f + tc.z * .114f) < .45f ? rgb(0xf4f0e4) : rgb(0x162436);
+      float dz = B * .47f + .025f;
+      decal(m, {L * .24f, gunY - .15f, dz}, {.88f, 0, 0}, {0, .13f, 0}, tSay[nameIdx], 0, jTint);
+      decal(m, {L * .24f + .88f, gunY - .15f, -dz}, {-.88f, 0, 0}, {0, .13f, 0}, tSay[nameIdx], 0, jTint);
+      hullSolid(p, yaw, L, B, gunY + .18f, SF_METAL);
       return;
     }
-    hull(m, L, B, -1.1f, 1.2f, S(hc_, M_CARPAINT, .35f), 0x3a1a18, 10, .45f, .5f, .75f);
-    m.st = S(0xc8b48c, M_WOOD, .7f);
-    deckTop(m, L, B, -1.12f, .45f, .75f, .5f, 8);
-    m.st = S(0xf0eee6, M_PLAIN, .45f);
-    if (r.chance(.6f)) {
-      m.roundBox({L * .45f, -.85f, 0}, {L * .2f, .35f, B * .3f}, .15f);
-      m.st = S(0xd8dcdc, M_METAL, .3f, 0, .8f);
-      m.cyl({L * .55f, -1, 0}, {L * .55f, L * 1.15f, 0}, .06f, .04f, 7, false);
-      m.cyl({L * .55f, .3f, 0}, {L * .12f, .4f, 0}, .05f, .05f, 5, false);
-      m.st = S(0x2a4a7a, M_CLOTH, .8f);
-      m.cyl({L * .53f, .42f, 0}, {L * .14f, .5f, 0}, .14f, .11f, 7);
-      wire({xform(m.X, {L * .55f, L * 1.15f, 0}), xform(m.X, {L * .98f, -.6f, 0})}, .012f, 0x9aa0a2);
-    } else {
-      m.roundBox({L * .5f, -.5f, 0}, {L * .24f, .65f, B * .34f}, .2f);
-      m.st = S(0x24343a, M_METAL, .1f, 0, .9f);
-      m.bbox({L * .3f, -.35f, -B * .35f}, {L * .72f, .0f, B * .35f}, 12);
-      m.st = S(0xf0eee6, M_PLAIN, .45f);
-      m.bbox({L * .3f, .9f, -B * .28f}, {L * .55f, 1.0f, B * .28f});
-      for (float s : {-1.f, 1.f})
-        for (float x : {.32f, .53f}) m.cyl({L * x, .1f, s * B * .26f}, {L * x, .9f, s * B * .26f}, .03f, .03f, 5, false);
+
+    if (kind == SB_RUNABOUT) {
+      // ---- 2. SPORT RUNABOUT / SPEEDBOAT (~5.4 m long, ~2.15 m wide, open cockpit + wrap windshield + outboard) ----
+      const float L = r.r(5.0f, 5.8f), B = L * r.r(.38f, .42f);
+      const float gunY = WATER_Y + .68f, soleY = WATER_Y + .24f, sheer = .22f, full = .54f, stern = .82f;
+      unsigned hullC = HULL_C[r.i(4)], stripeC = ACCENT_C[r.i(8)], seatC = r.chance(.5f) ? 0xe8e2d4 : 0xd4c8b2;
+
+      if (!fine) {
+        m.st = S(hullC, M_CARPAINT, .32f);
+        m.quad({0, gunY, B * .42f}, {L * .58f, gunY, B * .5f}, {L, gunY + sheer, 0}, {L, gunY + sheer, 0});
+        m.quad({L * .58f, gunY, -B * .5f}, {0, gunY, -B * .42f}, {L, gunY + sheer, 0}, {L, gunY + sheer, 0});
+        m.st = S(0x1d2c36, M_PANE, .10f);
+        m.box({L * .58f, gunY + .22f, 0}, {L * .08f, .20f, B * .38f}, 4);
+        m.st = S(0x1c1e22, M_CARPAINT, .35f);
+        m.box({-.18f, gunY + .25f, 0}, {.18f, .24f, .15f});
+        return;
+      }
+
+      smallHull(m, L, B, gunY, soleY, .44f, .45f, sheer, full, stern, .64f, .14f, .15f, hullC, stripeC, 0x2e1a1a, 0xf2f0ea, 0xb49668, 10);
+
+      // Padded aft sun-deck / engine hatch
+      float wa = smallHullW(.07f, B, full, stern) - .18f;
+      m.st = S(seatC, M_CLOTH, .72f);
+      m.roundBox({L * .07f, gunY + .04f, 0}, {L * .06f, .05f, wa}, .03f);
+
+      // Rear bench seat (port to starboard)
+      float wr = smallHullW(.22f, B, full, stern) - .18f;
+      m.st = S(seatC, M_CLOTH, .72f);
+      m.roundBox({L * .22f, soleY + .24f, 0}, {.22f, .08f, wr}, .04f);
+      m.roundBox({L * .16f, soleY + .44f, 0}, {.07f, .16f, wr}, .04f);
+      m.st = S(stripeC, M_CLOTH, .75f);
+      m.bbox({L * .15f, soleY + .48f, -wr * .85f}, {L * .21f, soleY + .55f, wr * .85f});
+
+      // Twin front bucket seats (driver on starboard +z, passenger on port -z)
+      for (float s : {-1.f, 1.f}) {
+        float cz = s * (B * .21f);
+        m.st = S(0xb8bec4, M_METAL, .28f, 0, .85f);
+        m.cyl({L * .42f, soleY, cz}, {L * .42f, soleY + .24f, cz}, .045f, .045f, 6, false);
+        m.st = S(seatC, M_CLOTH, .70f);
+        m.roundBox({L * .42f, soleY + .28f, cz}, {.22f, .07f, .24f}, .04f);
+        m.roundBox({L * .34f, soleY + .50f, cz}, {.07f, .20f, .23f}, .04f);
+        m.st = S(stripeC, M_CLOTH, .74f);
+        m.roundBox({L * .35f, soleY + .58f, cz}, {.06f, .07f, .19f}, .03f);
+      }
+
+      // Dashboard console (starboard helm + port glovebox)
+      float wd = smallHullW(.60f, B, full, stern) - .16f;
+      m.st = S(0xe8e5dc, M_PLAIN, .48f);
+      m.bbox({L * .56f, soleY + .34f, -wd}, {L * .64f, gunY + .06f, wd});
+      // Dark instrument panel & gauges on starboard
+      m.st = S(0x1b1e24, M_PLAIN, .42f);
+      m.bbox({L * .54f, gunY - .14f, .08f}, {L * .58f, gunY + .04f, wd - .05f});
+      m.st = S(0xe8e4d4, M_GLOW, .3f, .22f);
+      for (int g = 0; g < 3; g++) m.ball({L * .54f, gunY - .05f, .18f + g * .14f}, {.015f, .035f, .035f}, 5, 4);
+      steeringHelm(m, {L * .51f, gunY - .02f, B * .21f}, .16f);
+
+      // Swept wrap-around tinted windshield + aluminum frame
+      float wwF = smallHullW(.66f, B, full, stern) - .13f, wwR = smallHullW(.50f, B, full, stern) - .14f;
+      float yW0 = gunY + sheer * .42f, yW1 = yW0 + .40f;
+      m.st = S(0x1b2c36, M_PANE, .08f);
+      // Front glass
+      m.quad({L * .66f, yW0, -wwF}, {L * .66f, yW0, wwF}, {L * .58f, yW1, wwF * .90f}, {L * .58f, yW1, -wwF * .90f});
+      // Side wings
+      for (float s : {-1.f, 1.f}) {
+        vec3 a{L * .66f, yW0, s * wwF}, b{L * .58f, yW1, s * wwF * .90f}, c{L * .48f, yW0 + .16f, s * wwR}, d{L * .48f, yW0 - .02f, s * wwR};
+        if (s > 0)
+          m.quad(d, a, b, c);
+        else
+          m.quad(a, d, c, b);
+      }
+      // Aluminum windshield frame bars
+      m.st = S(0xc8ced4, M_METAL, .20f, 0, .90f);
+      m.cyl({L * .58f, yW1, -wwF * .90f}, {L * .58f, yW1, wwF * .90f}, .018f, .018f, 5, false);
+      for (float s : {-1.f, 1.f}) {
+        m.cyl({L * .66f, yW0, s * wwF}, {L * .58f, yW1, s * wwF * .90f}, .018f, .018f, 5, false);
+        m.cyl({L * .58f, yW1, s * wwF * .90f}, {L * .48f, yW0 + .16f, s * wwR}, .016f, .016f, 5, false);
+      }
+
+      // Stainless bow grab rails
+      for (float s : {-1.f, 1.f}) {
+        float w1 = smallHullW(.70f, B, full, stern) - .10f, w2 = smallHullW(.92f, B, full, stern) - .06f;
+        float y1 = gunY + sheer * .49f, y2 = gunY + sheer * .85f;
+        m.cyl({L * .70f, y1 + .16f, s * w1}, {L * .92f, y2 + .18f, s * w2}, .014f, .014f, 5, false);
+        m.cyl({L * .70f, y1, s * w1}, {L * .70f, y1 + .16f, s * w1}, .014f, .014f, 4, false);
+        m.cyl({L * .92f, y2, s * w2}, {L * .92f, y2 + .18f, s * w2}, .014f, .014f, 4, false);
+      }
+
+      outboardMotor(m, gunY - .04f, r.chance(.5f) ? 0x1c1e22 : 0xeae8e0, stripeC, .95f);
+      boatHardware(m, L, B, gunY, sheer, full, stern, true);
+      boatNameDecals(m, L, B, gunY, sheer, full, stern, nameIdx, hullC, false);
+      hullSolid(p, yaw, L, B, gunY, SF_METAL);
+      return;
     }
-    hullSolid(p, yaw, L, B, -1.0f, SF_METAL);
+
+    if (kind == SB_SKIFF) {
+      // ---- 3. CENTER-CONSOLE UTILITY / FISHING MOTORBOAT (~5.6 m long, ~2.25 m wide, optional T-top canopy) ----
+      const float L = r.r(5.2f, 6.0f), B = L * r.r(.39f, .43f);
+      const float gunY = WATER_Y + .72f, soleY = WATER_Y + .26f, sheer = .26f, full = .58f, stern = .84f;
+      unsigned hullC = HULL_C[r.i(8)], stripeC = ACCENT_C[r.i(8)], canopyC = CANVAS_C[r.i(5)];
+      const bool hasTTop = r.chance(.52f);
+
+      if (!fine) {
+        m.st = S(hullC, M_CARPAINT, .34f);
+        m.quad({0, gunY, B * .44f}, {L * .60f, gunY, B * .5f}, {L, gunY + sheer, 0}, {L, gunY + sheer, 0});
+        m.quad({L * .60f, gunY, -B * .5f}, {0, gunY, -B * .44f}, {L, gunY + sheer, 0}, {L, gunY + sheer, 0});
+        m.st = S(0xf0eee6, M_PLAIN, .45f);
+        m.box({L * .48f, gunY + .38f, 0}, {.38f, .48f, .38f}, 4);
+        if (hasTTop) {
+          m.st = S(canopyC, M_CLOTH, .82f);
+          m.box({L * .44f, soleY + 1.98f, 0}, {.90f, .06f, .78f});
+        }
+        return;
+      }
+
+      smallHull(m, L, B, gunY, soleY, .48f, .42f, sheer, full, stern, .74f, .08f, .16f, hullC, stripeC, 0x3a1c1a, 0xf2f0ea, 0xd8d6ce, 10);
+
+      // Raised bow casting deck locker hatch
+      m.st = S(0xe2dfd6, M_PLAIN, .55f);
+      m.bbox({L * .77f, gunY + sheer * .58f, -.38f}, {L * .90f, gunY + sheer * .58f + .03f, .38f});
+
+      // Center helm console
+      const float cx = L * .49f, cyTop = soleY + 1.04f;
+      m.st = S(0xf0eee6, M_CARPAINT, .36f);
+      m.roundBox({cx, (soleY + cyTop) * .5f, 0}, {.36f, (cyTop - soleY) * .5f, .38f}, .06f);
+      // Dark instrument dash + compass dome
+      m.st = S(0x1c2026, M_PLAIN, .44f);
+      m.bbox({cx - .37f, cyTop - .24f, -.30f}, {cx - .30f, cyTop - .04f, .30f});
+      m.ball({cx + .05f, cyTop + .04f, 0}, {.055f, .045f, .055f}, 6, 4);
+      steeringHelm(m, {cx - .40f, cyTop - .14f, -.08f}, .17f);
+
+      // Plexiglass console windscreen + stainless grab rail hoop
+      m.st = S(0x20343e, M_PANE, .08f);
+      m.quad({cx + .26f, cyTop, -.33f}, {cx + .26f, cyTop, .33f}, {cx + .08f, cyTop + .36f, .30f}, {cx + .08f, cyTop + .36f, -.30f});
+      m.st = S(0xc8ced4, M_METAL, .20f, 0, .90f);
+      m.cyl({cx + .06f, cyTop + .42f, -.34f}, {cx + .06f, cyTop + .42f, .34f}, .018f, .018f, 5, false);
+      for (float s : {-1.f, 1.f}) m.cyl({cx + .24f, cyTop - .02f, s * .36f}, {cx + .06f, cyTop + .42f, s * .34f}, .018f, .018f, 5, false);
+
+      // Leaning-post helm bench seat behind console
+      float hx = cx - .80f;
+      m.st = S(0xc4cad0, M_METAL, .24f, 0, .88f);
+      for (float s : {-1.f, 1.f}) {
+        m.cyl({hx, soleY, s * .36f}, {hx, soleY + .68f, s * .36f}, .020f, .020f, 5, false);
+        m.cyl({hx - .16f, soleY + .68f, s * .36f}, {hx - .18f, soleY + .96f, s * .36f}, .018f, .018f, 5, false);
+      }
+      m.st = S(0xf0ece2, M_CLOTH, .72f);
+      m.roundBox({hx, soleY + .72f, 0}, {.18f, .07f, .42f}, .04f);
+      m.roundBox({hx - .18f, soleY + .96f, 0}, {.06f, .08f, .40f}, .03f);
+
+      // Forward marine cooler seat in front of console
+      m.st = S(0xf4f4f0, M_PLAIN, .42f);
+      m.roundBox({cx + .56f, soleY + .24f, 0}, {.19f, .22f, .36f}, .04f);
+      m.st = S(stripeC, M_CLOTH, .74f);
+      m.roundBox({cx + .56f, soleY + .48f, 0}, {.19f, .04f, .35f}, .02f);
+
+      // Orange life ring mounted on starboard side of console
+      lifeRing(m, {cx, soleY + .56f, .41f}, true, .20f);
+
+      // Optional aluminum T-top with canvas shade canopy (~1.96 m standing headroom for 1.75 m player)
+      if (hasTTop) {
+        float tY = soleY + 1.96f;
+        m.st = S(0xc6ccd2, M_METAL, .22f, 0, .90f);
+        for (float s : {-1.f, 1.f}) {
+          m.cyl({cx + .26f, soleY, s * .42f}, {cx + .26f, tY, s * .56f}, .024f, .022f, 5, false);
+          m.cyl({cx - .32f, soleY, s * .42f}, {cx - .38f, tY, s * .56f}, .024f, .022f, 5, false);
+          m.cyl({cx - .86f, tY, s * .72f}, {cx + .66f, tY, s * .72f}, .022f, .022f, 5, false);
+        }
+        m.st = S(canopyC, M_CLOTH, .82f);
+        m.roundBox({cx - .10f, tY + .03f, 0}, {.82f, .035f, .74f}, .02f);
+      }
+
+      outboardMotor(m, gunY - .02f, r.chance(.5f) ? 0x20242a : 0xeae8e0, stripeC, 1.05f);
+      boatHardware(m, L, B, gunY, sheer, full, stern, !hasTTop);
+      boatNameDecals(m, L, B, gunY, sheer, full, stern, nameIdx, hullC, false);
+      hullSolid(p, yaw, L, B, gunY, SF_METAL);
+      return;
+    }
+
+    // ---- 4. COMPACT DAYSAILER / HARBOR SLOOP (~6.8 m long, ~2.45 m wide, recessed aft cockpit + tiller + mast) ----
+    const float L = r.r(6.4f, 7.6f), B = L * r.r(.34f, .37f);
+    const float gunY = WATER_Y + .76f, soleY = WATER_Y + .28f, sheer = .30f, full = .48f, stern = .74f;
+    unsigned hullC = HULL_C[r.i(8)], stripeC = ACCENT_C[r.i(8)], sailC = CANVAS_C[r.i(5)];
+    const float mastX = L * .56f, mastTop = gunY + L * 1.06f;
+
+    if (!fine) {
+      m.st = S(hullC, M_CARPAINT, .34f);
+      m.quad({0, gunY, B * .38f}, {L * .55f, gunY, B * .5f}, {L, gunY + sheer, 0}, {L, gunY + sheer, 0});
+      m.quad({L * .55f, gunY, -B * .5f}, {0, gunY, -B * .38f}, {L, gunY + sheer, 0}, {L, gunY + sheer, 0});
+      m.st = S(0xf0eee6, M_PLAIN, .45f);
+      m.box({L * .56f, gunY + .22f, 0}, {L * .18f, .24f, B * .28f}, 4);
+      m.st = S(0xd4d8dc, M_METAL, .28f, 0, .82f);
+      strip(m, {mastX, gunY, 0}, {mastX, mastTop, 0}, {0, 0, 1}, .07f);
+      return;
+    }
+
+    smallHull(m, L, B, gunY, soleY, .56f, .62f, sheer, full, stern, .42f, .06f, .18f, hullC, stripeC, 0x3a1a18, 0xf2f0ea, 0xb49668, 10);
+
+    // Aft cockpit slatted teak benches (port & starboard)
+    for (float s : {-1.f, 1.f}) {
+      float wb = smallHullW(.24f, B, full, stern) - .20f;
+      m.st = S(0xb89664, M_WOOD, .76f);
+      m.bbox({L * .08f, soleY + .32f, s > 0 ? wb - .36f : -wb}, {L * .41f, soleY + .37f, s > 0 ? wb : -wb + .36f});
+    }
+    // Rudder post + varnished wooden tiller arm at stern (ready for seated player to steer)
+    m.st = S(0x8a562c, M_WOOD, .58f);
+    m.cyl({L * .04f, soleY + .18f, 0}, {L * .04f, gunY + .08f, 0}, .038f, .034f, 6, false);
+    m.cyl({L * .04f, gunY + .06f, 0}, {L * .24f, gunY + .10f, 0}, .026f, .020f, 6, false);
+
+    // Low-profile cabin trunk + companionway hatch + side portholes + teak grab rails
+    const float cabW = B * .28f, cabH = .44f;
+    m.st = S(0xf2f0e8, M_CARPAINT, .36f);
+    m.roundBox({L * .58f, gunY + cabH * .5f + .04f, 0}, {L * .19f, cabH * .5f, cabW}, .10f);
+    // Companionway sliding hatch (dark wood trim)
+    m.st = S(0x6e4424, M_WOOD, .68f);
+    m.bbox({L * .39f, soleY + .30f, -.28f}, {L * .43f, gunY + cabH - .02f, .28f});
+    // Side cabin portholes
+    m.st = S(0x182630, M_PANE, .08f);
+    for (float s : {-1.f, 1.f})
+      for (float fx : {.51f, .64f})
+        m.bbox({L * fx - .16f, gunY + .18f, s * (cabW + .005f) - .015f}, {L * fx + .16f, gunY + .34f, s * (cabW + .005f) + .015f});
+    // Teak cabin roof grab rails
+    m.st = S(0x9a6838, M_WOOD, .66f);
+    for (float s : {-1.f, 1.f}) m.cyl({L * .46f, gunY + cabH + .08f, s * (cabW - .10f)}, {L * .70f, gunY + cabH + .08f, s * (cabW - .10f)}, .018f, .018f, 5, false);
+
+    // Aluminum mast, spreaders, boom, furled canvas mainsail, and standing rigging
+    m.st = S(0xd4d8dc, M_METAL, .26f, 0, .85f);
+    m.cyl({mastX, gunY + cabH, 0}, {mastX, mastTop, 0}, .055f, .036f, 7, false);
+    float spY = lerp(gunY + cabH, mastTop, .54f);
+    m.cyl({mastX, spY, -B * .32f}, {mastX, spY, B * .32f}, .018f, .018f, 5, false);
+    // Boom + furled mainsail cover
+    const float boomY = gunY + cabH + .62f;
+    m.cyl({mastX, boomY, 0}, {L * .14f, boomY + .06f, 0}, .042f, .038f, 6, false);
+    m.st = S(sailC, M_CLOTH, .82f);
+    m.cyl({mastX - .06f, boomY + .09f, 0}, {L * .16f, boomY + .13f, 0}, .11f, .085f, 7);
+    // Standing rigging: forestay, backstay, port & starboard shrouds
+    vec3 mTopW = xform(m.X, {mastX, mastTop - .08f, 0});
+    wire({mTopW, xform(m.X, {L * .96f, gunY + sheer, 0})}, .011f, 0xa2a8ac);
+    wire({mTopW, xform(m.X, {L * .02f, gunY + .04f, 0})}, .010f, 0xa2a8ac);
+    for (float s : {-1.f, 1.f}) {
+      float wSh = smallHullW(.54f, B, full, stern) - .08f;
+      wire({mTopW, xform(m.X, {mastX, spY, s * B * .31f}), xform(m.X, {L * .54f, gunY + sheer * .29f, s * wSh})}, .010f, 0xa2a8ac);
+    }
+
+    // Stainless bow pulpit rail + stern pushpit + orange life ring
+    m.st = S(0xc8ced4, M_METAL, .20f, 0, .90f);
+    for (float s : {-1.f, 1.f}) {
+      float w1 = smallHullW(.82f, B, full, stern) - .08f;
+      float y1 = gunY + sheer * .67f, yBow = gunY + sheer;
+      m.cyl({L * .82f, y1, s * w1}, {L * .82f, y1 + .36f, s * w1}, .015f, .015f, 4, false);
+      m.cyl({L * .82f, y1 + .36f, s * w1}, {L * .97f, yBow + .40f, 0}, .015f, .015f, 4, false);
+    }
+    lifeRing(m, {L * .04f, gunY + .24f, smallHullW(.04f, B, full, stern) - .26f}, false, .21f);
+
+    boatHardware(m, L, B, gunY, sheer, full, stern, false);
+    boatNameDecals(m, L, B, gunY, sheer, full, stern, nameIdx, hullC, true);
+    hullSolid(p, yaw, L, B, gunY, SF_METAL);
   }
+
+  void sailBoat(vec3 p, float yaw, float /*L*/, int seed, bool fine) { smallBoat(p, yaw, -1, seed, fine); }
   void crane(vec3 p, float H, float reach, bool fine) {  // ship-to-shore gantry; its boom points along +x
     MB m = mb();
     m.st = S(0xd8641c, M_METAL, .55f);
@@ -4459,24 +4976,34 @@
       sign({-1272.9f, Y + 7.6f, -600}, {0, 0, -84}, {0, 3.6f, 0}, tTown[24], .15f);
       jetty(NJ_SHORE, -1222, -650, -636, wd, Y);
     }
-    if (on(-400)) {  // marina
-      jetty(NJ_SHORE, -1186, -452, -446, wd, -.5f);
-      jetty(NJ_SHORE, -1186, -402, -396, wd, -.5f);
-      jetty(NJ_SHORE, -1186, -352, -346, wd, -.5f);
+    if (on(-400)) {  // marina — floating docks lowered to player boarding height with varied small watercraft
+      const float dockY = -1.25f;
+      jetty(NJ_SHORE, -1186, -452, -446, wd, dockY);
+      jetty(NJ_SHORE, -1186, -402, -396, wd, dockY);
+      jetty(NJ_SHORE, -1186, -352, -346, wd, dockY);
       if (fine)
         for (float z : {-449.f, -399.f, -349.f}) {
-          slope({NJ_SHORE - 7, Y, z}, {NJ_SHORE + .2f, -.5f, z}, 2.4f, .5f, .02f, SF_WOOD);
-          slope({NJ_SHORE + 6, -.5f, z}, {NJ_SHORE - 1, Y, z}, 2, .3f, .02f, SF_WOOD);
+          slope({NJ_SHORE - 7, Y, z}, {NJ_SHORE + .2f, dockY, z}, 2.4f, .5f, .02f, SF_WOOD);
+          slope({NJ_SHORE + 6, dockY, z}, {NJ_SHORE - 1, Y, z}, 2, .3f, .02f, SF_WOOD);
           m.st = wd;
-          m.quad({NJ_SHORE + 6, -.48f, z + 2}, {NJ_SHORE + 6, -.48f, z - 2}, {NJ_SHORE - 1, Y + .02f, z - 2}, {NJ_SHORE - 1, Y + .02f, z + 2});
+          m.quad({NJ_SHORE + 6, dockY + .02f, z + 2}, {NJ_SHORE + 6, dockY + .02f, z - 2}, {NJ_SHORE - 1, Y + .02f, z - 2}, {NJ_SHORE - 1, Y + .02f, z + 2});
+          // Mooring posts along the dock edges
+          m.st = S(0x4a3c30, M_WOOD, .9f);
+          for (int i = 0; i < 11; i++)
+            for (float s : {-1.f, 1.f})
+              m.cyl({-1258 + i * 6.4f + 2.8f, dockY, z + s * 2.82f}, {-1258 + i * 6.4f + 2.8f, dockY + .72f, z + s * 2.82f}, .11f, .10f, 6, false);
         }
       for (int k = 0; k < 3; k++)
         for (int i = 0; i < 11; i++)
           for (int s = 0; s < 2; s++) {
-            Rng r(k * 100 + i * 2 + s);
-            if (r.chance(.2f)) continue;
-            float x = -1258 + i * 6.4f, z = -449 + k * 50.f + (s ? 3.8f : -3.8f);
-            sailBoat({x, 0, z}, s ? PI / 2 : -PI / 2, r.r(8, 13), k * 100 + i * 2 + s, fine);
+            int seed = k * 100 + i * 2 + s;
+            Rng r(seed);
+            if (r.chance(.18f)) continue;
+            int kind = i < 2 ? (r.chance(.65f) ? SB_JETSKI : SB_RUNABOUT)
+                             : i >= 8 ? (r.chance(.65f) ? SB_SAILBOAT : SB_SKIFF)
+                                      : (r.chance(.36f) ? SB_RUNABOUT : r.chance(.55f) ? SB_SKIFF : r.chance(.55f) ? SB_JETSKI : SB_SAILBOAT);
+            float x = -1258 + i * 6.4f, z = -449 + k * 50.f + (s ? 3.95f : -3.95f);
+            smallBoat({x, 0, z}, s ? PI / 2 : -PI / 2, kind, seed, fine);
           }
       blk({-1290, Y, -372}, {-1276, Y + 6, -330}, S(0x8fa4b0, M_PLAIN, .8f), fine, SF_WOOD);
       {
@@ -5112,7 +5639,20 @@
                             {34, "NORDHAV", F_HELV, 0, 0xffffff, 300, 60, nullptr},
                             {35, "BLUE CAPE", F_FUTURA, 0, 0xd8ecff, 300, 60, nullptr},
                             {36, "TRANSPAC 7", F_COND, 0, 0xf4f4ee, 300, 60, nullptr},
-                            {37, "MARISOL", F_BRUSH, 0, 0xffffff, 300, 60, nullptr}};
+                            {37, "MARISOL", F_BRUSH, 0, 0xffffff, 300, 60, nullptr},
+                            // Small watercraft hull names & registrations (white text tinted at draw time for crisp contrast)
+                            {40, "HUDSON BELLE", F_BRUSH, 0, 0xffffff, 240, 40, nullptr},
+                            {41, "SALLY MAE", F_BRUSH, 0, 0xffffff, 220, 40, nullptr},
+                            {42, "NO WAKE", F_IMPACT, 0, 0xffffff, 200, 40, nullptr},
+                            {43, "CHOP CHASER", F_COND, 0, 0xffffff, 240, 40, nullptr},
+                            {44, "PIER PRESSURE", F_FUTURA, 0, 0xffffff, 250, 40, nullptr},
+                            {45, "MISS LORRAINE", F_COPPER, 0, 0xffffff, 250, 40, nullptr},
+                            {46, "SALTY DOG", F_ROCK, 0, 0xffffff, 220, 40, nullptr},
+                            {47, "WEEHAWK QUEEN", F_COND, 0, 0xffffff, 250, 40, nullptr},
+                            {48, "BLUE MARLIN", F_FUTURA, 0, 0xffffff, 230, 40, nullptr},
+                            {49, "RIVER JET 99", F_IMPACT, 0, 0xffffff, 230, 40, nullptr},
+                            {50, "PALISADE RUNNER", F_COND, 0, 0xffffff, 260, 40, nullptr},
+                            {51, "NY 4821 AK", F_HELV, 0, 0xffffff, 220, 36, nullptr}};
     for (auto &t : say)
       tSay[t.k] = A.add(t.w, t.h, [&](Paint &p) {
         if (t.bg) p.all(t.bg);

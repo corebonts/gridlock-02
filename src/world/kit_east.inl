@@ -3836,8 +3836,21 @@
       w.st = S(0x8a6a44, M_WOOD, .8f);
       w.bbox({-1.7f, -.02f, -.4f}, {1.4f, .02f, .4f});
       for (float x : {-1.2f, 0.f, .9f}) w.bbox({x - .13f, .22f, -.58f}, {x + .13f, .26f, .58f});
-      if (nr)
-        for (float e : {-1.f, 1.f}) w.cyl({-.6f, .36f, e * .3f}, {1.2f, .42f, e * .45f}, .025f, .03f, 5, false);
+      if (nr) {
+        // Wooden gunwale rim & oarlocks
+        w.st = S(0x6e4e2e, M_WOOD, .75f);
+        for (int i = 0; i < 4; i++)
+          for (float e : {-1.f, 1.f}) w.cyl({X[i], T[i], e * B[i]}, {X[i + 1], T[i + 1], e * B[i + 1]}, .022f, .022f, 4, false);
+        // Oars with flat blades resting along the thwarts
+        w.st = S(0xb89662, M_WOOD, .72f);
+        for (float e : {-1.f, 1.f}) {
+          w.cyl({-.6f, .36f, e * .3f}, {1.2f, .42f, e * .45f}, .022f, .025f, 5, false);
+          w.box({1.22f, .42f, e * .46f}, {.24f, .012f, .065f});
+        }
+        // Bow iron mooring ring
+        w.st = S(0x2a2d32, M_METAL, .4f, 0, .7f);
+        w.ball({1.85f, .50f, 0}, {.04f, .04f, .04f}, 5, 4);
+      }
     }
     void bird(vec3 p, float yaw, bool swan, unsigned c = 0xf4f2ea) {
       MB w = k.mb();

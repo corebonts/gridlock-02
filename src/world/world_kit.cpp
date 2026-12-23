@@ -145,6 +145,10 @@ void Kit::sailBoat(vec3 p, float yaw, float L, int seed, bool fine) {
   gridlock_kit_impl::KitCall k(*this);
   k->sailBoat(p, yaw, L, seed, fine);
 }
+void Kit::smallBoat(vec3 p, float yaw, int kind, int seed, bool fine) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->smallBoat(p, yaw, kind, seed, fine);
+}
 
 void Kit::hull(MB &m, float L, float B, float yd, float rake, Finish paint, unsigned boot, int n, float full, float sheer, float stern) {
   gridlock_kit_impl::Kit::hull(m, L, B, yd, rake, paint, boot, n, full, sheer, stern);

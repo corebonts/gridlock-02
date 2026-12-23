@@ -66,6 +66,7 @@ struct Kit : KitData {
 
   void tourBoat(vec3 p, float yaw, float L, float B, int decks, unsigned hullC, unsigned band_, int name, bool fine);
   void sailBoat(vec3 p, float yaw, float L, int seed, bool fine);
+  void smallBoat(vec3 p, float yaw, int kind, int seed, bool fine);
 
   static void hull(MB &m, float L, float B, float yd, float rake, Finish paint, unsigned boot, int n, float full = .66f, float sheer = 0, float stern = .8f);
   static void deckTop(MB &m, float L, float B, float y, float full, float stern, float sheer, int n);

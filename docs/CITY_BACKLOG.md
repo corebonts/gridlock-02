@@ -2,7 +2,7 @@
 
 A pre-vetted catalog of **Fall 2002 NYC** landmarks, vehicles, street vignettes, and storefront shops ready to hand directly to **GLM**, **Helium**, or any coding agent.
 
-Every landmark block in section 1 has been verified **conflict-free** via `python3 tools/gridlock_kit.py check-block <AV> <ST>` (no overlap with built-in `BK_*` landmarks, Broadway cuts, the 57th St bridge viaduct, missions, refuges, pickups, or tapes).
+Each proposed landmark block in section 1 has been verified **conflict-free** via `python3 tools/gridlock_kit.py check-block <AV> <ST>` (no overlap with built-in `BK_*` landmarks, Broadway cuts, the 57th St bridge viaduct, missions, refuges, pickups, or tapes).
 
 ---
 
@@ -18,17 +18,17 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 
 | # | Idea | Verified Block | District | Difficulty | Key Visual & Gameplay Hooks |
 | --- | --- | --- | --- | --- | --- |
-| L1 | **Paley Waterfall Pocket Park** | `A5, 52` (5th–Mad, 52nd–53rd) | Midtown | **Easy** | Tiny lush midblock granite waterfall oasis with cafe umbrellas, locust trees, skateable ledges, flanked by two classic limestone office buildings. |
 | L2 | **The Literary Hotel (Algonquin-style)** | `A6, 44` (6th–5th, 44th–45th) | Midtown | **Easy** | 12-story Beaux-Arts red brick & cream terracotta boutique hotel with burgundy entrance canopy, brass blade sign, flanked by Theater/Midtown clubhouses. |
 | L3 | **57th St Art & Music Gallery Row** | `A6, 57` (6th–5th, 57th–58th) | Midtown | **Easy** | Elegant pre-war limestone art galleries & piano showrooms across from Carnegie Hall, with arched windows, black canopies, and granite display steps. |
-| L4 | **Ninth Ave Market & Corner Diner** | `A9, 48` (9th–8th, 48th–49th) | Hell's Kitchen | **Easy** | Vibrant Hell's Kitchen open-air produce awning market, classic stainless-steel corner diner with warm neon sign, and pre-war brick walk-ups. |
-| L5 | **Hell's Kitchen Bus Garage & Rooftop Court** | `A11, 41` (11th–10th, 41st–42nd) | Hell's Kitchen | **Easy** | Industrial brick-and-corrugated-steel transit depot with wide roll-up bays, concrete skate apron, jersey barriers, and floodlights. |
 | L6 | **11th Ave Auto Row & Vintage Showroom** | `A11, 48` (11th–10th, 48th–49th) | Hell's Kitchen | **Easy** | Art Deco white terracotta dealership facade with large glass showroom bays, rooftop neon dealer sign, and open service courtyard. |
 
 ### Completed landmarks
 
 | ID | Landmark | Block |
 | --- | --- | --- |
+| L1 | Waterfall Court | `A5, 52` |
+| L4 | Ninth Avenue Market & Moonlight Diner | `A9, 48` |
+| L5 | West Side Bus Depot & Rooftop Court | `A11, 41` |
 | L7 | The Kingswell Grand | `APARK, 49` |
 | L8 | Daily Globe | `A3, 42` |
 | L9 | Tudor Overlook | `A2, 42` |
@@ -37,9 +37,9 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | L12 | Engine 48 Firehouse & Clinton Pocket Plaza | `A10, 48` |
 | L13 | Atlantic Crown | `A6, 51` |
 | L14 | Manhattan Broadcast Tower | `A11, 46` |
-
-### Ready-to-Paste Prompts (Landmarks)
-- **Easy (`L1`)**: *"Follow `.agents/skills/gridlock-add-landmark/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to build **Paley Waterfall Pocket Park** (`paley_plaza`) on verified block `A5, 52`: a sunlit mid-block waterfall pocket plaza with granite skate ledges, autumn trees, and cafe umbrellas, flanked on east and west by two classic 1960s Midtown limestone/glass buildings. Run `python3 tools/gridlock_kit.py verify --landmark paley_plaza` and fix any issues."*
+| L15 | Metropolitan General Hospital | `A3, 37` |
+| L16 | East Side Steam | `A2, 37` |
+| L17 | Piece Goods Row | `A9, 37` |
 
 ---
 
@@ -118,14 +118,14 @@ These are proposals. Use the existing registries for standalone scenery, storefr
 
 ### First five sites
 
-All five passed the block conflict check during the world review. The first three refer to existing entries in section 1. New sites still need layout and access checks.
+All five sites are built. Delivery jobs and patient transport remain proposals for the activities phase.
 
 | ID | Block | Destination | Gameplay opportunity |
 | --- | --- | --- | --- |
 | L5 | A11, 41 | Metropolitan bus depot and rooftop court | Drive through the service bays, then skate the apron or reach the roof |
-| L4 | A9, 48 | Ninth Avenue produce market and chrome diner | Pick up delivery jobs and weave through stalls |
+| L4 | A9, 48 | Ninth Avenue produce market and chrome diner | Weave between stalls and grind the market ledge |
 | L1 | A5, 52 | Waterfall pocket park | Link granite ledges through a quiet midblock shortcut |
-| L15 | A3, 37 | Metropolitan General Hospital | Deliver patients to a clearly marked ambulance entrance |
+| L15 | A3, 37 | Metropolitan General Hospital | Drive through the covered emergency bay between 37th and 38th |
 | L16 | A2, 37 | East Side steam and electricity plant | Follow service lanes under pipes and use the stacks to navigate |
 
 ### Neighborhood character

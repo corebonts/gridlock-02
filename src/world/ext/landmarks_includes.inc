@@ -11,3 +11,5 @@
 #include "world/ext/lm_waterfall_court.inl"
 #include "world/ext/lm_piece_goods.inl"
 #include "world/ext/lm_west_depot.inl"
+#include "world/ext/lm_metro_general.inl"
+#include "world/ext/lm_east_steam.inl"

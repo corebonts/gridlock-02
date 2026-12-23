@@ -1519,6 +1519,22 @@ static int runHeadless(const Options &opt) {
   if (opt.smokeTest) {
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== SMOKE TEST START (%dx%d scale=%.2f) ===", pw, ph, baseScale);
 
+    // Off-grid parking must be inside a streamable tile or the cars stay visual-only.
+    std::vector<Kit::Spot> parking;
+    Kit::extraSpots(parking);
+    for (const auto &spot : parking) {
+      bool covered = false;
+      for (const auto &tile : W.tile)
+        if (tile->kind != TK_WATER && tile->dist(spot.p) == 0) {
+          covered = true;
+          break;
+        }
+      if (!covered) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: uncovered parking spot at %.2f, %.2f", spot.p.x, spot.p.z);
+        rc = 1;
+      }
+    }
+
     // 1. Verify init/warm produced zero GL errors
     if (drainGlErrors("init+warm") != 0) {
       __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: GL errors during init/warm");
@@ -1646,6 +1662,18 @@ static int runHeadless(const Options &opt) {
       Saves verify;
       verify.open(smokeSaveDir);
       __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "PASS [5/6]: save/load roundtrip OK (%s)", savePath.c_str());
+    }
+
+    // Check actual vehicle promotion in the previously uncovered areas.
+    for (vec3 focus : {vec3{-610, CURB, 641}, vec3{-665, 9, -285}, vec3{-1245, NJ_LOW, 598}}) {
+      W.stream(focus, {}, true);
+      // Parking updates every other traffic tick.
+      for (int tick = 0; tick < 2; ++tick) traffic.step(DT, focus);
+      int active = 0;
+      for (const auto &spot : traffic.spot)
+        if (len(spot.p - focus) < 30 && spot.car >= 0 && cars.v[spot.car].on) ++active;
+      __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Waterfront parking at %.0f, %.0f: %d active vehicles", focus.x, focus.z, active);
+      if (!active) rc = 1;
     }
 
     // 6. Optional screenshot + final GL error check

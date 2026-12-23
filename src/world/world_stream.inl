@@ -20,7 +20,9 @@ struct Tile {
   float d = 0, swap = -9;
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
   float dist(vec3 p) const {
-    float dx = std::max({x0 - p.x, 0.f, p.x - x1}), dz = std::max({z0 - p.z, 0.f, p.z - z1});
+    // The eastern Jersey cells also build the export yard beyond their terrain grid.
+    const float east = kind == TK_JERSEY && a == 3 && z0 < YARD_Z1 && z1 > YARD_Z0 ? YARD_X : x1;
+    float dx = std::max({x0 - p.x, 0.f, p.x - east}), dz = std::max({z0 - p.z, 0.f, p.z - z1});
     return sqrtf(dx * dx + dz * dz);
   }
 };
@@ -273,7 +275,24 @@ struct World {
     for (auto &b : gMap.block)
       if (b.special != BK_PARK) addTile(TK_BLOCK, b.id, 0, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
     for (int n = ST_LO; n < ST_HI; n++) {
-      addTile(TK_SHORE, n, 0, SHORE_W - (n == 46 || n == 51 || n == 36 ? 240 : 90), avX(A12), stZ(n + 1), stZ(n));
+      // Traffic requires a live tile under each parked vehicle. Include the full pier decks.
+      float west = SHORE_W - 90, north = stZ(n + 1);
+      switch (n) {
+        case 36:
+        case 46:
+        case 51: west = SHORE_W - 240; break;
+        case 33: west = -600; break;
+        case 38: west = -630; break;  // tow pound
+        case 43: west = -590; break;
+        case 44: west = -650; break;
+        case 50:  // cruise terminal extends past the next street
+          west = -700;
+          north = -314;
+          break;
+        case 55: west = -700; break;
+        case 58: west = -606; break;
+      }
+      addTile(TK_SHORE, n, 0, west, avX(A12), north, stZ(n));
       addTile(TK_EAST, n, 0, avX(A1), SHORE_E, stZ(n + 1), stZ(n));
     }
     for (int j = 0; j < 4; j++)

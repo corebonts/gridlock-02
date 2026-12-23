@@ -590,11 +590,13 @@ inline void Traffic::coverage(vec3 c) {
     for (auto &q : l.p) d = std::min(d, len(flat(q - c)));
     if (d > SIGHT + 20 || l.len < 16) continue;
     const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
-    float w = density(id) * (sight ? 1.f : .5f);
+    // Above four cars per 100 m of lane, spawn only half the extra demand.
+    const float demand = density(id);
+    const float w = (demand - .5f * std::max(0.f, demand - .04f)) * (sight ? 1.f : .5f);
     act.push_back({id, w});
     sum += w * l.len;
   }
-  const float most = AG * .9f;
+  const float most = AG * .8f;
   if (sum > most)
     for (auto &q : act) q.want *= most / sum;
 }

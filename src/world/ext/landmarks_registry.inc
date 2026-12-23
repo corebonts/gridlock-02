@@ -18,3 +18,4 @@
 // ============================================================================
 
 GRIDLOCK_EXT_LANDMARK(BK_EXT_CLINTON_FIREHOUSE, clinton_firehouse, A10, 48, 1, 1, "ENGINE 48 PLAZA", 1)
+GRIDLOCK_EXT_LANDMARK(BK_EXT_KINGSWELL_GRAND, kingswell_grand, APARK, 49, 1, 1, "KINGSWELL GRAND", 0)

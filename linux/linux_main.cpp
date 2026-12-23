@@ -1214,6 +1214,15 @@ static int auditLandmark(const ExtLandmarkDesc &d, const std::string &outDir, in
     if (s.yb <= CURB + 0.05f) continue;  // ground/sidewalk slab
     vec2 r = s.reach();
     if (s.cx - r.x < blk->x0 - 0.35f || s.cx + r.x > blk->x1 + 0.35f || s.cz - r.y < blk->z0 - 0.35f || s.cz + r.y > blk->z1 + 0.35f) {
+      // roads() owns the planted median on Park Avenue blocks. Match its
+      // concrete ledge to the generated rail before excluding it from the audit.
+      if (blk->i == APARK && s.cx == avX(APARK) && s.y0 == 0 && s.yb == .42f &&
+          fabsf(r.x - 1.7f) < .001f && s.cz - r.y >= blk->z0 && s.cz + r.y <= blk->z1 &&
+          std::any_of(nearK.rails.begin(), nearK.rails.end(), [&](const Rail &rail) {
+            return rail.name && !strcmp(rail.name, "Park Avenue Median") && rail.p.size() == 2 &&
+                   rail.p[0].x == s.cx - r.x && rail.p[1].x == s.cx - r.x &&
+                   rail.p[0].z == s.cz - r.y && rail.p[1].z == s.cz + r.y;
+          })) continue;
       roadSpill++;
     }
   }

@@ -94,4 +94,4 @@ Use this guide whenever creating landmarks, vehicles, shops, or street vignettes
 ## 5. Signage & Naming Tone
 Use grounded, slightly wry New York names and short punchy copy:
 - **Fonts**: `F_COND` (condensed sans), `F_IMPACT` (bold signage), `F_FUTURA` (modern/mid-century), `F_COPPER` (classic limestone/institutional), `F_ROCK` (slab serif deli/hardware), `F_BRUSH` (bakery/Italian), `F_MARK` (hand-lettered/graffiti), `F_HELV` (clean subtitles), `F_VCR` (LED/digital).
-- **Examples**: `"ENGINE 48 * LADDER 14"`, `"CLINTON BAGELS — FRESH BAKED * LOX * COFFEE"`, `"CHANNEL 9 EYEWITNESS NEWS"`, `"CHILLER'S SOFT SERVE"`, `"THE ASTORIA GRAND — EST. 1931"`.
+- **Examples**: `"ENGINE 48 * LADDER 14"`, `"CLINTON BAGELS — FRESH BAKED * LOX * COFFEE"`, `"CHANNEL 9 EYEWITNESS NEWS"`, `"CHILLER'S SOFT SERVE"`, `"THE KINGSWELL GRAND — EST. 1929"`.

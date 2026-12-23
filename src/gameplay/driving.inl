@@ -724,11 +724,13 @@ struct Debris {
     n.m = m;
     b[k] = n;
   }
+  static constexpr int DEB_CAR_BASE = 256;
+  static_assert(PR_COUNT <= DEB_CAR_BASE, "prop debris IDs must stay below DEB_CAR_BASE");
   void prop(int id, vec3 v, vec3 hitAt) {  // a fixture leaves the ground at speed v, struck at hitAt
     const Prop q = W.props[id];
     const PropDef &d = PROPS[q.kind];
-    vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
-    if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK) h.z = d.r * .45f;
+    vec3 h = d.boxH.x > 0 ? d.boxH : vec3{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
+    if (d.boxH.x <= 0 && (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK)) h.z = d.r * .45f;
     if (q.kind == PR_SHED) {
       h = {1.9f, 1.75f, 1.5f};
       off.x = 1.95f;
@@ -761,7 +763,7 @@ struct Debris {
       o.v.y -= CAR_G * dt;
       o.v *= 1 - .12f * dt;
       o.w *= 1 - .5f * dt;
-      if (o.mesh >= 100 && o.t < 3 && o.h.z > 3 * o.h.y && o.h.z > 1.5f * o.h.x) {
+      if (o.mesh >= DEB_CAR_BASE && o.t < 3 && o.h.z > 3 * o.h.y && o.h.z > 1.5f * o.h.x) {
         const vec3 L = qrot(o.q, {0, 0, 1}), T = cross(L, vec3{0, 1, 0});
         o.w -= T * ((L.y * 34 + dot(o.w, T) * 7) * dt / std::max(.05f, dot(T, T)));
       }
@@ -798,7 +800,7 @@ struct Debris {
         float kn = 1 / (1 + dot(ra, ra) / I), j = -v.y * (v.y < -1.2f ? 1.32f : 1) * kn;
         o.v.y += j;
         o.w += ra * (j / I);
-        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= 100 ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= 100 ? .8f : 1.2f);
+        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= DEB_CAR_BASE ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= DEB_CAR_BASE ? .8f : 1.2f);
         vec3 t = flat(o.v + cross(o.w, a));
         float tl = len(t);
         if (tl > .02f) {
@@ -807,7 +809,7 @@ struct Debris {
           float kt = 1 / (1 + dot(rt, rt) / I), f = std::min(tl * kt, .5f * j + .25f * CAR_G * dt);
           o.v -= t * f;
           o.w -= rt * (f / I);
-          if (tl > 5 && o.mesh >= 100 && r.chance(.12f)) fx.sparks(p, t * tl, 2);
+          if (tl > 5 && o.mesh >= DEB_CAR_BASE && r.chance(.12f)) fx.sparks(p, t * tl, 2);
         }
       }
       o.c.y += lift * .6f;
@@ -887,7 +889,7 @@ static void tearOff(Vehicle &c, int part, vec3 kick) {
   if (const vec3 z = carArt.size[c.kind][part]; z.x > 0)
     m = carArt.mid[c.kind][part],
     h = {std::max(z.x, .03f), std::max(z.y, .03f), std::max(z.z, .03f)};  // the real shape: a bumper wraps round the corners and lies flat
-  debris.add(100 + c.kind * VP_N + part, c.p, c.q, m, h, PART_KG[part], v + kick, c.w + debris.r.dir() * (2 + len(kick)), c.col, c.dent);
+  debris.add(Debris::DEB_CAR_BASE + c.kind * VP_N + part, c.p, c.q, m, h, PART_KG[part], v + kick, c.w + debris.r.dir() * (2 + len(kick)), c.col, c.dent);
 }
 
 // ---- impulses ----------------------------------------------------------------
@@ -1020,8 +1022,13 @@ static void resolve(std::vector<Hit> &hits, float dt) {
 
 // Speed at which each kind of street furniture gives way to a 1700 kg car; a lighter thing needs more.
 static bool gives(int kind, float v, float m, float *lim = nullptr) {
-  static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 99, 99, 99,   99, 5.5f,
-                               99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f};
+  static const float need[] = {
+      5,    6,    4,    3,    1.4f, .7f,  3,    1.6f, 0,    .8f,  2.5f, 99,   99,   99,   5.5f, 5.5f,  // 0..15 (PR_SHELTER = 5.5)
+      99,   2.6f, 2.2f, .4f,  .2f,  2,    6,    4.5f, 1.4f, 1.4f, 1.4f, 6,    99,   2.4f, 3,    .3f,   // 16..31
+      1.8f, 2.2f, 2.6f, 3.2f, 1.2f, 2.2f, 2.8f, 2.8f, 3.4f, 3.2f, 3.0f, 3.0f, 2.6f, 2.0f,              // 32..45 (Tier 1 fences/railings/barriers)
+      3.8f, 5.0f, 3.5f, 4.2f, 5.0f, 3.5f, 1.8f, 1.0f, 1.8f, 2.8f, 3.0f, 4.8f, 5.2f, 2.4f, .8f,  1.2f,  // 46..61
+      .3f,  1.4f, 2.0f, 1.0f, 2.2f, .4f,  4.5f, 3.5f, 5.2f, 2.4f, 1.4f, 2.2f, 3.6f,                    // 62..74
+  };
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (lim) *lim = l;
@@ -1038,8 +1045,19 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   noiseAt(heavy ? SX_CRASH : SX_THUD, at, sat(v / 16) * (heavy ? .8f : .6f), heavy ? 1.25f : 1.15f);
   if (v > 5 && d.mass > 25) fx.sparks(at, vc * .5f, 10);
   if (q.kind == PR_HYDRANT) fx.geyser(q.p);
-  if (q.kind == PR_PHONE || q.kind == PR_NEWSBOX || (q.kind >= PR_NEWS2 && q.kind <= PR_NEWS4) || q.kind == PR_CART) fx.shards(at, vc * .4f, 14);
-  if (q.kind == PR_LAMP || q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B || q.kind == PR_SIGPOLE) fx.sparks(q.p + vec3{0, d.h * .7f, 0}, vc * .2f, 16);
+  if (q.kind == PR_PHONE || q.kind == PR_NEWSBOX || (q.kind >= PR_NEWS2 && q.kind <= PR_NEWS4) || q.kind == PR_CART || q.kind == PR_SHELTER ||
+      q.kind == PR_GUMBALL || q.kind == PR_PARKBOOTH)
+    fx.shards(at, vc * .4f, q.kind == PR_SHELTER ? 28 : 14);
+  if (q.kind == PR_LAMP || q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B || q.kind == PR_SIGPOLE || q.kind == PR_LANTERN || q.kind == PR_ROOF_POLE ||
+      q.kind == PR_FLOOD_POLE || q.kind == PR_PRECINCT_LAMP || q.kind == PR_PARKSIGN)
+    fx.sparks(q.p + vec3{0, d.h * .7f, 0}, vc * .2f, 16);
+  if (q.kind == PR_PICKET || q.kind == PR_WOOD_FENCE || q.kind == PR_HOARDING || q.kind == PR_TIMBER_RAIL || q.kind == PR_PICNIC || q.kind == PR_COUCH ||
+      q.kind == PR_FRUITSTAND)
+    fx.burst(at, vc * .3f + vec3{0, 1.2f, 0}, 10, 1.4f, {.65f, .52f, .38f}, .55f, .09f, Fx::VAPOUR, .3f, .7f);
+  if (q.kind == PR_GASPUMP) {
+    fx.explode(q.p + vec3{0, 1.f, 0}, .75f);
+    noiseAt(SX_BOOM, at, 1.0f, 1.15f);
+  }
 }
 // Feet, boards and bicycle wheels kick traffic cones over.
 static void kickCones(vec3 p, vec3 v, int by) {
@@ -4275,16 +4293,17 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (d.mesh < 0 || len(d.p - vw.eye) > 130) continue;
     mat4 X = mTrans(d.p) * mQuat(d.q);
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
-      const GpuMesh *m = d.mesh < PR_COUNT                                       ? &W.propMesh[d.mesh]
-                         : d.mesh >= 100 && (d.mesh - 100) / VP_N < VK_SPORTBIKE ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
-                                                                                 : nullptr;
+      const GpuMesh *m = d.mesh < PR_COUNT                                                                   ? &W.propMesh[d.mesh]
+                         : d.mesh >= Debris::DEB_CAR_BASE && (d.mesh - Debris::DEB_CAR_BASE) / VP_N < VK_SPORTBIKE
+                             ? &A.lod[(d.mesh - Debris::DEB_CAR_BASE) / VP_N][0].part[(d.mesh - Debris::DEB_CAR_BASE) % VP_N]
+                             : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
     }
-    if (d.mesh < 100) {
+    if (d.mesh < Debris::DEB_CAR_BASE) {
       if (d.mesh < PR_COUNT) R.inst(&W.propMesh[d.mesh], X);
       continue;
     }
-    int k = (d.mesh - 100) / VP_N, i = (d.mesh - 100) % VP_N;
+    int k = (d.mesh - Debris::DEB_CAR_BASE) / VP_N, i = (d.mesh - Debris::DEB_CAR_BASE) % VP_N;
     if (k >= VK_SPORTBIKE) continue;
     vec4 t{d.col.x, d.col.y, d.col.z, 1};
     const int row = d.dent >= 0 && len(d.p - vw.eye) < 45 ? R.defRow(VEH[k].half, VEH[k].cy, gDents.d[d.dent].d) : -1;

@@ -1755,11 +1755,10 @@
     }
     m.st = S(0x5a1a20, M_CLOTH, .95f);
     m.quad({c - .8f, .015f, L}, {c + .8f, .015f, L}, {c + .8f, .015f, 0}, {c - .8f, .015f, 0});
-    for (float s : {-1.55f, 1.55f}) {
-      m.st = S(0x8a7a68, M_STONE, .8f, 0, 1);
-      m.bbox({c + s - .3f, 0, .15f}, {c + s + .3f, .6f, .75f}, 16 | 4);
-      foliage(m, {c + s, .95f, .45f}, {.28f, .42f, .28f}, 26, r, .13f);
-      hold(m, {c + s - .3f, 0, .15f}, {c + s + .3f, .6f, .75f}, SF_CONCRETE);
+    if (!farView) {
+      vec3 rdir = xdir(m.X, {1, 0, 0});
+      float fyaw = atan2f(rdir.z, rdir.x);
+      for (float s : {-1.55f, 1.55f}) prop(PR_BOX_PLANTER, xform(m.X, {c + s, 0, .45f}), fyaw);
     }
   }
   void flagpole(MB &m, float x, float y, int k) {
@@ -1852,11 +1851,8 @@
       m.st = S(0x2a2c2e, M_STONE, .9f, 0, .5f);
       flatWall(m, a, a + gw, 0, gh - .9f, .004f);
     }
-    m.st = S(0xe0b020, M_PLAIN, .6f);
-    for (float q : {a - .3f, a + gw + .3f}) {
-      m.cyl({q, 0, .4f}, {q, 1.0f, .4f}, .09f, .09f, 9);
-      hold(m, {q - .09f, 0, .31f}, {q + .09f, 1, .49f}, SF_METAL);
-    }
+    if (!farView)
+      for (float q : {a - .3f, a + gw + .3f}) prop(PR_BOLLARD, xform(m.X, {q, 0, .4f}));
     if (sign && w > 5) decal(m, {x0 + .3f, l.G - .85f, .08f}, {w - .6f, 0, 0}, {0, (w - .6f) / 8.9f, 0}, tAutoBody);
     if (a + gw + 1.4f < x0 + w) steelDoor(m, a + gw + .35f, 0);
   }
@@ -1891,11 +1887,7 @@
         m.quad({b, 0, -.2f}, {b, 0, 0}, {b, h, 0}, {b, h, -.2f});
         m.quad({a, h, -.2f}, {b, h, -.2f}, {b, h, 0}, {a, h, 0});
       }
-      m.st = S(0xe0b020, M_PLAIN, .6f);
-      for (float q : {a + .15f, b - .15f}) {
-        m.cyl({q, 0, .2f}, {q, 1.05f, .2f}, .1f, .1f, 9);
-        hold(m, {q - .1f, 0, .1f}, {q + .1f, 1.05f, .3f}, SF_METAL);
-      }
+      for (float q : {a + .15f, b - .15f}) prop(PR_BOLLARD, xform(m.X, {q, 0, .2f}));
       m.st = S(0xe0b020, M_PLAIN, .6f);
       m.bbox({a, h, 0}, {b, h + .22f, .12f}, 16);
       m.st = S(0x17181a, M_PLAIN, .6f);
@@ -2593,20 +2585,11 @@
       float x0 = s < .5f ? .3f : gx + 3.4f, x1 = s < .5f ? gx - 3.4f : w - .3f;
       if (x1 - x0 < 1) continue;
       fence(xform(m.X, {x0, 0, -.15f}), xform(m.X, {x1, 0, -.15f}), 2.4f);
-      hold(m, {x0, 0, -.2f}, {x1, 2.4f, -.1f}, SF_METAL);
     }
-    m.st = S(0xe0c020, M_PLAIN, .6f);
-    m.bbox({gx + 3.5f, 0, -2.8f}, {gx + 5.1f, 2.5f, -1.2f}, 4);
-    m.st = S(0x202a30, M_PLAIN, .08f);
-    m.bbox({gx + 3.7f, 1.0f, -1.2f}, {gx + 4.9f, 2.1f, -1.19f}, 16);
-    m.st = S(0x3a3c40, M_METAL, .6f);
-    m.bbox({gx + 3.3f, 2.5f, -3.0f}, {gx + 5.3f, 2.62f, -1.0f});
-    hold(m, {gx + 3.5f, 0, -2.8f}, {gx + 5.1f, 2.5f, -1.2f}, SF_METAL);
-    decal(m, {gx + 3.45f, 2.65f, -1.1f}, {1.9f, 0, 0}, {0, .97f, 0}, tRates);
-    bladeSign(m, gx - 3.6f, 2.8f, 1.1f, 4.0f, tPark, 0x24282a);
-    m.st = S(0x4a5250, M_METAL, .6f);
-    m.cyl({gx - 3.6f, 0, -.1f}, {gx - 3.6f, 7.2f, -.1f}, .09f, .09f, 8);
-    hold(m, {gx - 3.7f, 0, -.2f}, {gx - 3.5f, 7, 0}, SF_METAL);
+    vec3 rdir = xdir(m.X, {1, 0, 0});
+    float fyaw = atan2f(rdir.z, rdir.x);
+    prop(PR_PARKBOOTH, xform(m.X, {gx + 4.3f, 0, -2.0f}), fyaw);
+    prop(PR_PARKSIGN, xform(m.X, {gx - 3.6f, 0, -.1f}), fyaw);
     (void)salt;
   }
   static std::vector<Spot> stalls(const Lot &l) {  // two rows of cars nose to the side walls
@@ -2768,17 +2751,9 @@
           q.bbox({0, 0, -.06f}, {w, 2.5f, 0});
           continue;
         }
-        q.bbox({0, 0, -.06f}, {g0, 2.5f, 0});
-        q.bbox({g1, 0, -.06f}, {w, 2.5f, 0});
+        tileRun(PR_HOARDING, xform(q.X, {0, 0, -.03f}), xform(q.X, {g0, 0, -.03f}), 3.0f);
+        tileRun(PR_HOARDING, xform(q.X, {g1, 0, -.03f}), xform(q.X, {w, 0, -.03f}), 3.0f);
         q.bbox({g0 - .08f, 2.5f, -.1f}, {g1 + .08f, 2.72f, .04f}); /* the workers' gate */
-        for (float x = 1; x + 3 < w; x += 5.4f) {
-          if (x + 5.4f > g0 && x < g1) continue;
-          decal(q, {x, .7f, .02f}, {4.2f, 0, 0}, {0, 1.0f, 0}, (int)x % 2 ? tShed : tHoist);
-          if ((int)x % 3 == 0)
-            for (int k = 0; k < 2; k++) decal(q, {x + 4.3f + k * .55f, .6f, .02f}, {.52f, 0, 0}, {0, .74f, 0}, tPosters[(l.seed + k + (int)x) % 12]);
-        }
-        hold(q, {0, 0, -.1f}, {g0, 2.5f, 0}, SF_WOOD);
-        hold(q, {g1, 0, -.1f}, {w, 2.5f, 0}, SF_WOOD);
       }
     // the crane: lattice mast, slewing jib, counterweight, hook
     float H = l.H + 22, yaw = l.seed * .7f;
@@ -3630,6 +3605,15 @@
       case PR_AFRAME:
         aFrame(0, 0, 0, tPosters[5]);
         break;
+      case PR_CDTABLE:
+        sidewalkSale(0, 0, 0);
+        break;
+      case PR_FRUITSTAND:
+        fruitStand(0, 0, 2.6f);
+        break;
+      case PR_GUMBALL:
+        gumball(0, 0, 0xd8301f);
+        break;
       default:
         shift = false;
         break;
@@ -3703,6 +3687,126 @@
       case PR_TOLLARM:
         tollArm();
         break;
+      case PR_FENCE_LO:
+        fenceBay(3.0f, 1.25f, true);
+        break;
+      case PR_FENCE_MD:
+        fenceBay(3.0f, 2.2f, false);
+        break;
+      case PR_FENCE_HI:
+        fenceBay(3.0f, 3.1f, false);
+        break;
+      case PR_BACKSTOP:
+        fenceBay(3.0f, 4.6f, false);
+        break;
+      case PR_PICKET:
+        picketBay();
+        break;
+      case PR_WOOD_FENCE:
+        woodFenceBay();
+        break;
+      case PR_HOARDING:
+        hoardingBay();
+        break;
+      case PR_IRON_FENCE:
+        ironFenceBay(1.25f);
+        break;
+      case PR_IRON_FENCE_HI:
+        ironFenceBay(2.2f);
+        break;
+      case PR_STOOP_RAIL:
+        stoopRailProp();
+        break;
+      case PR_RIVER_RAIL:
+        riverRailBay();
+        break;
+      case PR_CLIFF_RAIL:
+        cliffRailBay();
+        break;
+      case PR_TIMBER_RAIL:
+        timberRailBay();
+        break;
+      case PR_ORANGE_BARRIER:
+        jersey(0, 0, 0, 3, 0xf07818, -1);
+        break;
+      case PR_BOLLARD:
+        bollardProp(.1f, 1.05f, 0xe0b020);
+        break;
+      case PR_TOLL_BOLLARD:
+        bollardProp(.3f, 1.0f, 0xf2b01a);
+        break;
+      case PR_LANTERN:
+        lanternProp();
+        break;
+      case PR_ROOF_POLE:
+        roofPoleProp();
+        break;
+      case PR_FLOOD_POLE:
+        floodPoleProp();
+        break;
+      case PR_PRECINCT_LAMP:
+        precinctLampProp();
+        break;
+      case PR_STOPSIGN:
+        stopSignProp();
+        break;
+      case PR_ROADSIGN:
+        roadSign(0, 0, 0);
+        break;
+      case PR_CLOSEDSIGN:
+        closedSignProp();
+        break;
+      case PR_STEAMSTACK:
+        steamStack(0, 0);
+        break;
+      case PR_BOX_PLANTER:
+        boxPlanterProp();
+        break;
+      case PR_PARKSIGN:
+        parkSignProp();
+        break;
+      case PR_PARKBOOTH:
+        parkBoothProp();
+        break;
+      case PR_PICNIC:
+        picnic(0, 0, 0);
+        break;
+      case PR_CAFE_TABLE:
+        cafeTableProp(false);
+        break;
+      case PR_CAFE_UMBRELLA:
+        cafeTableProp(true);
+        break;
+      case PR_CHAIR:
+        chairProp();
+        break;
+      case PR_COUCH:
+        couch(0, 0, 0);
+        break;
+      case PR_CRATES:
+        cratesProp();
+        break;
+      case PR_HOOP:
+        hoopProp();
+        break;
+      case PR_MAPBOARD:
+        mapBoardProp();
+        break;
+      case PR_BLEACHER:
+        bleacherProp();
+        break;
+      case PR_BINOCULARS:
+        binocularsProp();
+        break;
+      case PR_CRASHBARREL:
+        crashBarrelProp();
+        break;
+      case PR_TIREWALL:
+        tireWallProp();
+        break;
+      case PR_GASPUMP:
+        gasPumpProp();
+        break;
       default:
         break;
     }
@@ -3737,7 +3841,7 @@
       else if (i.kind == IT_VENT)
         vent(i.p, i.yaw);
       else if (i.kind == IT_STEAM)
-        steamStack(i.p.x, i.p.z);
+        prop(PR_STEAMSTACK, {i.p.x, 0, i.p.z}, i.yaw);
     }
     posts(b);
   }
@@ -3789,14 +3893,8 @@
           for (auto &o : lots)
             if (inside(o.p, q) || inside(o.p, a + n * 3.f)) hit = true;
           if (hit || fabsf(d.x) < .9f) continue;
-          MB m = mb();
-          m.st = S(0x6a5a46, M_WOOD, .9f);
           vec3 A{a.x, CURB, a.y}, B{q.x, CURB, q.y};
-          float yf = atan2f(B.z - A.z, B.x - A.x);
-          m.X = mAt((A + B) * .5f, yf);
-          m.box({0, .95f, 0}, {len(B - A) * .5f, .95f, .03f}, 4);
-          m.X = mat4();
-          solid(SOL_BOX, (A + B) * .5f, {len(B - A) * .5f, 0, .05f}, yf, 0, CURB + 1.9f, CURB + 1.9f, SF_WOOD, true);
+          tileRun(PR_WOOD_FENCE, A, B, 3.0f);
           if (r.chance(.25f)) {
             vec2 t = (a + e) * .5f + n * 4.f;
             prop(PR_TREE_A + r.i(3), {t.x, CURB, t.y}, r.r(0, 6));
@@ -3860,11 +3958,12 @@
       grove(r.r(std::min(q + s * 8, west ? b - 6 : a + 6), std::max(q + s * 8, west ? b - 6 : a + 6)), CURB, z + r.r(-2, 2), r.r(7, 11), fall(r),
             (int)(z + x0) & 1023, !farView);
     const float x = q + s * .4f;
-    m.st = S(0x3c4a4a, M_METAL, .5f, 0, .3f);
-    for (float y : {.4f, .72f, 1.03f}) strut(m, {x, CURB + y, z0}, {x, CURB + y, z1}, .08f, .06f);
-    if (farView) return;
-    for (float z = z0; z < z1; z += 2.5f) m.box({x, CURB + .5f, z}, {.04f, .5f, .04f}, 12);
-    solidBox({x - .05f, 0, z0}, {x + .05f, CURB + 1.06f, z1}, SF_METAL, true);
+    if (farView) {
+      m.st = S(0x3c4a4a, M_METAL, .5f, 0, .3f);
+      for (float y : {.4f, .72f, 1.03f}) strut(m, {x, CURB + y, z0}, {x, CURB + y, z1}, .08f, .06f);
+      return;
+    }
+    tileRun(PR_RIVER_RAIL, {x, CURB, z0}, {x, CURB, z1}, 2.5f);
     for (float z = z0 + 12; z < z1 - 24; z += 26) {
       prop(PR_LAMP, {q + s * 4.4f, CURB, z}, west ? PI : 0);
       prop(PR_BENCH, {q + s * 1.7f, CURB, z + 8}, west ? -PI / 2 : PI / 2);

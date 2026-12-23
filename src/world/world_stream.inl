@@ -634,11 +634,16 @@ struct World {
         if (q.broken && gTime >= q.brokenAt) continue;
         vec3 d = q.p - eye;
         float L = len(d);
-        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30)) continue;
+        if (L > 210 || (!PROPS[q.kind].farDraw && PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30)) continue;
         mat4 X = mAt(q.p, q.yaw);
         if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X);
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
-        if (q.kind == PR_LAMP && gEnv.lamps()) R.lamp(xform(X, {2.32f, 7.7f, 0}));
+        if (gEnv.lamps()) {
+          if (q.kind == PR_LAMP) R.lamp(xform(X, {2.32f, 7.7f, 0}));
+          else if (q.kind == PR_ROOF_POLE && L < 160) R.light(q.p + vec3{0, 5.7f, 0}, vec3{1.f, .92f, .78f} * (gEnv.night() * .5f), 18);
+          else if (q.kind == PR_FLOOD_POLE && L < 180) R.light(q.p + vec3{0, 7.5f, 0}, vec3{1.f, .95f, .86f} * (gEnv.night() * .7f), 28);
+          else if (q.kind == PR_PRECINCT_LAMP && L < 80) R.light(q.p + vec3{0, 2.85f, 0}, vec3{.22f, .95f, .76f} * (gEnv.night() * .6f), 10);
+        }
       }
     }
     if (gEnv.lamps())
@@ -701,6 +706,15 @@ static void lanternLights(vec3 eye) {
       float d = len(e.p - eye);
       if (d < 75) v.push_back({d, e.p});
     }
+  for (auto &t : W.tile)
+    if (t->state == Tile::LIVE && t->dist(eye) < 75)
+      for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
+        const Prop &q = W.props[i];
+        if (q.kind != PR_LANTERN || q.broken) continue;
+        vec3 p = q.p + vec3{0, 3.4f, 0};
+        float d = len(p - eye);
+        if (d < 75) v.push_back({d, p});
+      }
   size_t n = std::min<size_t>(v.size(), 12);
   std::partial_sort(v.begin(), v.begin() + n, v.end(), [](auto &a, auto &b) { return a.first < b.first; });
   for (size_t i = 0; i < n; i++) R.light(v[i].second, vec3{1.f, .80f, .52f} * (2.2f * smooth(75, 55, v[i].first)), 13);

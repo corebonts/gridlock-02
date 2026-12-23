@@ -1376,7 +1376,7 @@
         if (wide) pipeRail({x1 - 3, CURB + .42f, z + .5f}, {x1 - 3, CURB + .42f, z + 6.5f}, .034f, S(0xb8bcc0, M_METAL, .3f, 0, .9f), "Plaza Bar", 3);
       }
     }
-    bench(x0 + 1.2f, z0 + L * .36f, -PI / 2);
+    prop(PR_BENCH, {x0 + 1.2f, CURB, z0 + L * .36f}, -PI / 2);
   }
   void timesLot(const Block &b, const Poly &in, const WLot &l, int seed, float ave, float sq, bool nr) {
     float D = b.z1 - b.z0 - 2 * WALK_ST, za = b.z0 + WALK_ST;
@@ -1743,8 +1743,8 @@
       planter({452, CURB, 278}, {453.6f, CURB + .5f, 287}, "Planter Ledge", 8);
       wFlag({462, CURB + .9f, 285.6f}, 13, 2);
       slab({461, CURB + .48f, 284.6f}, {463, CURB + .95f, 286.6f}, gr, SF_CONCRETE);
-      bench(456.5f, 291.5f, 0);
-      bench(466, 291.5f, 0);
+      prop(PR_BENCH, {456.5f, CURB, 291.5f}, 0);
+      prop(PR_BENCH, {466, CURB, 291.5f}, 0);
       prop(PR_HOTDOG, {473.5f, CURB, 293}, PI / 2);
       prop(PR_NEWSBOX, {451, CURB, 293}, PI);
       prop(PR_PHONE, {451, CURB, 274}, PI);
@@ -1770,8 +1770,8 @@
       subway(451, 456.4f, 181, 183.2f);
       ledge({451.5f, CURB, 190}, {452.5f, CURB + .45f, 200}, gr, SF_CONCRETE, "Island Ledge", cap);
       pipeRail({456.5f, CURB + .4f, 192}, {456.5f, CURB + .4f, 199}, .034f, S(0xf2c21a, M_METAL, .35f), "Island Bar", 3, true);
-      bench(456, 216, 0);
-      bench(460, 188, PI / 2);
+      prop(PR_BENCH, {456, CURB, 216}, 0);
+      prop(PR_BENCH, {460, CURB, 188}, PI / 2);
       prop(PR_NEWSBOX, {450, CURB, 219}, PI);
       wLamp({457, 5.6f, 201.5f}, {2.6f, 2.1f, 1.5f}, 13);
     }
@@ -2116,7 +2116,7 @@
     for (vec2 q : {vec2{-1, -1}, vec2{1, -1}, vec2{1, 1}, vec2{-1, 1}}) r.push_back({c.x + q.x * 1.6f, CURB + .505f, c.z + q.y * 1.6f});
     rail(r, SF_CONCRETE, "Clock Ledge", true);
     ledge({602.6f, CURB, 866}, {603.6f, CURB + .45f, 876}, gr, SF_CONCRETE, "Herald Ledge", cap);
-    bench(605.6f, 870, PI / 2);
+    prop(PR_BENCH, {605.6f, CURB, 870}, PI / 2);
     prop(PR_TREE_A, {602.6f, CURB, 847});
     prop(PR_TREE_B, {604.6f, CURB, 880});
     wLamp({603, 5, 860}, {1.1f, .95f, .7f}, 12);
@@ -2491,14 +2491,7 @@
     WWall w = wFace(full, {-1, 0});
     wBoard(w, w.w * .5f - 6, 5.6f, 12, 1.55f, twName[9], .06f, nr, .3f);
     wBoard(w, w.w * .5f - gap - 4.4f, 5.4f, 3, 1.5f, twWork[2], .05f, nr, .2f);
-    {
-      MB q = wAt(w);
-      for (float s : {-1.f, 1.f}) {
-        q.st = S(0xf5c518, M_METAL, .5f);
-        q.cyl({w.w * .5f + s * (gap - .3f), 0, .4f}, {w.w * .5f + s * (gap - .3f), 1.1f, .4f}, .13f, .13f, 10);
-      }
-    }
-    for (float s : {-1.f, 1.f}) solid(SOL_CYL, {x0 - .4f, 0, zc + s * (gap - .3f)}, {.15f, 0, .15f}, 0, 0, 1.2f, 1.2f, SF_METAL, true);
+    for (float s : {-1.f, 1.f}) prop(PR_BOLLARD, {x0 - .4f, CURB, zc + s * (gap - .3f)});
     wLamp({x0 - 4, 6, zc}, {1.3f, 1, .6f}, 14);
     for (float s : {-15.f, 0.f, 15.f}) wLamp({xb + 6, CURB + 13, zc + s}, {1.6f, 1.25f, .8f}, 20);
     prop(PR_MAILBOX, {253, CURB, z0 + 4}, 0);
@@ -2591,12 +2584,7 @@
     };
     auto post = [&](float x, float z, float y) {
       if (!nr) return;
-      m.st = S(0x5a5e60, M_METAL, .5f, 0, .4f);
-      m.cyl({x, y, z}, {x, y + 6, z}, .09f, .06f, 8);
-      m.st = S(0xffe0a8, M_GLOW, .5f, .3f);
-      m.bbox({x - .7f, y + 5.95f, z - .16f}, {x + .7f, y + 6.05f, z + .16f});
-      solid(SOL_CYL, {x, 0, z}, {.12f, 0, .12f}, 0, y, y + 6, y + 6, SF_METAL, true);
-      wLamp({x, y + 5.4f, z}, {1.5f, 1.2f, .8f}, 18);
+      prop(PR_ROOF_POLE, {x, y, z});
     };
     if (b.n == 41) {  // north wing: concourse below, buses in the middle, parking on top
       Poly lo = wRect(x0, x1, zN0, 444.5f), up = wRect(x0, x1, zN0, zN1);
@@ -2775,7 +2763,7 @@
       for (float z : {463.f, 467.f}) m.cyl({184 + s * 3.4f, CURB + R1, z}, {184 + s * 3.4f, CURB + R1 + 2.4f, z}, .04f, .04f, 6);
       m.cyl({184 + s * 3.4f, CURB + R1 + 2.3f, 463}, {184 + s * 3.4f, CURB + R1 + 2.3f, 467}, .04f, .04f, 6);
     }
-    for (float s : {-1.f, 1.f}) sign({184 + s * 5.4f - 1, CURB + R1 + 1.1f, 463.4f}, {2, 0, 0}, {0, .97f, 0}, twWork[s > 0 ? 0 : 1], .03f, {1, 1, 1}, true);
+    for (float s : {-1.f, 1.f}) prop(PR_CLOSEDSIGN, {184 + s * 5.4f, CURB + R1, 463.4f}, 0);
     for (int i = 0; i < 5; i++)
       for (float s : {-1.f, 1.f}) prop(PR_CONE, {184 + s * (4.2f - i * .1f), CURB + R1, 474 + i * 3.f}, 0);
     m.st = S(0x5a5e60, M_METAL, .5f, 0, .4f);
@@ -2866,26 +2854,14 @@
     m.X = X;
   }
   void wTable(float x, float z, float y, int seed, bool open) {  // round table, three or four chairs, sometimes an umbrella
-    MB m = mb();
     Rng r(seed);
-    m.st = S(0x1f4a34, M_METAL, .5f, 0, .2f);
-    m.cyl({x, y + .70f, z}, {x, y + .73f, z}, .42f, .42f, 14);
-    m.cyl({x, y, z}, {x, y + .7f, z}, .03f, .03f, 6, false);
-    m.cyl({x, y, z}, {x, y + .03f, z}, .24f, .24f, 10);
-    solid(SOL_CYL, {x, 0, z}, {.42f, 0, .42f}, 0, y, y + .73f, y + .73f, SF_METAL, true);
+    prop(open ? PR_CAFE_UMBRELLA : PR_CAFE_TABLE, {x, y, z}, r.r(0, 6));
     int n = 3 + r.i(2);
     float a0 = r.r(0, 6);
     for (int i = 0; i < n; i++) {
       float a = a0 + TAU * i / n;
-      wChair(m, {x + cosf(a) * .82f, y, z + sinf(a) * .82f}, a + PI + r.r(-.4f, .4f));
+      prop(PR_CHAIR, {x + cosf(a) * .82f, y, z + sinf(a) * .82f}, a + PI / 2 + r.r(-.4f, .4f));
     }
-    if (!open) return;
-    static const unsigned c[] = {0x1f6a3a, 0xd8d0b8, 0xb8302a};
-    m.st = S(0xc8b894, M_WOOD, .6f);
-    m.cyl({x, y + .7f, z}, {x, y + 2.6f, z}, .025f, .025f, 6, false);
-    m.st = S(c[r.i(3)], M_CLOTH, .9f);
-    m.cyl({x, y + 2.15f, z}, {x, y + 2.6f, z}, 1.35f, .03f, 8, false);
-    m.cyl({x, y + 2.6f, z}, {x, y + 2.14f, z}, .02f, 1.33f, 8, false);
   }
   void wKiosk(float x, float z, float y, int k) {  // little pavilion with a copper roof
     MB m = mb();
@@ -3248,21 +3224,16 @@
         for (int t = 0; t < 8; t++) bad |= len(vec2{x - (X0 + 6 + t * 10), z - (north ? Z0 + 6 + q * 11 : Z1 - 6 - q * 11)}) < 1.9f;
       if (!bad) wTable(x, z, T, i * 7 + b.n, i % 4 == 0);
     }
-    for (int i = 0; i < 34; i++) wChair(m, {r.r(lx0 + 2, lx1 - 2), T + .05f, north ? r.r(lz0 + 2, zm) : r.r(zm, lz1 - 2)}, r.r(0, 6));
+    for (int i = 0; i < 34; i++) prop(PR_CHAIR, {r.r(lx0 + 2, lx1 - 2), T + .05f, north ? r.r(lz0 + 2, zm) : r.r(zm, lz1 - 2)}, r.r(0, 6));
     for (float z = lz0 + 8; z < lz1; z += 15)
       if ((z < zm) == north)
-        for (float x : {lx0 - 3, lx1 + 3}) bench(x, z, x < 670 ? -PI / 2 : PI / 2);
+        for (float x : {lx0 - 3, lx1 + 3}) prop(PR_BENCH, {x, T, z}, x < 670 ? -PI / 2 : PI / 2);
     ledge({lx0 - 9, T, zc + s * 14}, {lx0 - 7.8f, T + .42f, zc + s * 26}, gr, SF_CONCRETE, "Gravel Ledge", cap, false);
     wKiosk(X0 + 4.5f, zm + s * 16, T, north ? 0 : 1);
     wKiosk(X1 - 5, zm + s * (north ? 50 : 26), T, north ? 2 : 3);
     for (float x : {651.f, 693.f}) {
-      m.st = S(0x24302a, M_METAL, .5f, 0, .3f);
       float z = zc + s * 34;
-      m.cyl({x, T, z}, {x, T + 3.6f, z}, .08f, .05f, 8);
-      m.st = S(0xffe8b8, M_GLOW, .5f, .4f);
-      m.ball({x, T + 3.8f, z}, {.19f, .22f, .19f}, 10, 7);
-      solid(SOL_CYL, {x, 0, z}, {.1f, 0, .1f}, 0, T, T + 3.9f, T + 3.9f, SF_METAL, true);
-      wLamp({x, T + 3.4f, z + s * .6f}, {1.2f, 1, .65f}, 14);
+      prop(PR_LANTERN, {x, T, z});
     }
     if (!north) {
       wCarousel(700, 499, T);
@@ -3515,21 +3486,11 @@
     for (float x : {-420.f, -408.f, -396.f, -384.f, -372.f, -360.f, -348.f, -336.f, -324.f, -312.f, -300.f})
       jersey(x, 974.2f, 0, 5, 0xc8c2b4, ((int)x / 12) & 3);
     for (float s : {-1.f, 1.f}) {
-      sign({-283.5f, CURB + 1.4f, 961 + s * 7 + 1.2f}, {0, 0, -2.4f}, {0, 1.17f, 0}, twWork[s > 0 ? 0 : 1], .03f, {1, 1, 1}, true);
-      m.st = steel;
-      for (float z : {-1.f, 1.f}) m.cyl({-283.4f, CURB, 961 + s * 7 + z}, {-283.4f, CURB + 2.6f, 961 + s * 7 + z}, .04f, .04f, 6);
+      prop(PR_CLOSEDSIGN, {-283.5f, CURB, 961 + s * 7}, PI / 2);
       for (int i = 0; i < 4; i++) prop(PR_CONE, {-284.f - i * 3, CURB, 961 + s * 5.6f}, 0);
     }
-    dumpster(-292, 948, 0, 0x2a5a3a, 1);
-    wLamp({-306, 9, 967}, {3, 2.6f, 1.8f}, 30);
-    wLamp({-366, 9.5f, 967}, {3, 2.6f, 1.8f}, 30);
-    for (float x : {-306.f, -366.f}) {
-      m.st = S(0xf2c21a, M_METAL, .5f);
-      m.cyl({x, CURB, 971}, {x, CURB + 8, 971}, .09f, .07f, 8);
-      m.st = S(0xfff4d0, M_GLOW, .5f, .5f);
-      m.box({x, CURB + 8, 970.7f}, {.9f, .32f, .1f});
-      solid(SOL_CYL, {x, 0, 971}, {.15f, 0, .15f}, 0, 0, 8, 8, SF_METAL, true);
-    }
+    prop(PR_DUMPSTER, {-292, CURB, 948}, 0);
+    for (float x : {-306.f, -366.f}) prop(PR_FLOOD_POLE, {x, CURB, 971}, PI);
   }
   bool westNear(const Block &b) { return west(b, true); }
   bool westFar(const Block &b) { return west(b, false); }

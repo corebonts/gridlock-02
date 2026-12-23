@@ -1038,7 +1038,7 @@ struct Places {
         int n = k == PR_METER                                                        ? 3
                 : k == PR_PHONE                                                      ? 4
                 : k == PR_NEWSBOX || k == PR_NEWS2 || k == PR_NEWS3 || k == PR_NEWS4 ? 1
-                : k == PR_TOLLARM                                                    ? 2
+                : k == PR_TOLLARM || k == PR_GUMBALL                                 ? 2
                 : k == PR_HOTDOG || k == PR_CART                                     ? 3
                                                                                      : 0;
         for (int i = 0; i < n && coins.size() < 60; i++)

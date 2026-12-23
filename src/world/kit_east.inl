@@ -591,23 +591,14 @@
     }
     // Four-sided street clock, lantern post, bollards.
     void lantern(vec3 p, float h = 3.7f) {  // park lamp post: fluted iron with a glass bell
-      m.st = S(0x1f2a26, M_METAL, .5f, 0, .2f);
-      if (!nr) {
-        m.cyl(p, p + vec3{0, h - .5f, 0}, .09f, .06f, 3, false);
-        m.st = lit(0xffe6b8, .35f);
-        m.cyl(p + vec3{0, h - .5f, 0}, p + vec3{0, h, 0}, .13f, .19f, 4, false);
+      if (nr) {
+        k.prop(PR_LANTERN, p);
         return;
       }
-      const int sg = 8;
-      m.cyl(p, p + vec3{0, .55f, 0}, .19f, .12f, sg, false);
-      m.cyl(p + vec3{0, .55f, 0}, p + vec3{0, h - .65f, 0}, .065f, .05f, sg, false);
-      m.cyl(p + vec3{0, h - .65f, 0}, p + vec3{0, h - .5f, 0}, .06f, .15f, sg, false);
-      m.st = lit(0xffe6b8, .35f);
-      m.cyl(p + vec3{0, h - .5f, 0}, p + vec3{0, h - .08f, 0}, .13f, .19f, sg, false);
       m.st = S(0x1f2a26, M_METAL, .5f, 0, .2f);
-      m.cyl(p + vec3{0, h - .08f, 0}, p + vec3{0, h + .12f, 0}, .22f, .06f, sg);
-      k.solid(SOL_CYL, p, {.1f, 0, .1f}, 0, p.y - .3f, p.y + h, p.y + h, SF_METAL, true);
-      k.emit.push_back({5, p + vec3{0, h - .3f, 0}});
+      m.cyl(p, p + vec3{0, h - .5f, 0}, .09f, .06f, 3, false);
+      m.st = lit(0xffe6b8, .35f);
+      m.cyl(p + vec3{0, h - .5f, 0}, p + vec3{0, h, 0}, .13f, .19f, 4, false);
     }
     // Basin of water with a rim that grinds. Water is solid: it is ankle deep.
     void pool(vec3 lo, vec3 hi, const char *name, unsigned c = 0x6a6560, float rim = .45f) {
@@ -1075,33 +1066,19 @@
     }
     void umbrella(vec3 p, unsigned c, float r = 1.3f) {
       if (!nr) return;
-      m.st = S(0xd8d4c8, M_METAL, .4f, 0, .5f);
-      m.cyl(p, p + vec3{0, 2.5f, 0}, .03f, .03f, 6, false);
-      for (int i = 0; i < 8; i++) {
-        float a = TAU * i / 8, b = TAU * (i + 1) / 8;
-        vec3 A = p + vec3{cosf(a) * r, 2.05f, sinf(a) * r}, B = p + vec3{cosf(b) * r, 2.05f, sinf(b) * r}, t = p + vec3{0, 2.55f, 0};
-        m.st = S(i & 1 ? 0xeee8d8 : c, M_CLOTH, .9f);
-        vec3 n = norm(cross(B - A, t - A));
-        uint32_t k0 = m.vert(A, n, {0, 0});
-        m.vert(B, n, {1, 0});
-        m.vert(t, n, {.5f, 1});
-        m.tri(k0, k0 + 1, k0 + 2);
-        m.quad(A - vec3{0, .18f, 0}, B - vec3{0, .18f, 0}, B, A);
-      }
-      m.st = S(0xe8e4d8, M_PLAIN, .4f);
-      m.cyl(p + vec3{0, .72f, 0}, p + vec3{0, .76f, 0}, .5f, .5f, 14);
-      k.solid(SOL_CYL, p, {.45f, 0, .45f}, 0, p.y, p.y + .76f, p.y + .76f, SF_METAL, true);
+      (void)c;
+      (void)r;
+      k.prop(PR_CAFE_UMBRELLA, p, p.x);
       for (int i = 0; i < 3; i++) {
         float a = i * 2.1f + p.x;
-        vec3 q = p + vec3{cosf(a) * .85f, 0, sinf(a) * .85f};
-        m.st = iron();
-        m.box(q + vec3{0, .45f, 0}, {.2f, .02f, .2f});
-        m.box(q + vec3{cosf(a) * .19f, .68f, sinf(a) * .19f}, {.03f, .22f, .16f});
-        for (float e : {-.17f, .17f})
-          for (float g : {-.17f, .17f}) m.box(q + vec3{e, .22f, g}, {.012f, .22f, .012f}, 12);
+        k.prop(PR_CHAIR, p + vec3{cosf(a) * .85f, 0, sinf(a) * .85f}, a + PI / 2);
       }
     }
     void railings(vec3 a, vec3 b, float h, Finish f, bool solid = true) {  // iron fence of spear-headed bars
+      if (nr && solid) {
+        k.tileRun(h > 1.7f ? PR_IRON_FENCE_HI : PR_IRON_FENCE, a, b, 3.0f);
+        return;
+      }
       vec3 d = b - a;
       float L = len(d);
       d = d / L;
@@ -1128,7 +1105,6 @@
         m.box(p + u * (h * .53f), {.035f, h * .53f, .035f}, 4);
         m.ball(p + u * (h * 1.08f), {.06f, .07f, .06f}, 6, 4);
       }
-      if (solid) k.solid(SOL_BOX, (a + b) * .5f, {L * .5f, 0, .06f}, atan2f(d.z, d.x), a.y - .1f, a.y + h, a.y + h, SF_METAL, true);
     }
 
     // ---- Meridian Center: three blocks of limestone slabs round a sunken rink ----
@@ -2236,13 +2212,7 @@
       for (float e : {-2.9f, -1.0f}) k.prop(PR_SAWHORSE, P(13.4f, e, 0), yaw + PI / 2);
       k.prop(PR_SAWHORSE, P(16.8f, 3.3f, 0), yaw + .12f);
       for (float e : {-3.3f, -1.6f, 3.45f}) k.prop(PR_CONE, P(12, e, 0));
-      {
-        MB w = fr({P(12.6f, -3.1f, 0).x, P(12.6f, -3.1f, 0).z}, {P(12.6f, -.1f, 0).x, P(12.6f, -.1f, 0).z}, DK);
-        decal(w, {2.9f, 1, -.05f}, {-2.9f, 0, 0}, {0, .88f, 0}, tClosed);
-        w.st = iron();
-        for (float x : {.2f, 2.6f}) w.bbox({x, 0, -.04f}, {x + .06f, 1.9f, .02f});
-        decal(w, {0, 1, .03f}, {2.9f, 0, 0}, {0, .88f, 0}, tClosed);
-      }
+      k.prop(PR_CLOSEDSIGN, P(12.6f, -1.6f, 0), yaw + PI / 2);
     }
     void slabTower(Finish st, Finish dk) {
       // the ramps climb from 44th Street on both sides and leave over 43rd
@@ -4486,20 +4456,13 @@
       for (vec2 q : {vec2{0, 0}, vec2{a0, 18}, vec2{a1, 18}, vec2{-PI / 2, 25.4f}}) m.box(P(q.x, q.y) + vec3{0, .03f, 0}, {.22f, .04f, .22f});
       for (int i = 0; i < 5; i++) {
         float a = PI / 2 + (i - 2.5f) * .42f, b = a + .42f;
-        vec3 p = P(a, 7), q = P(b, 7), u{0, 4.6f, 0};
-        m.st = iron();
-        m.cyl(p, p + u, .05f, .05f, 6);
-        m.st = S(0x9aa0a0, M_FENCE);
-        m.quadUV(p, q, q + u, p + u, {0, 0, len(q - p), 4.6f});
-        k.solid(SOL_BOX, (p + q) * .5f, {len(q - p) * .5f, 0, .05f}, atan2f(q.z - p.z, q.x - p.x), p.y - .4f, p.y + 4.6f, p.y + 4.6f, SF_METAL, true);
+        vec3 p = P(a, 7), q = P(b, 7);
+        k.prop(PR_BACKSTOP, (p + q) * .5f, atan2f(q.z - p.z, q.x - p.x));
       }
-      for (float e : {-1.f, 1.f})
-        for (int i = 0; i < 3; i++) {
-          vec3 c = on(h.x + e * 13, h.y + 7);
-          box({c.x - 4, c.y + i * .42f, c.z + i * .7f}, {c.x + 4, c.y + .42f + i * .42f, c.z + .55f + i * .7f}, S(0x9aa4a8, M_METAL, .5f, 0, .4f), SF_METAL,
-              true);
-          k.rail({{c.x - 4, c.y + .42f + i * .42f, c.z + i * .7f}, {c.x + 4, c.y + .42f + i * .42f, c.z + i * .7f}}, SF_METAL, "Bleachers");
-        }
+      for (float e : {-1.f, 1.f}) {
+        vec3 c = on(h.x + e * 13, h.y + 7);
+        k.prop(PR_BLEACHER, c + vec3{0, 0, .975f}, 0);
+      }
     }
 
     // ---- the edge: roads, sidewalk, boundary wall, and what faces the park across the avenues ----
@@ -4720,15 +4683,7 @@
       if (nr) {
         static const vec2 mb[] = {{301, -929.5f}, {620.4f, -929}, {444.6f, -929}, {771, -967}, {281, -1184.4f}, {773, -1154.6f}};
         for (vec2 q : mb)
-          if (in(q.x, q.y)) {
-            vec3 p = on(q.x + 3, q.y);
-            MB w = fr({q.x, q.y}, {q.x + 4, q.y}, gy(q.x, q.y));
-            w.st = S(0x2f4034, M_METAL, .5f);
-            for (float x : {.1f, 3.3f}) w.cyl({x, 0, -.06f}, {x, 2.7f, -.06f}, .06f, .06f, 8);
-            w.bbox({0, .8f, -.12f}, {3.4f, 2.7f, -.02f});
-            decal(w, {.1f, .85f, 0}, {3.2f, 0, 0}, {0, 1.8f, 0}, tLobby);
-            k.solid(SOL_BOX, p - vec3{1.3f, 0, .06f}, {1.7f, 0, .1f}, 0, p.y - .5f, p.y + 2.7f, p.y + 2.7f, SF_METAL, true);
-          }  // map boards at the gates
+          if (in(q.x, q.y)) k.prop(PR_MAPBOARD, on(q.x + 1.7f, q.y), 0);  // map boards at the gates
         if (in(395, -1080))
           for (int i = 0; i < 9; i++) {
             Rng r(i + 60);
@@ -4827,3 +4782,19 @@
     return b.special != BK_CITY && (westNear(b) || eastNear(b));
   }
   bool specialFar(const Block &b) { return b.special != BK_CITY && (westFar(b) || eastFar(b)); }
+  void closedSignProp() {
+    MB m = mb();
+    m.st = S(0x28302e, M_METAL, .5f, 0, .3f);
+    for (float x : {-1.2f, 1.2f}) m.bbox({x - .03f, 0, -.03f}, {x + .03f, 2.0f, .03f}, 4);
+    decal(m, {1.45f, 1.0f, -.035f}, {-2.9f, 0, 0}, {0, .88f, 0}, East::tClosed);
+    decal(m, {-1.45f, 1.0f, .035f}, {2.9f, 0, 0}, {0, .88f, 0}, East::tClosed);
+    solid(SOL_BOX, {0, 0, 0}, {1.45f, 0, .08f}, 0, 0, 2.0f, 2.0f, SF_METAL, true);
+  }
+  void mapBoardProp() {
+    MB m = mb();
+    m.st = S(0x2f4034, M_METAL, .5f);
+    for (float x : {-1.6f, 1.6f}) m.cyl({x, 0, 0}, {x, 2.7f, 0}, .06f, .06f, 8);
+    m.bbox({-1.7f, .8f, -.06f}, {1.7f, 2.7f, .04f});
+    decal(m, {-1.6f, .85f, .05f}, {3.2f, 0, 0}, {0, 1.8f, 0}, East::tLobby);
+    solid(SOL_BOX, {0, 0, 0}, {1.7f, 0, .1f}, 0, 0, 2.7f, 2.7f, SF_METAL, true);
+  }

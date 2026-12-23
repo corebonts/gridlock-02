@@ -87,7 +87,7 @@
       const bool tree = q.kind >= PR_TREE_A && q.kind <= PR_TREE_C, tall = tree || q.kind == PR_LAMP;
       bool bad = false;
       float u, v, y = terrainY(q.p.x, q.p.z);
-      if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {
+      if (!PROPS[q.kind].noSettle) {
         for (const Solid &s : sol) {
           if (!s.local(q.p.x, q.p.z, u, v)) continue;
           float t = s.top(u);
@@ -164,12 +164,24 @@
 
   // A fixture that can be hit: drawn as an instance of its prototype. y is the ground it stands on.
   void prop(int kind, vec3 p, float yaw = 0) {
-    if (underDeck(p, PROPS[kind].h)) return;
+    if (!PROPS[kind].noSettle && underDeck(p, PROPS[kind].h)) return;
     Prop q;
     q.kind = kind;
     q.p = p;
     q.yaw = yaw;
     props.push_back(q);
+  }
+  // Tiles modular prop panels along (a -> b) with spacing step; panels face along (b - a) + yawOff.
+  void tileRun(int kind, vec3 a, vec3 b, float step, float yawOff = 0) {
+    vec3 d = b - a;
+    float L = len(flat(d));
+    if (L < .35f) return;
+    float yaw = atan2f(d.z, d.x) + yawOff;
+    int n = std::max(1, (int)ceilf(L / step - .05f));
+    for (int i = 0; i < n; i++) {
+      float t = (n == 1 || L < step) ? .5f : lerp((step * .5f) / L, 1.f - (step * .5f) / L, (float)i / (n - 1));
+      prop(kind, lerp(a, b, clampf(t, 0, 1)), yaw);
+    }
   }
 
   // ---- street furniture (local frame: +x forward, +z right, y up) ----
@@ -1234,23 +1246,285 @@
     vec3 f = yawDir(yaw), r{-f.z, 0, f.x}, c = vec3{x, by + h + .02f, z} + f * L;
     rail({c - r * w, c + r * w}, SF_METAL, name);
   }
-  void fence(vec3 a, vec3 b, float h) {
+  void fenceBay(float L, float h, bool withRail) {
     MB m = mb();
-    vec3 d = b - a;
-    float L = len(d);
-    d = norm(d);
+    float hl = L * .5f;
     m.st = S(0x9aa0a2, M_METAL, .4f, 0, .8f);
-    int n = std::max(1, (int)(L / 3));
-    for (int i = 0; i <= n; i++) {
-      vec3 p = lerp(a, b, (float)i / n);
-      m.cyl(p, p + vec3{0, h, 0}, .035f, .035f, 8);
-    }
-    m.cyl(a + vec3{0, h, 0}, b + vec3{0, h, 0}, .025f, .025f, 6, false);
-    m.cyl(a + vec3{0, .05f, 0}, b + vec3{0, .05f, 0}, .015f, .015f, 5, false);
+    for (float x : {-hl, hl}) m.cyl({x, 0, 0}, {x, h, 0}, .035f, .035f, 8);
+    m.cyl({-hl, h, 0}, {hl, h, 0}, .025f, .025f, 6, false);
+    m.cyl({-hl, .05f, 0}, {hl, .05f, 0}, .015f, .015f, 5, false);
     m.st = S(0xa8aeb0, M_FENCE);
-    m.quadUV(a, b, b + vec3{0, h, 0}, a + vec3{0, h, 0}, {0, 0, L, h});
-    float yaw = atan2f(d.z, d.x);
-    solid(SOL_BOX, (a + b) * .5f, {L * .5f, 0, .05f}, yaw, 0, a.y + h, a.y + h, SF_METAL, true);
+    m.quadUV({-hl, 0, 0}, {hl, 0, 0}, {hl, h, 0}, {-hl, h, 0}, {0, 0, L, h});
+    solid(SOL_BOX, {0, 0, 0}, {hl, 0, .05f}, 0, 0, h, h, SF_METAL, true);
+    if (withRail) rail({{-hl, h + .03f, 0}, {hl, h + .03f, 0}}, SF_METAL, "Chain-link Fence");
+  }
+  void fence(vec3 a, vec3 b, float h) {
+    int k = h <= 1.5f ? PR_FENCE_LO : h <= 2.7f ? PR_FENCE_MD : h <= 3.8f ? PR_FENCE_HI : PR_BACKSTOP;
+    tileRun(k, a, b, 3.0f);
+  }
+  void picketBay() {
+    MB m = mb();
+    m.st = S(0xf0ece2, M_PLAIN, .7f);
+    m.bbox({-1.0f, .25f, -.04f}, {1.0f, .33f, 0});
+    m.bbox({-1.0f, .68f, -.04f}, {1.0f, .76f, 0});
+    for (float x = -.96f; x < .96f; x += .19f) m.bbox({x, .05f, 0}, {x + .11f, .95f, .03f}, 4);
+    solid(SOL_BOX, {0, 0, 0}, {1.0f, 0, .05f}, 0, 0, .95f, .95f, SF_WOOD, true);
+    rail({{-1.0f, .96f, 0}, {1.0f, .96f, 0}}, SF_WOOD, "Picket Fence");
+  }
+  void woodFenceBay() {
+    MB m = mb();
+    m.st = S(0x6a5a46, M_WOOD, .9f);
+    m.bbox({-1.5f, 0, -.03f}, {1.5f, 1.9f, .03f}, 4);
+    m.st = S(0x524436, M_WOOD, .9f);
+    for (float x : {-1.46f, 0.f, 1.46f}) m.bbox({x - .04f, 0, -.05f}, {x + .04f, 1.92f, .05f}, 4);
+    solid(SOL_BOX, {0, 0, 0}, {1.5f, 0, .05f}, 0, 0, 1.9f, 1.9f, SF_WOOD, true);
+  }
+  void hoardingBay() {
+    MB m = mb();
+    m.st = S(0x2f5a8a, M_PLY, .85f);
+    m.bbox({-1.5f, 0, -.04f}, {1.5f, 2.5f, .02f}, 4);
+    m.st = S(0x234266, M_WOOD, .9f);
+    for (float x : {-1.46f, 1.46f}) m.bbox({x - .04f, 0, -.06f}, {x + .04f, 2.52f, .04f}, 4);
+    decal(m, {-1.3f, .8f, .025f}, {2.6f, 0, 0}, {0, .62f, 0}, tShed);
+    solid(SOL_BOX, {0, 0, 0}, {1.5f, 0, .06f}, 0, 0, 2.5f, 2.5f, SF_WOOD, true);
+  }
+  void ironFenceBay(float h) {
+    MB m = mb();
+    m.st = S(0x1f2424, M_METAL, .45f, 0, .35f);
+    for (float y : {.12f, h - .18f}) m.bbox({-1.5f, y - .025f, -.025f}, {1.5f, y + .025f, .025f});
+    for (float x = -1.42f; x <= 1.43f; x += .17f) m.bbox({x - .014f, .05f, -.014f}, {x + .014f, h, .014f}, 4);
+    for (float x : {-1.5f, 1.5f}) {
+      m.bbox({x - .038f, 0, -.038f}, {x + .038f, h + .08f, .038f}, 4);
+      m.ball({x, h + .12f, 0}, {.05f, .05f, .05f}, 6, 4);
+    }
+    solid(SOL_BOX, {0, 0, 0}, {1.5f, 0, .06f}, 0, 0, h, h, SF_METAL, true);
+  }
+  void stoopRailProp() {
+    MB m = mb();
+    m.st = S(0x1d2322, M_METAL, .6f);
+    for (int i = 0; i < 12; i++) m.cyl({-1.225f + i * .22f, 0, .45f}, {-1.225f + i * .22f, .95f, .45f}, .012f, .012f, 5, false);
+    for (float y : {.12f, .9f}) m.bbox({-1.275f, y, .435f}, {1.275f, y + .03f, .465f});
+    for (float q : {-1.275f, 1.275f}) {
+      m.bbox({q - .02f, 0, .43f}, {q + .02f, 1.0f, .47f});
+      for (float y : {.12f, .9f}) m.bbox({q - .015f, y, -.45f}, {q + .015f, y + .03f, .45f});
+      for (int i = 1; i < 5; i++) m.cyl({q, 0, -.45f + i * .18f}, {q, .95f, -.45f + i * .18f}, .012f, .012f, 5, false);
+    }
+    m.st = S(0x6a6a62, M_PLAIN, .8f);
+    for (int i = 0; i < 3; i++) {
+      m.cyl({-.875f + i * .62f, 0, 0}, {-.875f + i * .62f, .66f, 0}, .21f, .24f, 14);
+      m.cyl({-.875f + i * .62f, .66f, 0}, {-.875f + i * .62f, .72f, 0}, .26f, .20f, 14);
+    }
+    solid(SOL_BOX, {0, 0, 0}, {1.29f, 0, .46f}, 0, 0, .95f, .95f, SF_METAL, true);
+  }
+  void riverRailBay() {
+    MB m = mb();
+    m.st = S(0x3c4a4a, M_METAL, .5f, 0, .4f);
+    for (float y : {.40f, .72f}) m.bbox({-1.25f, y - .022f, -.022f}, {1.25f, y + .022f, .022f});
+    for (float x : {-1.25f, 1.25f}) m.bbox({x - .04f, 0, -.04f}, {x + .04f, 1.0f, .04f}, 4);
+    m.st = S(0xb8bcc0, M_METAL, .3f, 0, .8f);
+    m.bbox({-1.25f, .99f, -.045f}, {1.25f, 1.06f, .045f});
+    solid(SOL_BOX, {0, 0, 0}, {1.25f, 0, .05f}, 0, 0, 1.06f, 1.06f, SF_METAL, true);
+    rail({{-1.25f, 1.07f, 0}, {1.25f, 1.07f, 0}}, SF_METAL, "River Railing");
+  }
+  void cliffRailBay() {
+    MB m = mb();
+    m.st = S(0x2c3a34, M_METAL, .5f, 0, .3f);
+    m.bbox({-1.25f, 1.02f, -.04f}, {1.25f, 1.08f, .04f});
+    m.bbox({-1.25f, .225f, -.025f}, {1.25f, .275f, .025f});
+    for (int k = 0; k <= 6; k++) m.box({lerp(-1.25f, 1.25f, k / 6.f), .54f, 0}, {.018f, .52f, .018f}, 12);
+    solid(SOL_BOX, {0, 0, 0}, {1.25f, 0, .06f}, 0, 0, 1.06f, 1.06f, SF_METAL, true);
+    rail({{-1.25f, 1.09f, 0}, {1.25f, 1.09f, 0}}, SF_METAL, "Palisade Railing");
+  }
+  void timberRailBay() {
+    MB m = mb();
+    m.st = S(0x6a5238, M_WOOD, .85f);
+    m.bbox({-1.3f, 0, -.1f}, {1.3f, .36f, .1f}, 4);
+    m.st = S(0x7a6248, M_WOOD, .8f);
+    m.bbox({-1.3f, .36f, -.11f}, {1.3f, .42f, .11f});
+    solid(SOL_BOX, {0, 0, 0}, {1.3f, 0, .11f}, 0, 0, .42f, .42f, SF_WOOD, true);
+    rail({{-1.3f, .43f, 0}, {1.3f, .43f, 0}}, SF_WOOD, "Dead End Timber");
+  }
+  void bollardProp(float r, float h, unsigned col) {
+    MB m = mb();
+    m.st = S(col, M_PLAIN, .4f);
+    m.cyl({0, 0, 0}, {0, h, 0}, r, r, 10);
+    m.ball({0, h, 0}, {r, r * .6f, r}, 10, 5);
+    solid(SOL_CYL, {0, 0, 0}, {r + .01f, 0, r + .01f}, 0, 0, h, h, SF_METAL, true);
+  }
+  void lanternProp() {
+    MB m = mb();
+    m.st = S(0x1f2a26, M_METAL, .45f, 0, .35f);
+    m.cyl({0, 0, 0}, {0, .55f, 0}, .19f, .12f, 8);
+    m.cyl({0, .55f, 0}, {0, 3.05f, 0}, .065f, .05f, 8);
+    m.cyl({0, 3.05f, 0}, {0, 3.22f, 0}, .06f, .15f, 8);
+    m.st = S(0xffe6b8, M_GLOW, .2f, .35f);
+    m.cyl({0, 3.22f, 0}, {0, 3.60f, 0}, .13f, .19f, 8);
+    m.st = S(0x1f2a26, M_METAL, .45f, 0, .35f);
+    m.cyl({0, 3.60f, 0}, {0, 3.82f, 0}, .22f, .06f, 8);
+    solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, 0, 3.7f, 3.7f, SF_METAL, true);
+  }
+  void roofPoleProp() {
+    MB m = mb();
+    m.st = S(0x5a5e60, M_METAL, .45f, 0, .5f);
+    m.cyl({0, 0, 0}, {0, 6, 0}, .09f, .06f, 8, false);
+    m.box({0, 6.02f, 0}, {.7f, .05f, .16f});
+    m.st = S(0xfff0cc, M_GLOW, .2f, .9f);
+    m.box({0, 5.95f, 0}, {.6f, .02f, .12f});
+    solid(SOL_CYL, {0, 0, 0}, {.12f, 0, .12f}, 0, 0, 6, 6, SF_METAL, true);
+  }
+  void floodPoleProp() {
+    MB m = mb();
+    m.st = S(0xf2c21a, M_METAL, .45f, 0, .3f);
+    m.cyl({0, 0, 0}, {0, 8, 0}, .09f, .07f, 8, false);
+    m.box({0, 8.1f, 0}, {.92f, .34f, .12f});
+    m.st = S(0xfff6dc, M_GLOW, .15f, 1.0f);
+    m.box({0, 8.1f, .11f}, {.82f, .26f, .02f});
+    solid(SOL_CYL, {0, 0, 0}, {.15f, 0, .15f}, 0, 0, 8, 8, SF_METAL, true);
+  }
+  void precinctLampProp() {
+    MB m = mb();
+    m.st = S(0x283230, M_METAL, .45f, 0, .4f);
+    m.cyl({0, 0, 0}, {0, .4f, 0}, .16f, .12f, 8);
+    m.cyl({0, .4f, 0}, {0, 2.65f, 0}, .10f, .07f, 8);
+    m.st = S(0x52e0b8, M_GLOW, .2f, .85f);
+    m.ball({0, 2.86f, 0}, {.24f, .24f, .24f}, 10, 7);
+    solid(SOL_CYL, {0, 0, 0}, {.16f, 0, .16f}, 0, 0, 3.0f, 3.0f, SF_METAL, true);
+  }
+  void boxPlanterProp() {
+    MB m = mb();
+    m.st = S(0x8a7a68, M_STONE, .85f);
+    m.bbox({-.3f, 0, -.3f}, {.3f, .6f, .3f}, 4);
+    m.st = S(0x3a2e22, M_STONE, .95f);
+    m.bbox({-.26f, .55f, -.26f}, {.26f, .61f, .26f});
+    Rng r(41);
+    m.st = S(0x3b6a38, M_LEAF, .8f);
+    for (int i = 0; i < 24; i++) {
+      float a = r.r(0, TAU), rr = r.r(.05f, .28f), y = r.r(.62f, 1.22f);
+      m.ball({cosf(a) * rr, y, sinf(a) * rr}, {.14f, .12f, .14f}, 5, 4);
+    }
+    solidBox({-.3f, 0, -.3f}, {.3f, .6f, .3f}, SF_CONCRETE, true);
+  }
+  void parkSignProp() {
+    MB m = mb();
+    m.st = S(0x4a5250, M_METAL, .5f, 0, .5f);
+    m.cyl({0, 0, 0}, {0, 7.2f, 0}, .09f, .08f, 8);
+    m.st = S(0x24282a, M_METAL, .45f);
+    m.bbox({-.09f, 2.8f, -.55f}, {.09f, 6.8f, .55f});
+    decal(m, {.095f, 2.85f, .52f}, {0, 0, -1.04f}, {0, 3.9f, 0}, tPark, .45f);
+    decal(m, {-.095f, 2.85f, -.52f}, {0, 0, 1.04f}, {0, 3.9f, 0}, tPark, .45f);
+    solid(SOL_CYL, {0, 0, 0}, {.12f, 0, .12f}, 0, 0, 7.0f, 7.0f, SF_METAL, true);
+  }
+  void parkBoothProp() {
+    MB m = mb();
+    m.st = S(0xe0c020, M_PLAIN, .5f);
+    m.bbox({-.8f, 0, -.8f}, {.8f, 2.5f, .8f}, 4);
+    m.st = S(0x20262c, M_PLAIN, .15f);
+    m.bbox({-.82f, 1.0f, -.6f}, {.82f, 2.15f, .6f});
+    m.bbox({-.6f, 1.0f, -.82f}, {.6f, 2.15f, .82f});
+    m.st = S(0x2a2e30, M_METAL, .4f);
+    m.bbox({-1.0f, 2.5f, -1.0f}, {1.0f, 2.62f, 1.0f});
+    decal(m, {-.95f, 2.65f, .92f}, {1.9f, 0, 0}, {0, .97f, 0}, tRates);
+    solidBox({-.8f, 0, -.8f}, {.8f, 2.5f, .8f}, SF_METAL, true);
+  }
+  void chairProp() {
+    MB m = mb();
+    m.st = S(0x1f4a34, M_METAL, .45f, 0, .35f);
+    for (int i = 0; i < 4; i++) m.box({0, .44f, -.14f + i * .095f}, {.21f, .012f, .032f});
+    for (int i = 0; i < 2; i++) m.box({0, .68f + i * .13f, -.18f}, {.21f, .04f, .012f});
+    for (float s : {-.19f, .19f}) {
+      m.cyl({s, 0, .16f}, {s, .44f, -.16f}, .012f, .012f, 5, false);
+      m.cyl({s, 0, -.16f}, {s, .88f, -.18f}, .012f, .012f, 5, false);
+    }
+    solid(SOL_BOX, {0, 0, 0}, {.24f, 0, .22f}, 0, 0, .88f, .88f, SF_METAL, true);
+  }
+  void cafeTableProp(bool umb) {
+    MB m = mb();
+    m.st = S(0x1f4a34, M_METAL, .45f, 0, .35f);
+    m.cyl({0, 0, 0}, {0, .025f, 0}, .24f, .24f, 10);
+    m.cyl({0, .025f, 0}, {0, .71f, 0}, .03f, .03f, 8, false);
+    m.cyl({0, .71f, 0}, {0, .74f, 0}, .44f, .44f, 14);
+    if (umb) {
+      m.st = S(0x6e5032, M_WOOD, .8f);
+      m.cyl({0, .74f, 0}, {0, 2.58f, 0}, .025f, .025f, 6, false);
+      m.st = S(0x286246, M_CLOTH, .85f);
+      m.cyl({0, 2.12f, 0}, {0, 2.58f, 0}, 1.32f, .05f, 8);
+    }
+    solid(SOL_CYL, {0, 0, 0}, {.44f, 0, .44f}, 0, 0, .74f, .74f, SF_METAL, true);
+  }
+  void cratesProp() {
+    MB m = mb();
+    crate(m, {-.2f, 0, -.05f}, .1f, 0x1f5fae, 2);
+    crate(m, {-.18f, .285f, -.03f}, -.15f, 0xd8301f);
+    crate(m, {.22f, 0, 0}, .4f, 0xf2c21a);
+    solidBox({-.42f, 0, -.25f}, {.44f, .60f, .22f}, SF_WOOD, true);
+  }
+  void hoopProp() {
+    MB m = mb();
+    m.st = S(0x3a4246, M_METAL, .5f);
+    m.cyl({0, 0, 0}, {0, 3.2f, 0}, .07f, .07f, 10);
+    m.cyl({0, 3.2f, 0}, {.9f, 3.4f, 0}, .05f, .05f, 8);
+    m.st = S(0xeceae4, M_PLAIN, .5f);
+    m.box({.95f, 3.5f, 0}, {.03f, .53f, .9f});
+    m.st = S(0xd8481f, M_METAL, .5f);
+    m.box({.985f, 3.3f, 0}, {.006f, .23f, .3f});
+    for (int i = 0; i < 16; i++) {
+      float a = TAU * i / 16, b = TAU * (i + 1) / 16;
+      m.cyl({1.25f + cosf(a) * .23f, 3.05f, sinf(a) * .23f}, {1.25f + cosf(b) * .23f, 3.05f, sinf(b) * .23f}, .01f, .01f, 5, false);
+      m.st = S(0xd8d8d0, M_CLOTH);
+      m.cyl({1.25f + cosf(a) * .23f, 3.05f, sinf(a) * .23f}, {1.25f + cosf(b) * .14f, 2.65f, sinf(b) * .14f}, .005f, .005f, 4, false);
+      m.st = S(0xd8481f, M_METAL, .5f);
+    }
+    solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, 0, 3.2f, 3.2f, SF_METAL, true);
+  }
+  void bleacherProp() {
+    MB m = mb();
+    m.st = S(0x9aa4a8, M_METAL, .45f, 0, .6f);
+    for (int i = 0; i < 3; i++) {
+      float y = (i + 1) * .42f, z = (i - 1) * .7f;
+      m.bbox({-4.f, y - .42f, z - .275f}, {4.f, y, z + .275f}, 4);
+      solidBox({-4.f, y - .42f, z - .275f}, {4.f, y, z + .275f}, SF_METAL, true);
+      rail({{-4.f, y + .01f, z - .275f}, {4.f, y + .01f, z - .275f}}, SF_METAL, "Bleachers");
+    }
+  }
+  void binocularsProp() {
+    MB m = mb();
+    m.st = S(0x3a6a8a, M_METAL, .4f, 0, .5f);
+    m.cyl({0, 0, 0}, {0, .06f, 0}, .22f, .20f, 10);
+    m.cyl({0, .06f, 0}, {0, 1.15f, 0}, .07f, .06f, 8);
+    m.cyl({0, 1.15f, 0}, {0, 1.38f, 0}, .09f, .08f, 8);
+    m.box({.06f, 1.42f, 0}, {.22f, .09f, .14f});
+    for (float s : {-.06f, .06f}) m.cyl({-.08f, 1.42f, s}, {.32f, 1.42f, s}, .045f, .055f, 8);
+    solid(SOL_CYL, {0, 0, 0}, {.2f, 0, .2f}, 0, 0, 1.55f, 1.55f, SF_METAL, true);
+  }
+  void crashBarrelProp() {
+    MB m = mb();
+    m.st = S(0xf2b01a, M_PLAIN, .55f);
+    m.cyl({0, 0, 0}, {0, .96f, 0}, .34f, .32f, 12);
+    m.st = S(0x181818, M_RUBBER, .8f);
+    m.cyl({0, .96f, 0}, {0, 1.02f, 0}, .33f, .33f, 12);
+    solid(SOL_CYL, {0, 0, 0}, {.34f, 0, .34f}, 0, 0, 1.02f, 1.02f, SF_METAL, true);
+  }
+  void tireWallProp() {
+    MB m = mb();
+    m.st = S(0x1b1d1f, M_RUBBER, .9f);
+    for (int i = 0; i < 5; i++)
+      for (int j = 0; j < 2; j++) {
+        float x = (i - 2) * .66f, y = j * .255f;
+        m.cyl({x, y, 0}, {x, y + .24f, 0}, .33f, .33f, 12);
+      }
+    solid(SOL_BOX, {0, 0, 0}, {1.65f, 0, .34f}, 0, 0, .51f, .51f, SF_DIRT, true);
+  }
+  void gasPumpProp() {
+    MB m = mb();
+    m.st = S(0xd03020, M_CARPAINT, .35f);
+    m.bbox({-.42f, 0, -.26f}, {.42f, 1.42f, .26f}, 4);
+    m.st = S(0xf0eee8, M_PLAIN, .5f);
+    m.bbox({-.46f, 1.42f, -.30f}, {.46f, 1.82f, .30f});
+    m.st = S(0x88f0a0, M_GLOW, .2f, .7f);
+    for (float s : {-.27f, .27f}) m.box({0, 1.15f, s}, {.28f, .14f, .01f});
+    m.st = S(0x181818, M_RUBBER, .85f);
+    m.cyl({.44f, 1.25f, 0}, {.48f, .45f, 0}, .025f, .025f, 6, false);
+    solidBox({-.42f, 0, -.26f}, {.42f, 1.85f, .26f}, SF_METAL, true);
   }
   void busShelter(float x, float z, float yaw) {
     MB m = mb();
@@ -3731,21 +4005,8 @@
         rail({{a.x, o.y + yb + .01f, a.z}, {b2.x, o.y + ya + .01f, b2.z}}, SF_CONCRETE, "Stoop Ledge");
       }
     }
-    // cellar rail and house number
-    m.st = S(0x1d2322, M_METAL, .6f);
-    for (int i = 0; i < 12; i++) m.cyl({wx + .5f + i * .22f, 0, .9f}, {wx + .5f + i * .22f, .95f, .9f}, .012f, .012f, 5, false);
-    for (float y : {.12f, .9f}) m.bbox({wx + .45f, y, .885f}, {wx + 3.0f, y + .03f, .915f});
-    for (float q : {wx + .45f, wx + 3.0f}) {
-      m.bbox({q - .02f, 0, .88f}, {q + .02f, 1.0f, .92f});
-      for (float y : {.12f, .9f}) m.bbox({q - .015f, y, 0}, {q + .015f, y + .03f, .9f});
-      for (int i = 1; i < 5; i++) m.cyl({q, 0, i * .18f}, {q, .95f, i * .18f}, .012f, .012f, 5, false);
-    }
-    solid(SOL_BOX, wp(wx + 1.72f, .45f), {1.29f, 0, .46f}, atan2f(R_.z, R_.x), 0, o.y + .95f, o.y + .95f, SF_METAL, true);
-    m.st = S(0x6a6a62, M_PLAIN, .8f);
-    for (int i = 0; i < 3; i++) {
-      m.cyl({wx + .85f + i * .62f, 0, .45f}, {wx + .85f + i * .62f, .66f, .45f}, .21f, .24f, 14);
-      m.cyl({wx + .85f + i * .62f, .66f, .45f}, {wx + .85f + i * .62f, .72f, .45f}, .26f, .20f, 14);
-    }
+    // cellar rail and 3 garbage cans (destructible prop)
+    prop(PR_STOOP_RAIL, wp(wx + 1.725f, .45f), atan2f(R_.z, R_.x));
   }
   // One mid-block building. o = bottom-left corner of the facade as seen from the street. A shop index of -1 is a stoop.
   // skip: side walls left open for a detailed party wall, 1 = local x 0, 2 = local x w.
@@ -4155,9 +4416,9 @@
     put(PR_BENCH, -4.2f, 19.5f, -PI / 2);
     put(PR_BENCH, -29.3f, 37, PI / 2, 1.4f);
     put(PR_BENCH, -7.6f, 36.4f, -PI / 2, 1.4f);
-    picnic(-37.6f, 42.6f, .06f);
-    picnic(-28, 41.4f, -.1f);
-    picnic(-12.6f, 42.1f, .05f);
+    put(PR_PICNIC, -37.6f, 42.6f, .06f, CURB + 1.26f);
+    put(PR_PICNIC, -28, 41.4f, -.1f, CURB + 1.26f);
+    put(PR_PICNIC, -12.6f, 42.1f, .05f, CURB + 1.26f);
     unsigned lf[] = {0xd99a1e, 0xc8761c, 0xb7a52a, 0xa8451c, 0x8a9a30};
     tree(-41.6f, 12.8f, 7.5f, lf[0], 1, false);
     tree(-38.2f, 12.8f, 6.8f, lf[1], 2, false);
@@ -4175,7 +4436,7 @@
     djSet(-9.6f, 22.66f, 1.21f);
     popTent(-9.6f, 22.66f, 1.21f);
     groundArt({-6.4f, CURB, 17.3f}, {4.2f, 0, 0}, {0, 0, -2.0f}, tChalk[0]);
-    aFrame(-20.9f, 8.0f, .3f, tPosters[8]);
+    put(PR_AFRAME, -20.9f, 8.0f, .3f);
   }
   void park() {
     quarter(41.1f, 25, 0, 1.15f, 8.5f, 1.85f, .85f, "East Quarter Pipe");
@@ -4217,29 +4478,11 @@
     kicker(32.4f, 17, PI, 1.2f, 1.1f, .55f, by);
     for (float z : {21.4f, 27.0f}) sign({2.34f, by + .18f, z}, {0, 0, 3.4f}, {0, 1.3f, 0}, z < 24 ? tTags[0] : tTags[7]);
     // hoop
-    {
-      m.X = mAt({40.6f, by, 38.4f}, PI / 2 + PI);
-      m.st = S(0x3a4246, M_METAL, .5f);
-      m.cyl({0, 0, 0}, {0, 3.2f, 0}, .07f, .07f, 10);
-      m.cyl({0, 3.2f, 0}, {.9f, 3.4f, 0}, .05f, .05f, 8);
-      m.st = S(0xeceae4, M_PLAIN, .5f);
-      m.box({.95f, 3.5f, 0}, {.03f, .53f, .9f});
-      m.st = S(0xd8481f, M_METAL, .5f);
-      m.box({.985f, 3.3f, 0}, {.006f, .23f, .3f});
-      for (int i = 0; i < 16; i++) {
-        float a = TAU * i / 16, b = TAU * (i + 1) / 16;
-        m.cyl({1.25f + cosf(a) * .23f, 3.05f, sinf(a) * .23f}, {1.25f + cosf(b) * .23f, 3.05f, sinf(b) * .23f}, .01f, .01f, 5, false);
-        m.st = S(0xd8d8d0, M_CLOTH);
-        m.cyl({1.25f + cosf(a) * .23f, 3.05f, sinf(a) * .23f}, {1.25f + cosf(b) * .14f, 2.65f, sinf(b) * .14f}, .005f, .005f, 4, false);
-        m.st = S(0xd8481f, M_METAL, .5f);
-      }
-      m.X = mat4();
-      solid(SOL_CYL, {40.6f, 0, 38.4f}, {.1f, 0, .1f}, 0, 0, 3, 3, SF_METAL, true);
-    }
+    put(PR_HOOP, 40.6f, 38.4f, PI / 2 + PI, by);
     fence({9, by, 38.6f}, {38, by, 38.6f}, 3.2f);
     fence({12, by, 11.6f}, {21, by, 11.6f}, 3.2f);
     fence({27, by, 11.6f}, {43.5f, by, 11.6f}, 3.2f);
-    picnic(33, 43.7f, 0);
+    put(PR_PICNIC, 33, 43.7f, 0, by);
     put(PR_DUMPSTER, 26, 42.6f, PI);
     put(PR_DUMPSTER, 23, 42.6f, PI);
     put(PR_LAMP, 30, 11.2f, PI / 2);
@@ -4277,7 +4520,8 @@
   void street() {
     for (float x : {-66.f, -44.f, -21.f, 3.f, 27.f, 49.f, 68.f}) put(PR_LAMP, x, -6.45f, PI / 2);
     for (float x : {-60.f, -40.f, -12.f, 16.f, 40.f, 62.f}) put(PR_LAMP, x, 6.45f, -PI / 2);
-    hydrant(10, -6.7f, PI / 2);
+    put(PR_HYDRANT, 10, -6.7f, PI / 2);
+    emit.push_back({0, vec3{10, CURB + .4f, -6.7f} + yawDir(PI / 2) * .22f});
     put(PR_HYDRANT, -55, 6.7f);
     put(PR_HYDRANT, 57, 6.7f);
     put(PR_MAILBOX, -6, -6.75f, PI / 2);
@@ -4299,7 +4543,7 @@
     quarter(-67.2f, .4f, PI, 1.15f, 2.6f, 1.5f, .6f, "West Barricade Quarter", 0);
     streetPad(-59.6f, -54.4f, -.6f, 1.4f);
     kicker(-48.3f, .8f, 0, 1.1f, 1.1f, .5f);
-    picnic(-44, .8f, 0);
+    put(PR_PICNIC, -44, .8f, 0, 0);
     pipeRail({-28, .36f, 1.2f}, {-19, .36f, 1.2f}, .034f, S(0x2f8fd0, M_METAL, .35f), "Street Bar", 3, true);
     kicker(-9, .3f, 0, 1.3f, 1.25f, .72f);
     kicker(-1.5f, .3f, PI, 1.3f, 1.25f, .72f);
@@ -4327,16 +4571,16 @@
     manhole(-14, -1.2f, true);
     manhole(31, -.8f, false);
     manhole(46.5f, -1.9f, true);
-    steamStack(62.4f, -4.0f);
+    put(PR_STEAMSTACK, 62.4f, -4.0f, 0, 0);
     for (int i = 0; i < 5; i++) put(PR_CONE, 62.4f + cosf(i * 1.25f + .5f) * 1.15f, -4.0f + sinf(i * 1.25f + .5f) * 1.15f, 0, 0);
     for (float x : {-70.4f, 70.4f})
       for (int i = 0; i < 4; i++) put(PR_SAWHORSE, x, -4.3f + i * 2.9f, PI / 2 + (i % 2 ? .05f : -.04f), 0);
-    jersey(66.2f, -4.3f, .22f, 3, 0xf07818, -1);
-    roadSign(59.6f, -3.1f, PI);
+    put(PR_ORANGE_BARRIER, 66.2f, -4.3f, .22f, 0);
+    put(PR_ROADSIGN, 59.6f, -3.1f, PI, 0);
     subway(-52, -46.5f, 7.0f, 8.6f);
     put(PR_SHELTER, 51.5f, 7.6f, 0);
     put(PR_HOTDOG, -13.5f, 7.6f, 0);
-    scaffold(-29.5f, -15.5f, -11, -7.3f);
+    for (int i = 0; i < 5; i++) put(PR_SHED, -28.0f + i * 3.0f, -11.0f, PI / 2);
     {  // loading dock with a steel edge, and a sloped cellar hatch
       Finish c = S(0x8a857c, M_STONE, .85f, 0, 1);
       slab({40, 0, -11.5f}, {50, 1.0f, -9.6f}, c, SF_CONCRETE);
@@ -4371,21 +4615,18 @@
     put(PR_BIKERACK, 18.2f, -6.98f, 0);
     put(PR_BIKERACK, -25.6f, 7.0f, 0);
     put(PR_BIKERACK, 5.5f, 7.0f, 0);
-    sidewalkSale(9.6f, 7.0f, 0);
-    couch(25.4f, 7.05f, 0);
-    fruitStand(-2.2f, -10.42f, 2.6f);
+    put(PR_CDTABLE, 9.6f, 7.0f, 0);
+    put(PR_COUCH, 25.4f, 7.05f, 0);
+    put(PR_FRUITSTAND, -2.2f, -10.42f, 0);
+    put(PR_CRATES, 1.1f, -11.02f, 0);
     {
       MB m = mb();
-      crate(m, {.9f, CURB, -11.05f}, .1f, 0x1f5fae, 2);
-      crate(m, {.92f, CURB + .285f, -11.03f}, -.15f, 0xd8301f);
-      crate(m, {1.32f, CURB, -11.0f}, .4f, 0xf2c21a);
       crate(m, {-7.3f, CURB, 23.9f}, .5f, 0xf2c21a);
-      solidBox({.7f, 0, -11.25f}, {1.55f, CURB + .29f, -10.8f}, SF_WOOD, true);
     }
-    gumball(24.0f, -11.1f, 0xd8301f);
-    gumball(24.4f, -11.1f, 0x1f5fae);
-    aFrame(12.4f, -10.5f, .1f, tPosters[5]);
-    aFrame(-9.4f, -10.5f, -.1f, tPosters[10]);
+    put(PR_GUMBALL, 24.0f, -11.1f, 0);
+    put(PR_GUMBALL, 24.4f, -11.1f, 0);
+    put(PR_AFRAME, 12.4f, -10.5f, .1f);
+    put(PR_AFRAME, -9.4f, -10.5f, -.1f);
     // overhead: banners, bulbs, pennants, and somebody's old sneakers
     const float N = -11.35f, SL = 6.45f, LY = 7.12f;
     auto cross_ = [&](float x, float w, vec4 uv, float h) {

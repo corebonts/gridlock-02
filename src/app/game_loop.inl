@@ -9,12 +9,19 @@ struct Game {
   Input in;
   double acc = 0;
   Snap prev, cur, shown;
+  View frozenView;
   float liveTime = 0;
   int variant = 0;
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
   bool again = false;  // the weather to come back to; again: the same moment is shown once more
   bool profileInit = false;
+  GLuint frozenFb = 0, frozenTex = 0;
+  int frozenW = 0, frozenH = 0;
+  float frozenHour = 0, frozenRain = 0, frozenWet = 0, frozenFog = 0;
+  bool frozenShake = true;
+  bool frozenValid = false;  // the paused menu reuses one world frame instead of redrawing the frozen street every frame
+  bool mixedPaused = false;
   // show is called between the stages with the share of the work that is done, so that the window can say something meanwhile.
   void init(const std::function<void(float)> &show = [](float) {}) {
     using Clk = std::chrono::steady_clock;
@@ -289,6 +296,9 @@ struct Game {
   }
   // Hands the audio thread everything that can be heard from the camera at this moment (45h_ears).
   void mix() {
+    const bool paused = mode == PAUSE;
+    // A paused world makes no new noise; only menu clicks add a note, so leave the mixer on the last scene otherwise.
+    if (paused && mixedPaused && snd.notes == snd.told) return;
     const bool rp = mode == REPLAY && replay.on, brd = shown.mode == PM_BOARD;
     const vec3 eye = rp ? replay.eye : brd ? cam.eye : mcam.oldEye;
     ears.title = mode == TITLE;
@@ -296,7 +306,8 @@ struct Game {
               rp    ? replay.at - eye
               : brd ? yawDir(cam.yaw)
                     : mcam.oldAt - eye,
-              rp, mode == PAUSE, rp && replay.cur < replay.shots.size() ? replay.shots[replay.cur].speed : 1, [](int i) { return life.npc[i].look.fem; });
+              rp, paused, rp && replay.cur < replay.shots.size() ? replay.shots[replay.cur].speed : 1, [](int i) { return life.npc[i].look.fem; });
+    mixedPaused = paused;
   }
   float wantRep = 0;
   void startReplay() {
@@ -431,30 +442,38 @@ struct Game {
         }
         mcam.look(sx * g, sy * (front.invert ? -g : g));
       }
-      if (mode != PAUSE && !was) acc += dt;
-      int n = 0;
-      while (acc >= DT * .999 && n < 8) {
-        tick(mode == PLAY);
-        acc -= DT;
-        n++;
-        memset(in.hit, 0, sizeof in.hit);
+      if (mode != PAUSE) {
+        if (!was) acc += dt;
+        int n = 0;
+        while (acc >= DT * .999 && n < 8) {
+          tick(mode == PLAY);
+          acc -= DT;
+          n++;
+          memset(in.hit, 0, sizeof in.hit);
+        }
+        if (n == 8 || fixed) acc = 0;
+        mixSnap(shown, prev, cur, fixed ? 1.f : (float)(acc / DT));
+        if (!front.shake) shown.shake = sk8.shake = 0;
       }
-      if (n == 8 || fixed) acc = 0;
-      mixSnap(shown, prev, cur, fixed ? 1.f : (float)(acc / DT));
-      if (!front.shake) shown.shake = sk8.shake = 0;
-      float cd = mode == PAUSE ? 0 : dt;
-      if (shown.mode == PM_BOARD) {
-        v = cam.update(shown, sk8, cd, mode == TITLE);
-        mcam.yaw = cam.yaw;
-        mcam.init = true;
+      const bool pauseFrozen = mode == PAUSE && (frozenValid || front.page == Front::CHART);
+      if (pauseFrozen) {
+        v = frozenView;
       } else {
-        v = mcam.update(shown, cd);
-        cam.yaw = mcam.yaw;
-      }
-      if (mode == TITLE) v = front.fly(dt);
-      if (mode == PLAY) {
-        missions.film(v);
-        saves.step(dt);
+        float cd = mode == PAUSE ? 0 : dt;
+        if (shown.mode == PM_BOARD) {
+          v = cam.update(shown, sk8, cd, mode == TITLE);
+          mcam.yaw = cam.yaw;
+          mcam.init = true;
+        } else {
+          v = mcam.update(shown, cd);
+          cam.yaw = mcam.yaw;
+        }
+        if (mode == TITLE) v = front.fly(dt);
+        if (mode == PLAY) {
+          missions.film(v);
+          saves.step(dt);
+        }
+        frozenView = v;
       }
     }
     if (!(fine(v.eye) && fine(v.at) && fabsf(v.fov) < 4)) {
@@ -473,7 +492,7 @@ struct Game {
     if (mode == PLAY)
       for (auto &r : aviation.rounds)
         if (r.ticks > 0) W.projectileFocus.push_back(r.p + r.d * 64);
-    if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
+    if (mode == PLAY || (mode == TITLE && front.page != Front::CHART)) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
@@ -482,7 +501,26 @@ struct Game {
     mix();
     draw(v, dt, fb, pw, ph, scale);
   }
-  void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+  void ensureFrozen(int w, int h) {
+    if (frozenFb && frozenW == w && frozenH == h) return;
+    if (frozenFb) {
+      glDeleteFramebuffers(1, &frozenFb);
+      glDeleteTextures(1, &frozenTex);
+    }
+    glGenTextures(1, &frozenTex);
+    glBindTexture(GL_TEXTURE_2D, frozenTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenFramebuffers(1, &frozenFb);
+    glBindFramebuffer(GL_FRAMEBUFFER, frozenFb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, frozenTex, 0);
+    frozenW = w;
+    frozenH = h;
+  }
+  void renderWorld(const View &v, GLuint fb, int pw, int ph, float scale) {
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
@@ -506,6 +544,32 @@ struct Game {
     R.dyn.upload(m, true);
     fx.emitQuads(v);
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
+  }
+  void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    const Snap &s = shown;
+    const bool mapOnly = front.page == Front::CHART && (mode == PAUSE || mode == TITLE);
+    if (mapOnly) {
+      // The map is opaque, so the world behind it is not drawn (nor refreshed).
+      if (mode != PAUSE) frozenValid = false;
+    } else if (mode == PAUSE) {
+      // The pause menu leaves the world frozen. Render it once and reuse that frame until the menu closes.
+      const bool changed = fabsf(gEnv.hour - frozenHour) > .001f || fabsf(gEnv.rain - frozenRain) > .001f || fabsf(gEnv.wet - frozenWet) > .001f ||
+                           fabsf(gEnv.fog - frozenFog) > .001f || front.shake != frozenShake;
+      if (!frozenValid || frozenW != pw || frozenH != ph || changed) {
+        ensureFrozen(pw, ph);
+        renderWorld(v, frozenFb, pw, ph, scale);
+        frozenHour = gEnv.hour;
+        frozenRain = gEnv.rain;
+        frozenWet = gEnv.wet;
+        frozenFog = gEnv.fog;
+        frozenShake = front.shake;
+        frozenValid = true;
+      }
+      R.present(frozenTex, fb, pw, ph);
+    } else {
+      frozenValid = false;
+      renderWorld(v, fb, pw, ph, scale);
+    }
     front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
   }
 };

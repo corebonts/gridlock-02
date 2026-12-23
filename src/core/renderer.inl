@@ -945,7 +945,7 @@ void main(){ float z=min(texelFetch(uZ,ivec2(gl_FragCoord.xy),0).r,900.); vec3 d
   o=vec4(min(s*uDens,vec3(6.)),1.); }
 )GLSL";
 static const char *FS_COPY = R"GLSL(
-in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(texture(uTex,q).rgb,0.); }
+in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(texture(uTex,q).rgb,1.); }
 )GLSL";
 // The eye's own exposure: brightness of the picture, weighted to its middle and the ground, smoothed over time in a single pixel. uRate 1 takes the new value
 // at once.
@@ -2606,6 +2606,20 @@ struct Renderer {
   static void tex(int u, GLenum t, GLuint id) {
     glActiveTexture(GL_TEXTURE0 + u);
     glBindTexture(t, id);
+  }
+  // Draws a full-frame texture to outFb without touching the world targets (for a frozen menu background).
+  void present(GLuint texId, GLuint outFb, int outW, int outH) {
+    glBindFramebuffer(GL_FRAMEBUFFER, outFb);
+    glViewport(0, 0, outW, outH);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    copy.use();
+    tex(TU_A, GL_TEXTURE_2D, texId);
+    glBindVertexArray(emptyVao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
   }
   static void common(Prog &p, vec3 cam, float w, float h) {
     p.use();

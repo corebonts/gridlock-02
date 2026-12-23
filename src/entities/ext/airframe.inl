@@ -8,7 +8,7 @@ void buildAircraft(Builder& b, const VehSpec& s, bool jet, bool trainer) {
   m.cyl({-l, h, 0}, {-.24f * l, h, 0}, jet ? .49f : .15f, .68f, 20);
   m.cyl({-.24f * l, h, 0}, {l * .55f, h, 0}, .68f, .55f, 20);
   m.cyl({l * .55f, h, 0}, {l, h, 0}, .55f, jet ? .04f : .31f, 20);
-  m.st = S(0x243b4c, M_PANE, .13f);
+  m.st = S(0x203448, M_METAL, .14f, 0, .45f);
   m.roundBox({.22f * l, h + .51f, 0}, {.24f * l, .44f, .56f}, .35f);
   m.st = stripe;
   m.box({.15f * l, h + .67f, 0}, {.034f, .29f, .575f});

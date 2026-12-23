@@ -23,7 +23,7 @@ void airfield(int i, bool fine) {
     block({side * 34, 8, a * 48}, {7.4f, .3f, 22.4f}, 0x393935, M_ROOF, false);
     block({side * 26.9f, 3, a * 48}, {.15f, 3, 17}, 0x858785, M_METAL, false);
     sign(o + vec3{side * 26.78f, 6.1f, a * 48 - side * 5}, {0, 0, side * 10}, {0, 1.7f, 0}, tAirfield[i], .32f);
-    for (int j = -3; j <= 3; j++) block({side * 26.7f, 4, a * 48 + j * 4}, {.1f, .55f, 1.8f}, 0x364757, M_PANE, false);
+    for (int j = -3; j <= 3; j++) block({side * 26.7f, 4, a * 48 + j * 4}, {.1f, .55f, 1.8f}, 0x364757, M_METAL, false);
   }
   for (int bay = 0; bay < 3; bay++) {
     vec3 stand = aircraftStand(i, bay) - o;
@@ -36,7 +36,15 @@ void airfield(int i, bool fine) {
   }
   for (int j = -9; j <= 9; j++) block({0, .012f, j * 15.f}, {.3f, .01f, 4}, 0xffffff, M_PLAIN, false);
   block({side * 34, 8, 15}, {3, 8, 3}, 0xb7af97, M_STONE, true);
-  block({side * 34, 16, 15}, {5, 2, 5}, 0x466476, M_PANE, true);
+  block({side * 34, 16, 15}, {5, 2, 5}, 0x466476, M_METAL, true);
+  block({side * 34, 14, 15}, {5.4f, .35f, 5.4f}, 0xaaa799, M_STONE, false);
+  for (float a : {-1.f,1.f}) for (int j = -2; j <= 2; j++) {
+    block({side * 34 + a * 5, 16, 15 + j * 2.45f}, {.11f, 2, .11f}, 0x22272b, M_METAL, false);
+    block({side * 34 + j * 2.45f, 16, 15 + a * 5}, {.11f, 2, .11f}, 0x22272b, M_METAL, false);
+  }
+  block({side * 34, 20, 15}, {.10f, 2, .10f}, 0x36393c, M_METAL, false);
+  m.st = S(0xff3514, M_GLOW, .4f, .92f);
+  m.box(o + vec3{side * 34, 22, 15}, {.24f, .24f, .24f});
   block({side * 34, 18, 15}, {5.4f, .3f, 5.4f}, 0x373737, M_ROOF, false);
   vec3 pole = o + vec3{side * 38, 0, -89};
   m.cyl(pole, pole + vec3{0, 7, 0}, .1f, .07f, 8);

@@ -2,9 +2,11 @@
 
 A pre-vetted catalog of **Fall 2002 NYC** landmarks, vehicles, street vignettes, and storefront shops ready to hand directly to **GLM**, **Helium**, or any coding agent.
 
-Every landmark block below has been verified **conflict-free** via `python3 tools/gridlock_kit.py check-block <AV> <ST>` (no overlap with built-in `BK_*` landmarks, Broadway cuts, the 57th St bridge viaduct, missions, refuges, pickups, or tapes).
+Every landmark block in section 1 has been verified **conflict-free** via `python3 tools/gridlock_kit.py check-block <AV> <ST>` (no overlap with built-in `BK_*` landmarks, Broadway cuts, the 57th St bridge viaduct, missions, refuges, pickups, or tapes).
 
 ---
+
+See the [world improvement plan](#5-world-improvement-plan) for priorities, neighborhood ideas, side missions and infrastructure proposals.
 
 ## How to Use This Backlog with GLM / Helium
 
@@ -95,3 +97,146 @@ Add any of these in 10 seconds with `python3 tools/gridlock_kit.py scaffold shop
 | S8 | `TACO EXPRESS 24H` | `TACOS * BURRITOS * HORCHATA` | `c` | Warm terracotta & marigold |
 | S9 | `GOTHAM BOOKS` | `USED * RARE * OUT OF PRINT` | `s` | Warm forest green & parchment |
 | S10 | `EMPIRE HOBBY` | `MODELS * TRAINS * R/C CARS` | `s` | Classic red & cream Rockwell slab |
+
+---
+
+## 5. World improvement plan
+
+Give each neighborhood a recognizable street scene and a reason to return. Favor places players can enter, climb, skate through, photograph or use for a job. Keep the setting in October 2002.
+
+The five highest-value projects are the industrial waterfront, usable shops, emergency service jobs, everyday traffic variety and a working subway. Start with the smaller pieces that make those projects possible.
+
+### Suggested release order
+
+| Phase | Scope | What players gain |
+| --- | --- | --- |
+| 1. Street life | Aim for 10 landmarks, 20 vignettes, 25 storefronts and 12 road vehicles. Detail the airports and waterfront. | Recognizable neighborhoods, new shortcuts and more varied traffic |
+| 2. Activities | Expand the industrial district, open shops, add emergency jobs, boat and aircraft events, photography, customization, races and stunts. | Reasons to revisit existing locations and earn permanent rewards |
+| 3. Infrastructure | Stage the subway, Hudson tunnel, freight trains and helicopters. Consider an East River expansion later. | New ways to cross the city and explore above and below street level |
+
+These are proposals. Use the existing registries for standalone scenery, storefronts and vehicles. Working interiors, missions, vehicle mechanics, destruction and transit may need separately authorized engine work. Recheck placement with the toolkit before building. Run the relevant verification and inspect the contact sheets for each addition.
+
+### First five sites
+
+All five passed the block conflict check during the world review. The first three refer to existing entries in section 1. New sites still need layout and access checks.
+
+| ID | Block | Destination | Gameplay opportunity |
+| --- | --- | --- | --- |
+| L5 | A11, 41 | Metropolitan bus depot and rooftop court | Drive through the service bays, then skate the apron or reach the roof |
+| L4 | A9, 48 | Ninth Avenue produce market and chrome diner | Pick up delivery jobs and weave through stalls |
+| L1 | A5, 52 | Waterfall pocket park | Link granite ledges through a quiet midblock shortcut |
+| L15 | A3, 37 | Metropolitan General Hospital | Deliver patients to a clearly marked ambulance entrance |
+| L16 | A2, 37 | East Side steam and electricity plant | Follow service lanes under pipes and use the stacks to navigate |
+
+### Neighborhood character
+
+- **Hell’s Kitchen** — Connect graffiti-covered alleys to rooftops with exterior stairs. Add fenced courts, open repair bays, a boxing gym, Irish pubs, butchers and diners. Vary residential facades with laundry, satellite dishes and window air conditioners.
+- **Midtown East** — Build around the hospital and power plant. Add landscaped apartment courts, a diplomatic row with flags and guard booths, a pedestrian overpass and riverside fishing spots.
+- **Garment District** — Put fabric wholesalers, freight elevators, visible sewing rooms, loading docks and rolling garment racks along delivery routes. Add double-parked vans, scaffolding, industrial signs and steam vents.
+- **Midtown** — Add an Art Deco cinema with changing marquees, a department store, a classical courthouse, an accessible grand hotel lobby and a rooftop restaurant. Use the existing East Side Clocktower as a navigation and photo landmark. Explore a climbable construction crane.
+- **Central Park** — Build on G1 and G2 with a carousel, carriage rides, a zoo entrance, bronze statues with named plaques, a stone underpass and leaf piles that scatter under wheels.
+- **Waterfront and airfields** — Expand G4 with a fishing pier, seafood restaurant, lighthouse, dry dock, boat repair yard and coin binoculars. Detail the old rail gantries. Give the runways distinct hangars, ground equipment and staffed dispatch desks. Reserve a green-patina harbor monument for a possible southern expansion.
+
+### Palisade industrial waterfront
+
+Expand the existing NJ export terminal around its cranes and containers. Preserve Lorraine’s vehicle drop-off and access to River Road.
+
+1. Add sawtooth-roof brick factories, drive-through warehouses, loading platforms, container shortcuts and ramps. Test a continuous BMX line and a truck route through the yard.
+2. Add oil tanks, overhead pipes, electrical substations, a scrap yard with a car crusher, a weigh station, cargo loaders and a dockworkers’ diner.
+3. Bring in night shifts under floodlights, freight tracks and a moving locomotive. Use the yard for pursuits, drifting, stunt jumps and smuggling jobs.
+
+## 6. Shops, side missions and rewards
+
+### Usable storefronts
+
+Start with reusable interiors and a clear reason to enter each one. The storefront registry supplies the visual identity. Purchases, services and progression need gameplay support.
+
+| Place | Player action |
+| --- | --- |
+| Pizza counter, hotel | Restore health or sleep to advance time |
+| Clothing store, barber | Change outfits or hairstyles |
+| Record shop, arcade | Unlock music or play cabinet games |
+| Camera shop, one-hour photo lab | Buy film and develop a roll for the gallery |
+| Bike shop, garage | Customize a BMX, repair a car or fit upgrades |
+| Pawn shop | Sell recovered goods |
+| Internet café, payphone | Find job listings or answer anonymous calls |
+
+### Repeatable jobs
+
+Give each series escalating challenges, personal bests and a permanent reward. Start with the existing ambulance, boats and aircraft.
+
+| Job | Objective |
+| --- | --- |
+| Metro EMS | Reach patients and deliver them to the emergency bay against the clock |
+| Engine 48 | Take a pumper to fires around Manhattan |
+| Special Delivery | Choose a van, scooter or BMX for timed drops |
+| Repo Man | Recover designated vehicles with a tow truck |
+| Night Shift | Finish a garbage route before sunrise |
+| Harbor Patrol | Rescue swimmers and intercept smugglers |
+| Air Courier | Fly packages between Hudson Municipal and Palisade Airfield |
+| Flight School | Complete slaloms, precision approaches and landing tests |
+| River Rats | Race jet skis and speedboats through marked river courses |
+| Paparazzi | Photograph visiting celebrities and unusual street events |
+| Gone in 60 Blocks | Deliver rare vehicles intact |
+| Pizza Panic | Deliver orders before they get cold |
+| Last Train Home | Complete a timed courier run through subway stations |
+| Stunt School | Practice drifting, precision jumps and two-wheel driving |
+
+### Exploration challenges
+
+Keep the existing 60 skate tapes. Pilot photography first using a disposable camera, the existing one-hour photo storefront and a gallery of developed prints. Counts below are suggested targets.
+
+| Challenge | Target | Reward |
+| --- | ---: | --- |
+| Historic photo locations | 30 | Gallery and photo filters |
+| Graffiti spots | 40 | Clothing and spray designs |
+| Lost subway tokens | 25 | Free subway travel |
+| Hidden vehicle parts | 20 | Custom car |
+| Rooftop flags | 20 | Special BMX |
+| Under-bridge flights | 10 | Aircraft paint |
+| Hidden packages | 50 | Cash and safehouse supplies |
+| Rare vehicle sightings | 25 | Collector’s garage |
+
+## 7. Traffic and street activity
+
+### Everyday fleet
+
+Prioritize twelve additions. Reuse section 2 designs where indicated.
+
+| Group | Vehicles | Suggested behavior |
+| --- | --- | --- |
+| Public services | Fire pumper V6, sanitation truck V12, postal van V1, school bus | Emergency response, dawn collection, mail rounds and school hours |
+| Commercial | Tow truck V8, delivery step van, armored truck V7, news van V2 | Breakdown calls, loading zones, bank stops and major incidents |
+| Neighborhood | Pickup V11, wagon V5, minivan, ice cream truck V3 | Worksites, NJ family traffic and occasional vendor stops |
+
+Later candidates include a forklift, riding mower, stretch SUV limousine, street sweeper, cement mixer, dump truck, car transporter, bulldozer, golf cart, police and passenger helicopters, drivable tugboat and passenger ferry. Hide rare parked vehicles at particular locations and times.
+
+### Everyday details
+
+- **Weather and wildlife** — Windblown newspapers and leaves, pigeons scattering, dog walkers, umbrellas in rain and steam rising from manholes.
+- **People at work** — Deliveries, active construction crews, buskers, portrait artists, cab pickups, dawn garbage rounds and district-specific crowds by hour.
+- **Incidents** — Local traffic backups, responding police and ambulances, news vans and parked car alarms.
+- **October 2002** — Halloween decorations, fictional movie posters and advertising, televisions glowing in apartment windows, occasional ringing payphones and distant trains.
+
+### Destruction and physical reactions
+
+Extend existing prop reactions such as hydrant geysers, glass shards and electrical sparks.
+
+- Spill fruit, newspapers, envelopes, cans and coins from stands, boxes, vending machines and parking meters. Burst garbage bags and splinter wooden crates.
+- Break shop windows and trigger alarms. Let bus shelters and selected scaffold sections collapse.
+- Add leaking water towers, extinguisher clouds and transformer failures that briefly darken nearby streets.
+- Keep loose debris temporary and cap nearby physics work on Android. Check that broken props leave routes and mission entrances usable.
+
+## 8. Transit and crossings
+
+### Subway
+
+1. Open four to six existing entrances into tiled mezzanines with turnstiles, ticket booths, station-specific ads and musicians. Charge a period fare of $1.50. Show trains arriving and departing and offer station-to-station travel.
+2. Add rideable trains with walkable interiors, maintenance tunnels, abandoned platforms and hidden tokens.
+3. Connect stations to courier jobs, underground pursuits and exploration challenges.
+
+### Hudson tunnel and future bridge
+
+Prioritize a road tunnel as the second Hudson crossing. Connect it to the existing bridge route to form a Manhattan–NJ driving circuit. Use tiled walls, sodium lamps, toll booths, ventilation buildings, emergency pull-offs, maintenance passages and echoing traffic. Design a pursuit route that remains playable in congestion.
+
+Consider an East River bridge when a Queens-inspired destination is in scope. Check shore approaches, navigation clearance and traffic routing before selecting either crossing.

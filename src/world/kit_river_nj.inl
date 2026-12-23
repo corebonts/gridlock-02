@@ -127,10 +127,13 @@
         float x = i * bw + (bw - ww) * .5f, y = y0 + j * fh, u = i * 3.1f + (3.1f - ww) * .5f + seed * 31.f;
         if (trim) {
           m.st = S(trim, M_WOOD, .7f, 0, .1f);
-          m.bbox({x - .1f, y - .12f, 0}, {x + ww + .1f, y + wh + .1f, .04f}, 16);
+          m.bbox({x - .1f, y - .12f, 0}, {x + ww + .1f, y, .065f}, 16);
+          m.bbox({x - .1f, y + wh, 0}, {x + ww + .1f, y + wh + .1f, .065f}, 16);
+          m.bbox({x - .1f, y, 0}, {x, y + wh, .065f}, 16 | 12);
+          m.bbox({x + ww, y, 0}, {x + ww + .1f, y + wh, .065f}, 16 | 12);
         }
         m.st = S(0xffffff, M_WINDOW, .1f);
-        m.quadUV({x, y, .045f}, {x + ww, y, .045f}, {x + ww, y + wh, .045f}, {x, y + wh, .045f}, {u, y, u + ww, y + wh});
+        m.quadUV({x, y, .048f}, {x + ww, y, .048f}, {x + ww, y + wh, .048f}, {x, y + wh, .048f}, {u, y, u + ww, y + wh});
       }
   }
   // Ship's hull, stern at local x = 0 and bow at x = L; heights are the world's. Red below the waterline.
@@ -2491,10 +2494,14 @@
     if (t.has(rd.x, rd.z)) {  // the road's northern end: a turning circle, a rail to sit on and a view of the bridge from below
       m.st = S(0x434345, M_ASPHALT, .9f);
       int n = fine ? 32 : 12;
+      vec3 c0 = rd + vec3{0, .022f, 0};
+      uint32_t ci = m.vert(c0, {0, 1, 0}, {c0.x, -c0.z});
+      uint32_t base = (uint32_t)m.out->v.size();
       for (int i = 0; i < n; i++) {
-        float a = 2 * PI * i / n, b = 2 * PI * (i + 1) / n;
-        m.quad(rd + yawDir(a) * 13 + vec3{0, .012f, 0}, rd + vec3{0, .012f, 0}, rd + vec3{0, .012f, 0}, rd + yawDir(b) * 13 + vec3{0, .012f, 0});
+        vec3 p = c0 + yawDir(2 * PI * i / n) * 13;
+        m.vert(p, {0, 1, 0}, {p.x, -p.z});
       }
+      for (int i = 0; i < n; i++) m.tri(base + i, ci, base + (i + 1) % n);
       if (fine) {
         std::vector<vec3> g;
         for (int i = 0; i <= 16; i++) g.push_back(rd + yawDir(-PI * .82f + PI * .98f * i / 16) * 13.3f);
@@ -2919,7 +2926,7 @@
       q.st = S(dc[r.i(5)], M_PLAIN, .5f);
       q.bbox({0, 0, .05f}, {1, 2.15f, .08f}, 16);
       q.st = S(0xffffff, M_WINDOW, .1f);
-      q.quadUV({.25f, 1.3f, .085f}, {.75f, 1.3f, .085f}, {.75f, 1.95f, .085f}, {.25f, 1.95f, .085f}, {seed * 5.f, 1, seed * 5.f + .5f, 1.6f});
+      q.quadUV({.25f, 1.3f, .102f}, {.75f, 1.3f, .102f}, {.75f, 1.95f, .102f}, {.25f, 1.95f, .102f}, {seed * 5.f, 1, seed * 5.f + .5f, 1.6f});
       q.st = S(0xffe0b0, M_GLOW, .5f, .35f);
       q.box({1.3f, 1.95f, .1f}, {.05f, .09f, .05f});
       if (brick) {
@@ -3608,7 +3615,7 @@
     // red accent band + windows along west facade
     m.st = S(0xc62828, M_PAINT, .5f);
     m.bbox({c.x - 10.22f, y + 7.55f, c.z - 15.2f}, {c.x - 10.0f, y + 7.95f, c.z + 15.2f});
-    panes({c.x - 10, y, c.z + 13}, {0, 0, -1}, {-1, 0, 0}, 26, 8, 1, 1.5f, 1.8f, 5.1f, 3, 710);
+    panes({c.x - 10, y, c.z - 13}, {0, 0, 1}, {-1, 0, 0}, 26, 8, 1, 1.5f, 1.8f, 5.1f, 3, 710);
     // concrete ER apron out to Palisade Ave sidewalk
     m.st = S(0xb6b2a8, M_SIDEWALK, .92f);
     m.quad({c.x - 22, y + .06f, c.z + 18}, {c.x - 10, y + .06f, c.z + 18}, {c.x - 10, y + .06f, c.z - 18}, {c.x - 22, y + .06f, c.z - 18});
@@ -3621,8 +3628,8 @@
     m.bbox({c.x - 10.08f, y, c.z - 2.3f}, {c.x - 9.95f, y + 2.85f, c.z + 2.3f});
     m.st = S(0x3a3e44, M_METAL, .4f, 0, .5f);
     m.bbox({c.x - 10.12f, y, c.z - .05f}, {c.x - 9.98f, y + 2.88f, c.z + .05f});
-    sign({c.x - 10.34f, y + 8.05f, c.z + 9.0f}, {0, 0, -18}, {0, 1.05f, 0}, tTown[31], .35f);
-    sign({c.x - 14.62f, y + 3.38f, c.z + .9f}, {0, 0, -1.8f}, {0, 1.8f, 0}, tTown[33], .75f);
+    sign({c.x - 10.34f, y + 8.05f, c.z - 9.0f}, {0, 0, 18}, {0, 1.05f, 0}, tTown[31], .35f);
+    sign({c.x - 14.62f, y + 3.38f, c.z - .9f}, {0, 0, 1.8f}, {0, 1.8f, 0}, tTown[33], .75f);
     if (fine) {
       m.st = S(0xd8dcd8, M_METAL, .4f, 0, .6f);
       for (float s : {-4.4f, 4.4f}) {
@@ -3642,7 +3649,7 @@
     m.bbox({c.x - 10.2f, y + 4.3f, c.z - 14.1f}, {c.x - 9.95f, y + 4.65f, c.z + 14.1f});
     m.st = S(0x1b3668, M_PAINT, .5f);
     m.bbox({c.x - 10.24f, y + 7.45f, c.z - 14.2f}, {c.x - 10.0f, y + 7.95f, c.z + 14.2f});
-    panes({c.x - 10, y, c.z + 12}, {0, 0, -1}, {-1, 0, 0}, 24, 7, 1, 1.4f, 1.8f, 5.1f, 3, 730);
+    panes({c.x - 10, y, c.z - 12}, {0, 0, 1}, {-1, 0, 0}, 24, 7, 1, 1.4f, 1.8f, 5.1f, 3, 730);
     // concrete cruiser apron out to Bergenline Ave sidewalk
     m.st = S(0xaeaaa0, M_SIDEWALK, .94f);
     m.quad({c.x - 22, y + .06f, c.z + 22}, {c.x - 10, y + .06f, c.z + 22}, {c.x - 10, y + .06f, c.z - 17}, {c.x - 22, y + .06f, c.z - 17});
@@ -3653,7 +3660,7 @@
     m.bbox({c.x - 10.10f, y, c.z - 1.9f}, {c.x - 9.95f, y + 2.8f, c.z + 1.9f});
     m.st = S(0x88a8c0, M_PLAIN, .1f);
     for (float s : {-.9f, .9f}) m.bbox({c.x - 10.13f, y + 1.25f, c.z + s - .55f}, {c.x - 10.08f, y + 2.45f, c.z + s + .55f});
-    sign({c.x - 10.34f, y + 8.05f, c.z + 9.0f}, {0, 0, -18}, {0, 1.05f, 0}, tTown[32], .35f);
+    sign({c.x - 10.34f, y + 8.05f, c.z - 9.0f}, {0, 0, 18}, {0, 1.05f, 0}, tTown[32], .35f);
     if (fine) {
       // twin classic glowing blue-green precinct globe lamps
       for (float s : {-3.4f, 3.4f}) prop(PR_PRECINCT_LAMP, {c.x - 13.1f, y, c.z + s});
@@ -3760,7 +3767,7 @@
       const int N = fine ? 20 : 8;
       for (int i = 0; i < N; i++) {
         float a = PI / 2 * i / N, c = PI / 2 * (i + 1) / N;
-        m.quad(h + vec3{0, .05f, 0}, h + vec3{cosf(a) * 34, .05f, sinf(a) * 34}, h + vec3{cosf(c) * 34, .05f, sinf(c) * 34}, h + vec3{0, .05f, 0});
+        m.quad(h + vec3{0, .05f, 0}, h + vec3{cosf(c) * 34, .05f, sinf(c) * 34}, h + vec3{cosf(a) * 34, .05f, sinf(a) * 34}, h + vec3{0, .05f, 0});
       }
       m.st = S(0x5f8a34, M_GRASS, .95f);
       m.quad(h + vec3{3, .06f, 3}, h + vec3{3, .06f, 25}, h + vec3{25, .06f, 25}, h + vec3{25, .06f, 3});

@@ -1586,7 +1586,7 @@
       m.bbox({c - ww * .5f - .12f, y + h, 0}, {c + ww * .5f + .12f, y + h + .2f, .07f}, 16);
       m.st = S(0xffffff, M_WINDOW, .1f);
       float u = r.i(60) * 3.1f + .8f;
-      m.quadUV({c - ww * .5f, y, .012f}, {c + ww * .5f, y, .012f}, {c + ww * .5f, y + h, .012f}, {c - ww * .5f, y + h, .012f}, {u, .9f, u + ww, .9f + h});
+      m.quadUV({c - ww * .5f, y, .025f}, {c + ww * .5f, y, .025f}, {c + ww * .5f, y + h, .025f}, {c - ww * .5f, y + h, .025f}, {u, .9f, u + ww, .9f + h});
       decal(m, {c - ww * .5f, y, .06f}, {ww, 0, 0}, {0, h * .55f, 0}, tRail);
     }
     if (r.chance(.4f)) {

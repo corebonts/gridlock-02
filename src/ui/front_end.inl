@@ -66,6 +66,11 @@ struct Front {
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false, showFps = false;
   int gain = 2, sky = 0, fpsLimit = 2;
+  enum Wx { WX_CLEAR, WX_DRIZZLE, WX_RAIN, WX_FOG, WX_N };
+  Wx wx = WX_CLEAR;
+  float wxT = -1, wxRain = 0, wxWet = 0, wxFog = 0;  // dynamic weather ("AS IT COMES")
+  int wxAge[WX_N] = {};
+  Rng wxRng{20021015u};
   float fpsNow = 0, frameMsNow = 0;
   static int fpsLimitHz(int i) {
     static const int F[] = {30, 40, 60, 90, 120, 0};
@@ -134,19 +139,94 @@ struct Front {
     title = false;
     leg = -1;
     gEnv.hour = startHour;
+    wxRng = Rng((uint32_t)(t * 1000.f) ^ (uint32_t)(startHour * 4096.f) ^ 0x2002u);
+    wxSet(WX_CLEAR, wxRng.r(120.f, 210.f));
     W.stream(hero.p, {0, 0, 0}, true);
     hud.t = hud.playT = 0;
     hud.guideWas = -1;
   }  // from the title into the game
 
+  // ---- dynamic weather ("AS IT COMES") ----
+  void wxSet(Wx next, float dur) {
+    wx = next;
+    wxT = dur;
+    for (int i = 0; i < WX_N; i++) wxAge[i] = i == next ? 0 : wxAge[i] + 1;
+    switch (next) {
+      case WX_CLEAR:
+        wxRain = 0;
+        wxWet = 0;
+        wxFog = 0;
+        break;
+      case WX_DRIZZLE:
+        wxRain = wxRng.r(.32f, .48f);
+        wxWet = wxRng.r(.55f, .75f);
+        wxFog = wxRng.r(.10f, .20f);
+        break;
+      case WX_RAIN:
+        wxRain = wxRng.r(.78f, .92f);
+        wxWet = 1.f;
+        wxFog = wxRng.r(.18f, .30f);
+        break;
+      case WX_FOG:
+        wxRain = 0;
+        wxWet = wxRng.r(.18f, .32f);
+        wxFog = wxRng.r(.58f, .78f);
+        break;
+      default:
+        break;
+    }
+  }
+  void wxNext() {
+    const float h = fmodf(gEnv.hour + 24, 24.f);
+    const bool mistyHour = h < 9.5f || h > 21.5f;  // dawn, early morning and late night favor Hudson mist
+    static const float M[WX_N][WX_N] = {
+        {0.0f, 0.50f, 0.18f, 0.32f},  // from CLEAR
+        {0.34f, 0.0f, 0.44f, 0.22f},  // from DRIZZLE
+        {0.20f, 0.50f, 0.0f, 0.30f},  // from RAIN
+        {0.62f, 0.30f, 0.08f, 0.0f},  // from FOG
+    };
+    float w[WX_N], sum = 0;
+    for (int i = 0; i < WX_N; i++) {
+      w[i] = M[wx][i];
+      if (i == WX_FOG) w[i] *= mistyHour ? 1.65f : .75f;
+      if (w[i] > 0 && wxAge[i] >= 3) w[i] *= 1.f + .55f * (wxAge[i] - 2);
+      sum += w[i];
+    }
+    float pick = wxRng.r(0, sum), acc = 0;
+    Wx next = WX_CLEAR;
+    for (int i = 0; i < WX_N; i++) {
+      acc += w[i];
+      if (pick <= acc) {
+        next = (Wx)i;
+        break;
+      }
+    }
+    static const float LO[WX_N] = {210, 90, 95, 115}, HI[WX_N] = {370, 175, 175, 200};
+    wxSet(next, wxRng.r(LO[next], HI[next]));
+  }
+
   // ---- what the options do ----
-  void apply(float dt) {
+  void apply(float dt, bool playing = true) {
     t += dt;
-    if (!sky) return;
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
-    to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
-    to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
-    to(gEnv.fog, sky == 3 ? .75f : 0, .15f);
+    if (sky) {
+      to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
+      to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
+      to(gEnv.fog, sky == 3 ? .75f : 0, .15f);
+      return;
+    }
+    if (title) {
+      to(gEnv.rain, 0, .25f);
+      to(gEnv.wet, 0, .06f);
+      to(gEnv.fog, 0, .15f);
+      return;
+    }
+    if (!playing) return;
+    if (wxT < 0) wxSet(WX_CLEAR, wxRng.r(120.f, 210.f));
+    if ((wxT -= dt) <= 0) wxNext();
+    to(gEnv.rain, wxRain, .035f);
+    to(gEnv.wet, wxWet, gEnv.wet < wxWet ? .025f : .008f);
+    to(gEnv.fog, wxFog, .015f);
   }
   static int dayPart(float h) {
     h = fmodf(h + 24, 24.f);

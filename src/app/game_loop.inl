@@ -348,7 +348,7 @@ struct Game {
       in.hit[k] = false;
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
-    front.apply(dt);
+    front.apply(dt, mode == PLAY);
     if (mode == TITLE || mode == PAUSE) {
       if (front.steer(in, dt) == Front::RESUME) {
         if (mode == TITLE) {

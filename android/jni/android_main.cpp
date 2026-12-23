@@ -511,6 +511,8 @@ struct Engine {
         if (gOn(ASRC_GP_DDOWN)) nextDown[K_DOWN] = true;
         if (gOn(ASRC_GP_DLEFT)) nextDown[K_LEFT] = true;
         if (gOn(ASRC_GP_DRIGHT)) nextDown[K_RIGHT] = true;
+        if (gOn(ASRC_GP_X)) nextDown[K_ENTER] = true;
+        if (gOn(ASRC_GP_Y)) nextDown[K_T] = true;
       } else {
         // Discrete menu navigation with smooth repeat for stick & D-pad
         int dy = (gOn(ASRC_GP_DDOWN) || ly < -0.50f) ? 1 : (gOn(ASRC_GP_DUP) || ly > 0.50f) ? -1 : 0;

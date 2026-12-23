@@ -1401,7 +1401,7 @@ static ChaseCam cam;
 // ---- cameras on foot, in the water, at the wheel and at the end ------------------
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 struct ModeCam {
-  float flightYaw = 0, flightTilt = 0;
+  float flightYaw = 0, flightTilt = 0, flightPitch = 0;
   float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
         back = 0, over = 0, lift = 0, blend = 1, clock = 0;
   vec3 eye, piv, oldEye, oldAt, relEye, relAt;
@@ -1461,14 +1461,23 @@ struct ModeCam {
     if (vs && VEH[vs->kind].cls == VC_AIRCRAFT) {
       View v;
       vec3 f = qrot(vs->q, {1, 0, 0}), p = vs->p + vec3{0, VEH[vs->kind].cy, 0};
+      float planePitch = asinf(clampf(f.y, -1.f, 1.f));
+      if (was != 99) {
+        flightPitch = planePitch;
+        was = 99;
+      }
+      flightPitch = damp(flightPitch, planePitch, 2.8f, dt);
       if (freeT <= 0) {
         flightYaw = damp(flightYaw, 0, 5, dt);
         flightTilt = damp(flightTilt, 0, 5, dt);
       }
-      f = qrot(qaxis({0, 1, 0}, -flightYaw), qrot(qaxis(qrot(vs->q, {0, 0, 1}), flightTilt), f));
-      vec3 back = vec3{0, 4, 0} - f * (big + 10);
+      float yaw0 = atan2f(f.z, f.x);
+      vec3 cf = qrot(qaxis({0, 1, 0}, -yaw0), qrot(qaxis({0, 0, 1}, flightPitch), {1, 0, 0}));
+      vec3 right = qrot(qaxis({0, 1, 0}, -yaw0), {0, 0, 1});
+      cf = qrot(qaxis({0, 1, 0}, -flightYaw), qrot(qaxis(right, flightTilt), cf));
+      vec3 back = vec3{0, 4, 0} - cf * (big + 10);
       v.eye = p + norm(back) * std::max(.5f, W.ray(p, norm(back), len(back)) - .3f);
-      v.at = p + f * 95;
+      v.at = p + cf * 95;
       v.fov = 1 + sat(sp / 160) * .25f;
       v.roll = qrot(vs->q, {0, 0, 1}).y * .15f;
       player.camEye = v.eye;

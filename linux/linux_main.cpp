@@ -1295,6 +1295,11 @@ static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, flo
   int rc = 0;
   const char *slug = vehSlug(kind);
   const VehSpec &s = VEH[kind];
+  const std::string caption = Moments::a_(kind);
+  if (caption.empty() || caption == "A VEHICLE") {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: missing replay collision caption", slug);
+    rc = 1;
+  }
   if (s.mass <= 0 || s.wheelR <= 0 || s.half.x <= 0 || s.half.y <= 0 || s.half.z <= 0) {
     __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: invalid VehSpec dimensions/mass", slug);
     rc = 1;

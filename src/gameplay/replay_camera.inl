@@ -1963,9 +1963,18 @@ struct Moments {
 
   static std::string money(long v) { return "$" + commas(v); }
   static std::string a_(int kind) {
-    static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
+    static constexpr const char *n[] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
                                   "A VAN", "A TRUCK", "A BUS",     "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE"};
-    return n[kind];
+    static_assert(sizeof(n) / sizeof(n[0]) == VK_BASE_N);
+    if (kind < 0 || kind >= VK_N) return "A VEHICLE";
+    if (kind < VK_BASE_N) return n[kind];
+
+    const char *name = VEH[kind].name;
+    if (!name || !*name) return "A VEHICLE";
+    std::string label = name;
+    for (char &c : label)
+      if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+    return (std::string("AEIOU").find(label.front()) != std::string::npos ? "AN " : "A ") + label;
   }
   void close() {
     if (!open) return;

@@ -250,6 +250,19 @@ static const KeySheet &keySheet(int g) {
        IC_TAPE,
        {{"Z", "New angles"}, {"SPACE", "Back"}},
        {{"TAPE", {{"Z C", "New camera angles"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
+  if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT) {
+    static const KeySheet flight = {
+      "AIRCRAFT", IC_CAR,
+      {{"W S","Speed"},{"A D","Turn"},{"DOWN","Climb"},{"UP","Dive"},{"SPACE","Brake"},{"F","Exit"}},
+      {{"FLIGHT", {{"W S","Accelerate, slow down"},{"A D","Bank and turn"},{"DOWN","Climb"},{"UP","Dive"},{"MOUSE","Look around"}}},
+       {"AIRCRAFT", {{"LMB","Fire rockets (Viper)"},{"SPACE","Brake"},{"F","Exit when stopped"}}}, DIAL}};
+    static const KeySheet padFlight = {
+      "AIRCRAFT", IC_CAR,
+      {{"RT","Accelerate"},{"LT","Slow"},{"LS","Turn, pitch"},{"A","Brake"},{"Y","Exit"}},
+      {{"FLIGHT", {{"RT","Accelerate"},{"LT","Slow down"},{"LS","Turn, pull back to climb"},{"RS","Look around"}}},
+       {"AIRCRAFT", {{"RB","Fire rockets (Viper)"},{"A","Brake"},{"Y","Exit when stopped"}}}, GP_DIAL}};
+    return gGamepadActive ? padFlight : flight;
+  }
   return gGamepadActive ? GP[g] : S[g];
 }
 
@@ -1165,6 +1178,16 @@ struct Hud {
         y += 46;
       }
     }
+    if (s.veh >= 0 && s.mode == PM_CAR && s.veh_[s.veh].kind >= 0 && VEH[s.veh_[s.veh].kind].cls == VC_AIRCRAFT) {
+      auto &o = s.veh_[s.veh];
+      bool jet = o.kind == VK_VIPER;
+      ink.plate(ink.W * .5f - 210, y, 420, 38, .78f, 7);
+      ink.text(FN_CAPS, 16, ink.W * .5f - 200, y + 19, C(Ink::CAB),
+               fmt("%d KM/H   ALT %d M   HDG %03d   %d%%  %s", int(len(s.vel) * 3.6f), int(o.p.y), int(s.heading * 180 / PI + 450) % 360, int(o.thr * 100),
+                   jet ? (cars.v[s.veh].cooldown > 0 ? "FIRING" : "READY") : ""));
+      take(X - 210, y, 420, 38);
+      y += 46;
+    }
     if (tuneT < 4 && !station.empty()) {
       float a = sat(tuneT * 5) * sat((4 - tuneT) * 2), w = std::max(ink.width(FN_MARK, 23, station), ink.width(FN_BODY, 15, song)) + 66,
             h = song.empty() ? 36.f : 50.f;
@@ -1522,15 +1545,8 @@ struct Hud {
       }
       notes(k, y + 2);
     }
-    if (s.veh >= 0 && s.mode == PM_CAR && s.veh_[s.veh].kind >= 0 && VEH[s.veh_[s.veh].kind].cls == VC_AIRCRAFT) {
-      auto &o = s.veh_[s.veh];
-      bool jet = o.kind == VK_VIPER;
-      ink.plate(ink.W * .5f - 210, 28, 420, 38, .78f, 7);
-      ink.text(FN_CAPS, 16, ink.W * .5f - 200, 47, C(Ink::CAB),
-               fmt("%d KM/H   ALT %d M   HDG %03d   %d%%  %s", int(len(s.vel) * 3.6f), int(o.p.y), int(s.heading * 180 / PI + 450) % 360, int(o.thr * 100),
-                   jet ? (cars.v[s.veh].cooldown > 0 ? "FIRING" : "READY") : ""));
-      if (jet) ink.text(FN_CAPS, 26, ink.W * .5f - 7, H * .5f, C(0xffdf82), "+");
-    }
+    if (s.veh >= 0 && s.mode == PM_CAR && s.veh_[s.veh].kind == VK_VIPER && fabsf(mcam.flightYaw) + fabsf(mcam.flightTilt) < .02f)
+      ink.text(FN_CAPS, 26, ink.W * .5f - 7, H * .5f, C(0xffdf82), "+");
     // from the foot of the screen upwards
     float yb = H - 14;
     bool strips = (playT < 240 || modeT < 20 || stillT > 6) && !over && gTouchOsdAlpha < .25f;
@@ -1540,6 +1556,8 @@ struct Hud {
     if (stripA > .02f) {
       Ink::Dim d(ink, stripA);
       std::vector<KeyRow> row = keySheet(g).brief;
+      if (g == GU_CAR && s.veh >= 0 && cars.v[s.veh].kind == VK_VIPER)
+        row.insert(row.begin(), {gGamepadActive ? "RB" : "LMB", "Rockets"});
       if (g == GU_FOOT && hero.weapon)
         for (size_t i = 0; i < row.size(); i++)
           if (!strcmp(row[i].d, "Punch")) {

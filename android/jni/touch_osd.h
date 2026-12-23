@@ -106,6 +106,7 @@ struct TouchOsd {
     const bool inCar = (heroMode == PM_CAR);
     const bool onBike = (heroMode == PM_BIKE);
     const bool isBmx = onBike && vehIdx >= 0 && cars.v[vehIdx].on && cars.v[vehIdx].s().cls == VC_BICYCLE;
+    const bool plane = inCar && vehIdx >= 0 && cars.v[vehIdx].s().cls == VC_AIRCRAFT;
     const bool riding = inCar || onBike;
     const bool gunOut = (heroMode == PM_FOOT && weapon >= WP_PISTOL);
 
@@ -120,11 +121,11 @@ struct TouchOsd {
     const char *ltLbl = riding ? "BRK" : onBoard ? "BRK" : "AIM";
     const char *lbLbl = onBoard ? "GRAB" : riding ? "BACK" : "SK8";
     btns.push_back({OSD_LT, 112.f, H - 252.f, 46.f, 26.f, false, ltLbl, Ink::STOP});
-    btns.push_back({OSD_LB, 112.f, H - 318.f, 46.f, 22.f, false, lbLbl, Ink::PAPER});
+    if (!plane) btns.push_back({OSD_LB, 112.f, H - 318.f, 46.f, 22.f, false, lbLbl, Ink::PAPER});
 
     // Right primary thumb cluster
     const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? "GRAB" : (gunOut ? "FIRE" : "HIT");
-    const char *aLbl = onBoard ? "OLLIE" : isBmx ? "HOP" : riding ? "DRIFT" : "JUMP";
+    const char *aLbl = plane ? "STOP" : onBoard ? "OLLIE" : isBmx ? "HOP" : riding ? "DRIFT" : "JUMP";
     const char *xLbl = onBoard ? "FLIP" : onBike ? "TRICK" : inCar ? "USE" : "PUNCH";
     const char *bLbl = onBoard ? "HEEL" : riding ? "HORN" : "DUCK";
     const char *yLbl = onBoard ? "OFF" : riding ? "EXIT" : "RIDE";
@@ -139,10 +140,11 @@ struct TouchOsd {
       btns.push_back({OSD_RT, W - 94.f, H - 114.f, 54.f, 54.f, true, rtLbl, Ink::CAB});
       btns.push_back({OSD_A, W - 216.f, H - 96.f, 46.f, 46.f, true, aLbl, Ink::GO});
     }
-    btns.push_back({OSD_X, W - 302.f, H - 178.f, 40.f, 40.f, true, xLbl, Ink::PAPER});
-    btns.push_back({OSD_B, W - 208.f, H - 204.f, 40.f, 40.f, true, bLbl, Ink::PAPER});
+    if (!plane) btns.push_back({OSD_X, W - 302.f, H - 178.f, 40.f, 40.f, true, xLbl, Ink::PAPER});
+    if (!plane) btns.push_back({OSD_B, W - 208.f, H - 204.f, 40.f, 40.f, true, bLbl, Ink::PAPER});
     btns.push_back({OSD_Y, W - 98.f, H - 236.f, 40.f, 40.f, true, yLbl, Ink::CAB});
-    btns.push_back({OSD_RB, W - 282.f, H - 274.f, 46.f, 24.f, false, rbLbl, Ink::PAPER});
+    if (plane) rbLbl = "FIRE";
+    if (!plane || cars.v[vehIdx].kind == VK_VIPER) btns.push_back({OSD_RB, W - 282.f, H - 274.f, 46.f, 24.f, false, rbLbl, Ink::PAPER});
     btns.push_back({OSD_UTIL, W - 98.f, H - 316.f, 44.f, 22.f, false, utLbl, Ink::PAPER});
   }
 

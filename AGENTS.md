@@ -28,6 +28,9 @@
    - Landmarks: near ≤ 45k tris, far ≤ 6k tris, solids ≤ 250, lights ≤ 24, zero solids spilling onto roads.
    - Vehicles: LOD0 ≤ 40k tris, finite physics over 120 ticks, clean wheel-arch clearance.
    - Your task is **not done** until `python3 tools/gridlock_kit.py verify ...` exits `0` AND you inspect the generated `/tmp/gridlock-inspect/<slug>/contact_sheet.png` (if you can view images).
+6. **Keep existing game saves working (backwards compatibility).**
+   - `save.txt` holds player progress and options (`src/ui/saves.inl`). Never rename, remove, or change the meaning of existing keys, and never reorder or change the enum values or bitmask indices stored in saves (built-in `VK_*`/`BK_*`, jobs, guns, tapes, jumps, races, spots, wanted vehicles, lessons, rides, etc.).
+   - Add new fields with safe defaults so old saves load; missing keys fall back to defaults and unknown keys are skipped. Any unavoidable format change needs a `Saves::VERSION` bump plus migration of older saves, not invalidation.
 
 ## Workflows & References
 

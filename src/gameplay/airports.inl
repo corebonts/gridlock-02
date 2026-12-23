@@ -50,6 +50,11 @@ struct AirTraffic {
     blasts.detonate(p, 1.4f, -1, DR_PLAYER);
   }
 
+  void launch(vec3 p, vec3 d, int owner) {
+    rounds[launched++ % 12] = {p, d, owner, 240};
+    fx.flash(p, d);
+    noiseAt(SX_SHOT, p, 1, .65f);
+  }
   void fire(Vehicle& c) {
     if (c.kind == VK_VIPER && !c.wrecked) {
       c.cooldown = std::max(0.f, c.cooldown - DT);
@@ -57,9 +62,7 @@ struct AirTraffic {
         c.cooldown = .25f;
         vec3 p = c.at({1.7f, 1.24f, c.port ? -3.f : 3.f});
         c.port = !c.port;
-        rounds[launched++ % 12] = {p, c.fwd(), c.id, 240};
-        fx.flash(p, c.fwd());
-        noiseAt(SX_SHOT, p, 1, .65f);
+        launch(p, c.fwd(), c.id);
       }
     }
   }
@@ -128,3 +131,6 @@ struct AirTraffic {
   }
 };
 static AirTraffic aviation;
+static void launchRocket(vec3 p, vec3 d) {
+  aviation.launch(p, d, -1);
+}

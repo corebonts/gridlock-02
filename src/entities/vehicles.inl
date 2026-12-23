@@ -270,7 +270,8 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
 }
 
 // The player, as every other system sees them. p, v and yaw are right in every mode.
-enum Weapon { WP_FISTS, WP_BAT, WP_PISTOL, WP_SMG, WP_N };
+enum Weapon { WP_FISTS, WP_BAT, WP_PISTOL, WP_SMG, WP_LAUNCHER, WP_N };
+static constexpr int MAX_AMMO = 400;
 struct Hero {
   PMode mode = PM_BOARD;
   vec3 p{-33, 0, -1}, v;
@@ -280,7 +281,7 @@ struct Hero {
   long cash = 40;
   float heat = 0;
   int weapon = WP_FISTS, ammo[WP_N] = {};
-  bool has[WP_N] = {true, false, false, false};
+  bool has[WP_N] = {true};
   bool dead = false, busted = false;
   float deadT = 0, aim = 0;
   vec3 look{1, 0, 0};  // heat: 0..5 stars; look: where the camera points

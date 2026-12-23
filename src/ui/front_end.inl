@@ -342,6 +342,15 @@ struct Front {
     int dy = in.hit[K_DOWN] - in.hit[K_UP], dx = in.hit[K_RIGHT] - in.hit[K_LEFT];
     Act act = NOTHING;
     if (in.hit[K_MUSIC]) option(0, 1);
+    if (ck && !title && page == HOME && !asked && mouse.x >= ink.W - 64 && mouse.y >= ink.H - 64) {
+      hero.hp = hero.armor = 1;
+      for (int w = WP_BAT; w < WP_N; ++w) {
+        hero.has[w] = true;
+        hero.ammo[w] = MAX_AMMO;
+      }
+      tick_();
+      return NOTHING;
+    }
     int at = over();
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {

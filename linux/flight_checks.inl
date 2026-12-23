@@ -1,3 +1,61 @@
+static int auditLauncher() {
+  const Hero before = hero;
+  const auto mode = game.mode;
+  const Input input = game.in;
+  const AirTraffic pool = aviation;
+  hero = Hero{};
+  hero.mode = PM_FOOT;
+  game.mode = Game::PLAY;
+  game.in = {};
+  int failures = 0;
+  SaveData old;
+  SaveIn ammo{"ammo", " 0 1 34 90"};
+  old.each(ammo);
+  if (old.ammo[WP_SMG] != 90 || old.ammo[WP_LAUNCHER]) ++failures;
+
+  Front menu;
+  menu.point(.99f, .99f);
+  menu.click = true;
+  menu.steer(game.in, DT);
+  if (hero.has[WP_LAUNCHER]) ++failures;
+  menu.openPause();
+  menu.click = true;
+  hero.hp = .25f;
+  if (menu.steer(game.in, DT) != Front::NOTHING || hero.hp != 1 || hero.armor != 1) ++failures;
+  for (int w = WP_BAT; w < WP_N; ++w)
+    if (!hero.has[w] || hero.ammo[w] != MAX_AMMO) ++failures;
+
+  LinuxInput pad;
+  pad.rawLt = 1;
+  pad.pump(DT);
+  if (!game.in.down[K_Q] || !game.in.down[K_AIM]) ++failures;
+  pad.gpDown[GP_R3] = true;
+  pad.pump(DT);
+  if (game.in.down[K_Q] || game.in.down[K_V] || !game.in.down[K_AIM]) ++failures;
+  pad.rawLt = 0;
+  pad.gpDown[GP_R3] = false;
+  pad.pump(DT);
+  pad.rawLt = 1;
+  pad.pump(DT);
+  if (!game.in.down[K_Q]) ++failures;
+
+  Player shooter;
+  Input trigger;
+  trigger.hit[K_5] = trigger.hit[K_FIRE] = true;
+  shooter.arms(trigger, DT);
+  shooter.arms(trigger, DT);
+  const auto &round = aviation.rounds[pool.launched % 12];
+  if (hero.weapon != WP_LAUNCHER || hero.ammo[WP_LAUNCHER] != MAX_AMMO - 1 ||
+      aviation.launched != pool.launched + 1 || round.ticks != 240 || round.owner != -1 ||
+      fabsf(len(round.d) - 1) > .001f) ++failures;
+  aviation = pool;
+  hero = before;
+  game.mode = mode;
+  game.in = input;
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Launcher and aiming checks: %d failures", failures);
+  return failures;
+}
+
 static int auditAirfields(int pw, int ph, float scale) {
   int failures = 0;
   // Old saves list spot indices. Neither airport may reinterpret a pre-expansion bit.

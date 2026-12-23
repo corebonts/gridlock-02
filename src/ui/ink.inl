@@ -40,6 +40,7 @@ enum Icon {
   IC_FIST,
   IC_BAT,
   IC_SMG,
+  IC_LAUNCHER,
   IC_HEART,
   IC_RADIO,
   IC_SUN,
@@ -494,6 +495,14 @@ struct Ink {
       case IC_BAT:
         for (int k = 0; k < 12; k++) bar(12 + k * 6.4f, 12 + k * 6.4f, 18 + k * 6.4f, 18 + k * 6.4f, 7 + std::min(12.f, std::max(0.f, k - 3.f) * 2.1f));
         bar(8, 16, 16, 8, 7);
+        break;
+      case IC_LAUNCHER:
+        bar(10, 36, 86, 66, 17);
+        bar(6, 46, 15, 23, 8);
+        bar(81, 77, 90, 54, 7);
+        bar(45, 50, 39, 20, 10);
+        bar(39, 69, 61, 78, 8);
+        bar(50, 72, 54, 60, 6);
         break;
       case IC_SMG:
         p.fill(W_, 14, 50, 62, 24);

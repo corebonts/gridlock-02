@@ -138,6 +138,7 @@ struct InputState {
 
   // Previous merged button state (render thread only)
   bool prevKey[K_COUNT] = {};
+  bool freeAim = false;
   bool prevGp[32] = {};
   bool prevKb[256] = {};
   int curWeaponSlot = 0;
@@ -511,6 +512,7 @@ struct Engine {
     const bool inAirBoard = onBoard && (sk8.st == SK_AIR || sk8.st == SK_GRIND);
     const bool inAirBike = onBike && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL;
 
+    if (lt <= .30f || hero.mode != PM_FOOT || inMenu || inReplay) inp.freeAim = false;
     if (inMenu) {
       const bool onMap = (front.page == Front::CHART);
       if (gOn(ASRC_GP_A)) nextDown[K_OK] = true;
@@ -676,11 +678,11 @@ struct Engine {
         if (gOn(ASRC_GP_B)) nextDown[K_X] = true;         // Crouch / sneak
         if (gOn(ASRC_GP_X)) nextDown[K_KICK] = true;      // Punch / swing / melee
         if (gOn(ASRC_GP_L3)) nextDown[K_MANUAL] = true;   // Sprint
-        if (gOn(ASRC_GP_R3)) nextDown[K_V] = true;        // Look back
         if (lt > 0.30f) {
+          if (gHit(ASRC_GP_R3)) inp.freeAim = !inp.freeAim;
           nextDown[K_AIM] = true;
-          nextDown[K_Q] = true;
-        }
+          if (!inp.freeAim) nextDown[K_Q] = true;
+        } else if (gOn(ASRC_GP_R3)) nextDown[K_V] = true;
         if (rt > 0.30f) nextDown[K_FIRE] = true;
       }
     }

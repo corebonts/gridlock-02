@@ -196,8 +196,8 @@ static void paintPlaces() {
 }
 
 // ---- what lies about ----
-enum PickKind { PU_TAPE, PU_FOOD, PU_ARMOR, PU_BAT, PU_PISTOL, PU_SMG, PU_BRIBE, PU_CASH, PU_MEDKIT, PU_N };
-static const unsigned PICK_COL[PU_N] = {0xff5fa2, 0x5fe07a, 0x4aa8ff, 0xffa24a, 0xffa24a, 0xff6a3a, 0xffd84a, 0x7af08a, 0xf45a5a};
+enum PickKind { PU_TAPE, PU_FOOD, PU_ARMOR, PU_BAT, PU_PISTOL, PU_SMG, PU_LAUNCHER, PU_BRIBE, PU_CASH, PU_MEDKIT, PU_N };
+static const unsigned PICK_COL[PU_N] = {0xff5fa2, 0x5fe07a, 0x4aa8ff, 0xffa24a, 0xffa24a, 0xff6a3a, 0xeb8130, 0xffd84a, 0x7af08a, 0xf45a5a};
 struct Pick {
   int kind;
   vec3 p;
@@ -235,8 +235,9 @@ static const Pick PICKS[] = {
     {PU_BRIBE, {440, 1, 200}, 0},
     // on the tables of the surplus stalls
     {PU_SMG, {-78.6f, 1, 40.4f}, 1500},
-    {PU_BAT, {-78.6f, 1, 41.2f}, 40},
-    {PU_PISTOL, {-78.6f, 1, 42}, 220},
+    {PU_BAT, {-78.6f, 1, 41.0f}, 40},
+    {PU_LAUNCHER, {-78.6f, 1, 41.6f}, 3000},
+    {PU_PISTOL, {-78.6f, 1, 42.2f}, 220},
     {PU_ARMOR, {-78.6f, 1, 42.8f}, 250},
     // full-heal medkits at the 4 hospitals
     {PU_MEDKIT, {-76.6f, 1, -888}, 0},
@@ -881,16 +882,16 @@ struct Places {
       default:
         break;
     }
-    int w = kind == PU_BAT ? WP_BAT : kind == PU_PISTOL ? WP_PISTOL : kind == PU_SMG ? WP_SMG : 0;
+    int w = kind >= PU_BAT && kind <= PU_LAUNCHER ? kind - PU_BAT + WP_BAT : 0;
     if (w) {
       if (!hero.has[w]) hero.weapon = w;
       hero.has[w] = true;
-      hero.ammo[w] = std::min(400, hero.ammo[w] + (w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : 90));
+      hero.ammo[w] = std::min(MAX_AMMO, hero.ammo[w] + (w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : w == WP_LAUNCHER ? 5 : 90));
       snd.play(SX_RELOAD, .7f);
     }
   }
   static const char *label(int kind) {
-    static const char *n[] = {"Tape", "Hot dog", "Vest", "Bat", "Pistol", "Submachine gun", "Bribe", "Cash", "Medkit"};
+    static const char *n[] = {"Tape", "Hot dog", "Vest", "Bat", "Pistol", "Submachine gun", "Rocket launcher", "Bribe", "Cash", "Medkit"};
     return n[kind];
   }
   bool full(int kind) const {
@@ -919,7 +920,7 @@ struct Places {
       back[i] = std::max(0.f, back[i] - dt);
       const Pick &q = PICKS[i];
       if (back[i] > 0 || len2(flat(q.p - hero.p)) > 60 * 60) continue;
-      if (!q.price && (q.kind != PU_BRIBE || hero.heat > 0)) gDash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
+      if (!q.price && (q.kind != PU_BRIBE || hero.heat > 0)) gDash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_LAUNCHER ? BI_GUN : BI_DOT);
       if (!up || !near2(onLand(q.p), hero.p, reach, 2.4f)) continue;
       if (q.price) {
         if (i == buy && (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")))
@@ -1228,10 +1229,10 @@ struct Places {
       float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);
       mat4 X = mTrans(p + vec3{0, h, 0}) * mYaw(lying ? 0 : t * 1.9f);
       vec3 c = rgb(PICK_COL[kind]);
-      if (kind >= PU_BAT && kind <= PU_SMG) {
+      if (kind >= PU_BAT && kind <= PU_LAUNCHER) {
         int w = kind - PU_BAT + WP_BAT;
         mat4 G = w == WP_BAT ? mTrans({-.28f, 0, 0}) * mQuat(qaxis({0, 1, 0}, PI / 2)) : mTrans({-.09f, -.08f, 0}) * mQuat(qaxis({1, 0, 0}, -PI / 2));
-        R.inst(&player.gun[w], X * mScale(1.5f) * G);
+        R.inst(&player.gun[w], X * mScale(w == WP_LAUNCHER && lying ? .8f : 1.5f) * G);
       } else
         R.inst(&mesh[kind], X * mScale(kind == PU_TAPE ? 1.25f : 1.35f));
       if (lying) return;

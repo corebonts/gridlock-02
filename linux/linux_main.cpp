@@ -763,6 +763,7 @@ struct LinuxInput {
   bool kbDown[512] = {};
   bool kbPulse[512] = {};
   bool gpDown[GP_COUNT] = {};
+  bool freeAim = false;
   bool prevGp[GP_COUNT] = {};
   bool prevKey[K_COUNT] = {};
   bool mouseLeft = false, mouseRight = false;
@@ -974,6 +975,7 @@ struct LinuxInput {
     const bool inAirBoard = onBoard && (sk8.st == SK_AIR || sk8.st == SK_GRIND);
     const bool inAirBike = onBike && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL;
 
+    if (lt <= .30f || hero.mode != PM_FOOT || inMenu || inReplay) freeAim = false;
     if (inMenu) {
       const bool onMap = (front.page == Front::CHART);
       if (gOn(GP_A)) nextDown[K_OK] = true;
@@ -1107,11 +1109,11 @@ struct LinuxInput {
         if (gOn(GP_B)) nextDown[K_X] = true;
         if (gOn(GP_X)) nextDown[K_KICK] = true;
         if (gOn(GP_L3)) nextDown[K_MANUAL] = true;
-        if (gOn(GP_R3)) nextDown[K_V] = true;
         if (lt > 0.30f) {
+          if (gHit(GP_R3)) freeAim = !freeAim;
           nextDown[K_AIM] = true;
-          nextDown[K_Q] = true;
-        }
+          if (!freeAim) nextDown[K_Q] = true;
+        } else if (gOn(GP_R3)) nextDown[K_V] = true;
         if (rt > 0.30f) nextDown[K_FIRE] = true;
       }
     }
@@ -1465,6 +1467,7 @@ static int runHeadless(const Options &opt) {
     for (int k = VK_EXT_FIRST; k < VK_N; k++) {
       if (auditVehicle(k, "", pw, ph, baseScale) != 0) rc = 1;
     }
+    if (auditLauncher()) rc = 1;
     if (auditAirfields(pw, ph, baseScale)) rc = 1;
     if (drainGlErrors("verify-all-ext") != 0) rc = 1;
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== VERIFY ALL EXTENSIONS %s ===", rc == 0 ? "PASSED" : "FAILED");

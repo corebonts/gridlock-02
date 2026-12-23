@@ -66,6 +66,7 @@ static const KeySheet &keySheet(int g) {
          {{"X", "Punch, swing"},
           {"RT", "Fire / attack"},
           {"LT", "Aim / lock on"},
+          {"LT + R3", "Toggle free aim while aiming"},
           {"D-UP D-DOWN", "Cycle weapons"}}},
         {"GAME",
          {{"SELECT", "City map"},
@@ -163,7 +164,7 @@ static const KeySheet &keySheet(int g) {
          {{"J", "Punch, swing, fire"},
           {"K", "Kick"},
           {"Q", "Aim, tap: next target"},
-          {"1 2 3 4", "Fists, bat, pistol, SMG"},
+          {"1 2 3 4 5", "Fists, bat, pistol, SMG, launcher"},
           {"CLICK", "Left fires, right aims"}}},
         GAME}},
       {"SKATEBOARD",
@@ -604,7 +605,7 @@ struct Hud {
       ink.shade(xr - 65, y, 66, 68, 13, 6, C(0, .45f));
       ink.box(xr - 64, y, 64, 64, 13, C(0xffffff));
       ink.box(xr - 60.5f, y + 3.5f, 57, 57, 10, C(Ink::CAB), C(0xf09a12), 2.2f, C(Ink::NIGHT));
-      static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG};
+      static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG, IC_LAUNCHER};
       ink.icon(ic[hero.weapon], xr - 32, y + 32, 43, C(Ink::NIGHT));
     }
     if (hero.weapon >= WP_PISTOL) {

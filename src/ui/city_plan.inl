@@ -681,6 +681,28 @@ struct Chart {
   struct Box {
     float x, y, w, h;
   };
+  enum LegAct {
+    LA_NONE = 0,
+    LA_PAN_UP,
+    LA_PAN_DOWN,
+    LA_PAN_LEFT,
+    LA_PAN_RIGHT,
+    LA_ZOOM_OUT,
+    LA_ZOOM_IN,
+    LA_OK,
+    LA_TRAVEL,
+    LA_CYCLE,
+    LA_RESET,
+    LA_BACK
+  };
+  struct LegHit {
+    Box b;
+    int act;
+  };
+  std::vector<LegHit> legHits;
+  bool legPress = false;
+  int legHeld = LA_NONE;
+  float legHoldT = 0;
   struct TravelDest {
     const char *name;
     vec3 blipP, landP;
@@ -693,6 +715,62 @@ struct Chart {
   Box travelPanel{0, 0, 0, 0};
   int travelHover = -1, travelIdx = -1;
   static bool inBox(vec2 p, const Box &b) { return p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h; }
+  int legendAt(vec2 p) const {
+    for (const auto &h : legHits)
+      if (inBox(p, h.b)) return h.act;
+    return LA_NONE;
+  }
+  static bool legRepeatable(int a) { return a >= LA_PAN_UP && a <= LA_ZOOM_IN; }
+  void legNudge(int act) {
+    const float step = 96.f / mag;
+    switch (act) {
+      case LA_PAN_UP:
+        look.y -= step;
+        break;
+      case LA_PAN_DOWN:
+        look.y += step;
+        break;
+      case LA_PAN_LEFT:
+        look.x -= step;
+        break;
+      case LA_PAN_RIGHT:
+        look.x += step;
+        break;
+      case LA_ZOOM_OUT:
+        magTo = std::max(least(), magTo / 1.3f);
+        break;
+      case LA_ZOOM_IN:
+        magTo = std::min(2.4f, magTo * 1.3f);
+        break;
+      default:
+        break;
+    }
+  }
+  void legHoldStep(int act, float dt) {
+    const float step = dt * 620.f / mag;
+    switch (act) {
+      case LA_PAN_UP:
+        look.y -= step;
+        break;
+      case LA_PAN_DOWN:
+        look.y += step;
+        break;
+      case LA_PAN_LEFT:
+        look.x -= step;
+        break;
+      case LA_PAN_RIGHT:
+        look.x += step;
+        break;
+      case LA_ZOOM_OUT:
+        magTo = std::max(least(), magTo * expf(-1.7f * dt));
+        break;
+      case LA_ZOOM_IN:
+        magTo = std::min(2.4f, magTo * expf(1.7f * dt));
+        break;
+      default:
+        break;
+    }
+  }
   static std::vector<TravelDest> travelDests() {
     std::vector<TravelDest> d;
     d.push_back({SAFE.name, SAFE.p, SAFE.p + yawDir(SAFE.yaw) * 2.6f, 0.f, BI_HOME, 0x5fe07a, true});
@@ -769,16 +847,75 @@ struct Chart {
     travelBoxes.clear();
     travelPanel = {0, 0, 0, 0};
     travelHover = travelIdx = -1;
+    legHits.clear();
+    legPress = false;
+    legHeld = LA_NONE;
+    legHoldT = 0;
   }
   // One frame of handling it. mv: held direction keys; zm: +1 in, -1 out; mouse in canvas units; press is held, click a finished press that did not drag.
-  // Returns: 0 nothing, 1 pin set, 2 pin removed, 3 quick travel started, 4 blocked, 5 cycled travel spot.
+  // Returns: 0 nothing, 1 pin set, 2 pin removed, 3 quick travel started, 4 blocked, 5 cycled travel spot, 6 reset to player, 7 back.
   int steer(float dt, vec2 mv, float zm, float wheel, vec2 mouse, bool mouseMoved, bool press, bool click, bool ok, bool travel = false, bool cycle = false) {
     openT += dt;
     flashT += dt;
     int snd_ = 0;
     const auto dests = travelDests();
+    const int legUnder = legendAt(mouse);
+    if (mouseMoved && (drag || legUnder == LA_NONE)) cur = mouse;
+    bool legClick = false;
+    int legAct = LA_NONE;
+    if (press && !drag && !legPress) {
+      if (legUnder != LA_NONE) {
+        legPress = true;
+        legHeld = legUnder;
+        legHoldT = 0;
+        if (legRepeatable(legHeld)) legNudge(legHeld);
+      } else {
+        drag = true;
+        moved = false;
+        grabAt = cur;
+        grabLook = look;
+      }
+    }
+    if (legPress && press && legRepeatable(legHeld)) {
+      legHoldT += dt;
+      if (legHoldT > .30f) legHoldStep(legHeld, dt);
+    }
+    if (click) {
+      if (legPress && legHeld != LA_NONE) {
+        legAct = legHeld;
+        legClick = true;
+      } else if (legUnder != LA_NONE && !drag && !moved) {
+        legAct = legUnder;
+        legClick = true;
+      }
+    }
+    if (legClick && legRepeatable(legAct) && !legPress) legNudge(legAct);
+    bool lOk = ok, lTravel = travel, lCycle = cycle, lClick = click && !legClick;
+    bool legBack = false;
+    if (legClick) {
+      switch (legAct) {
+        case LA_OK:
+          lOk = true;
+          break;
+        case LA_TRAVEL:
+          lTravel = true;
+          break;
+        case LA_CYCLE:
+          lCycle = true;
+          break;
+        case LA_RESET:
+          look = {hero.p.x, hero.p.z};
+          cur = {ink.W * .5f, ink.H * .5f};
+          snd_ = 6;
+          break;
+        case LA_BACK:
+          legBack = true;
+          break;
+        default:
+          break;
+      }
+    }
     magTo = clampf(magTo * expf(zm * 1.7f * dt + wheel * .12f), least(), 2.4f);
-    if (mouseMoved) cur = mouse;
     vec2 before = view().back(cur);
     mag = damp(mag, magTo, 12, dt);
     vec2 after = view().back(cur);
@@ -786,17 +923,17 @@ struct Chart {
     if (len(mv) > 0) {
       look = look + mv * (dt * 620 / mag);
     }
-    if (press && !drag) {
-      drag = true;
-      moved = false;
-      grabAt = cur;
-      grabLook = look;
-    }
     if (!press) drag = false;
     if (drag) {
       if (len(cur - grabAt) > 5) moved = true;
       if (moved) look = grabLook - (cur - grabAt) * (1 / mag);
     }
+    if (!press) {
+      legPress = false;
+      legHeld = LA_NONE;
+      legHoldT = 0;
+    }
+    if (legBack) return 7;
     float x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
     look.x = clampf(look.x, x0, x1);
     look.y = clampf(look.y, z0, z1);
@@ -806,7 +943,7 @@ struct Chart {
         travelHover = i;
         break;
       }
-    if (cycle && !dests.empty()) {
+    if (lCycle && !dests.empty()) {
       travelIdx = (travelIdx + 1) % (int)dests.size();
       look = {dests[travelIdx].blipP.x, dests[travelIdx].blipP.z};
       look.x = clampf(look.x, x0, x1);
@@ -814,7 +951,7 @@ struct Chart {
       cur = view().to({dests[travelIdx].blipP.x, dests[travelIdx].blipP.z});
       return 5;
     }
-    if (travel) {
+    if (lTravel) {
       int ti = travelHover >= 0 ? travelHover : travelAtCur(dests);
       if (ti >= 0) return travelTo(dests[ti]) ? 3 : 4;
       Eye e = view();
@@ -825,9 +962,9 @@ struct Chart {
           return 4;
         }
     }
-    if ((click && !moved) || ok) {
+    if ((lClick && !moved) || lOk) {
       if (travelHover >= 0) return travelTo(dests[travelHover]) ? 3 : 4;
-      if (click && !moved && inBox(cur, travelPanel)) return 0;
+      if (lClick && !moved && inBox(cur, travelPanel)) return 0;
       vec2 w = view().back(cur);
       if (gDash.pinOn && len(view().to({gDash.pin.x, gDash.pin.z}) - cur) < 16) {
         gDash.pinOn = false;
@@ -1108,9 +1245,11 @@ struct Chart {
       ink.icon(IC_CHECK, lx + 27, yy, 9.5f, Ink::C(Ink::PAPER));
       ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), "Cleared");
     }
+    legHits.clear();
     float x = 28, y = H - 27;
     struct K {
       const char *k, *d;
+      int act;
     };
     const char *mk1 = gGamepadActive ? "LS" : "W A S D";
     const char *mk2 = gGamepadActive ? "LT RT" : "Q E";
@@ -1120,19 +1259,50 @@ struct Chart {
     const char *mk6 = gGamepadActive ? "X" : "F";
     const char *mk7 = gGamepadActive ? "Y" : "T";
     const bool canTravelCur = travelHover >= 0 || hoverTravel || travelAtCur(dests) >= 0;
-    std::vector<K> keys = {{mk1, "Move"},
-                           {mk2, "Zoom"},
-                           {mk3, travelHover >= 0 ? "Quick travel"
-                                 : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin"
-                                                                                                     : "Set a pin"},
-                           {mk7, "Travel spots"}};
-    if (canTravelCur) keys.push_back({mk6, "Quick travel"});
-    keys.push_back({mk4, "Find me"});
-    keys.push_back({mk5, "Back"});
+    std::vector<K> keys = {{mk1, "Move", LA_NONE},
+                           {mk2, "Zoom", LA_NONE},
+                           {mk3,
+                            travelHover >= 0 ? "Quick travel"
+                                             : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin"
+                                                                                                                 : "Set a pin",
+                            LA_OK},
+                           {mk7, "Travel spots", LA_CYCLE}};
+    if (canTravelCur) keys.push_back({mk6, "Quick travel", LA_TRAVEL});
+    keys.push_back({mk4, "Find me", LA_RESET});
+    keys.push_back({mk5, "Back", LA_BACK});
+    auto tokAct = [](const std::string &t) {
+      if (t == "W" || t == "UP") return LA_PAN_UP;
+      if (t == "S" || t == "DOWN") return LA_PAN_DOWN;
+      if (t == "A" || t == "LEFT") return LA_PAN_LEFT;
+      if (t == "D" || t == "RIGHT") return LA_PAN_RIGHT;
+      if (t == "Q" || t == "LT") return LA_ZOOM_OUT;
+      if (t == "E" || t == "RT") return LA_ZOOM_IN;
+      return LA_NONE;
+    };
     for (auto &e : keys) {
-      x += ink.keys(x, y, e.k, 13) + 8;
+      const float startX = x;
+      std::vector<std::string> toks;
+      std::string tok;
+      for (char c : std::string(e.k) + " ") {
+        if (c == ' ') {
+          if (!tok.empty()) toks.push_back(tok);
+          tok.clear();
+        } else
+          tok += c;
+      }
+      for (size_t i = 0; i < toks.size(); i++) {
+        int act = e.act != LA_NONE ? e.act : tokAct(toks[i]);
+        unsigned face = legPress && legHeld == act && act != LA_NONE ? Ink::CAB : Ink::PAPER;
+        float kw = ink.key(x, y, toks[i], 13, face);
+        if (e.act == LA_NONE && act != LA_NONE) legHits.push_back({{x - 1.2f, y - 20, kw + 2.4f, 42}, act});
+        x += kw + 13 * .22f;
+      }
+      if (!toks.empty()) x -= 13 * .22f;
+      x += 8;
+      const float dw = ink.width(FN_BODY, 16, e.d);
+      if (e.act != LA_NONE) legHits.push_back({{startX - 2, y - 20, x + dw - startX + 8, 42}, e.act});
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
-      x += ink.width(FN_BODY, 16, e.d) + 20;
+      x += dw + 20;
     }
     {
       float m = 200 * k > 170 ? 91.44f : 182.88f, L = m * k;

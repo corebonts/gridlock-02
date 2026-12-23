@@ -362,6 +362,12 @@ struct Front {
         snd.play(SX_TAPE, .4f, 0, 1.3f);
         return RESUME;
       }
+      if (s == 7) {
+        tick_(1.3f);
+        if (direct) return RESUME;
+        go(HOME);
+        return NOTHING;
+      }
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : s == 5 ? 1.4f : .8f);
       return NOTHING;
     }

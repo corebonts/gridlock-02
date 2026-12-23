@@ -781,9 +781,9 @@ struct Chart {
       if (len(cur - grabAt) > 5) moved = true;
       if (moved) look = grabLook - (cur - grabAt) * (1 / mag);
     }
-    float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
-    look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
-    look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
+    float x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
+    look.x = clampf(look.x, x0, x1);
+    look.y = clampf(look.y, z0, z1);
     travelHover = -1;
     for (int i = 0; i < (int)travelBoxes.size() && i < (int)dests.size(); i++)
       if (inBox(cur, travelBoxes[i])) {
@@ -793,8 +793,8 @@ struct Chart {
     if (cycle && !dests.empty()) {
       travelIdx = (travelIdx + 1) % (int)dests.size();
       look = {dests[travelIdx].blipP.x, dests[travelIdx].blipP.z};
-      look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
-      look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
+      look.x = clampf(look.x, x0, x1);
+      look.y = clampf(look.y, z0, z1);
       cur = view().to({dests[travelIdx].blipP.x, dests[travelIdx].blipP.z});
       return 5;
     }

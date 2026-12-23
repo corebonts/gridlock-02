@@ -1480,6 +1480,10 @@ struct ModeCam {
       v.at = p + cf * 95;
       v.fov = 1 + sat(sp / 160) * .25f;
       v.roll = qrot(vs->q, {0, 0, 1}).y * .15f;
+      piv = p;
+      eye = oldEye = v.eye;
+      oldAt = v.at;
+      fov = v.fov;
       player.camEye = v.eye;
       return v;
     }

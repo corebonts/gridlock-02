@@ -5,3 +5,5 @@
 #include "world/ext/lm_daily_globe.inl"
 #include "world/ext/lm_tudor_overlook.inl"
 #include "world/ext/lm_diamond_arcade.inl"
+#include "world/ext/lm_atlantic_crown.inl"
+#include "world/ext/lm_broadcast_tower.inl"

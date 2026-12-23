@@ -7,3 +7,6 @@
 #include "world/ext/lm_diamond_arcade.inl"
 #include "world/ext/lm_atlantic_crown.inl"
 #include "world/ext/lm_broadcast_tower.inl"
+#include "world/ext/lm_ninth_market.inl"
+#include "world/ext/lm_waterfall_court.inl"
+#include "world/ext/lm_piece_goods.inl"

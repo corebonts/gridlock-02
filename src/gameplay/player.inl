@@ -1688,8 +1688,9 @@ struct Player {
     k.steer = axis(in, K_RIGHT, K_LEFT);
     k.hand |= in.down[K_OLLIE];
     k.jump = in.down[K_OLLIE];
-    k.horn = in.down[K_HORN] && c.kind != VK_POLICE;
-    if (in.hit[K_HORN] && c.kind == VK_POLICE) c.siren = !c.siren;
+    const bool sirenCar = c.kind == VK_POLICE || vehMeta(c.kind).hasSiren;
+    k.horn = in.down[K_HORN] && !sirenCar;
+    if (in.hit[K_HORN] && sirenCar) c.siren = !c.siren;
     if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
     k.lean = two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
     if (in.hit[K_RESET] && len(c.v) < 3 && c.up().y < .7f) {

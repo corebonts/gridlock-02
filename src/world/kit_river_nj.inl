@@ -2113,8 +2113,14 @@
       prop(PR_SIGNPOST, {xk - .7f, CURB, z + 12}, 0);
     }
   }
-  void shoreNear(int n) { shore(n, true); }
-  void shoreFar(int n) { shore(n, false); }
+  void shoreNear(int n) {
+    shore(n, true);
+    extVignettesIn(VZ_SHORE, SHORE_W - 240, avX(A12), stZ(n + 1), stZ(n), true);
+  }
+  void shoreFar(int n) {
+    shore(n, false);
+    extVignettesIn(VZ_SHORE, SHORE_W - 240, avX(A12), stZ(n + 1), stZ(n), false);
+  }
   // ---- New Jersey: the land ----  grid terrain, basalt columns, roads and pavements. Each call draws what lies inside one tile.
   struct Rect {
     float x0, x1, z0, z1;
@@ -4294,8 +4300,14 @@
         prop(PR_BENCH, {-1389, Y + CURB, z + 12}, PI / 2);
       }
   }
-  void jerseyNear(float x0, float x1, float z0, float z1) { jersey({x0, x1, z0, z1}, true); }
-  void jerseyFar(float x0, float x1, float z0, float z1) { jersey({x0, x1, z0, z1}, false); }
+  void jerseyNear(float x0, float x1, float z0, float z1) {
+    jersey({x0, x1, z0, z1}, true);
+    extVignettesIn(VZ_JERSEY, x0, x1, z0, z1, true);
+  }
+  void jerseyFar(float x0, float x1, float z0, float z1) {
+    jersey({x0, x1, z0, z1}, false);
+    extVignettesIn(VZ_JERSEY, x0, x1, z0, z1, false);
+  }
   // ---- the low bank of the Jersey side: piers, marina, works, export terminal; and what can be seen beyond ----
   void sailBoat(vec3 p, float yaw, float L, int seed, bool fine) {
     Rng r(seed);
@@ -5100,8 +5112,14 @@
     }
     rail(p, SF_CONCRETE, "Council Fountain", true);
   }
-  void eastNear(int n) { east(n, true); }
-  void eastFar(int n) { east(n, false); }
+  void eastNear(int n) {
+    east(n, true);
+    extVignettesIn(VZ_EAST, avX(A1), SHORE_E, stZ(n + 1), stZ(n), true);
+  }
+  void eastFar(int n) {
+    east(n, false);
+    extVignettesIn(VZ_EAST, avX(A1), SHORE_E, stZ(n + 1), stZ(n), false);
+  }
   // ---- printed matter: two atlas pages ----
   inline static vec4 tGreen[16], tLine[4], tStars, tSay[64], tTown[34], tRoad[8];
   // Highway sign: green (or another colour) with a white border. lines: text, size, and an optional shield before it.

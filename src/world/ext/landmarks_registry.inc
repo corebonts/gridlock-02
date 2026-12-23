@@ -1,0 +1,20 @@
+// ============================================================================
+//  GRIDLOCK '02 — Extension Landmark Registry
+//
+//  To register a new landmark, add ONE line below:
+//    GRIDLOCK_EXT_LANDMARK(ENUM_ID, slug, AV, ST, AV_SPAN, ST_SPAN, "MAP LABEL", MAP_TIER)
+//
+//  Where:
+//    - ENUM_ID:   unique enum constant starting with BK_EXT_
+//    - slug:      lowercase identifier matching src/world/ext/lm_<slug>.inl
+//    - AV, ST:    southwest anchor block (e.g. A10, 48 -> 10th-9th Ave, 48th-49th St)
+//    - AV_SPAN:   number of avenue blocks wide (usually 1)
+//    - ST_SPAN:   number of street blocks tall northwards (usually 1)
+//    - MAP LABEL: short uppercase label shown on the city map
+//    - MAP_TIER:  0 = major landmark label, 1 = secondary landmark label
+//
+//  Use `python3 tools/gridlock_kit.py check-block <AV> <ST>` and
+//      `python3 tools/gridlock_kit.py scaffold landmark <slug> ...`
+// ============================================================================
+
+GRIDLOCK_EXT_LANDMARK(BK_EXT_CLINTON_FIREHOUSE, clinton_firehouse, A10, 48, 1, 1, "ENGINE 48 PLAZA", 1)

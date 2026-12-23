@@ -100,7 +100,7 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
   static constexpr size_t BYTES = (size_t)N * N * 4;
   std::vector<uint8_t *> page;
   std::vector<CGContextRef> ctx;
-  int cx = 4, cy = 4, rowH = 0;
+  int cx = 4, cy = 4, rowH = 0, lastPages = 0, lastCy = 0;
   void turn() {
     page.push_back((uint8_t *)mmap(nullptr, BYTES, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
@@ -157,6 +157,8 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     gridlockSetAniso(GL_TEXTURE_2D_ARRAY, 16);
+    lastPages = (int)page.size();
+    lastCy = cy + rowH;
     page.clear();
     ctx.clear();
     page.shrink_to_fit();

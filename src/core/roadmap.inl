@@ -425,8 +425,13 @@ enum Special {
   BK_LEVER,
   BK_CIRCLE,
   BK_PARK,
-  BK_HELMSLEY
+  BK_HELMSLEY,
+  BK_EXT_START,
+#define GRIDLOCK_EXT_LANDMARK(id, slug, av, st, avSpan, stSpan, label, tier) id,
+#include "world/ext/landmarks_registry.inc"
+#undef GRIDLOCK_EXT_LANDMARK
 };
+#include "world/ext/world_ext_api.h"
 enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER };
 static const char *DS_NAME[] = {"HELL'S KITCHEN", "THEATER DISTRICT", "GARMENT DISTRICT",     "MIDTOWN",       "MIDTOWN EAST", "TURTLE BAY", "UPPER SIDE",
                                 "HUDSON PIERS",   "CENTRAL PARK",     "PALISADE HEIGHTS, NJ", "HUDSON BRIDGE", "HUDSON RIVER"};
@@ -489,6 +494,7 @@ static int specialAt(int i, int n) {
   if (i == APARK && (n == 52 || n == 53)) return BK_LEVER;
   if (i == A8 && n == 58) return BK_CIRCLE;
   if (i >= A8 && i <= A6 && n >= 59) return BK_PARK;
+  if (int ext = extLandmarkSpecialAt(i, n); ext != BK_CITY) return ext;
   return BK_CITY;
 }
 static int districtAt(vec3 p) {

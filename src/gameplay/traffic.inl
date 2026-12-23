@@ -262,12 +262,24 @@ inline void Traffic::init() {
                  {VK_POLICE, .008f}};
         float sum = 0, at = 0;
         for (auto &e : t) sum += e.w;
+        for (int ek = VK_EXT_FIRST; ek < VK_N; ek++) sum += vehMeta(ek).spawn.parkedWeight;
         o.kind = VK_SEDAN;
+        bool picked = false;
         for (auto &e : t) {
           at += e.w / sum;
           if (f < at) {
             o.kind = (int8_t)e.k;
+            picked = true;
             break;
+          }
+        }
+        if (!picked) {
+          for (int ek = VK_EXT_FIRST; ek < VK_N; ek++) {
+            at += vehMeta(ek).spawn.parkedWeight / sum;
+            if (f < at) {
+              o.kind = (int8_t)ek;
+              break;
+            }
           }
         }
       }
@@ -343,8 +355,18 @@ inline int Traffic::kindFor(int id) {
                      hell[] = {33, 22, 9, .5f, 4, 9, .8f, 1.7f, 9, 5, 0, 1.4f, 2.0f, 1.0f, 1.6f},
                      nj[] = {3, 36, 17, 1.2f, 6, 18, .8f, 1.6f, 9, 6, 0, 1.4f, 2.2f, .6f, 0};
   const float *t = q.kind == RK_JERSEY ? nj : ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE ? hell : city;
-  float w[VK_N], sum = 0;
-  for (int k = 0; k < VK_N; k++) w[k] = t[k];
+  float w[VK_N] = {}, sum = 0;
+  for (int k = 0; k < VK_BASE_N; k++) w[k] = t[k];
+  for (int k = VK_EXT_FIRST; k < VK_N; k++) {
+    const VehSpawnRule &sr = vehMeta(k).spawn;
+    float baseW = q.kind == RK_JERSEY ? sr.njWeight : (ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE) ? sr.hellsWeight : sr.cityWeight;
+    if (!sr.allowBridge && (fast || q.kind == RK_BRIDGE)) baseW = 0;
+    if (!sr.allowEastRiverDr && std::string(q.name) == "EAST RIVER DR") baseW = 0;
+    if (sr.workHoursOnly && !work) baseW *= .25f;
+    if (night) baseW *= sr.nightMult;
+    if (ds == DS_MIDTOWN || ds == DS_THEATER) baseW *= sr.poshMult;
+    w[k] = baseW;
+  }
   if (l.right < 0 && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = night ? 3 : 11;
   if (night) {
     w[VK_CAB] *= 1.4f;
@@ -901,7 +923,10 @@ inline void Traffic::parked(vec3 c) {
 // ---- how they drive ----------------------------------------------------------
 // think() looks at the road ahead and asks for an acceleration, move() carries it out, ponder() takes the slower decisions: lanes, stops, horns.
 
-static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, 1.25f, 1.15f, 1.15f, 1.15f};  // how briskly each kind takes a bend
+static inline float handsOf(int kind) {
+  static const float HANDS[VK_BASE_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, 1.25f, 1.15f, 1.15f, 1.15f};
+  return kind >= VK_EXT_FIRST && kind < VK_N ? vehMeta(kind).cornering : HANDS[std::max(0, std::min((int)VK_BASE_N - 1, kind))];
+}
 
 inline int Traffic::pick(const Agent &a, int id) {  // the way across the next junction
   const auto &nx = gMap.lane[id].next;
@@ -1192,7 +1217,7 @@ inline void Traffic::think(int i) {
   gather_(a, reach);
   // the speed this stretch allows
   float top = l.spd * a.pace;
-  const float hands = HANDS[a.kind], bend = 1.9f + a.rude;
+  const float hands = handsOf(a.kind), bend = 1.9f + a.rude;
   if (a.panic > 0) top = std::max(top * 1.5f, 14.f);
   if (a.way > 0 && a.clear <= 0) top *= .30f;
   if (a.limp) top = std::min(top, 5.f);
@@ -1505,8 +1530,9 @@ inline void Traffic::blow(Agent &a, float loud) {
   a.honk = r.r(.35f, .75f);
   if (clock_ < gTime - .001f || (gTime - hornAt < .16f && gTime >= hornAt)) return;
   hornAt = gTime;
-  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, 1.3f, 1.05f, 1.55f, 1};
-  noiseAt(a.kind == VK_BMX ? SX_BELL : SX_HORN, a.p + vec3{0, 1, 0}, loud, P[a.kind] * lerp(.96f, 1.04f, (a.gen & 31) / 31.f));
+  static const float P[VK_BASE_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, 1.3f, 1.05f, 1.55f, 1};
+  const float pitch = a.kind >= VK_EXT_FIRST ? vehMeta(a.kind).hornPitch : P[a.kind];
+  noiseAt(a.kind == VK_BMX ? SX_BELL : SX_HORN, a.p + vec3{0, 1, 0}, loud, pitch * lerp(.96f, 1.04f, (a.gen & 31) / 31.f));
   if (a.kind != VK_BMX) gEvents.push(EV_HORN, a.p, 1, a.car, a.drv);
 }
 // Moves over to lane `to` when that is worth `gain` m/s2 and nobody is in the way.
@@ -2077,7 +2103,7 @@ struct SignalArt {
 static SignalArt signalArt;
 inline void Traffic::drawSignals(MB &b, vec3 eye) {
   for (auto &o : extra)
-    if (o.kind >= VK_SPORTBIKE && o.driver >= 0)
+    if (isBikeKind(o.kind) && o.driver >= 0)
       if (float L = len(o.p - eye); L < 150) {
         bool lid = o.kind != VK_BMX;
         Look l = driverLook(o);

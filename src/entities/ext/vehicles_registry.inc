@@ -1,0 +1,13 @@
+// ============================================================================
+//  GRIDLOCK '02 — Extension Vehicle Registry
+//
+//  To register a new vehicle, add ONE line below:
+//    GRIDLOCK_EXT_VEHICLE(ENUM_ID, slug, "entities/ext/veh_<slug>.inl")
+//
+//  Rules:
+//  - ENUM_ID must start with VK_ (e.g. VK_AMBULANCE, VK_MAILVAN).
+//  - Never reorder or remove existing entries once saved in save.txt.
+//  - Use `python3 tools/gridlock_kit.py scaffold vehicle <slug>` to add safely.
+// ============================================================================
+
+GRIDLOCK_EXT_VEHICLE(VK_AMBULANCE, ambulance, "entities/ext/veh_ambulance.inl")

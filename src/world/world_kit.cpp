@@ -7,6 +7,7 @@ struct Kit : KitData {
 #include "kit_west.inl"
 #include "kit_east.inl"
 #include "kit_river_nj.inl"
+#include "world/ext/land_kit.inl"
 };
 
 struct KitCall {
@@ -64,6 +65,10 @@ void Kit::paintEast() {
 void Kit::paintJersey() {
   gridlock_kit_impl::KitCall k(*this);
   k->paintJersey();
+}
+void Kit::paintExt() {
+  gridlock_kit_impl::KitCall k(*this);
+  k->paintExtLandmarks();
 }
 
 void Kit::blockNear(const Block &b) {

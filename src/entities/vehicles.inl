@@ -44,10 +44,16 @@ struct Garage {
   vec3 paintFor(int kind) {
     static const unsigned c[] = {0x23402f, 0xa9aeb2, 0x1b2436, 0xd8d6cc, 0x15161a, 0x7a1f24, 0x3c5a7a, 0x8a7a5a, 0x4a2a4a, 0x2a5a6a},
                           hot[] = {0xd8201a, 0xf2b01a, 0x1a4fd8, 0x101214, 0xf0f0ec, 0xf0641a, 0x1a9a4a};
+    if (kind >= VK_EXT_FIRST) {
+      const VehExtMeta &m = vehMeta(kind);
+      if (m.paintMode == PAINT_FIXED) return rgb(m.fixedColors[r.i(std::max(1, m.fixedColorCount))]);
+      if (m.paintMode == PAINT_HOT) return rgb(hot[r.i(7)]);
+      return rgb(c[r.i(10)]);
+    }
     if (kind == VK_CAB) return rgb(0xf2b21a);
     if (kind == VK_POLICE || kind == VK_BUS) return rgb(0xeef0f2);
     if (kind == VK_LIMO) return rgb(0x0c0d10);
-    if (kind == VK_SPORT || kind == VK_MUSCLE || kind >= VK_SPORTBIKE) return rgb(hot[r.i(7)]);
+    if (kind == VK_SPORT || kind == VK_MUSCLE || isBikeKind(kind)) return rgb(hot[r.i(7)]);
     return rgb(c[r.i(10)]);
   }
   int nearest(vec3 p, float maxD, const std::function<bool(const Vehicle &)> &ok = nullptr) const {  // by the distance to the body box
@@ -1095,6 +1101,25 @@ static float bodyTop(int kind, float x) {  // height of the outside at x along t
   const VehSpec &s = VEH[kind];
   float u = x / s.half.x, hi = s.cy + s.half.y, lo = s.cy + s.half.y * .27f;
   if (s.cls != VC_CAR) return s.cy + s.half.y * .3f;
+  if (kind >= VK_EXT_FIRST) {
+    switch (vehMeta(kind).hullPreset) {
+      case HULL_BUS:
+        return hi;
+      case HULL_TRUCK:
+        return u > .86f ? lo : hi;
+      case HULL_VAN:
+        return lerp(hi, lo, smooth(.62f, .84f, u));
+      case HULL_LIMO:
+        return lerp(lerp(hi, lo, smooth(.48f, .66f, u)), lo, smooth(-.62f, -.78f, u));
+      case HULL_SUV:
+      case HULL_HATCH:
+        return lerp(hi, lo, smooth(.14f, .44f, u));
+      default: {
+        float f = lerp(hi, lo, smooth(.14f, .44f, u));
+        return lerp(f, lo, smooth(-.46f, -.72f, u));
+      }
+    }
+  }
   if (kind == VK_BUS) return hi;
   if (kind == VK_TRUCK) return u > .92f ? lo : hi;
   if (kind == VK_VAN) return lerp(hi, lo, smooth(.62f, .84f, u));

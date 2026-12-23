@@ -44,6 +44,7 @@ struct Kit : KitData {
   void paintWest();
   void paintEast();
   void paintJersey();
+  void paintExt();
 
   void blockNear(const Block &b);
   void blockFar(const Block &b);

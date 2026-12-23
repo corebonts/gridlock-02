@@ -331,7 +331,12 @@ struct Chart {
         rect(cx + 20, z0, x1, z1, c);
         break;
       default:
-        whole(c);
+        if (b.special > BK_EXT_START) {
+          whole(c);
+          rect(x0 + 8, z0 + 6, x1 - 8, z1 - 6, hi);
+        } else {
+          whole(c);
+        }
     }
   }
   void cut(vec2 at, float r) {
@@ -374,6 +379,14 @@ struct Chart {
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"MARINA", {-1222, -399}, 1},           {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
              {"SLANT TOWER", mid(ALEX, 53), 1}};
+    for (int i = 0; i < EXT_LANDMARK_N; i++) {
+      const ExtLandmarkDesc &d = EXT_LANDMARKS[i];
+      if (d.mapLabel && d.mapLabel[0]) {
+        const float cx = (avX(d.av) + avX(d.av + d.avSpan)) * .5f;
+        const float cz = (stZ(d.st) + stZ(d.st + d.stSpan)) * .5f;
+        marks.push_back({d.mapLabel, {cx, cz}, d.mapTier});
+      }
+    }
     for (int law = 0; law < 2; law++)
       for (int i = 0; i < Player::REFUGE_N; i++) {
         auto &r = Player::refuges(law)[i];
@@ -652,7 +665,77 @@ struct Chart {
   struct Box {
     float x, y, w, h;
   };
-  std::vector<Box> used;
+  struct TravelDest {
+    const char *name;
+    vec3 blipP, landP;
+    float yaw;
+    int icon;
+    unsigned col;
+    bool home;
+  };
+  std::vector<Box> used, travelBoxes;
+  Box travelPanel{0, 0, 0, 0};
+  int travelHover = -1, travelIdx = -1;
+  static bool inBox(vec2 p, const Box &b) { return p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h; }
+  static std::vector<TravelDest> travelDests() {
+    std::vector<TravelDest> d;
+    d.push_back({SAFE.name, SAFE.p, SAFE.p + yawDir(SAFE.yaw) * 2.6f, 0.f, BI_HOME, 0x5fe07a, true});
+    for (int i = 0; i < SPOT_N; i++)
+      if (missions.beaten >> i & 1) d.push_back({SPOTS[i].name, SPOTS[i].p, SPOTS[i].p, 0.f, BI_SKATE, 0xff8ad0, false});
+    return d;
+  }
+  static const char *travelBlock() {
+    if (missions.cur >= 0) return "FINISH THE JOB FIRST";
+    if (hero.heat > 0) return "LOSE THE POLICE FIRST";
+    if (hero.dead || hero.busted || hero.mode == PM_RAGDOLL || places.busy()) return "CAN'T TRAVEL RIGHT NOW";
+    return nullptr;
+  }
+  int travelAtCur(const std::vector<TravelDest> &dests) const {
+    int best = -1;
+    float bd = 16;
+    Eye e = view();
+    for (int i = 0; i < (int)dests.size(); i++) {
+      float d = len(e.to({dests[i].blipP.x, dests[i].blipP.z}) - cur);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+  bool travelTo(const TravelDest &d) {
+    if (const char *why = travelBlock()) {
+      flash = why;
+      flashT = 0;
+      return false;
+    }
+    vec3 land = d.landP;
+    float yaw = d.yaw;
+    const char *name = d.name;
+    unsigned col = d.col;
+    bool home = d.home;
+    places.dip([land, yaw, name, col, home] {
+      if (hero.mode == PM_ENTER) player.stopEnter();
+      if (hero.veh >= 0) {
+        Vehicle &c = cars.v[hero.veh];
+        c.driver = DR_NONE;
+        c.in = VehCtl();
+        c.in.hand = true;
+      }
+      W.stream(land, {0, 0, 0}, true);
+      vec3 q = Player::freeNear(onLand(land), land.y + .8f);
+      player.toFoot(q, yaw);
+      player.board = true;
+      sk8.cb = Combo();
+      sk8.tow = -1;
+      mcam.init = false;
+      mcam.yaw = cam.yaw = hero.yaw;
+      traffic.last.x += 1e6f;
+      if (gDash.pinOn && len(flat(gDash.pin - q)) < 30.f) gDash.pinOn = false;
+      gDash.say(name, home ? "Home sweet home" : DS_NAME[districtAt(q)], col, 2.6f);
+    });
+    return true;
+  }
   bool room(float x, float y, float w, float h, bool keep = true) {
     for (auto &b : used)
       if (x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h) return false;
@@ -667,13 +750,17 @@ struct Chart {
     mag = .9f;
     drag = false;
     cur = {ink.W * .5f, ink.H * .5f};
+    travelBoxes.clear();
+    travelPanel = {0, 0, 0, 0};
+    travelHover = travelIdx = -1;
   }
   // One frame of handling it. mv: held direction keys; zm: +1 in, -1 out; mouse in canvas units; press is held, click a finished press that did not drag.
-  // Returns true when a sound should tick.
-  int steer(float dt, vec2 mv, float zm, float wheel, vec2 mouse, bool mouseMoved, bool press, bool click, bool ok) {
+  // Returns: 0 nothing, 1 pin set, 2 pin removed, 3 quick travel started, 4 blocked, 5 cycled travel spot.
+  int steer(float dt, vec2 mv, float zm, float wheel, vec2 mouse, bool mouseMoved, bool press, bool click, bool ok, bool travel = false, bool cycle = false) {
     openT += dt;
     flashT += dt;
     int snd_ = 0;
+    const auto dests = travelDests();
     magTo = clampf(magTo * expf(zm * 1.7f * dt + wheel * .12f), least(), 2.4f);
     if (mouseMoved) cur = mouse;
     vec2 before = view().back(cur);
@@ -697,7 +784,34 @@ struct Chart {
     float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
     look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
+    travelHover = -1;
+    for (int i = 0; i < (int)travelBoxes.size() && i < (int)dests.size(); i++)
+      if (inBox(cur, travelBoxes[i])) {
+        travelHover = i;
+        break;
+      }
+    if (cycle && !dests.empty()) {
+      travelIdx = (travelIdx + 1) % (int)dests.size();
+      look = {dests[travelIdx].blipP.x, dests[travelIdx].blipP.z};
+      look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
+      look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
+      cur = view().to({dests[travelIdx].blipP.x, dests[travelIdx].blipP.z});
+      return 5;
+    }
+    if (travel) {
+      int ti = travelHover >= 0 ? travelHover : travelAtCur(dests);
+      if (ti >= 0) return travelTo(dests[ti]) ? 3 : 4;
+      Eye e = view();
+      for (int i = 0; i < SPOT_N; i++)
+        if (!(missions.beaten >> i & 1) && len(e.to({SPOTS[i].p.x, SPOTS[i].p.z}) - cur) < 16) {
+          flash = "CLEAR THIS SPOT TO QUICK TRAVEL";
+          flashT = 0;
+          return 4;
+        }
+    }
     if ((click && !moved) || ok) {
+      if (travelHover >= 0) return travelTo(dests[travelHover]) ? 3 : 4;
+      if (click && !moved && inBox(cur, travelPanel)) return 0;
       vec2 w = view().back(cur);
       if (gDash.pinOn && len(view().to({gDash.pin.x, gDash.pin.z}) - cur) < 16) {
         gDash.pinOn = false;
@@ -780,6 +894,14 @@ struct Chart {
     for (auto &b : fixed) note(b);
     const int extra = (gDash.pinOn ? 1 : 0) + (anyDone ? 1 : 0);
     const float lh = 62 + (leg.size() + 1 + extra) * 23.f, ly = 24;
+    const auto dests = travelDests();
+    const char *blocked = travelBlock();
+    const float tx = 24, ty = 118, tw = 216, rowH = 26.f;
+    const float th = 56 + dests.size() * rowH + (blocked ? 24.f : 8.f);
+    travelPanel = {tx, ty, tw, th};
+    travelBoxes.clear();
+    for (size_t i = 0; i < dests.size(); i++) travelBoxes.push_back({tx + 8, ty + 46 + i * rowH, tw - 16, rowH});
+    used.push_back({tx - 4, ty - 4, tw + 8, th + 8});
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
     used.push_back({0, 0, 330, 104});
     used.push_back({0, H - 62, W_, 62});
@@ -843,18 +965,26 @@ struct Chart {
     }
     const Blip *hover = nullptr;
     float hd = 13;
+    const bool onPanel = inBox(cur, travelPanel);
     auto show = [&](const Blip &b, float z) {
       vec2 q = eye.to({b.p.x, b.p.z});
       if (q.x < -20 || q.y < -20 || q.x > W_ + 20 || q.y > H + 20) return;
       blip(q.x, q.y, b, t, z);
       float d = len(q - cur);
-      if (b.name && d < hd) {
+      if (!onPanel && b.name && d < hd) {
         hd = d;
         hover = &b;
       }
     };
     for (auto &b : fixed) show(b, 18);
     for (auto &b : gDash.blips) show(b, 18);
+    if (travelHover >= 0 && travelHover < (int)dests.size()) {
+      vec2 q = eye.to({dests[travelHover].blipP.x, dests[travelHover].blipP.z});
+      if (q.x > -30 && q.y > -30 && q.x < W_ + 30 && q.y < H + 30) {
+        float u = fmodf(t, 1.1f) / 1.1f;
+        ink.ring(q.x, q.y, 11 + 18 * u, 2.2f, Ink::C(dests[travelHover].col, 1 - u));
+      }
+    }
     if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
     if (gDash.pinOn) {
       vec2 q = eye.to({gDash.pin.x, gDash.pin.z});
@@ -875,22 +1005,32 @@ struct Chart {
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
     vec3 w3{w.x, w.x < NJ_SHORE ? NJ_Y : 0, w.y};
-    for (int i = 0; i < 4; i++) {
-      vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};
-      ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));
-      ink.line(cur + d * 8.f, cur + d * 19.f, 2, Ink::C(0xffffff));
+    if (!onPanel) {
+      for (int i = 0; i < 4; i++) {
+        vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};
+        ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));
+        ink.line(cur + d * 8.f, cur + d * 19.f, 2, Ink::C(0xffffff));
+      }
     }
+    const bool hoverTravel = hover && (hover->icon == BI_HOME || (hover->icon == BI_SKATE && hover->done));
     if (hover) {
       float nw = ink.width(FN_CAPS, 14, hover->name);
       float cw = hover->done ? ink.width(FN_CAPS, 11.5f, "CLEARED") + 28 : 0;
-      float hw = nw + cw + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
+      const std::string ttag = std::string(gGamepadActive ? "[X] " : "[F] ") + "TRAVEL";
+      float tw_ = (hoverTravel && !blocked) ? ink.width(FN_CAPS, 11.5f, ttag) + 18 : 0;
+      float hw = nw + cw + tw_ + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
       ink.box(hx, cur.y - 38, hw, 25, 5, Ink::C(Ink::CAB));
       ink.text(FN_CAPS, 14, hx + 11, cur.y - 25.5f, Ink::C(Ink::NIGHT), hover->name);
+      float px = hx + 11 + nw + 8;
       if (hover->done) {
-        float px = hx + 11 + nw + 8;
         ink.box(px, cur.y - 34.5f, cw - 8, 18, 4, Ink::C(0x1e8f48));
         ink.icon(IC_CHECK, px + 9, cur.y - 25.5f, 10, Ink::C(Ink::PAPER));
         ink.text(FN_CAPS, 11.5f, px + 17, cur.y - 25.5f, Ink::C(Ink::PAPER), "CLEARED");
+        px += cw;
+      }
+      if (tw_ > 0) {
+        ink.box(px, cur.y - 34.5f, tw_ - 8, 18, 4, Ink::C(Ink::NIGHT));
+        ink.text(FN_CAPS, 11.5f, px + 5, cur.y - 25.5f, Ink::C(Ink::CAB), ttag);
       }
     }
     ink.side(0, 0, 210, H, Ink::C(Ink::NIGHT, .42f), Ink::C(Ink::NIGHT, 0));
@@ -908,6 +1048,19 @@ struct Chart {
     Ink::Fx sh;
     sh.ol = 1.6f;
     ink.text(FN_BODY, 17, 36, 92, Ink::C(Ink::PAPER), here, -1, sh);
+    ink.plate(tx, ty, tw, th, .84f);
+    ink.text(FN_STEN, 19, tx + 16, ty + 22, Ink::C(Ink::CAB), "QUICK TRAVEL", -1);
+    ink.checkRow(tx + 16, ty + 37, tw - 32, 3.4f, .8f);
+    for (size_t i = 0; i < dests.size(); i++) {
+      const auto &d = dests[i];
+      const Box &bx = travelBoxes[i];
+      bool hi = (int)i == travelHover;
+      float cy = bx.y + bx.h * .5f;
+      if (hi) ink.box(bx.x, bx.y + 1, bx.w, bx.h - 2, 5, Ink::C(blocked ? 0x3a3742 : Ink::CAB));
+      blip(tx + 25, cy, {{0, 0, 0}, d.col, d.icon, false, nullptr, false}, t, 14, 0, blocked ? .55f : 1.f);
+      ink.fit(FN_CAPS, 13.5f, tx + 44, cy, Ink::C(hi && !blocked ? Ink::NIGHT : Ink::PAPER, blocked ? .55f : 1.f), d.name, tw - 54);
+    }
+    if (blocked) ink.fit(FN_BODY, 13.5f, tx + 16, ty + th - 15, Ink::C(0xff7a6a, .9f), blocked, tw - 28);
     ink.plate(lx, ly, lw, lh, .84f);
     ink.text(FN_STEN, 19, lx + 16, ly + 22, Ink::C(Ink::CAB), "LEGEND", -1);
     ink.checkRow(lx + 16, ly + 37, lw - 32, 3.4f, .8f);
@@ -941,12 +1094,22 @@ struct Chart {
     const char *mk3 = gGamepadActive ? "A" : "ENTER";
     const char *mk4 = gGamepadActive ? "R3" : "R";
     const char *mk5 = gGamepadActive ? "SELECT" : "M";
-    for (auto &e :
-         {K{mk1, "Move"}, K{mk2, "Zoom"}, K{mk3, gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
-          K{mk4, "Find me"}, K{mk5, "Back"}}) {
+    const char *mk6 = gGamepadActive ? "X" : "F";
+    const char *mk7 = gGamepadActive ? "Y" : "T";
+    const bool canTravelCur = travelHover >= 0 || hoverTravel || travelAtCur(dests) >= 0;
+    std::vector<K> keys = {{mk1, "Move"},
+                           {mk2, "Zoom"},
+                           {mk3, travelHover >= 0 ? "Quick travel"
+                                 : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin"
+                                                                                                     : "Set a pin"},
+                           {mk7, "Travel spots"}};
+    if (canTravelCur) keys.push_back({mk6, "Quick travel"});
+    keys.push_back({mk4, "Find me"});
+    keys.push_back({mk5, "Back"});
+    for (auto &e : keys) {
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
-      x += ink.width(FN_BODY, 16, e.d) + 24;
+      x += ink.width(FN_BODY, 16, e.d) + 20;
     }
     {
       float m = 200 * k > 170 ? 91.44f : 182.88f, L = m * k;

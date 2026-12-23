@@ -22,6 +22,10 @@ static const Feel FEEL[VK_SPORTBIKE] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 
                                         {.96f, 1.08f, .95f, .75f, .70f, .93f, 5, 5600, 1},        {1.05f, 1.07f, .70f, 1.2f, 1.10f, 1.02f, 5, 6000, 1},
                                         {.97f, 1.10f, 1.0f, .85f, .75f, .93f, 5, 4800, 1.3f},     {.95f, 1.12f, .95f, .7f, .50f, .92f, 5, 3400, 1.7f},
                                         {.95f, 1.14f, .95f, .62f, .40f, .92f, 5, 2700, 2.0f}};
+static inline const Feel &feelOf(int kind) {
+  if (kind >= VK_EXT_FIRST && kind < VK_N) return FEEL[(int)vehMeta(kind).feelPreset];
+  return FEEL[std::max(0, std::min((int)VK_SPORTBIKE - 1, kind))];
+}
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -30,7 +34,7 @@ struct Hull {
   int skin[LN],
       n = 0;  // rest: lattice nodes, shape: the same nodes pulled in to the real outline (bonnet, roof, sloping glass). lo, hi: limits of displacement
   void make(int kind) {
-    static const float T[VK_N][LX] = {{.60f, .66f, .97f, 1, .76f, .64f, .54f},
+    static const float T[VK_BASE_N][LX] = {{.60f, .66f, .97f, 1, .76f, .64f, .54f},
                                       {.60f, .66f, .97f, 1, .76f, .64f, .54f},
                                       {.80f, .98f, 1, 1, .84f, .62f, .52f},
                                       {.74f, .82f, .96f, 1, .82f, .62f, .46f},
@@ -45,13 +49,15 @@ struct Hull {
                                       {.6f, .7f, .6f, .7f, .8f, 1, .8f},
                                       {.7f, .9f, .8f, .6f, .8f, 1, .8f},
                                       {.6f, .8f, .8f, .7f, .8f, 1, .8f}};
+    static const int HULL_MAP[] = {VK_SEDAN, VK_COMPACT, VK_SPORT, VK_MUSCLE, VK_SUV, VK_LIMO, VK_VAN, VK_TRUCK, VK_BUS};
+    const int tk = kind >= VK_EXT_FIRST ? HULL_MAP[(int)vehMeta(kind).hullPreset] : kind;
     const VehSpec &s = VEH[kind];
     vec3 h = s.half;
     float sx = 2 * h.x / (LX - 1), sy = 2 * h.y / (LY - 1), sz = 2 * h.z / (LZ - 1);
-    bool tall = kind == VK_BUS || kind == VK_TRUCK || kind == VK_VAN, car = s.cls == VC_CAR;
+    bool tall = kind >= VK_EXT_FIRST ? vehMeta(kind).isTall : (kind == VK_BUS || kind == VK_TRUCK || kind == VK_VAN), car = s.cls == VC_CAR;
     tuck = !car ? .5f : tall ? .97f : .84f;
     low = s.cy - h.y + (car ? .05f : 0);
-    for (int i = 0; i < LX; i++) top[i] = T[kind][i];
+    for (int i = 0; i < LX; i++) top[i] = T[tk][i];
     for (int i = 0; i < LX; i++)
       for (int j = 0; j < LY; j++)
         for (int k = 0; k < LZ; k++) {
@@ -676,6 +682,13 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
   }
 }
 static bool hasPart(int kind, int part) {
+  if (kind >= VK_EXT_FIRST) {
+    const VehExtMeta &m = vehMeta(kind);
+    if (part == VP_DOOR_RL || part == VP_DOOR_RR) return m.hasRearDoors;
+    if (part == VP_HOOD) return m.hasHood;
+    if (part == VP_TRUNK) return m.hasTrunk;
+    return true;
+  }
   if (part == VP_DOOR_RL || part == VP_DOOR_RR)
     return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN;
   if (kind == VK_BUS) return part != VP_HOOD && part != VP_TRUNK && part != VP_DOOR_FL && part != VP_DOOR_FR;
@@ -1140,7 +1153,7 @@ static float gearTop(const VehSpec &s, const Feel &f, int g) {
 static void driveCar(Shell &b, float dt) {
   Vehicle &c = *b.c;
   const VehSpec &s = c.s();
-  const Feel &f = FEEL[c.kind];
+  const Feel &f = feelOf(c.kind);
   const float m = s.mass, sp = dot(c.v, b.X), side = dot(c.v, b.Z), a = fabsf(sp), T = suspTravel(c.kind);
   bool dead = c.wrecked || c.health <= 0 || c.wetT > 1.5f;
   vec3 up{0, 1, 0};
@@ -4127,7 +4140,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float fl = fmodf(s.t * 2.1f + (id & 7) / 8.f, 1.f);
     const bool strobe = fmodf(fl * 6, 1.f) < .55f;
     if (L & VL_SIREN && strobe) lit(fl < .5f ? LT_RED : LT_BLUE, row);
-    if (L & VL_SIREN && k == VK_POLICE && flashes < 5) {
+    if (L & VL_SIREN && (k == VK_POLICE || vehMeta(k).hasSiren) && flashes < 5) {
       flashes++;
       if (strobe)
         R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),
@@ -4294,7 +4307,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     mat4 X = mTrans(d.p) * mQuat(d.q);
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
       const GpuMesh *m = d.mesh < PR_COUNT                                                                   ? &W.propMesh[d.mesh]
-                         : d.mesh >= Debris::DEB_CAR_BASE && (d.mesh - Debris::DEB_CAR_BASE) / VP_N < VK_SPORTBIKE
+                         : d.mesh >= Debris::DEB_CAR_BASE && isCarKind((d.mesh - Debris::DEB_CAR_BASE) / VP_N)
                              ? &A.lod[(d.mesh - Debris::DEB_CAR_BASE) / VP_N][0].part[(d.mesh - Debris::DEB_CAR_BASE) % VP_N]
                              : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
@@ -4304,7 +4317,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       continue;
     }
     int k = (d.mesh - Debris::DEB_CAR_BASE) / VP_N, i = (d.mesh - Debris::DEB_CAR_BASE) % VP_N;
-    if (k >= VK_SPORTBIKE) continue;
+    if (!isCarKind(k)) continue;
     vec4 t{d.col.x, d.col.y, d.col.z, 1};
     const int row = d.dent >= 0 && len(d.p - vw.eye) < 45 ? R.defRow(VEH[k].half, VEH[k].cy, gDents.d[d.dent].d) : -1;
     if (i >= VP_WHEEL_FL && i <= VP_WHEEL_RR) {

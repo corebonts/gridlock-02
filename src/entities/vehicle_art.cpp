@@ -15,6 +15,80 @@ void artParallel(int n, F &&f) {
 }
 }  // namespace
 
+extern const VehSpec VEH_CORE_UNUSED_PLACEHOLDER; // VEH[VK_N] is defined below CarDef after extension includes
+
+
+DentPool gDents;
+CarArt carArt;
+BikeArt bikeArt;
+
+extern const BikeGeo BIKE[4] = {{{.410f, .880f, 0}, .420f, {.262f, .925f, .275f}, {-.300f, .400f, .185f}, {-.235f, .425f, 0}, {}, 0, .115f, .105f},
+                                {{.520f, .860f, 0}, .660f, {.140f, 1.060f, .335f}, {.420f, .330f, .235f}, {-.270f, .300f, 0}, {}, 0, .120f, .080f},
+                                {{.310f, .860f, 0}, .450f, {.215f, .985f, .285f}, {.160f, .262f, .135f}, {-.250f, .300f, 0}, {}, 0, .080f, .070f},
+                                {{.342f, .640f, 0}, .270f, {.300f, .955f, .315f}, {}, {-.095f, .285f, 0}, {-.095f, .285f, 0}, .172f, .050f, .046f}};
+
+vec4 BikeKit::tPlate, BikeKit::tShuriken, BikeKit::t900, BikeKit::tNight, BikeKit::tCiao, BikeKit::tBmx, BikeKit::tRace, BikeKit::tFlame;
+
+typedef std::vector<float> Cuts;
+typedef std::vector<vec2> Tab;
+
+static float spl(const Tab &t, float x) {  // smooth lookup in a table sorted by x; never overshoots its points
+  int n = (int)t.size();
+  if (x <= t[0].x) return t[0].y;
+  if (x >= t[n - 1].x) return t[n - 1].y;
+  int i = 1;
+  while (t[i].x < x) i++;
+  auto sl = [&](int k) { return (t[k + 1].y - t[k].y) / (t[k + 1].x - t[k].x); };
+  auto tan = [&](int k) {
+    if (k == 0) return sl(0);
+    if (k == n - 1) return sl(n - 2);
+    float a = sl(k - 1), b = sl(k);
+    return a * b <= 0 ? 0.f : 2 * a * b / (a + b);
+  };
+  float h = t[i].x - t[i - 1].x, u = (x - t[i - 1].x) / h, u2 = u * u, u3 = u2 * u;
+  return t[i - 1].y * (2 * u3 - 3 * u2 + 1) + tan(i - 1) * h * (u3 - 2 * u2 + u) + t[i].y * (3 * u2 - 2 * u3) + tan(i) * h * (u3 - u2);
+}
+static vec2 bez(const vec2 *p, float t) { return p[0] * ((1 - t) * (1 - t)) + p[1] * (2 * t * (1 - t)) + p[2] * (t * t); }
+static Cuts lin(float a, float b, int n) {
+  Cuts c;
+  for (int i = 0; i <= n; i++) c.push_back(lerp(a, b, (float)i / n));
+  return c;
+}
+static Cuts cuts(float a, float b, float step,
+                 std::initializer_list<float> ex = {}) {  // evenly spaced from a to b, passing exactly through every extra value inside
+  Cuts k{a};
+  for (float e : ex)
+    if ((e - a) * (e - b) < 0) k.push_back(e);
+  k.push_back(b);
+  std::sort(k.begin(), k.end());
+  if (a > b) std::reverse(k.begin(), k.end());
+  Cuts o;
+  for (size_t i = 0; i + 1 < k.size(); i++) {
+    float d = k[i + 1] - k[i];
+    if (fabsf(d) < 1e-4f) continue;
+    int n = std::max(1, (int)(fabsf(d) / step + .5f));
+    for (int j = 0; j < n; j++) o.push_back(k[i] + d * j / n);
+  }
+  o.push_back(b);
+  return o;
+}
+
+struct CarDef {
+  Tab plan;                             // half outline (x, z) from the middle of the nose round to the middle of the tail
+  Tab sh, ctr;                          // height of the shoulder and of the centre line of hood and deck, along x
+  Tab side, nose, tail;                 // how far the skin lies inside the outline at each height
+  Tab over;                             // how far the flanks wrap over the top before the lid starts, along x
+  float y0, yb, yF, yR, rs, ra, flare;  // underside, top of the rocker, tops of the bumpers, shoulder radius, wheel arch radius, lip of the arch
+  float overF, overR;                   // the same at nose and tail
+  vec2 A[3], C[3];                      // front and rear edge of the side glass sheet, seen from the side: bottom, control point, top
+  float roofUp, crown, roofW, bulge, bowF, bowR, bowT,
+      edge;  // arch of the roof along and across, its half width, belly of the side glass, bow of the screens and of the roof edges, rounding of the gutters
+  float axF, axR, wy;
+};
+
+// ---- Extension vehicles (1-file registry) ----------------------------------
+#include "entities/ext/vehicles_includes.inc"
+
 extern const VehSpec VEH[VK_N] = {
     {"Yellow Cab",      VC_CAR, {2.64f, .62f, .97f}, .80f, .33f, .22f, 1.56f, -1.42f, .80f, 1780, 157, 47, 1.00f, .95f, .60f, .52f, 0, 5, {.10f, .62f, -.38f},
      {.25f, 0, -1.55f}, 9000},
@@ -121,76 +195,55 @@ extern const VehSpec VEH[VK_N] = {
     {"Ciao 125", VC_MOTO,          {.88f, .48f, .32f}, .58f, .23f, .12f, .62f, -.60f, 0, 185, 9, 29, 1.0f, .85f, .60f, .48f, 0,
      2,          {-.22f, .76f, 0}, {-.15f, 0, -.7f},   2400},
     {"BMX", VC_BICYCLE,       {.80f, .40f, .30f}, .52f, .25f, .05f, .48f, -.46f, 0, 92, 1.1f, 13.5f, 1.05f, .85f, .75f, .85f, 0,
-     1,     {-.18f, .78f, 0}, {-.1f, 0, -.65f},   300}};
-
-
-DentPool gDents;
-CarArt carArt;
-BikeArt bikeArt;
-
-extern const BikeGeo BIKE[4] = {{{.410f, .880f, 0}, .420f, {.262f, .925f, .275f}, {-.300f, .400f, .185f}, {-.235f, .425f, 0}, {}, 0, .115f, .105f},
-                                {{.520f, .860f, 0}, .660f, {.140f, 1.060f, .335f}, {.420f, .330f, .235f}, {-.270f, .300f, 0}, {}, 0, .120f, .080f},
-                                {{.310f, .860f, 0}, .450f, {.215f, .985f, .285f}, {.160f, .262f, .135f}, {-.250f, .300f, 0}, {}, 0, .080f, .070f},
-                                {{.342f, .640f, 0}, .270f, {.300f, .955f, .315f}, {}, {-.095f, .285f, 0}, {-.095f, .285f, 0}, .172f, .050f, .046f}};
-
-vec4 BikeKit::tPlate, BikeKit::tShuriken, BikeKit::t900, BikeKit::tNight, BikeKit::tCiao, BikeKit::tBmx, BikeKit::tRace, BikeKit::tFlame;
-
-typedef std::vector<float> Cuts;
-typedef std::vector<vec2> Tab;
-
-static float spl(const Tab &t, float x) {  // smooth lookup in a table sorted by x; never overshoots its points
-  int n = (int)t.size();
-  if (x <= t[0].x) return t[0].y;
-  if (x >= t[n - 1].x) return t[n - 1].y;
-  int i = 1;
-  while (t[i].x < x) i++;
-  auto sl = [&](int k) { return (t[k + 1].y - t[k].y) / (t[k + 1].x - t[k].x); };
-  auto tan = [&](int k) {
-    if (k == 0) return sl(0);
-    if (k == n - 1) return sl(n - 2);
-    float a = sl(k - 1), b = sl(k);
-    return a * b <= 0 ? 0.f : 2 * a * b / (a + b);
-  };
-  float h = t[i].x - t[i - 1].x, u = (x - t[i - 1].x) / h, u2 = u * u, u3 = u2 * u;
-  return t[i - 1].y * (2 * u3 - 3 * u2 + 1) + tan(i - 1) * h * (u3 - 2 * u2 + u) + t[i].y * (3 * u2 - 2 * u3) + tan(i) * h * (u3 - u2);
-}
-static vec2 bez(const vec2 *p, float t) { return p[0] * ((1 - t) * (1 - t)) + p[1] * (2 * t * (1 - t)) + p[2] * (t * t); }
-static Cuts lin(float a, float b, int n) {
-  Cuts c;
-  for (int i = 0; i <= n; i++) c.push_back(lerp(a, b, (float)i / n));
-  return c;
-}
-static Cuts cuts(float a, float b, float step,
-                 std::initializer_list<float> ex = {}) {  // evenly spaced from a to b, passing exactly through every extra value inside
-  Cuts k{a};
-  for (float e : ex)
-    if ((e - a) * (e - b) < 0) k.push_back(e);
-  k.push_back(b);
-  std::sort(k.begin(), k.end());
-  if (a > b) std::reverse(k.begin(), k.end());
-  Cuts o;
-  for (size_t i = 0; i + 1 < k.size(); i++) {
-    float d = k[i + 1] - k[i];
-    if (fabsf(d) < 1e-4f) continue;
-    int n = std::max(1, (int)(fabsf(d) / step + .5f));
-    for (int j = 0; j < n; j++) o.push_back(k[i] + d * j / n);
-  }
-  o.push_back(b);
-  return o;
-}
-
-struct CarDef {
-  Tab plan;                             // half outline (x, z) from the middle of the nose round to the middle of the tail
-  Tab sh, ctr;                          // height of the shoulder and of the centre line of hood and deck, along x
-  Tab side, nose, tail;                 // how far the skin lies inside the outline at each height
-  Tab over;                             // how far the flanks wrap over the top before the lid starts, along x
-  float y0, yb, yF, yR, rs, ra, flare;  // underside, top of the rocker, tops of the bumpers, shoulder radius, wheel arch radius, lip of the arch
-  float overF, overR;                   // the same at nose and tail
-  vec2 A[3], C[3];                      // front and rear edge of the side glass sheet, seen from the side: bottom, control point, top
-  float roofUp, crown, roofW, bulge, bowF, bowR, bowT,
-      edge;  // arch of the roof along and across, its half width, belly of the side glass, bow of the screens and of the roof edges, rounding of the gutters
-  float axF, axR, wy;
+     1,     {-.18f, .78f, 0}, {-.1f, 0, -.65f},   300},
+#define GRIDLOCK_EXT_VEHICLE(id, slug, path) veh_ext_##slug::spec(),
+#include "entities/ext/vehicles_registry.inc"
+#undef GRIDLOCK_EXT_VEHICLE
 };
+
+const VehExtMeta &vehMeta(int kind) {
+  static const VehExtMeta defMeta{};
+  static const VehExtMeta extMeta[] = {
+#define GRIDLOCK_EXT_VEHICLE(id, slug, path) veh_ext_##slug::meta(),
+#include "entities/ext/vehicles_registry.inc"
+#undef GRIDLOCK_EXT_VEHICLE
+      VehExtMeta{}};
+  if (kind >= VK_EXT_FIRST && kind < VK_N) return extMeta[kind - VK_EXT_FIRST];
+  return defMeta;
+}
+
+float suspTravel(int kind) {
+  static const float t[VK_BASE_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .13f, .13f, .11f, .06f};
+  if (kind >= VK_EXT_FIRST && kind < VK_N) return vehMeta(kind).suspTravel;
+  return t[std::max(0, std::min((int)VK_BASE_N - 1, kind))];
+}
+
+int audioKindOf(int kind) {
+  if (kind >= VK_EXT_FIRST && kind < VK_N) return (int)vehMeta(kind).audioBase;
+  return std::max(0, std::min((int)VK_BASE_N - 1, kind));
+}
+
+const char *vehSlug(int kind) {
+  static const char *baseSlugs[VK_BASE_N] = {"cab",   "sedan", "compact", "sport",     "muscle", "suv",     "limo", "police",
+                                             "van",   "truck", "bus",     "sportbike", "chopper","scooter", "bmx"};
+  if (kind >= 0 && kind < VK_BASE_N) return baseSlugs[kind];
+  if (kind >= VK_EXT_FIRST && kind < VK_N) return vehMeta(kind).slug;
+  return "";
+}
+
+int vehKindBySlug(const char *slug) {
+  if (!slug || !slug[0]) return -1;
+  for (int k = 0; k < VK_N; k++) {
+    if (strcmp(vehSlug(k), slug) == 0) return k;
+  }
+  return -1;
+}
+
+void paintExtCarSigns() {
+#define GRIDLOCK_EXT_VEHICLE(id, slug, path) veh_ext_##slug::paintSigns();
+#include "entities/ext/vehicles_registry.inc"
+#undef GRIDLOCK_EXT_VEHICLE
+}
 
 struct BodySkin {
   CarDef d;
@@ -1693,6 +1746,11 @@ struct CarBuild {
         d.bowT = .10f;
         d.edge = .22f;
         break;
+#define GRIDLOCK_EXT_VEHICLE(id, slug, path) \
+      case id:                               \
+        return veh_ext_##slug::makeDef<CarBuild>();
+#include "entities/ext/vehicles_registry.inc"
+#undef GRIDLOCK_EXT_VEHICLE
       default:  // body-on-frame four-door, long, wide and upright: taxi, police car and, stretched, the limousine
         d.plan = {{2.64f, 0},    {2.63f, .30f},  {2.585f, .60f},  {2.47f, .79f},  {2.22f, .895f},  {1.56f, .945f}, {.6f, .965f},
                   {-.5f, .967f}, {-1.42f, .95f}, {-2.10f, .915f}, {-2.45f, .82f}, {-2.585f, .62f}, {-2.63f, .30f}, {-2.64f, 0}};
@@ -3257,10 +3315,19 @@ struct CarBuild {
       case VK_TRUCK:
         truck();
         break;
+      case VK_BUS:
+        bus();
+        break;
+#define GRIDLOCK_EXT_VEHICLE(id, slug, path) \
+      case id:                               \
+        veh_ext_##slug::buildArt(*this);     \
+        break;
+#include "entities/ext/vehicles_registry.inc"
+#undef GRIDLOCK_EXT_VEHICLE
       default:
         bus();
     }
-    if (hi)
+    if (hi && kind < VK_EXT_FIRST)
       for (int i = 0; i < 4; i++) livery(i);
   }
 };
@@ -3463,6 +3530,12 @@ static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
 
 
 void CarArt::wheelsFor(int k, std::vector<int> &w) {
+    if (k >= VK_EXT_FIRST && k < VK_N) {
+      const VehExtMeta &m = vehMeta(k);
+      w.clear();
+      for (int i = 0; i < std::max(1, std::min(3, m.wheelCount)); i++) w.push_back((int)m.wheels[i]);
+      return;
+    }
     static const std::vector<int> t[] = {{WS_COVER, WS_POLICE},
                                          {WS_FIVE, WS_AERO, WS_MULTI},
                                          {WS_AERO, WS_FIVE, WS_MULTI},
@@ -3482,8 +3555,9 @@ void CarArt::init() {
       CarModel m[2];
       Mesh w[3][3];
     };
-    std::vector<Out> out(VK_SPORTBIKE);
-    artParallel(VK_SPORTBIKE, [&](int k) {
+    std::vector<Out> out(VK_N);
+    artParallel(VK_N, [&](int k) {
+      if (!isCarKind(k)) return;
       Out &q = out[k];
       CarDef d = CarBuild::defOf(k);
       for (int l = 0; l < 2; l++) {
@@ -3497,7 +3571,8 @@ void CarArt::init() {
       for (size_t i = 0; i < ws.size(); i++)
         for (int l = 0; l < 3; l++) buildWheel(q.w[i][l], VEH[k].wheelR, VEH[k].wheelW, ws[i], l);
     });
-    for (int k = 0; k < VK_SPORTBIKE; k++) {
+    for (int k = 0; k < VK_N; k++) {
+      if (!isCarKind(k)) continue;
       Out &q = out[k];
       for (int l = 0; l < 2; l++) {
         CarModel &m = q.m[l];

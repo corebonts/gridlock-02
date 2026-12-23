@@ -3875,6 +3875,7 @@
         raise(l, b.id);
     }
     if (!farView) yards(b, lots);
+    extVignettesIn(VZ_BLOCK, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n), !farView);
   }
   // Courtyards between the rows: board fences, a tree, laundry lines.
   void yards(const Block &b, const std::vector<Lot> &lots) {

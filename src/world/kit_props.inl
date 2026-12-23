@@ -2975,10 +2975,15 @@
                                         {"BOROUGH COMICS", "BACK ISSUES * CARDS * GAMES", 0x1f3f9a, 0xffe04a, 0xd8301f, F_IMPACT, 0, "COMICS", 0x60c0ff},
                                         {"INK & STEEL", "TATTOO * PIERCING * WALK-INS", 0x141414, 0xd8301f, 0x6a6a6a, F_COPPER, 0, "TATTOO", 0xff3030},
                                         {"LA FLOR BAKERY", "PAN DULCE * CAKES * CAFE", 0xe8862a, 0xfff6e0, 0x7a2a1a, F_BRUSH, 2, "PAN", 0xffb040},
-                                        {"DELANCEY FABRICS", "SILK * TRIM * BY THE YARD", 0x2a4a3a, 0xf4ead0, 0xb8862a, F_ROCK, 1, "FABRIC", 0x80ffb0}};
+                                        {"DELANCEY FABRICS", "SILK * TRIM * BY THE YARD", 0x2a4a3a, 0xf4ead0, 0xb8862a, F_ROCK, 1, "FABRIC", 0x80ffb0},
+#include "world/ext/shops_ext.inc"
+    };
     return s;
   }
-  static int shopArt(int k) { return k == 21 ? 15 : k == 22 ? 21 : k; }
+  static int shopArt(int k) {
+    if (k >= 23) k %= 23;
+    return k == 21 ? 15 : k == 22 ? 21 : k;
+  }
   void paintShops() { pack(&Kit::shops_); }
   void shops_(Sheet &A) {
     tShop.clear();
@@ -3679,8 +3684,8 @@
   }
   // A shallow furnished shop behind the glass, between inner walls a and b.
   static void shopRoom(MB &m, float a, float b, int si, Rng &r, int open) {
-    const char kind = "sscnsscwcsssbcscssbsbcs"[si];
     const Shop &s = shops()[si];
+    const char kind = si < 23 ? "sscnsscwcsssbcscssbsbcs"[si] : s.interior;
     const float z0 = -.35f, z1 = -3.5f, H = 2.95f, w = b - a, y = .035f;
     const vec3 X{1, 0, 0}, Z{0, 0, 1};
     vec3 wall = lerp(rgb(s.bg), rgb(0xe8dcc4), .72f);

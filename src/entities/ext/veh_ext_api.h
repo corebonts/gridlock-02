@@ -1,0 +1,118 @@
+#pragma once
+// ============================================================================
+//  GRIDLOCK '02 — 1-File Vehicle Extension API
+//
+//  Every extension vehicle lives in src/entities/ext/veh_<slug>.inl and
+//  provides a single namespace `veh_ext_<slug>` with:
+//    - VehSpec spec()
+//    - VehExtMeta meta()
+//    - void paintSigns()           (optional decals into gAtlas)
+//    - CarDef makeDef()            (custom or cloned from CarBuild::defOf)
+//    - void buildArt(CarBuild &b)  (geometry, doors, lamps, liveries)
+// ============================================================================
+
+#include "entities/vehicle_types.h"
+
+enum VehAudioBase : uint8_t {
+  AUDIO_CAB = 0,
+  AUDIO_SEDAN = 1,
+  AUDIO_COMPACT = 2,
+  AUDIO_SPORT = 3,
+  AUDIO_MUSCLE = 4,
+  AUDIO_SUV = 5,
+  AUDIO_LIMO = 6,
+  AUDIO_POLICE = 7,
+  AUDIO_VAN = 8,
+  AUDIO_TRUCK = 9,
+  AUDIO_BUS = 10,
+};
+
+enum VehFeelPreset : uint8_t {
+  FEEL_CAB = 0,
+  FEEL_SEDAN = 1,
+  FEEL_COMPACT = 2,
+  FEEL_SPORT = 3,
+  FEEL_MUSCLE = 4,
+  FEEL_SUV = 5,
+  FEEL_LIMO = 6,
+  FEEL_POLICE = 7,
+  FEEL_VAN = 8,
+  FEEL_TRUCK = 9,
+  FEEL_BUS = 10,
+};
+
+enum VehHullPreset : uint8_t {
+  HULL_SEDAN = 0,
+  HULL_HATCH = 1,
+  HULL_SPORT = 2,
+  HULL_MUSCLE = 3,
+  HULL_SUV = 4,
+  HULL_LIMO = 5,
+  HULL_VAN = 6,
+  HULL_TRUCK = 7,
+  HULL_BUS = 8,
+};
+
+enum VehPaintMode : uint8_t {
+  PAINT_CIVIL = 0,  // standard NYC muted civilian palette
+  PAINT_HOT = 1,    // bright sport/muscle palette
+  PAINT_FIXED = 2,  // fixed palette from fixedColors[0..fixedColorCount)
+};
+
+enum VehWheelPreset : uint8_t {
+  WPR_COVER = 0,
+  WPR_POLICE = 1,
+  WPR_FIVE = 2,
+  WPR_MULTI = 3,
+  WPR_AERO = 4,
+  WPR_MUSCLE = 5,
+  WPR_EXOTIC = 6,
+  WPR_SIX = 7,
+  WPR_TRUCK = 8,
+  WPR_LIMO = 9,
+  WPR_BUS = 10,
+};
+
+struct VehSpawnRule {
+  float cityWeight = 2.0f;     // Midtown / Theater / East rolling traffic weight
+  float hellsWeight = 2.0f;    // Hell's Kitchen / Piers / Bridge / Turtle Bay weight
+  float njWeight = 2.0f;       // Palisade Heights NJ rolling traffic weight
+  float parkedWeight = 0.02f;  // kerb parking weight (normal civilian sedan is 0.40)
+  bool allowBridge = true;
+  bool allowEastRiverDr = true;
+  bool workHoursOnly = false;
+  float nightMult = 1.0f;
+  float poshMult = 1.0f;
+};
+
+struct VehExtMeta {
+  const char *slug = "";
+  VehAudioBase audioBase = AUDIO_SEDAN;
+  VehFeelPreset feelPreset = FEEL_SEDAN;
+  VehHullPreset hullPreset = HULL_SEDAN;
+  VehPaintMode paintMode = PAINT_CIVIL;
+  unsigned fixedColors[4] = {0xeef0f2, 0xeef0f2, 0xeef0f2, 0xeef0f2};
+  int fixedColorCount = 1;
+  VehWheelPreset wheels[3] = {WPR_COVER, WPR_FIVE, WPR_COVER};
+  int wheelCount = 1;
+  float suspTravel = 0.24f;
+  float hornPitch = 1.0f;
+  float cornering = 0.95f;  // traffic cornering briskness (HANDS[])
+  bool hasSiren = false;
+  bool isHeavy = false;     // louder distant engine falloff, heavier crash yield
+  bool isTall = false;      // upright box/van roofline for softbody tuck
+  bool hasRearDoors = false;
+  bool hasHood = true;
+  bool hasTrunk = false;
+  bool hasBackBeep = false; // reverse backup beep (vans/trucks)
+  const char *towLabel = "Skitch";
+  VehSpawnRule spawn{};
+};
+
+// Unified metadata accessor (returns defaults for built-in VK_CAB..VK_BMX and
+// registered metadata for VK_EXT_FIRST..VK_N-1).
+const VehExtMeta &vehMeta(int kind);
+int audioKindOf(int kind);
+const char *vehSlug(int kind);
+int vehKindBySlug(const char *slug);
+void paintExtCarSigns();

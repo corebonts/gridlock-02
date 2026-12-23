@@ -23,8 +23,17 @@ enum VehKind {
   VK_CHOPPER,
   VK_SCOOTER,
   VK_BMX,
+#define GRIDLOCK_EXT_VEHICLE(id, slug, path) id,
+#include "entities/ext/vehicles_registry.inc"
+#undef GRIDLOCK_EXT_VEHICLE
   VK_N
 };
+static constexpr int VK_BASE_N = VK_BMX + 1;
+static constexpr int VK_EXT_FIRST = VK_BASE_N;
+static_assert(VK_BASE_N == 15, "Built-in vehicle indices must stay fixed for save compatibility");
+static_assert(VK_N <= 64, "SaveData wanted bitmask supports up to 64 vehicle kinds");
+inline bool isBikeKind(int kind) { return kind >= VK_SPORTBIKE && kind <= VK_BMX; }
+inline bool isCarKind(int kind) { return kind >= 0 && kind < VK_N && !isBikeKind(kind); }
 enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
 struct VehSpec {
   const char *name;
@@ -81,10 +90,7 @@ inline vec3 latticeAt(const VehSpec &s, const vec3 *d, vec3 p) {  // displacemen
 // Where a wheel sits. susp is 0 with the wheel hanging, SUSP_REST standing still and 1 at the bump stop; d is the lattice (or null). Physics and drawing both
 // use this, so a bent axle looks and steers alike.
 inline constexpr float SUSP_REST = .42f;
-inline float suspTravel(int kind) {
-  static const float t[VK_N] = {.25f, .23f, .20f, .13f, .20f, .29f, .27f, .20f, .27f, .29f, .30f, .13f, .13f, .11f, .06f};
-  return t[kind];
-}
+float suspTravel(int kind);
 inline vec3 wheelHub(int kind, int w, float susp, const vec3 *d) {
   const VehSpec &s = VEH[kind];
   vec3 h{w < 2 ? s.axF : s.axR, s.wheelR, w & 1 ? s.track : -s.track};
@@ -417,3 +423,5 @@ struct BikeArt {
   void draw(const VehS &o, const View &v, float dist);
 };
 extern BikeArt bikeArt;
+
+#include "entities/ext/veh_ext_api.h"

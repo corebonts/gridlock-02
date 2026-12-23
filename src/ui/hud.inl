@@ -684,7 +684,7 @@ struct Hud {
     ink.disc(cx, cy, r, C(0x1b1920, .90f));
     ink.ring(cx, cy, r + 3.4f, 1.3f, C(Ink::CAB, .95f));
     if (!pedal) {
-      float red = c->kind < VK_SPORTBIKE    ? FEEL[c->kind].red
+      float red = isCarKind(c->kind)        ? feelOf(c->kind).red
                   : c->kind == VK_SPORTBIKE ? 11500.f
                   : c->kind == VK_CHOPPER   ? 5600.f
                                             : 8200.f,

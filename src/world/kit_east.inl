@@ -4745,8 +4745,14 @@
   void paintEast() { East::paint(); }
   bool eastNear(const Block &b) { return East(*this, true).block(b); }
   bool eastFar(const Block &b) { return East(*this, false).block(b); }
-  void parkNear(float x0, float x1, float z0, float z1) { East(*this, true).park({x0, x1, z0, z1}); }
-  void parkFar(float x0, float x1, float z0, float z1) { East(*this, false).park({x0, x1, z0, z1}); }
+  void parkNear(float x0, float x1, float z0, float z1) {
+    East(*this, true).park({x0, x1, z0, z1});
+    extVignettesIn(VZ_PARK, x0, x1, z0, z1, true);
+  }
+  void parkFar(float x0, float x1, float z0, float z1) {
+    East(*this, false).park({x0, x1, z0, z1});
+    extVignettesIn(VZ_PARK, x0, x1, z0, z1, false);
+  }
   static int parkSurf(float x, float z) {
     return East::surface(x, z);
   }  // what the park is paved with at a point: roads asphalt, paths concrete, the rest grass
@@ -4779,9 +4785,9 @@
       }
       return true;
     }
-    return b.special != BK_CITY && (westNear(b) || eastNear(b));
+    return b.special != BK_CITY && (westNear(b) || eastNear(b) || extLandmarkBuild(b, true));
   }
-  bool specialFar(const Block &b) { return b.special != BK_CITY && (westFar(b) || eastFar(b)); }
+  bool specialFar(const Block &b) { return b.special != BK_CITY && (westFar(b) || eastFar(b) || extLandmarkBuild(b, false)); }
   void closedSignProp() {
     MB m = mb();
     m.st = S(0x28302e, M_METAL, .5f, 0, .3f);

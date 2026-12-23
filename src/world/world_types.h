@@ -182,6 +182,7 @@ struct Shop {
   int awning;
   const char *neon;
   unsigned neonCol;
+  char interior = 's';
 };
 
 // Street furniture that repeats is drawn as instances and can be knocked flying. The prototypes are built at the origin, facing +x, once at start-up.

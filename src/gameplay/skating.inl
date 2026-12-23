@@ -987,6 +987,7 @@ struct Skater {
     return b;
   }
   static const char *towName(int kind) {
+    if (kind >= VK_EXT_FIRST) return vehMeta(kind).towLabel;
     switch (kind) {
       case VK_CAB:
         return "Taxi Skitch";

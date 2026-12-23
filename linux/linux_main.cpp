@@ -176,14 +176,30 @@ static bool sampleFramebufferLuma(int w, int h, double &outMeanLuma, int &outNon
 struct Options {
   bool headless = false;
   bool smokeTest = false;
+  bool verifyAllExt = false;
+  bool dumpAtlasStats = false;
   bool noAudio = false;
   int frames = 30;
   int width = 0;
   int height = 0;
   float scaleOverride = -1.0f;
+  float inspectHour = 14.5f;
+  bool hasInspectPoint = false;
+  vec3 inspectEye{0, 0, 0}, inspectLook{0, 0, 0};
+  std::string inspectLandmark;
+  std::string inspectVehicle;
+  std::string inspectVignette;
+  std::string outDir;
   std::string screenshot;
   std::string fontsDir;
 };
+
+static bool parseVec3Arg(const char *s, vec3 &out) {
+  float x = 0, y = 0, z = 0;
+  if (sscanf(s, "%f,%f,%f", &x, &y, &z) != 3) return false;
+  out = {x, y, z};
+  return true;
+}
 
 static bool parseArgs(int argc, char **argv, Options &opt) {
   for (int i = 1; i < argc; i++) {
@@ -201,6 +217,49 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       opt.smokeTest = true;
       opt.headless = true;
       opt.noAudio = true;
+    } else if (strcmp(a, "--verify-all-ext") == 0) {
+      opt.verifyAllExt = true;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--dump-atlas-stats") == 0) {
+      opt.dumpAtlasStats = true;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--inspect-landmark") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      opt.inspectLandmark = v;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--inspect-vehicle") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      opt.inspectVehicle = v;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--inspect-vignette") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      opt.inspectVignette = v;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--inspect-point") == 0) {
+      const char *v = needVal(a);
+      if (!v || !parseVec3Arg(v, opt.inspectEye)) return false;
+      opt.hasInspectPoint = true;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--look") == 0) {
+      const char *v = needVal(a);
+      if (!v || !parseVec3Arg(v, opt.inspectLook)) return false;
+    } else if (strcmp(a, "--hour") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      opt.inspectHour = clampf((float)atof(v), 0.0f, 23.99f);
+    } else if (strcmp(a, "--out-dir") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      opt.outDir = v;
     } else if (strcmp(a, "--no-audio") == 0) {
       opt.noAudio = true;
     } else if (strcmp(a, "--frames") == 0) {
@@ -237,6 +296,15 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
           "  --height H          Window / Pbuffer height (default: 720 headed, 360 headless)\n"
           "  --scale S           Render scale override (e.g. 0.5)\n"
           "  --screenshot PATH   Save final headless frame as binary P6 .ppm\n"
+          "  --verify-all-ext    Audit all registered extension landmarks, vehicles, vignettes\n"
+          "  --inspect-landmark SLUG  Audit & render 3 angles of an extension landmark to --out-dir\n"
+          "  --inspect-vehicle SLUG   Audit, physics-test & render 4 angles of a vehicle to --out-dir\n"
+          "  --inspect-vignette SLUG  Render 3 angles of a registered vignette to --out-dir\n"
+          "  --inspect-point X,Y,Z    Render headless shot from eye X,Y,Z (use with --look & --screenshot)\n"
+          "  --look X,Y,Z        Camera look-at target for --inspect-point\n"
+          "  --hour H            Time of day (0..24) for --inspect-point\n"
+          "  --out-dir DIR       Output directory for --inspect-* shots\n"
+          "  --dump-atlas-stats  Print procedural texture atlas page usage\n"
           "  --no-audio          Disable hardware audio output\n"
           "  --fonts DIR         Path to fonts directory\n",
           argv[0]);
@@ -903,6 +971,8 @@ struct LinuxInput {
         if (gOn(GP_DDOWN)) nextDown[K_DOWN] = true;
         if (gOn(GP_DLEFT)) nextDown[K_LEFT] = true;
         if (gOn(GP_DRIGHT)) nextDown[K_RIGHT] = true;
+        if (gOn(GP_X)) nextDown[K_ENTER] = true;
+        if (gOn(GP_Y)) nextDown[K_T] = true;
       } else {
         int dy = (gOn(GP_DDOWN) || ly < -0.50f) ? 1 : (gOn(GP_DUP) || ly > 0.50f) ? -1 : 0;
         int dx = (gOn(GP_DRIGHT) || lx > 0.50f) ? 1 : (gOn(GP_DLEFT) || lx < -0.50f) ? -1 : 0;
@@ -1065,6 +1135,229 @@ static bool isVecFinite(vec3 v) {
   return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
+static void ensureDir(const std::string &dir) {
+  if (dir.empty()) return;
+  std::string cur;
+  for (size_t i = 0; i < dir.size(); i++) {
+    cur += dir[i];
+    if (dir[i] == '/' && cur.size() > 1) mkdir(cur.c_str(), 0755);
+  }
+  mkdir(dir.c_str(), 0755);
+}
+
+static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float hour, int pw, int ph, float scale, bool includeHero = false) {
+  gEnv.hour = hour;
+  gEnv.rain = gEnv.wet = gEnv.fog = 0.0f;
+  W.stream(at, {0, 0, 0}, true);
+  View v;
+  v.eye = eye;
+  v.at = at;
+  v.fov = 0.90f;
+  R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
+  R.insts.clear();
+  R.lights.clear();
+  W.draw(v.eye, norm(v.at - v.eye));
+  lanternLights(v.eye);
+  static Mesh m;
+  m.clear();
+  MB b(&m);
+  const Snap &s = game.shown;
+  Kit::westLive(b, v.eye);
+  if (includeHero) player.draw(b, s, v);
+  cars.draw(s, v);
+  traffic.drawSignals(b, v.eye);
+  harbor.draw(b, v);
+  R.dyn.upload(m, true);
+  R.render(v, at, 0, pw, ph);
+  glFinish();
+  return writePpmScreenshot(path, pw, ph);
+}
+
+static int auditLandmark(const ExtLandmarkDesc &d, const std::string &outDir, int pw, int ph, float scale) {
+  int rc = 0;
+  const Block *blk = nullptr;
+  for (const auto &b : gMap.block) {
+    if (b.i == d.av && b.n == d.st) {
+      blk = &b;
+      break;
+    }
+  }
+  if (!blk) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: block (%d, %d) not found on map", d.slug, d.av, d.st);
+    return 1;
+  }
+  if (blk->special != d.specialId) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02",
+                        "EXT-LANDMARK FAIL [%s]: block (%d, %d) is already claimed by built-in special=%d (expected %d)",
+                        d.slug, d.av, d.st, blk->special, d.specialId);
+    return 1;
+  }
+
+  // Build near and far Kit directly for exact geometry/collision/budget audit
+  Kit nearK, farK;
+  nearK.blockNear(*blk);
+  nearK.edges();
+  nearK.settle();
+  farK.blockFar(*blk);
+
+  const size_t nearTris = (nearK.mesh.i.size() + nearK.glass.i.size()) / 3;
+  const size_t farTris = farK.mesh.i.size() / 3;
+  const size_t solCount = nearK.sol.size();
+  const size_t lightCount = nearK.lights.size();
+
+  int badVerts = 0;
+  for (const auto &v : nearK.mesh.v) {
+    if (!isVecFinite(v.p) || !isVecFinite(v.n) || v.p.y < -2.0f) badVerts++;
+  }
+  int roadSpill = 0;
+  for (const auto &s : nearK.sol) {
+    if (s.yb <= CURB + 0.05f) continue;  // ground/sidewalk slab
+    vec2 r = s.reach();
+    if (s.cx - r.x < blk->x0 - 0.35f || s.cx + r.x > blk->x1 + 0.35f || s.cz - r.y < blk->z0 - 0.35f || s.cz + r.y > blk->z1 + 0.35f) {
+      roadSpill++;
+    }
+  }
+
+  if (nearTris == 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: near mesh is empty", d.slug);
+    rc = 1;
+  }
+  if (badVerts > 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: %d non-finite or sunken vertices", d.slug, badVerts);
+    rc = 1;
+  }
+  if (roadSpill > 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: %d solid(s) protrude outside kerb bounds into roadway", d.slug, roadSpill);
+    rc = 1;
+  }
+  if (nearTris > 45000) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: near tris %zu exceeds mobile budget (45000)", d.slug, nearTris);
+    rc = 1;
+  }
+  if (farTris > 6000) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: far tris %zu exceeds mobile budget (6000)", d.slug, farTris);
+    rc = 1;
+  }
+  if (solCount > 250) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: solid count %zu exceeds budget (250)", d.slug, solCount);
+    rc = 1;
+  }
+  if (lightCount > 24) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-LANDMARK FAIL [%s]: light count %zu exceeds budget (24)", d.slug, lightCount);
+    rc = 1;
+  }
+
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
+                      "EXT-LANDMARK %s [%s]: nearTris=%zu farTris=%zu solids=%zu rails=%zu props=%zu lights=%zu roadSpill=%d",
+                      rc == 0 ? "PASS" : "FAIL", d.slug, nearTris, farTris, solCount, nearK.rails.size(), nearK.props.size(), lightCount, roadSpill);
+
+  if (!outDir.empty()) {
+    ensureDir(outDir);
+    const float cx = (blk->x0 + blk->x1) * .5f;
+    const float cz = (blk->z0 + blk->z1) * .5f;
+    const vec3 target{cx, 7.0f, cz};
+    renderInspectShot(outDir + "/day_street.ppm", {blk->x0 - 18.f, 4.5f, blk->z1 + 26.f}, {cx - 10.f, 6.5f, cz}, 14.5f, pw, ph, scale);
+    renderInspectShot(outDir + "/dusk_street.ppm", {blk->x1 + 18.f, 4.8f, blk->z1 + 24.f}, {cx + 8.f, 6.0f, cz}, 18.4f, pw, ph, scale);
+    renderInspectShot(outDir + "/aerial.ppm", {cx - 42.f, 52.f, blk->z1 + 78.f}, target, 11.5f, pw, ph, scale);
+    renderInspectShot(outDir + "/plaza_close.ppm", {cx, 3.2f, blk->z1 + 16.f}, {cx, 4.5f, blk->z0 + 8.f}, 15.2f, pw, ph, scale);
+  }
+  return rc;
+}
+
+static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, float scale) {
+  int rc = 0;
+  const char *slug = vehSlug(kind);
+  const VehSpec &s = VEH[kind];
+  if (s.mass <= 0 || s.wheelR <= 0 || s.half.x <= 0 || s.half.y <= 0 || s.half.z <= 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: invalid VehSpec dimensions/mass", slug);
+    rc = 1;
+  }
+  if (fabsf(s.axF) >= s.half.x || fabsf(s.axR) >= s.half.x) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: axles (%.2f, %.2f) outside half.x (%.2f)", slug, s.axF, s.axR, s.half.x);
+    rc = 1;
+  }
+  if (isCarKind(kind) && carArt.lod[kind][0].whole.n == 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: LOD0 mesh is empty", slug);
+    rc = 1;
+  }
+  const int lod0Tris = isCarKind(kind) ? carArt.lod[kind][0].whole.n / 3 : 0;
+  if (lod0Tris > 40000) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: LOD0 tris %d exceeds mobile budget (40000)", slug, lod0Tris);
+    rc = 1;
+  }
+
+  // Spawn on clear flat street in Hell's Kitchen and run 120 physics ticks (settle + throttle + brake)
+  const vec3 spawnP{-33.f, 0.05f, 0.0f};
+  W.stream(spawnP, {0, 0, 0}, true);
+  // Clear nearby cars so test vehicle has clean pavement
+  for (auto &c : cars.v)
+    if (c.on && len(flat(c.p - spawnP)) < 25.f) cars.remove(c.id);
+  int id = cars.spawn(kind, spawnP, 0.0f, VM_SIM);
+  if (id < 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: garage pool full", slug);
+    return 1;
+  }
+  Vehicle &c = cars.v[id];
+  c.engine = true;
+  c.driver = DR_PLAYER;
+  if (vehMeta(kind).hasSiren || kind == VK_POLICE) c.siren = true;
+
+  for (int t = 0; t < 190; t++) {
+    c.in = VehCtl();
+    if (t >= 30 && t < 150) {
+      c.in.thr = 0.90f;
+      c.in.steer = 0.08f;
+    } else if (t >= 150) {
+      c.in.brk = 1.0f;
+    }
+    cars.step(DT);
+    if (!c.on || !isVecFinite(c.p) || !isVecFinite(c.v) || c.p.y < -1.0f || c.p.y > 10.0f) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: unstable physics at tick %d (p=%.2f,%.2f,%.2f)", slug, t, c.p.x, c.p.y, c.p.z);
+      rc = 1;
+      break;
+    }
+  }
+  const float moved = c.on ? len(flat(c.p - spawnP)) : 0.0f;
+  if (moved < 1.5f) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: vehicle barely accelerated (moved=%.2fm)", slug, moved);
+    rc = 1;
+  }
+
+  // Pump offline audio to verify finite DSP for this vehicle's audio mapping
+  float peak = 0.0f;
+  bool audioFinite = false;
+  if (!snd.audioOut.pumpOffline(1024, peak, audioFinite) || !audioFinite) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: audio DSP non-finite", slug);
+    rc = 1;
+  }
+
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
+                      "EXT-VEHICLE %s [%s]: name=\"%s\" lod0Tris=%d moved=%.2fm audioKind=%d finite=1",
+                      rc == 0 ? "PASS" : "FAIL", slug, s.name, lod0Tris, moved, audioKindOf(kind));
+
+  if (!outDir.empty() && c.on) {
+    ensureDir(outDir);
+    // Re-center cleanly at spawnP for crisp 4-angle studio turntable shots
+    c.p = spawnP;
+    c.v = c.w = {0, 0, 0};
+    c.q = qaxis({0, 1, 0}, 0.0f);
+    c.lights = VL_HEAD | VL_BRAKE | (c.siren ? VL_SIREN : 0);
+    for (int t = 0; t < 15; t++) {
+      c.in = VehCtl();
+      cars.step(DT);
+    }
+    cars.write(game.shown);
+    const vec3 ctr = c.p + vec3{0, s.cy, 0};
+    const float dist = std::max(5.8f, len(s.half) * 2.55f);
+    renderInspectShot(outDir + "/front_34.ppm", ctr + vec3{dist * .76f, dist * .28f, -dist * .68f}, ctr, 14.5f, pw, ph, scale);
+    renderInspectShot(outDir + "/rear_34.ppm", ctr + vec3{-dist * .78f, dist * .30f, dist * .66f}, ctr, 18.6f, pw, ph, scale);
+    renderInspectShot(outDir + "/side.ppm", ctr + vec3{0.0f, dist * .14f, -dist * .98f}, ctr, 15.0f, pw, ph, scale);
+    renderInspectShot(outDir + "/top_34.ppm", ctr + vec3{dist * .55f, dist * .78f, -dist * .55f}, ctr, 12.0f, pw, ph, scale);
+  }
+  if (c.on) cars.remove(id);
+  return rc;
+}
+
 extern "C" {
 extern const uint8_t gEmbFontSansBlack[], gEmbFontSansBlackEnd[];
 extern const uint8_t gEmbFontSansBold[], gEmbFontSansBoldEnd[];
@@ -1122,6 +1415,70 @@ static int runHeadless(const Options &opt) {
   game.warm(0, pw, ph, baseScale, [](float) {});
   game.in = Input();
   snd.start();
+
+  if (opt.dumpAtlasStats || opt.verifyAllExt) {
+    __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "ATLAS STATS: pages=%d lastPageUsedY=%d/%d (%.1f%%)",
+                        gAtlas.lastPages, gAtlas.lastCy, Atlas::N, 100.0f * gAtlas.lastCy / Atlas::N);
+  }
+
+  if (opt.verifyAllExt) {
+    __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== VERIFY ALL EXTENSIONS (landmarks=%d vehicles=%d vignettes=%d) ===",
+                        EXT_LANDMARK_N, VK_N - VK_EXT_FIRST, EXT_VIGNETTE_N);
+    for (int i = 0; i < EXT_LANDMARK_N; i++) {
+      if (auditLandmark(EXT_LANDMARKS[i], "", pw, ph, baseScale) != 0) rc = 1;
+    }
+    for (int k = VK_EXT_FIRST; k < VK_N; k++) {
+      if (auditVehicle(k, "", pw, ph, baseScale) != 0) rc = 1;
+    }
+    if (drainGlErrors("verify-all-ext") != 0) rc = 1;
+    __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== VERIFY ALL EXTENSIONS %s ===", rc == 0 ? "PASSED" : "FAILED");
+  }
+
+  if (!opt.inspectLandmark.empty()) {
+    const ExtLandmarkDesc *d = extLandmarkBySlug(opt.inspectLandmark.c_str());
+    if (!d) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Unknown extension landmark slug: %s", opt.inspectLandmark.c_str());
+      rc = 1;
+    } else {
+      const std::string dir = opt.outDir.empty() ? ("/tmp/gridlock-inspect/" + opt.inspectLandmark) : opt.outDir;
+      if (auditLandmark(*d, dir, pw, ph, baseScale) != 0) rc = 1;
+    }
+  }
+
+  if (!opt.inspectVehicle.empty()) {
+    int k = vehKindBySlug(opt.inspectVehicle.c_str());
+    if (k < 0) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Unknown vehicle slug: %s", opt.inspectVehicle.c_str());
+      rc = 1;
+    } else {
+      const std::string dir = opt.outDir.empty() ? ("/tmp/gridlock-inspect/" + opt.inspectVehicle) : opt.outDir;
+      if (auditVehicle(k, dir, pw, ph, baseScale) != 0) rc = 1;
+    }
+  }
+
+  if (!opt.inspectVignette.empty()) {
+    const ExtVignetteDesc *v = extVignetteBySlug(opt.inspectVignette.c_str());
+    if (!v) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Unknown vignette slug: %s", opt.inspectVignette.c_str());
+      rc = 1;
+    } else {
+      const std::string dir = opt.outDir.empty() ? ("/tmp/gridlock-inspect/" + opt.inspectVignette) : opt.outDir;
+      ensureDir(dir);
+      const float gy = terrainY(v->x, v->z);
+      const float dist = std::max(10.f, v->r * 1.8f);
+      renderInspectShot(dir + "/day.ppm", {v->x - dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 14.5f, pw, ph, baseScale);
+      renderInspectShot(dir + "/dusk.ppm", {v->x + dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 18.5f, pw, ph, baseScale);
+      renderInspectShot(dir + "/aerial.ppm", {v->x, gy + dist * 1.3f, v->z + dist * 1.1f}, {v->x, gy + 1.0f, v->z}, 12.0f, pw, ph, baseScale);
+    }
+  }
+
+  if (opt.hasInspectPoint) {
+    const std::string path = opt.screenshot.empty() ? "/tmp/gridlock-inspect/point.ppm" : opt.screenshot;
+    if (!renderInspectShot(path, opt.inspectEye, opt.inspectLook, opt.inspectHour, pw, ph, baseScale)) rc = 1;
+  }
+
+  const bool didInspect = opt.verifyAllExt || opt.dumpAtlasStats || !opt.inspectLandmark.empty() || !opt.inspectVehicle.empty() ||
+                          !opt.inspectVignette.empty() || opt.hasInspectPoint;
 
   if (opt.smokeTest) {
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== SMOKE TEST START (%dx%d scale=%.2f) ===", pw, ph, baseScale);
@@ -1268,7 +1625,7 @@ static int runHeadless(const Options &opt) {
     }
 
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== SMOKE TEST %s ===", rc == 0 ? "PASSED" : "FAILED");
-  } else {
+  } else if (!didInspect) {
     for (int i = 0; i < opt.frames; i++) {
       game.frame(1.0f / 60.0f, 0, pw, ph, baseScale * R.scale);
     }

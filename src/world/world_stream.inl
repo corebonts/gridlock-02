@@ -1,5 +1,6 @@
 // ---- the loaded city ---------------------------------------------------------
 static void paintBikes();
+extern void paintExtCarSigns();
 static void paintPlaces();
 enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER };
 struct Tile {
@@ -526,8 +527,10 @@ struct World {
       k.paintWest();
       k.paintEast();
       k.paintJersey();
+      k.paintExt();
     }
     CarSigns::paint();
+    paintExtCarSigns();
     LawSigns::paint();
     paintBikes();
     paintPlaces();

@@ -5,6 +5,8 @@
 //      Everything works from the keyboard and with the mouse.
 // ============================================================================
 
+#include "loading_preview.h"
+
 struct Tally {  // since the game was started
   double way[4] = {};
   int stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0;
@@ -275,8 +277,12 @@ struct Front {
       vec2 m{clampf((float)(in.down[K_RIGHT] - in.down[K_LEFT]) + in.lx, -1.f, 1.f),
              clampf((float)(in.down[K_DOWN] - in.down[K_UP]) - in.ly, -1.f, 1.f)};
       float zm = clampf((float)(in.down[K_ACT] - in.down[K_Q]) + (in.rt - in.lt), -1.f, 1.f);
-      int s = chart.steer(dt, m, zm, wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE]);
-      if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
+      int s = chart.steer(dt, m, zm, wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE], in.hit[K_ENTER], in.hit[K_T]);
+      if (s == 3) {
+        snd.play(SX_TAPE, .4f, 0, 1.3f);
+        return RESUME;
+      }
+      if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : s == 5 ? 1.4f : .8f);
       return NOTHING;
     }
     if (page == HOME) {
@@ -673,15 +679,78 @@ struct Front {
     }
   }
 
+  GLuint loadBgTex = 0, loadBgVao = 0;
+  Prog loadBgProg;
+
+  void drawLoadingBg(float k, GLuint fb, int pw, int ph) {
+    if (!loadBgTex) {
+      glGenTextures(1, &loadBgTex);
+      Renderer::tex(TU_A, GL_TEXTURE_2D, loadBgTex);
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, LOAD_PREVIEW_W, LOAD_PREVIEW_H, 0, GL_RGB, GL_UNSIGNED_BYTE, LOAD_PREVIEW_RGB);
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      glGenVertexArrays(1, &loadBgVao);
+      static const char *VS = R"GLSL(
+out vec2 vUv;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+)GLSL";
+      static const char *FS = R"GLSL(
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uBg;
+uniform float uK;
+uniform vec2 uScale;
+void main() {
+  float zoom = mix(1.06, 1.00, clamp(uK, 0.0, 1.0));
+  vec2 uv = (vUv - 0.5) * uScale / zoom + 0.5;
+  vec3 col = texture(uBg, uv).rgb;
+  // Gently lift from moody dark-blue haze toward the warm golden-hour menu scene as loading completes.
+  float lift = mix(0.68, 0.94, smoothstep(0.0, 1.0, clamp(uK, 0.0, 1.0)));
+  vec2 d = (vUv - 0.5) * vec2(1.0, 1.15);
+  float vig = 1.0 - smoothstep(0.32, 0.92, length(d)) * 0.42;
+  col *= lift * vig;
+  o = vec4(col, 1.0);
+}
+)GLSL";
+      loadBgProg = makeProg("loadbg", VS, FS, "", false, false);
+    }
+    const float srcAsp = (float)LOAD_PREVIEW_W / (float)LOAD_PREVIEW_H;
+    const float dstAsp = (float)pw / (float)std::max(1, ph);
+    float sx = dstAsp > srcAsp ? 1.0f : dstAsp / srcAsp;
+    float sy = dstAsp > srcAsp ? srcAsp / dstAsp : 1.0f;
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glViewport(0, 0, pw, ph);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    loadBgProg.use();
+    loadBgProg.f("uK", k);
+    loadBgProg.v2("uScale", sx, sy);
+    Renderer::tex(TU_A, GL_TEXTURE_2D, loadBgTex);
+    loadBgProg.i("uBg", TU_A);
+    glBindVertexArray(loadBgVao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+  }
+
   // The picture that stands while the city is being put up; k: how much of it is done. The name is where the title will have it.
   void loading(float k, GLuint fb, int pw, int ph) {
+    drawLoadingBg(k, fb, pw, ph);
     Renderer::tex(TU_NOISE, GL_TEXTURE_2D, R.noise);
     ink.begin(fb, pw, ph);
     const float z = std::min(142.f, ink.W * .105f);
-    ink.box(0, 0, ink.W, ink.H, 0, C(0x14131a), C(0x2a2430));
-    ink.box(0, ink.H - 86, ink.W, 86, 0, C(0x0d0c11));
+    // Scrim gradients matching the title screen so the logo and progress bar stay crisp over the blurred skyline.
+    ink.side(0, 0, ink.W * .60f, ink.H, C(Ink::NIGHT, .56f), C(Ink::NIGHT, 0));
+    ink.grad(0, ink.H - 180, ink.W, 180, C(Ink::NIGHT, 0), C(0x0d0c11, .82f));
+    ink.box(0, ink.H - 86, ink.W, 86, 0, C(0x0d0c11, .78f));
     logo(66, 152, z, 1);
-    Hud::Fx f;
+    Hud::Fx f = Hud::ol(2);
     f.track = .06f;
     ink.text(FN_CAPS, 19, 70, ink.H - 112, C(Ink::PAPER),
              k < .55f   ? "MIXING PAINT"

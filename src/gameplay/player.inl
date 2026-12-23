@@ -4799,6 +4799,53 @@ struct Harbor {
     int mesh;
     float x, z0, v, L, B;
   };  // v: metres a second along +z
+  static constexpr int RUN_N = 5;
+  static const Run *runs() {
+    static const Run r[RUN_N] = {{RING, -880, 300, 5.2f, 44, 9.5f},
+                                 {FERRY, -960, -500, -7.5f, 32, 9},
+                                 {TUG, -1020, 700, 2.6f, 22, 7.4f},
+                                 {RING, -1000, -1300, -5.0f, 44, 9.5f},
+                                 {FERRY, 1985, 200, 6.4f, 32, 9}};
+    return r;
+  }
+  int hullSol[RUN_N] = {-1, -1, -1, -1, -1};
+  int cabinSol[RUN_N] = {-1, -1, -1, -1, -1};
+  int bargeSol = -1;
+  void step() {
+    if (W.cell.empty()) return;
+    auto put = [&](int &id, float cx, float cz, float hx, float hz, float dir, float y0, float y1) {
+      Solid s{};
+      s.t = SOL_BOX;
+      s.cx = cx;
+      s.cz = cz;
+      s.hx = hx;
+      s.hz = hz;
+      s.cs = 0.f;
+      s.sn = dir;
+      s.y0 = y0;
+      s.ya = y1;
+      s.yb = y1;
+      s.surf = SF_METAL;
+      if (id < 0)
+        id = W.addDynSolid(s);
+      else
+        W.updateDynSolid(id, s);
+    };
+    const Run *run = runs();
+    for (int i = 0; i < RUN_N; i++) {
+      const Run &r = run[i];
+      const float z = fmodf(r.z0 + r.v * gTime + 1900 + 38000, 3800.f) - 1900, dir = sgn(r.v);
+      const float bob = .12f * sinf((gTime + r.x) * .8f);
+      if (r.mesh == TUG) {
+        put(hullSol[i], r.x, z, r.L * .5f, r.B * .5f, dir, WATER_Y - 2.f, -.1f + bob);
+        put(cabinSol[i], r.x, z, 4.f, 2.2f, dir, -.1f + bob, 5.6f + bob);
+        put(bargeSol, r.x, z + dir * (r.L * .5f + .5f + 26.f), 26.f, 6.f, dir, WATER_Y - 2.f, .7f + bob);
+      } else {
+        put(hullSol[i], r.x, z, r.L * .5f, r.B * .5f, dir, WATER_Y - 2.f, 2.4f + bob);
+        put(cabinSol[i], r.x, z, r.L * .32f, r.B * .38f, dir, 2.4f + bob, 5.8f + bob);
+      }
+    }
+  }
   void build() {
     built = true;
     for (int i = 0; i < N; i++) {
@@ -4901,13 +4948,10 @@ struct Harbor {
   }
   void draw(MB &b, const View &v) {
     if (!built) build();
-    static const Run run[] = {{RING, -880, 300, 5.2f, 44, 9.5f},
-                              {FERRY, -960, -500, -7.5f, 32, 9},
-                              {TUG, -1020, 700, 2.6f, 22, 7.4f},
-                              {RING, -1000, -1300, -5.0f, 44, 9.5f},
-                              {FERRY, 1985, 200, 6.4f, 32, 9}};
+    const Run *run = runs();
     float n = gEnv.night();
-    for (auto &r : run) {
+    for (int i = 0; i < RUN_N; i++) {
+      const Run &r = run[i];
       float z = fmodf(r.z0 + r.v * gTime + 1900 + 38000, 3800.f) - 1900, dir = sgn(r.v), t = gTime + r.x;
       vec3 p{r.x, .12f * sinf(t * .8f), z};
       if (len(p - v.eye) > 1700) continue;

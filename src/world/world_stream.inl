@@ -481,6 +481,32 @@ struct World {
     relist();
     version++;
   }
+  int addDynSolid(const Solid &s) {
+    int id = sSol.take(1);
+    if (sSol.top > (int)sol.size()) sol.resize(sSol.top);
+    mark.resize(sol.size(), 0);
+    sol[id] = s;
+    vec2 r = s.reach();
+    int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
+    for (int b = b0; b <= b1; b++)
+      for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(id);
+    return id;
+  }
+  void updateDynSolid(int id, const Solid &s) {
+    const Solid &old = sol[id];
+    vec2 ro = old.reach();
+    int oa0 = cx(old.cx - ro.x - PAD), oa1 = cx(old.cx + ro.x + PAD), ob0 = cz(old.cz - ro.y - PAD), ob1 = cz(old.cz + ro.y + PAD);
+    for (int b = ob0; b <= ob1; b++)
+      for (int a = oa0; a <= oa1; a++) {
+        auto &c = cell[b * GX + a];
+        c.erase(std::remove(c.begin(), c.end(), id), c.end());
+      }
+    sol[id] = s;
+    vec2 r = s.reach();
+    int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
+    for (int b = b0; b <= b1; b++)
+      for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(id);
+  }
   void relist() {
     emit.clear();
     for (auto &t : tile)

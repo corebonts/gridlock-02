@@ -171,31 +171,39 @@ void airfield(int i, bool fine) {
     for (float a : {-1.f, 1.f}) {
       block({hx, wallH * .5f, h1z + a * (hd - .45f)}, {hw, wallH * .5f, .45f}, h1Wall, M_BRICK, true, .9f);
       // Indiana limestone pilasters & base plinth
-      block({hx - side * (hw - .55f), wallH * .5f, h1z + a * (hd - .55f)}, {.65f, wallH * .5f + .1f, .65f}, 0xc8bfa8, M_STONE, false, .82f);
+      block({hx - side * (hw - .55f), wallH * .5f, h1z + a * (hd - .55f)}, {.65f, wallH * .5f + .05f, .65f}, 0xc8bfa8, M_STONE, false, .82f);
       // Sliding steel hangar pocket doors parked partly open on each side
-      block({hx - side * (hw - .3f), 3.0f, h1z + a * (hd - 4.4f)}, {.22f, 3.0f, 3.8f}, 0x485660, M_METAL, true, .48f, .45f);
+      block({hx - side * (hw - .3f), 2.85f, h1z + a * (hd - 4.4f)}, {.22f, 2.85f, 3.8f}, 0x485660, M_METAL, true, .48f, .45f);
     }
-    // Front fascia beam above open bay
-    block({hx - side * (hw - .35f), wallH + .95f, h1z}, {.45f, .95f, hd + .2f}, 0xc8bfa8, M_STONE, true, .82f);
-    // Segmented curved barrel-vault roof (6 pitched chords forming a true arch!)
-    const int NSEG = 6;
-    const float archR = 3.8f;
+    // Front fascia header beam above the 5.6m door opening (sealed flush to wallH)
+    block({hx - side * (hw - .35f), 5.95f, h1z}, {.45f, .35f, hd + .1f}, 0xc8bfa8, M_STONE, true, .82f);
+    // Segmented curved barrel-vault roof starting FLUSH on top of the side walls (zero gap!)
+    const int NSEG = 8;
+    const float archR = 4.2f;
+    const float frontX = hx - side * (hw - .38f), backX = hx + side * (hw - .38f);
     for (int s = 0; s < NSEG; s++) {
       float a0 = PI * s / NSEG, a1 = PI * (s + 1) / NSEG;
-      float z0 = h1z - cosf(a0) * (hd + .4f), y0 = wallH + 1.6f + sinf(a0) * archR;
-      float z1 = h1z - cosf(a1) * (hd + .4f), y1 = wallH + 1.6f + sinf(a1) * archR;
-      float x0 = hx - hw - .4f, x1 = hx + hw + .4f;
+      float z0 = h1z - cosf(a0) * (hd + .35f), y0 = wallH - .06f + sinf(a0) * archR;
+      float z1 = h1z - cosf(a1) * (hd + .35f), y1 = wallH - .06f + sinf(a1) * archR;
+      float x0 = hx - hw - .45f, x1 = hx + hw + .45f;
+      // Roof exterior & interior underside (so inside the open hangar looks solid!)
       slopedQuad({x0, y0, z0}, {x1, y0, z0}, {x1, y1, z1}, {x0, y1, z1}, (s & 1) ? 0x5c6468 : 0x687074, M_METAL, .58f, .4f);
+      slopedQuad({x0, y1 - .08f, z1}, {x1, y1 - .08f, z1}, {x1, y0 - .08f, z0}, {x0, y0 - .08f, z0}, 0x363b40, M_METAL, .78f, .2f);
+      // Exact front & back curved arch tympanum quads (both faces, zero holes under the arch!)
+      float tz0 = h1z - cosf(a0) * hd, tz1 = h1z - cosf(a1) * hd;
+      float ty0 = wallH - .08f + sinf(a0) * archR, ty1 = wallH - .08f + sinf(a1) * archR;
+      float baseY = wallH - .08f;
+      for (float fx : {frontX, backX}) {
+        slopedQuad({fx, baseY, tz0}, {fx, baseY, tz1}, {fx, ty1, tz1}, {fx, ty0, tz0}, 0x3b4852, M_METAL, .56f, .35f);
+        slopedQuad({fx, ty0, tz0}, {fx, ty1, tz1}, {fx, baseY, tz1}, {fx, baseY, tz0}, 0x323a42, M_METAL, .72f, .25f);
+      }
     }
-    // Front & back tympanum fill under the arch
-    block({hx - side * (hw - .35f), wallH + 2.9f, h1z}, {.25f, 1.35f, hd * .72f}, 0x38444e, M_METAL, false, .52f);
-    block({hx + side * (hw - .35f), wallH + 2.9f, h1z}, {.25f, 1.35f, hd * .72f}, 0x38444e, M_METAL, false, .52f);
-    // Fascia signs (airfield name + hangar 1 banner)
-    sign(o + vec3{hx - side * (hw + .15f), wallH + 1.65f, h1z - side * 7.5f}, {0, 0, side * 15.f}, {0, 2.2f, 0}, tAirHangar[0], .26f);
+    // Fascia sign mounted cleanly on the front arch tympanum
+    sign(o + vec3{hx - side * (hw + .12f), wallH + .35f, h1z - side * 7.5f}, {0, 0, side * 15.f}, {0, 2.2f, 0}, tAirHangar[0], .26f);
     // Interior details (overhead bay lights, workbench, aviation oil drums)
     if (fine) {
       for (float dz : {-8.f, 0.f, 8.f}) {
-        glowBox({hx, wallH + 1.2f, h1z + dz}, {.45f, .12f, 1.2f}, 0xffe098, .92f);
+        glowBox({hx, wallH + 1.8f, h1z + dz}, {.45f, .12f, 1.2f}, 0xffe098, .92f);
       }
       extWarmLight(o + vec3{hx - side * 2.f, wallH + .6f, h1z}, 16.f);
       extWarmLight(o + vec3{hx - side * 15.f, 6.5f, h1z}, 18.f);
@@ -221,24 +229,33 @@ void airfield(int i, bool fine) {
       block({hx, 1.2f, h2z + a * (hd - .4f)}, {hw, 1.2f, .42f}, 0x7c766c, M_STONE, true, .86f);
       block({hx, 3.6f, h2z + a * (hd - .4f)}, {hw, 2.4f, .4f}, h2Wall, M_METAL, true, .56f, .35f);
       // Partly open bi-fold hangar doors
-      block({hx - side * (hw - .3f), 2.9f, h2z + a * (hd - 4.2f)}, {.22f, 2.9f, 3.7f}, 0x3c4a54, M_METAL, true, .45f, .5f);
+      block({hx - side * (hw - .3f), 2.8f, h2z + a * (hd - 4.2f)}, {.22f, 2.8f, 3.7f}, 0x3c4a54, M_METAL, true, .45f, .5f);
       // Clerestory side windows
       if (fine) {
         for (int w = -2; w <= 2; w++)
           block({hx + w * 3.6f, 4.7f, h2z + a * (hd + .04f)}, {1.2f, .55f, .06f}, 0x3a5260, M_PANE, false, .12f);
       }
     }
-    // Front header + pitched gable roof
-    block({hx - side * (hw - .35f), wallH + .65f, h2z}, {.4f, .65f, hd + .2f}, 0x34424c, M_METAL, true, .48f);
-    float ridgeY = wallH + 3.4f;
-    slopedQuad({hx - hw - .5f, wallH + .8f, h2z - hd - .4f}, {hx + hw + .5f, wallH + .8f, h2z - hd - .4f},
+    // Front header beam sealed flush to wallH + pitched gable roof starting FLUSH at wallH (zero gap!)
+    block({hx - side * (hw - .35f), 5.8f, h2z}, {.4f, .30f, hd + .1f}, 0x34424c, M_METAL, true, .48f);
+    float ridgeY = wallH + 3.4f, eaveY = wallH - .08f;
+    // Roof slopes (both top and underside!)
+    slopedQuad({hx - hw - .5f, eaveY, h2z - hd - .45f}, {hx + hw + .5f, eaveY, h2z - hd - .45f},
                {hx + hw + .5f, ridgeY, h2z}, {hx - hw - .5f, ridgeY, h2z}, 0x4b5358, M_METAL, .55f, .4f);
+    slopedQuad({hx - hw - .5f, ridgeY - .08f, h2z}, {hx + hw + .5f, ridgeY - .08f, h2z},
+               {hx + hw + .5f, eaveY - .08f, h2z - hd - .45f}, {hx - hw - .5f, eaveY - .08f, h2z - hd - .45f}, 0x343a40, M_METAL, .78f, .2f);
     slopedQuad({hx - hw - .5f, ridgeY, h2z}, {hx + hw + .5f, ridgeY, h2z},
-               {hx + hw + .5f, wallH + .8f, h2z + hd + .4f}, {hx - hw - .5f, wallH + .8f, h2z + hd + .4f}, 0x424a50, M_METAL, .55f, .4f);
-    // Gable triangle infill boxes
-    block({hx - side * (hw - .35f), wallH + 1.8f, h2z}, {.25f, .9f, hd * .52f}, 0x3b4852, M_METAL, false, .52f);
-    block({hx + side * (hw - .35f), wallH + 1.8f, h2z}, {.25f, .9f, hd * .52f}, 0x3b4852, M_METAL, false, .52f);
-    sign(o + vec3{hx - side * (hw + .15f), wallH + .6f, h2z - side * 7.5f}, {0, 0, side * 15.f}, {0, 2.2f, 0}, tAirHangar[1], .26f);
+               {hx + hw + .5f, eaveY, h2z + hd + .45f}, {hx - hw - .5f, eaveY, h2z + hd + .45f}, 0x424a50, M_METAL, .55f, .4f);
+    slopedQuad({hx - hw - .5f, eaveY - .08f, h2z + hd + .45f}, {hx + hw + .5f, eaveY - .08f, h2z + hd + .45f},
+               {hx + hw + .5f, ridgeY - .08f, h2z}, {hx - hw - .5f, ridgeY - .08f, h2z}, 0x343a40, M_METAL, .78f, .2f);
+    // Exact front & back gable triangles (split into 2 degenerate quads per face, both sides, zero holes!)
+    for (float fx : {hx - side * (hw - .38f), hx + side * (hw - .38f)}) {
+      slopedQuad({fx, eaveY, h2z - hd}, {fx, eaveY, h2z}, {fx, ridgeY, h2z}, {fx, eaveY, h2z - hd}, 0x3b4852, M_METAL, .56f, .35f);
+      slopedQuad({fx, eaveY, h2z - hd}, {fx, ridgeY, h2z}, {fx, eaveY, h2z}, {fx, eaveY, h2z - hd}, 0x323a42, M_METAL, .72f, .25f);
+      slopedQuad({fx, eaveY, h2z}, {fx, eaveY, h2z + hd}, {fx, ridgeY, h2z}, {fx, eaveY, h2z}, 0x3b4852, M_METAL, .56f, .35f);
+      slopedQuad({fx, eaveY, h2z}, {fx, ridgeY, h2z}, {fx, eaveY, h2z + hd}, {fx, eaveY, h2z}, 0x323a42, M_METAL, .72f, .25f);
+    }
+    sign(o + vec3{hx - side * (hw + .12f), wallH + .15f, h2z - side * 7.5f}, {0, 0, side * 15.f}, {0, 2.2f, 0}, tAirHangar[1], .26f);
     // Side lean-to workshop annex on the south end
     block({hx + side * 2.f, 1.9f, h2z + hd + 3.f}, {6.f, 1.9f, 3.f}, 0x8a4836, M_BRICK, true, .9f);
     block({hx + side * 2.f, 3.9f, h2z + hd + 3.f}, {6.3f, .16f, 3.2f}, 0x3d3d3a, M_ROOF, false, .95f);

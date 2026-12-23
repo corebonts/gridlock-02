@@ -2710,7 +2710,7 @@ struct CarBuild {
       k.m.roundBox({-.78f, 1.02f, .985f}, {.07f, .016f, .012f}, .008f);
     });
   }
-  void truck() {
+  void truckCab() {
     const CarDef &c = sh.d;
     hasLid[0] = hasLid[1] = false;
     seatF = S(0x3a3c40, M_PLAIN, .6f);
@@ -2792,6 +2792,11 @@ struct CarBuild {
       }
       m.cyl({1.25f, .55f, -.5f}, {1.25f, .55f, -1.0f}, .045f, .045f, 8);
     }
+  }
+  void truck() {
+    truckCab();
+    Finish steel = S(0x1a1b1d, M_PLAIN, .8f), white = S(0xf6f4ee, M_CARPAINT, .5f);
+    MB m(&o.body);
     // the box: panels, corner posts, roll-up door, lights
     const float x0 = -3.72f, x1 = 1.12f, y0 = 1.02f, y1 = 3.16f, z1 = 1.13f;
     m.st = white;

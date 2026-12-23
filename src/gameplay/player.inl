@@ -57,6 +57,7 @@ struct Player {
   } alarm;
   int nearVeh = -1;  // nearVeh: something he could get into from here, for the HUD. sitD: how long climbing in takes
   int lockNpc = -1, lockCar = -1;
+  bool lockHeli = false;
   vec3 aimDir{1, 0, 0}, aimAt, camEye;
   bool aiming = false, lookBack = false;
   GpuMesh gun[WP_N];
@@ -669,7 +670,7 @@ struct Player {
     arms(in, dt);
     if (hero.mode != PM_FOOT) return;
     mouseT = in.mx != 0 || in.my != 0 ? 3 : mouseT - dt;
-    turn = aiming && in.down[K_Q] && lockNpc < 0 && lockCar < 0 && mouseT < 0 ? axis(in, K_RIGHT, K_LEFT) : 0;
+    turn = aiming && !lockHeli && in.down[K_Q] && lockNpc < 0 && lockCar < 0 && mouseT < 0 ? axis(in, K_RIGHT, K_LEFT) : 0;
     if (turn != 0) {
       vec3 c = norm(flat(hero.look));
       w = c * dot(w, c);
@@ -945,7 +946,18 @@ struct Player {
     kick = damp(kick, 0, 14, dt);
     const bool free = act == A_MOVE || act == A_AIR;
     vec3 eye = hero.p + vec3{0, 1.45f, 0};
-    if (in.hit[K_Q]) {
+    const Chopper &heli = police.heli;
+    const bool sky = gunOut() && hero.look.y > .38f;
+    if (in.hit[K_Q]) lockHeli = false;
+    if (!in.down[K_Q] || !gunOut() || !heli.on || heli.down || heli.hp <= 0) {
+      lockHeli = false;
+    } else if (lockHeli || sky) {
+      vec3 delta = heli.center() - eye;
+      float range = hero.weapon == WP_LAUNCHER ? 120.f : 90.f;
+      lockHeli = len(delta) < range && (lockHeli || dot(norm(delta), hero.look) > .90f) && W.clear(eye, heli.center());
+    }
+    if (lockHeli || (in.hit[K_Q] && sky)) lockNpc = lockCar = -1;
+    else if (in.hit[K_Q]) {
       int n0 = lockNpc;
       if (!pick(eye, norm(flat(hero.look)), 42, .55f, lockNpc, lockCar)) pick(eye, yawDir(hero.yaw), 42, .2f, lockNpc, lockCar);
       if (lockNpc >= 0 && lockNpc == n0) pick(eye, yawDir(hero.yaw), 42, .55f, lockNpc, lockCar);
@@ -958,11 +970,13 @@ struct Player {
     aiming = free && (q || mouse || (gunOut() && (holdT > 0 || fire)));
     if (aiming) {
       vec3 at;
-      if (lockNpc >= 0)
+      if (lockHeli)
+        at = heli.center();
+      else if (lockNpc >= 0)
         at = chestOf(lockNpc);
       else if (lockCar >= 0)
         at = cars.v[lockCar].at({0, cars.v[lockCar].s().cy, 0});
-      else if (mouse) {
+      else if (mouse || (q && sky)) {
         float t = W.ray(camEye + hero.look * 2.2f, hero.look, 120);
         int c = -1;
         t = carsRay(camEye + hero.look * 2.2f, hero.look, t, &c);
@@ -978,7 +992,9 @@ struct Player {
           at = aimAt;
       }
       aimAt = at;
-      aimDir = norm(damp(aimDir, norm(at - eye), aimW < .1f ? 60 : 22, dt));
+      vec3 target = norm(at - eye);
+      if (len(flat(target)) < .01f) target = norm(vec3{0, target.y, 0} + yawDir(hero.yaw) * .01f);
+      aimDir = norm(damp(aimDir, target, aimW < .1f ? 60 : 22, dt));
     }
     aimW = damp(aimW, aiming ? 1 : 0, aiming ? 16 : 9, dt);
     hero.aim = aimW;
@@ -1156,6 +1172,19 @@ struct Player {
           car = -1;
         }
       }
+    // Use the actual bullet ray after cover, vehicles and people have limited its travel.
+    Chopper &heli = police.heli;
+    bool hitHeli = false;
+    if (by == DR_PLAYER && heli.on && !heli.down) {
+      vec3 delta = heli.center() - o;
+      float along = dot(delta, d);
+      vec3 offset = delta - d * along;
+      float chord = 2.6f * 2.6f - dot(offset, offset);
+      if (along > 0 && chord > 0 && along - sqrtf(chord) < t) {
+        t = std::max(0.f, along - sqrtf(chord));
+        hitHeli = true;
+      }
+    }
     bool me = by != 0 && hero.mode != PM_CAR && person(hero.p, hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
     if (me) {
       t = person(hero.p, 1.8f);
@@ -1167,6 +1196,13 @@ struct Player {
     float L = std::max(1.f, t);
     fx.add(o + d * .6f, d * 260, std::min(L / 260, .3f), .0045f, .003f, {8, 6, 3}, .9f, Fx::SPARK, 0);
     if (me) return t;
+    if (hitHeli) {
+      heli.hp -= hero.weapon == WP_SMG ? .035f : .07f;
+      fx.sparks(at, d * -2.f, 4);
+      snd.play(SX_RICO, .3f);
+      police.crime(.2f, 4, o, true);
+      return t;
+    }
     if (npc >= 0) {
       life.hit(npc, at, d * (2.5f + dmg * 8) + vec3{0, .6f, 0}, dmg);
       gEvents.push(EV_PED_HIT, at, 6, npc, by);
@@ -2516,9 +2552,9 @@ struct Player {
     if (z < .3f) return;
     float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k;
     a *= smooth(.3f, .9f, aimW);
-    bool lock = lockNpc >= 0 || lockCar >= 0;
+    bool lock = lockHeli || lockNpc >= 0 || lockCar >= 0;
     vec4 c = lock ? vec4{1, .30f, .22f, .95f * a} : vec4{1, 1, 1, .9f * a}, sh{0, 0, 0, .45f * a};
-    float g = lock ? clampf(k * (lockCar >= 0 ? 1.1f : .42f) / z, 11, 70) : 6 + 9 * kick, L = lock ? 9 : 8;
+    float g = lock ? clampf(k * (lockHeli ? 2.6f : lockCar >= 0 ? 1.1f : .42f) / z, 11, 70) : 6 + 9 * kick, L = lock ? 9 : 8;
     for (int i = 0; i < 4; i++) {
       float sx = i & 1 ? 1.f : -1.f, sy = i & 2 ? 1.f : -1.f;
       for (int p = 0; p < 2; p++) {
@@ -3238,16 +3274,6 @@ void Police::hear() {
     } else if (e.type == EV_SHOT && me) {
       armed = 10;
       if (once(1, 1.5f)) crime(.3f, 2, e.p);
-      if (heli.on && !heli.down) {
-        vec3 d = heli.p - e.p;
-        float t = dot(d, player.aimDir);
-        if (t > 0 && len(d - player.aimDir * t) < 2.6f) {
-          heli.hp -= hero.weapon == WP_SMG ? .035f : .07f;
-          fx.sparks(heli.p, player.aimDir * -2.f, 4);
-          snd.play(SX_RICO, .3f);
-          crime(.2f, 4, e.p, true);
-        }
-      }
     } else if (e.type == EV_JACK && me) {
       crime(.9f, 1, e.p);
       if (c && c->kind == VK_POLICE) crime(.5f, 2, e.p, true);

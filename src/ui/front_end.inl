@@ -79,6 +79,7 @@ struct Front {
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false;
+  float refillFlash = 0;
   float wheel = 0;  // from the window, in canvas units
   static float gainOf(int i) {
     static const float g[] = {.5f, .75f, 1, 1.4f, 2};
@@ -306,7 +307,7 @@ struct Front {
   }
   void go(Page p) {
     page = p;
-    pageT = 0;
+    pageT = refillFlash = 0;
     opt = 0;
     asked = false;
     if (p == KEYS) tab = title ? GU_FOOT : hud.guide(hero.mode, hero.veh) % GU_N;
@@ -333,6 +334,7 @@ struct Front {
   }
   Act steer(Input &in, float dt) {
     pageT += dt;
+    refillFlash = std::max(0.f, refillFlash - dt);
     const bool mv = moved, ck = click;
     const float wh = wheel;
     moved = click = false;
@@ -348,7 +350,8 @@ struct Front {
         hero.has[w] = true;
         hero.ammo[w] = MAX_AMMO;
       }
-      tick_();
+      snd.play(SX_CHECKPOINT, 1.f, 0, 1.15f);
+      refillFlash = .35f;
       return NOTHING;
     }
     int at = over();
@@ -572,6 +575,11 @@ struct Front {
         foot({{"LS", "Choose"}, {"A", "Select"}, title ? KeyRow{"TOUCH", "Works too"} : KeyRow{"B", "Back to the street"}});
       else
         foot({{"W S", "Choose"}, {"ENTER", "Select"}, title ? KeyRow{"MOUSE", "Works too"} : KeyRow{"ESC", "Back to the street"}});
+      if (!title && refillFlash > 0) {
+        float a = smooth(0, .35f, refillFlash);
+        ink.box(0, 0, W_, H, 0, C(0xffedbd, .16f * a));
+        ink.grad(0, H - 140, W_, 140, C(Ink::CAB, 0), C(Ink::CAB, .55f * a));
+      }
       if (W_ < 660) return;
       if (!title)
         summary(W_ - 340, 200, 296);

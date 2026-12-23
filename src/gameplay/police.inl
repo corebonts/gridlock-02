@@ -36,6 +36,7 @@ struct Squad {  // a car with people in it who act together
                  // the police; ANSWER: somebody has called them to that place. was: velocity a tick ago
 };
 struct Chopper {
+  vec3 center() const { return p + vec3{0, 1.4f, 0}; }
   bool on = false, down = false;
   vec3 p, v, beam, via;
   quat q;

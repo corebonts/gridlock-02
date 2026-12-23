@@ -249,7 +249,9 @@ struct Game {
     gEnv.hour = fmodf(gEnv.hour + gEnv.rate * DT / 60, 24.f);
     gEvents.flip();
     gDash.blips.clear();
-    hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
+    hero.look = hero.mode == PM_BOARD ? yawDir(cam.yaw)
+              : hero.mode == PM_FOOT && player.gunOut() ? mcam.forward()
+              : norm(yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
     player.step(k, DT);
     if (hero.mode == PM_BOARD) {

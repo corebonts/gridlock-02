@@ -1410,6 +1410,11 @@ struct ModeCam {
   bool through = false;
   int mode = 0, was = -1;  // mode: C key, 0 normal 1 far 2 close. lift: looking down on him when his back is to a wall. climb: looking over the car behind his.
                            // dodge: a step sideways when something slim hides him. over: seconds since it all ended
+  // Keep a small horizontal component for the camera and character right vectors.
+  static constexpr float skyLimit = -1.56f;
+  vec3 forward() const {
+    return yawDir(yaw) * cosf(pitch) - vec3{0, sinf(pitch), 0};
+  }
   void look(float mx, float my) {
     if (hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT) {
       if (mx != 0 || my != 0) {
@@ -1422,7 +1427,7 @@ struct ModeCam {
     if (mx == 0 && my == 0) return;
     float k = player.aimW > .5f ? .6f : 1;
     yaw = wrapPi(yaw + mx * .0032f * k);
-    pitch = clampf(pitch + my * .0028f * k, player.aimW > .5f ? -1.15f : std::min(-.75f, pitch), 1.25f);
+    pitch = clampf(pitch + my * .0028f * k, hero.mode == PM_FOOT && player.gunOut() ? skyLimit : std::min(-.75f, pitch), 1.25f);
     freeT = 1.6f;
   }
   // How far the camera may stand from o towards d: feelers to the four sides keep the near plane out of walls, and samples along the way out of quays.
@@ -1588,7 +1593,13 @@ struct ModeCam {
         wantSide = .52f;
         wantFov = player.gunOut() ? .88f : 1.0f;
         yaw = wrapPi(yaw + player.turn * 2.0f * dt);
-        if (player.lockNpc >= 0 || player.lockCar >= 0) {
+        if (player.lockHeli) {
+          vec3 d = player.aimAt - piv;
+          float horizontal = len(flat(d));
+          if (horizontal > 1.f) yaw = lerpAng(yaw, atan2f(d.z, d.x), 1 - expf(-8 * dt));
+          pitch = damp(pitch, std::max(skyLimit, -atan2f(d.y, horizontal)), 8, dt);
+          freeT = -1;
+        } else if (player.lockNpc >= 0 || player.lockCar >= 0) {
           vec3 d = player.aimAt - piv;
           yaw = lerpAng(yaw, atan2f(d.z, d.x) - .10f, 1 - expf(-7 * dt));
           pitch = damp(pitch, clampf(.10f - d.y / std::max(1.f, len(flat(d))), -.5f, .7f), 6, dt);
@@ -1662,7 +1673,9 @@ struct ModeCam {
         p0 += q * std::max(0.f, std::min(l, W.ray(piv, q, l + .3f) - .3f));
       }
       float R = room(p0, d, D);
-      if (!vs) {
+      const bool gunAim = s.mode == PM_FOOT && player.aiming && player.gunOut();
+      if (gunAim) lift = 0;
+      else if (!vs) {
         lift = damp(lift, smooth(1.7f, .5f, R) * std::max(0.f, 1.05f - pitch), 6, dt);
         if (lift > .02f) {
           d = away(pitch + lift);
@@ -1717,6 +1730,8 @@ struct ModeCam {
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));
       at = p0 + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
+      // Ground clearance can move the camera. Preserve the firing angle after that correction.
+      if (gunAim) at = eye - d;
       v.roll = roll;
     }
     oldEye = eye;

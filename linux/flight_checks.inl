@@ -21,7 +21,11 @@ static int auditLauncher() {
   menu.openPause();
   menu.click = true;
   hero.hp = .25f;
+  const long notes = snd.notes;
   if (menu.steer(game.in, DT) != Front::NOTHING || hero.hp != 1 || hero.armor != 1) ++failures;
+  if (snd.notes != notes + 1 || snd.note[notes % Audio::NOTES].sfx != SX_CHECKPOINT || menu.refillFlash <= 0) ++failures;
+  menu.steer(game.in, .5f);
+  if (menu.refillFlash > 0 || snd.notes != notes + 1) ++failures;
   for (int w = WP_BAT; w < WP_N; ++w)
     if (!hero.has[w] || hero.ammo[w] != MAX_AMMO) ++failures;
 
@@ -48,6 +52,38 @@ static int auditLauncher() {
   if (hero.weapon != WP_LAUNCHER || hero.ammo[WP_LAUNCHER] != MAX_AMMO - 1 ||
       aviation.launched != pool.launched + 1 || round.ticks != 240 || round.owner != -1 ||
       fabsf(len(round.d) - 1) > .001f) ++failures;
+  // Aim vertically in clear air. Free aim must drop the lock but keep the skyward ray.
+  const Chopper savedHeli = police.heli;
+  hero.p += vec3{0, 500, 0};  // Stay clear of aircraft stands so shot.step() cannot populate the next audit.
+  ModeCam camera;
+  camera.look(0, -2000);
+  hero.look = camera.forward();
+  shooter.camEye = hero.p;
+  shooter.sk.j[J_HAR] = hero.p + vec3{0, 1.4f, 0};
+  police.heli = {};
+  police.heli.on = true;
+  police.heli.p = hero.p + vec3{0, 40, 0};
+  Input aim;
+  aim.down[K_AIM] = aim.down[K_Q] = aim.hit[K_Q] = true;
+  shooter.arms(aim, DT);
+  if (!shooter.lockHeli || len(shooter.aimAt - police.heli.center()) > .01f) ++failures;
+  aim.down[K_Q] = aim.hit[K_Q] = false;
+  for (int i = 0; i * DT < 1.1f; ++i) shooter.arms(aim, DT);
+  if (shooter.lockHeli || shooter.aimDir.y < .999f) ++failures;
+  aim.hit[K_FIRE] = true;
+  shooter.arms(aim, DT);
+  AirTraffic shot;
+  shot.rounds[0] = aviation.rounds[(aviation.launched - 1) % 12];
+  if (aviation.launched != pool.launched + 2 || shot.rounds[0].d.y < .999f || police.heli.hp != 1) ++failures;
+  for (int i = 0; i < 24 && shot.rounds[0].ticks; ++i) shot.step();
+  if (police.heli.hp > 0 || shot.rounds[0].ticks) ++failures;
+  hero.weapon = WP_PISTOL;
+  police.heli.hp = 1;
+  shooter.bullet(hero.p, hero.look, 20, .35f, DR_PLAYER, -1);
+  if (police.heli.hp != 1) ++failures;
+  shooter.bullet(hero.p, hero.look, 90, .35f, DR_PLAYER, -1);
+  if (fabsf(police.heli.hp - .93f) > .001f) ++failures;
+  police.heli = savedHeli;
   aviation = pool;
   hero = before;
   game.mode = mode;

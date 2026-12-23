@@ -89,7 +89,7 @@ struct AirTraffic {
           }
         bool hitHeli = false;
         if (police.heli.on && !police.heli.down) {
-          vec3 delta = police.heli.p + vec3{0, 1.4f, 0} - p0;
+          vec3 delta = police.heli.center() - p0;
           float t = clampf(dot(delta, r.d), 0, d);
           if (len(delta - r.d * t) < 3.2f) {
             d = t;

@@ -9,9 +9,9 @@
 // ============================================================================
 
 struct SaveData {
-  uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
+  uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
-  int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
+  int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, airJobs = 0, told[Hud::L_N] = {}, coach[3] = {};
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string>
       skated;  // rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
@@ -40,6 +40,8 @@ struct SaveData {
     v.set("jumps", jumps, JUMP_N);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);
+    v.set("flights", flights, FLIGHT_N);
+    v.num("air_jobs", airJobs, 0, 999999);
     v.num("lap", lap, 0, 3600);
     v.set("wanted", list, VK_N);
     v.num("hour", hour, 0, 23.999);

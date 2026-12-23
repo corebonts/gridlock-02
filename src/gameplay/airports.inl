@@ -7,21 +7,35 @@ struct AirTraffic {
   int launched = 0;
 
   void stands() {
-    bool used[8] = {};
+    // 0..5: aircraft bays (3 per airfield), 6..7: carrier deck Viper bays,
+    // 8..11: airport ground support vehicles (Fuel Tanker & Follow-Me per airfield).
+    bool used[12] = {};
     for (auto& c : cars.v)
-      if (c.on && c.stand >= 0 && c.stand < 8) {
+      if (c.on && c.stand >= 0 && c.stand < 12) {
         if (c.driver < 0 && len(flat(c.p - hero.p)) > 260)
           cars.remove(c.id);
         else
           used[c.stand] = true;
       }
     const int types[] = {VK_HUDSON, VK_FALCON, VK_VIPER};
-    for (int j = 0; j < 8; j++) {
-      bool carrier = j >= 6;
-      vec3 p = carrier ? carrierStand(j - 6) : aircraftStand(j / 3, j % 3);
-      if (used[j] || len(flat(p - hero.p)) > 200) continue;
-      int id = cars.spawn(carrier ? VK_VIPER : types[j % 3], p, carrier ? carrierHeading(j - 6) : -PI / 2);
-      if (id >= 0) cars.v[id].stand = j;
+    for (int j = 0; j < 12; j++) {
+      if (used[j]) continue;
+      if (j < 8) {
+        bool carrier = j >= 6;
+        vec3 p = carrier ? carrierStand(j - 6) : aircraftStand(j / 3, j % 3);
+        if (len(flat(p - hero.p)) > 200) continue;
+        int id = cars.spawn(carrier ? VK_VIPER : types[j % 3], p, carrier ? carrierHeading(j - 6) : -PI / 2);
+        if (id >= 0) cars.v[id].stand = j;
+      } else {
+        int s = j - 8;
+        int field = s / 2, slot = s % 2;
+        vec3 p = airfieldServiceStand(field, slot);
+        if (len(flat(p - hero.p)) > 200) continue;
+        int kind = slot == 0 ? VK_FUELTRUCK : VK_AIRTUG;
+        float heading = slot == 0 ? -PI / 2 : PI / 2;
+        int id = cars.spawn(kind, p, heading, VM_PARKED);
+        if (id >= 0) cars.v[id].stand = j;
+      }
     }
   }
 

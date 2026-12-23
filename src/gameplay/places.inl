@@ -27,16 +27,45 @@ struct Beacon {
   vec3 col;
   bool arrow;
 };
+struct AerialRing {
+  vec3 p, dir;
+  float r;
+  vec3 col;
+};
 struct Beacons {
   static constexpr float TAG = 777;
   std::vector<Beacon> list;
+  std::vector<AerialRing> rings;
   void add(vec3 p, float r, unsigned col, bool arrow = true) { list.push_back({p, r, rgb(col), arrow}); }  // emptied before every tick
+  void addRing(vec3 p, float r, vec3 dir, unsigned col) {
+    vec3 d = len2(dir) > 1e-4f ? norm(dir) : vec3{0, 0, -1};
+    rings.push_back({p, d, r, rgb(col)});
+  }
   // The light itself is additive, so it goes through the particles: put in for one frame, taken out at the start of the next.
   void clear() const {
     auto &ps = fx.ps;
     ps.erase(std::remove_if(ps.begin(), ps.end(), [](const Particle &p) { return p.rot == TAG; }), ps.end());
   }
   void draw(MB &b, const View &v, float t) const {
+    for (auto &q : rings) {
+      float d = len(q.p - v.eye);
+      if (d > 1450) continue;
+      float beat = .5f + .5f * sinf(t * 4.2f);
+      vec3 up0 = fabsf(q.dir.y) > .9f ? vec3{1, 0, 0} : vec3{0, 1, 0};
+      vec3 rt = norm(cross(up0, q.dir)), up = cross(q.dir, rt);
+      const int N = d < 320 ? 28 : 16;
+      float r0 = q.r, r1 = q.r + std::max(.65f, q.r * .10f);
+      b.X = mat4();
+      b.st = S(q.col, M_GLOW, .4f, .72f + .22f * beat);
+      for (int i = 0; i < N; i++) {
+        float a0 = TAU * i / N, a1 = TAU * (i + 1) / N;
+        vec3 u0 = rt * cosf(a0) + up * sinf(a0), u1 = rt * cosf(a1) + up * sinf(a1);
+        vec3 p00 = q.p + u0 * r0, p01 = q.p + u0 * r1, p11 = q.p + u1 * r1, p10 = q.p + u1 * r0;
+        // Double-sided luminous hoop so it reads clearly from both front and back approaches.
+        b.quad(p00, p01, p11, p10);
+        b.quad(p10, p11, p01, p00);
+      }
+    }
     for (auto &q : list) {
       float d = len(q.p - v.eye);
       if (d > 420) continue;

@@ -279,6 +279,19 @@ struct Chart {
     for (int field = 0; field < 2; ++field) {
       auto p = AIRFIELD[field];
       rect(p.x - 42, p.z - 180, p.x + 42, p.z + 180, C(0x696970));
+      if (field == 0) {
+        rect(p.x + 42, p.z - 155, p.x + 78, p.z - 46, C(0x76767c));
+        rect(p.x + 42, p.z + 10, p.x + 78, p.z + 155, C(0x76767c));
+        rect(p.x + 42, p.z - 46, p.x + 50, p.z + 10, C(0x76767c));
+        rect(p.x + 48, p.z - 109, p.x + 72, p.z - 75, C(0x965a44));
+        rect(p.x + 49, p.z + 66, p.x + 71, p.z + 98, C(0x6a7882));
+        rect(p.x + 49, p.z + 25, p.x + 67, p.z + 47, C(0x8e8678));
+      } else {
+        rect(p.x - 96, p.z - 165, p.x - 42, p.z + 165, C(0x76767c));
+        rect(p.x - 78, p.z - 93, p.x - 54, p.z - 59, C(0x78827c));
+        rect(p.x - 77, p.z + 52, p.x - 55, p.z + 84, C(0x6a7882));
+        rect(p.x - 73, p.z - 23, p.x - 55, p.z - 1, C(0x8e8678));
+      }
       rect(p.x - 1, p.z - 170, p.x + 1, p.z + 170, C(0xffffff));
       rect(p.x + 42, p.z - 6, field ? AIRPORT_RD : SHORE_W, p.z + 6, C(0xbab5a5));
       vec3 park = AIR_PARK[field];

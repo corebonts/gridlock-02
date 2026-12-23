@@ -480,7 +480,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS };
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, AIR_COURIER, FLIGHT_SCHOOL };
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -1023,7 +1023,8 @@ struct Missions {
   long shift = 0;
   int streak = 0, level = 0;
   float best = 0;
-  uint32_t beaten = 0, raced = 0;
+  uint32_t beaten = 0, raced = 0, flights = 0;
+  int airJobs = 0;
   std::string where;
   void script(float dt);
   void side(float dt);
@@ -1044,6 +1045,8 @@ struct Missions {
   void street(float dt);
   void cross(float dt);
   void tricks(float dt);
+  void airCourier(float dt);
+  void flightSchool(float dt);
   void yard();
   void step(float dt);
   void sceneStep(float dt) {
@@ -2296,6 +2299,47 @@ static const TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400
                                  {"HUDSON AIR PARK", AIR_SPOT[0], 42, 60, 8000, 500},
                                  {"PALISADE AIR PARK", AIR_SPOT[1], 48, 60, 10000, 650}};
 static const int SPOT_N = sizeof SPOTS / sizeof *SPOTS;
+struct FlightDef {
+  const char *name, *brief;
+  int startField, landField;  // landField >= 0 requires landing on that airfield after the final ring
+  float time, goldTime;
+  long pay;
+  std::vector<vec3> rings;
+};
+static const FlightDef FLIGHTS[] = {
+    {"HUDSON RIVER SLALOM",
+     "Weave up the Hudson, duck under the bridge, and bank back over the river.",
+     0,
+     -1,
+     110,
+     68,
+     1200,
+     {{-760, 42, 40}, {-840, 38, -280}, {-870, 22, -620}, {-870, 18, -760}, {-920, 48, -1040}, {-760, 56, -540}, {-740, 36, -60}}},
+    {"MIDTOWN SKYLINE TOUR",
+     "Climb over Hell's Kitchen, thread past Midtown and Central Park, then drop back to the Hudson.",
+     0,
+     -1,
+     130,
+     84,
+     1800,
+     {{-520, 72, 120}, {-140, 118, -80}, {320, 148, -280}, {620, 136, -720}, {520, 115, -1060}, {-60, 108, -960}, {-680, 68, -420}}},
+    {"PALISADE APPROACH TEST",
+     "Fly the pattern over the plateau, line up on the glide slope, and touch down cleanly on Palisade Airfield.",
+     1,
+     1,
+     120,
+     76,
+     1600,
+     {{-2340, 92, -680}, {-2080, 108, -560}, {-2040, 104, -100}, {-2220, 92, 140}, {-2340, 74, 160}, {-2340, 56, -30}}},
+    {"TWO-STATE BRIDGE RUN",
+     "Cross from New Jersey, swoop under the Hudson Bridge, skim past USS Vigilance, and land at Hudson Municipal.",
+     1,
+     0,
+     135,
+     88,
+     2400,
+     {{-2020, 88, -580}, {-1520, 74, -740}, {-920, 22, -760}, {-660, 32, -420}, {-620, 34, 40}, {-736, 22, 620}}}};
+static const int FLIGHT_N = sizeof FLIGHTS / sizeof *FLIGHTS;
 static const struct {
   int kind;
   const char *what;
@@ -2751,6 +2795,163 @@ void Missions::yard() {
   }
 }
 
+void Missions::airCourier(float dt) {
+  static const char *cargo[] = {
+      "Rush bagels and legal briefs. Do not tilt the cream cheese.",
+      "35mm film reels for Vic Lazlo. If they melt, you're cut.",
+      "VIP lobster crates from Pier 84. Keep the cabin cool.",
+      "Replacement carburetor for Lorraine's cousin. Don't ask what it fits.",
+      "Blueprints for the East Side Clocktower. Due yesterday.",
+      "Urgent vinyl test pressings for Needle Drop Records."};
+  Vehicle *c = mine();
+  if (!c || c->s().cls != VC_AIRCRAFT || c->wrecked) {
+    if ((num[7] += dt) > 8) {
+      quit("END OF CHARTER SHIFT");
+      return;
+    }
+    noGoal("Get back in an aircraft, or the charter shift ends");
+    return;
+  }
+  num[7] = 0;
+  if (gKeys.act && t > .6f) {
+    gKeys.act = false;
+    quit("END OF CHARTER SHIFT");
+    return;
+  }
+  gDash.countName = "DROPS";
+  gDash.count = streak;
+  gDash.countMax = 0;
+  int dest = (int)num[3];
+  int wp = (int)num[4];
+  if (fresh || st == 0) {
+    // Pick the opposite airfield from where the pilot currently is.
+    int nearField = len(flat(c->p - AIRFIELD[1])) < len(flat(c->p - AIRFIELD[0])) ? 1 : 0;
+    dest = 1 - nearField;
+    num[3] = (float)dest;
+    num[4] = 0;  // 0..1 = aerial nav hoops, 2 = touch down on destination runway
+    num[0] = 105.f;
+    st = 1;
+    const char *toName = dest ? "Palisade Airfield (NJ)" : "Hudson Municipal (NYC)";
+    if (streak == 0) gDash.say("AIR COURIER", fmt("Charter to %s", toName), 0xffc020, 3.2f);
+    gDash.talk("DISPATCH", fmt("Manifest for %s: %s", toName, cargo[r.i(6)]));
+    wp = 0;
+  }
+  num[0] -= dt;
+  gDash.timer = std::max(0.f, num[0]);
+  if (num[0] <= 0) {
+    fail("Charter overdue. They took the bridge instead.");
+    return;
+  }
+  // Route: 2 high-visibility aerial hoops bridging Hudson & Palisades, then runway touchdown.
+  const vec3 wps[2][2] = {
+      {{-1520, 96, -120}, {-920, 56, 120}},    // NJ -> Hudson Municipal
+      {{-1120, 96, -180}, {-1840, 102, -260}}  // Hudson -> Palisade Airfield
+  };
+  const char *toName = dest ? "Palisade Airfield" : "Hudson Municipal";
+  if (wp < 2) {
+    vec3 target = wps[dest][wp];
+    vec3 nextP = wp == 0 ? wps[dest][1] : AIRFIELD[dest] + vec3{0, 18, 0};
+    vec3 dir = norm(nextP - target);
+    beacons.addRing(target, 18.f, dir, 0xffc830);
+    if (wp == 0) beacons.addRing(wps[dest][1], 14.f, norm(AIRFIELD[dest] - wps[dest][1]), 0x7a6828);
+    goal(target, fmt("Fly through waypoint %d/2 toward %s. E: end shift", wp + 1, toName), 18, false);
+    if (len(c->p - target) < 22.f) {
+      num[4] = (float)(wp + 1);
+      snd.play(SX_CHECKPOINT, .75f);
+    }
+  } else {
+    vec3 runP = AIRFIELD[dest];
+    beacons.add(runP, 12.f, 0x5fe07a);
+    goal(runP, fmt("Land and slow down on %s runway. E: end shift", toName), 12, false);
+    vec3 rel = c->p - runP;
+    bool onStrip = !c->airborne && fabsf(rel.x) < 44.f && fabsf(rel.z) < 182.f && fabsf(rel.y) < 3.5f;
+    if (onStrip && len(c->v) < 7.f) {
+      streak++;
+      airJobs++;
+      long pay = 650 + streak * 150 + (long)(std::max(0.f, num[0]) * 6.f);
+      shift += pay;
+      places.pay(pay, streak > 1 ? fmt("Air Courier x%d", streak).c_str() : "Air Courier delivery");
+      gDash.say("DELIVERED", fmt("$%s  (%d in a row)", commas(pay).c_str(), streak), 0x5fe07a, 3.2f);
+      snd.play(SX_CHEER, .75f);
+      st = 0;  // immediately issue the return charter leg!
+    }
+  }
+}
+
+void Missions::flightSchool(float dt) {
+  const FlightDef &d = FLIGHTS[cnt];
+  Vehicle *c = mine();
+  if (!c || c->s().cls != VC_AIRCRAFT || c->wrecked) {
+    if ((num[7] += dt) > 8) {
+      fail("Flight School requires an aircraft.");
+      return;
+    }
+    noGoal("Get back into an aircraft!");
+    return;
+  }
+  num[7] = 0;
+  if (fresh) {
+    num[0] = d.time;
+    num[1] = 0;  // elapsed
+    num[2] = 0;  // current ring index
+    gDash.say(d.name, d.brief, 0x48c4ff, 3.6f);
+    gDash.talk("FLIGHT SCHOOL", d.brief);
+  }
+  num[0] -= dt;
+  num[1] += dt;
+  gDash.timer = std::max(0.f, num[0]);
+  int idx = (int)num[2], totalRings = (int)d.rings.size();
+  gDash.countName = "RINGS";
+  gDash.count = idx;
+  gDash.countMax = totalRings;
+  if (num[0] <= 0) {
+    fail("Time's up! Tower says try again with less sightseeing.");
+    return;
+  }
+  if (idx < totalRings) {
+    vec3 curP = d.rings[idx];
+    vec3 prevP = idx > 0 ? d.rings[idx - 1] : c->p;
+    vec3 nextP = idx + 1 < totalRings ? d.rings[idx + 1] : (d.landField >= 0 ? AIRFIELD[d.landField] : curP + (curP - prevP));
+    vec3 dir = norm(nextP - prevP);
+    beacons.addRing(curP, 16.f, dir, 0x48c4ff);
+    if (idx + 1 < totalRings) {
+      vec3 dir2 = idx + 2 < totalRings ? norm(d.rings[idx + 2] - curP) : norm(nextP - curP);
+      beacons.addRing(d.rings[idx + 1], 13.f, dir2, 0x265a78);
+    }
+    goal(curP, fmt("%s: fly through ring %d/%d", d.name, idx + 1, totalRings), 16, false);
+    if (len(c->p - curP) < 20.f) {
+      num[2] = (float)(idx + 1);
+      snd.play(SX_CHECKPOINT, .85f);
+      if (idx + 1 == totalRings && d.landField >= 0)
+        gDash.talk("TOWER", fmt("Cleared to land on %s. Bring her down smooth.", d.landField ? "Palisade Airfield" : "Hudson Municipal"));
+    }
+  }
+  bool doneCourse = (int)num[2] >= totalRings;
+  if (doneCourse && d.landField >= 0) {
+    vec3 runP = AIRFIELD[d.landField];
+    beacons.add(runP, 12.f, 0x5fe07a);
+    goal(runP, fmt("Touch down and stop on %s runway", d.landField ? "Palisade Airfield" : "Hudson Municipal"), 12, false);
+    vec3 rel = c->p - runP;
+    doneCourse = !c->airborne && fabsf(rel.x) < 44.f && fabsf(rel.z) < 182.f && fabsf(rel.y) < 3.5f && len(c->v) < 6.f;
+  }
+  if (doneCourse) {
+    bool first = !(flights >> cnt & 1);
+    bool gold = num[1] <= d.goldTime;
+    flights |= 1u << cnt;
+    long pay = first ? d.pay : d.pay / 3;
+    if (gold) pay += 400;
+    places.pay(pay, d.name);
+    gDash.say(gold ? "GOLD WINGS" : "COURSE PASSED",
+              fmt("%s  %.1fs  %d/%d  $%s", d.name, num[1], __builtin_popcount(flights), FLIGHT_N, commas(pay).c_str()), 0x48c4ff, 4.5f);
+    if (first && __builtin_popcount(flights) == FLIGHT_N) {
+      places.pay(6000, "Ace Pilot: all Flight School courses cleared");
+      gDash.talk("FLIGHT SCHOOL", "Four for four! You've got your Two-State Wings, kid.");
+    }
+    snd.play(SX_CHEER, .85f);
+    quit("");
+  }
+}
+
 void Missions::side(float dt) {
   switch (cur) {
     case TAXI:
@@ -2767,6 +2968,12 @@ void Missions::side(float dt) {
       break;
     case TRICKS:
       tricks(dt);
+      break;
+    case AIR_COURIER:
+      airCourier(dt);
+      break;
+    case FLIGHT_SCHOOL:
+      flightSchool(dt);
       break;
     default:
       break;
@@ -2906,12 +3113,40 @@ void Missions::idle(float dt) {
       return;
     }
   }
-  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && restT <= 0) {
+  // Airfield Flight Dispatch (Air Courier) & Flight School beacons at both airfields
+  for (int field = 0; field < 2; field++) {
+    vec3 disp = airfieldDispatch(field);
+    bool inPlane = c && c->s().cls == VC_AIRCRAFT && !c->wrecked;
+    if (spot(disp, 0xffc030, BI_JOB, field ? "PALISADE DISPATCH" : "HUDSON DISPATCH",
+             fmt("start Air Courier charter (%d completed)", airJobs), inPlane,
+             "grab a plane from the stands, then press E", 9.f, airJobs > 0)) {
+      sideBegin(AIR_COURIER, field);
+      return;
+    }
+    // Flight School beacon beside Hangar 2: pick first uncleared course at this field (or cycle)
+    int c0 = field * 2, c1 = field * 2 + 1;
+    int pickCourse = !(flights >> c0 & 1) ? c0 : !(flights >> c1 & 1) ? c1 : (((int)(gTime / 6.f)) & 1 ? c1 : c0);
+    bool bothDone = ((flights >> c0 & 1) && (flights >> c1 & 1));
+    const float s = field ? -1.f : 1.f;
+    vec3 schoolP = AIRFIELD[field] + vec3{s * 44.f, 0, field ? 68.f : 82.f};
+    if (spot(schoolP, 0x48c4ff, BI_JOB, "FLIGHT SCHOOL",
+             fmt("%s%s, $%s", FLIGHTS[pickCourse].name, (flights >> pickCourse & 1) ? " (passed)" : "",
+                 commas(FLIGHTS[pickCourse].pay).c_str()),
+             inPlane, "taxi an aircraft here to start Flight School", 10.f, bothDone)) {
+      sideBegin(FLIGHT_SCHOOL, pickCourse);
+      return;
+    }
+  }
+  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE || c->s().cls == VC_AIRCRAFT) && !c->wrecked && restT <= 0) {
     giftT = giftT < 0 ? 0 : giftT + dt;
-    if (giftT < 7) gDash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
+    if (giftT < 7)
+      gDash.hint(c->kind == VK_CAB     ? "E: start a taxi shift"
+                 : c->kind == VK_POLICE ? "E: answer police calls"
+                                        : "E: start Air Courier charter",
+                 .2f);
     if (gKeys.act) {
       gKeys.act = false;
-      sideBegin(c->kind == VK_CAB ? TAXI : VIGIL);
+      sideBegin(c->kind == VK_CAB ? TAXI : c->kind == VK_POLICE ? VIGIL : AIR_COURIER);
       if (cur == VIGIL) level = 0;
       return;
     }
@@ -2921,6 +3156,7 @@ void Missions::idle(float dt) {
 
 void Missions::step(float dt) {
   beacons.list.clear();
+  beacons.rings.clear();
   if (awake >= 0) awake += dt;
   restT = std::max(0.f, restT - dt);
   callT = std::max(0.f, callT - dt);

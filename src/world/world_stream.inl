@@ -291,7 +291,7 @@ struct World {
       for (int i = 0; i < 4; i++) addTile(TK_JERSEY, i, j, -1960 + 175.f * i, -1960 + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
     for (int i = 0; i < 2; i++) {
       auto p = AIRFIELD[i];
-      addTile(TK_AIRFIELD, i, 0, p.x - 42, i ? AIRPORT_RD : SHORE_W, p.z - 180, p.z + 180);
+      addTile(TK_AIRFIELD, i, 0, p.x - (i ? 105 : 52), i ? AIRPORT_RD : SHORE_W, p.z - 190, p.z + 190);
     }
     // Append western tiles so existing streamed geometry keeps its original order.
     for (int j = 0; j < 20; ++j)

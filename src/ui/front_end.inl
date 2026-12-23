@@ -956,6 +956,8 @@ SaveData Saves::take() const {
   for (int k : M.wanted) d.list |= 1ull << k;
   d.races = M.raced;
   d.spots = M.beaten;
+  d.flights = M.flights;
+  d.airJobs = M.airJobs;
   d.lap = M.best;
   for (int i = 0; i < TAPE_N; i++) d.tapes |= (uint64_t)places.tape[i] << i;
   for (int i = 0; i < JUMP_N; i++) d.jumps |= (uint64_t)places.jump[i] << i;
@@ -1012,6 +1014,8 @@ void Saves::apply(const SaveData &d) {
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;
+  M.flights = (uint32_t)d.flights;
+  M.airJobs = d.airJobs;
   M.best = d.lap;
   M.wanted.clear();
   for (auto &q : LIST)

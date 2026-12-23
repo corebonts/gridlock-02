@@ -8,3 +8,5 @@
 #include "entities/ext/veh_skiff.inl"
 #include "entities/ext/veh_sailboat.inl"
 #include "entities/ext/veh_rowboat.inl"
+#include "entities/ext/veh_fueltruck.inl"
+#include "entities/ext/veh_airtug.inl"

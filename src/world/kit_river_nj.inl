@@ -5588,8 +5588,34 @@
     for (int i = 0; i < 2; i++)
       tAirfield[i] = gAtlas.add(512, 96, [i](Paint &p) {
         p.all(0x173052);
-        p.text(i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", F_COND, 46, 256, 48, 0xffedbb, 490);
+        p.frame(0xd8c89a, 4, 2);
+        p.text(i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", F_COND, 44, 256, 56, 0xffedbb, 480);
+        p.text(i ? "GENERAL AVIATION  *  NJ" : "NYC WATERFRONT AIRPARK  *  ELEV 10 FT", F_HELV, 16, 256, 20, 0xc8d8e8, 470);
       });
+    tAirHangar[0] = gAtlas.add(512, 96, [](Paint &p) {
+      p.all(0x1e2c3a);
+      p.frame(0xe8b830, 4, 2);
+      p.text("HANGAR 1  *  CHARTER & MAINT", F_COND, 38, 256, 54, 0xf4ecd8, 480);
+      p.text("HUDSON VALLEY AVIATION  *  EST. 1954", F_HELV, 16, 256, 20, 0xe8b830, 470);
+    });
+    tAirHangar[1] = gAtlas.add(512, 96, [](Paint &p) {
+      p.all(0x283430);
+      p.frame(0xd8d0be, 4, 2);
+      p.text("HANGAR 2  *  FLIGHT SCHOOL", F_COND, 40, 256, 54, 0xf4ecd8, 480);
+      p.text("AIR COURIER  *  TIE-DOWNS  *  AVIONICS", F_HELV, 16, 256, 20, 0xc8d4c8, 470);
+    });
+    tAirDispatch = gAtlas.add(384, 96, [](Paint &p) {
+      p.all(0x14263c);
+      p.frame(0xf2b21a, 4, 2);
+      p.text("FLIGHT DISPATCH", F_IMPACT, 38, 192, 58, 0xfdf6e4, 356);
+      p.text("AIR COURIER  *  FLIGHT SCHOOL  *  OPS", F_HELV, 15, 192, 22, 0xf2b21a, 356);
+    });
+    tAirFuel = gAtlas.add(384, 80, [](Paint &p) {
+      p.all(0x9e1c1c);
+      p.frame(0xf4f0e4, 3, 2);
+      p.text("AVGAS 100LL  *  JET-A", F_COND, 34, 192, 48, 0xffffff, 360);
+      p.text("FLAMMABLE  *  NO SMOKING  *  GROUND AIRCRAFT", F_HELV, 13, 192, 18, 0xffe080, 360);
+    });
     tStop = gAtlas.add(200, 200, [](Paint &p) {
       std::vector<vec2> o;
       for (int i = 0; i < 8; i++) {

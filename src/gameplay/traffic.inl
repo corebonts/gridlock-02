@@ -406,6 +406,15 @@ inline int Traffic::kindFor(int id) {
   }
   if (ds == DS_MIDTOWN) w[VK_LIMO] *= 2.2f;
   if (ds == DS_GARMENT && work) w[VK_VAN] *= 2, w[VK_TRUCK] *= 2;
+  if (q.kind == RK_JERSEY) {
+    const vec3 mid = l.p[l.p.size() / 2];
+    const bool indZone = mid.x < NJ_OLD_EDGE + 10.f || mid.z > 420.f || mid.x > NJ_TOP;
+    if (indZone) {
+      w[VK_TRUCK] *= work ? 2.6f : 1.7f;
+      w[VK_VAN] *= work ? 1.8f : 1.3f;
+      w[VK_FUELTRUCK] = std::max(w[VK_FUELTRUCK], work ? 3.5f : 1.8f);
+    }
+  }
   if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= 1.5f;
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
   if (hero.heat > 0) w[VK_POLICE] = 0;

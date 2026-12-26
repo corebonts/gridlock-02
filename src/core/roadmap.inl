@@ -52,7 +52,7 @@ static inline float westShoreX(float z) {
 static inline float njShoreX(float z) {
   auto pin = [&](float a, float b, float pad) { return 1.f - smooth(a - pad, a, z) * smooth(b + pad, b, z); };
   float m = pin(-1345.f, -1290.f, 22.f) * pin(-700.f, -585.f, 28.f) * pin(-465.f, -335.f, 32.f) *
-            pin(-235.f, -95.f, 28.f) * pin(55.f, 155.f, 28.f) * pin(265.f, 705.f, 30.f);
+            pin(-235.f, -95.f, 28.f) * pin(55.f, 155.f, 28.f) * pin(265.f, 1020.f, 30.f);
   float wave = 24.f + 22.f * sinf(z * .0047f + .9f) + 12.f * sinf(z * .0115f - .4f) + 5.f * sinf(z * .026f + 1.7f);
   return NJ_SHORE + m * clampf(wave, -4.f, 54.f);
 }
@@ -169,6 +169,19 @@ inline const std::vector<vec3> &cliffRoad() {
   }();
   return p;
 }
+// The southern cliff road: out of Boulevard East south of the quarry, two smooth switchbacks, and into River Road by the South Port refinery wharf.
+inline const std::vector<vec3> &cliffRoadSouth() {
+  static const std::vector<vec3> p = [] {
+    Tracer t({-1420, 820}, 0);
+    t.run(30).turn(PI / 2, 24).run(130).turn(-PI, 12, 2).run(110).turn(PI, 12, 2).run(136).turn(-PI / 2, 18);
+    t.p.back() = {-1300, 0, 1018};
+    return t.climb(NJ_Y, NJ_LOW, [](vec3 q, float) {
+      bool hair = q.z > 970 && q.x < -1341, hair2 = q.z < 868 && q.x > -1343 && q.x < -1317;
+      return q.x < -1376 ? 0.f : hair || hair2 ? .040f : q.x < -1330 ? .104f * smooth(820, 842, q.z) + .02f : q.z < 996 ? .070f : q.z < 1012 ? .03f : 0.f;
+    });
+  }();
+  return p;
+}
 inline const std::vector<vec3> &rampUp() {  // 12th Avenue to the fork
   static const std::vector<vec3> p = [] {
     Tracer t({RAMP_FOOT.x, RAMP_FOOT.z}, PI);
@@ -235,10 +248,14 @@ static const char *NJ_AV_NAME[3] = {"BOULEVARD EAST", "PALISADE AV", "BERGENLINE
 static const float NJ_ST[10] = {-1060, -900, BR_Z, -600, -440, -280, -120, 40, 200, 400};
 static const float NJ_ST_N[2] = {-1220, -1350};
 static const float NJ_HW = 6.5f, RIVER_RD = -1300;
-static const float YARD_X = -1150, YARD_Z0 = 470, YARD_Z1 = 700, PIT_X0 = -1812, PIT_X1 = -1580, PIT_Z0 = 452, PIT_Z1 = 760, PIT_Y = 26, EDR_X = 1895,
-                   EDR_HW = 7.4f;               // the export terminal's landfill; the quarry; the drive along the East River
+static const float YARD_X = -1150, YARD_Z0 = 470, YARD_Z1 = 700, OIL_X = -1190, OIL_Z0 = 770, OIL_Z1 = 990, PIT_X0 = -1812, PIT_X1 = -1580,
+                   PIT_Z0 = 452, PIT_Z1 = 760, PIT_Y = 26, EDR_X = 1895,
+                   EDR_HW = 7.4f;               // the export terminal & refinery wharf landfills; the quarry; the drive along the East River
+static const float IND_WEST_X = -2460, IND_ST_M = 40, IND_ST_S = 800;  // western NJ Airpark industrial perimeter & cross streets
 static const vec3 NJ_YARD{-1212, NJ_LOW, 612};  // stolen cars are delivered here
-static inline bool onFill(float x, float z) { return x >= NJ_SHORE && x < YARD_X && z > YARD_Z0 && z < YARD_Z1; }
+static inline bool onExportFill(float x, float z) { return x >= NJ_SHORE && x < YARD_X && z > YARD_Z0 && z < YARD_Z1; }
+static inline bool onOilFill(float x, float z) { return x >= NJ_SHORE && x < OIL_X && z > OIL_Z0 && z < OIL_Z1; }
+static inline bool onFill(float x, float z) { return onExportFill(x, z) || onOilFill(x, z); }
 static inline bool inPit(float x, float z) { return x > PIT_X0 && x < PIT_X1 && z > PIT_Z0 && z < PIT_Z1; }
 
 static float landNoise(float x, float z) {  // smooth value noise, one bump per unit, 0..1
@@ -253,10 +270,11 @@ static float landNoise(float x, float z) {  // smooth value noise, one bump per 
   };
   return lerp(lerp(h(i, j), h(i + 1, j), u), lerp(h(i, j + 1), h(i + 1, j + 1), u), v);
 }
-// The brink of the cliff: x of the edge of the plateau. Straight where the bridge lands and where the road runs below.
+// The brink of the cliff: x of the edge of the plateau. Straight where the bridge lands and where the cliff roads run below.
 static float brink(float z) {
   if (fabsf(z - BR_Z) < 17) return NJ_TOP + 4;
   float k = smooth(215, 250, z) + smooth(25, -10, z) - (1 - smooth(18, 50, fabsf(z - BR_Z)));
+  k *= smooth(800, 765, z) + smooth(1035, 1070, z);
   return NJ_TOP + (k > 0 ? sat(k) * (9 * (landNoise(z * .021f, 3.3f) - .5f) + 4 * (landNoise(z * .083f, 7.1f) - .5f)) : 0);
 }
 static float talusTop(float z) { return 16 + 9 * landNoise(z * .017f, 11.7f); }  // where the bare columns end and the fallen rock begins
@@ -347,32 +365,40 @@ struct NjLand {
       if (r[i].x < -1340 && r[i].z < r[h1].z) h1 = i;
       if (r[i].x > -1343 && r[i].x < -1317 && r[i].z > r[h2].z - (r[h2].x < -1343 ? 1e4f : 0)) h2 = i;
     }
+    const auto &rs = cliffRoadSouth();
+    size_t ns = rs.size(), sh1 = 0, sh2 = 0;
+    for (size_t i = 0; i < ns; i++) {
+      if (rs[i].x < -1340 && rs[i].z > rs[sh1].z) sh1 = i;
+      if (rs[i].x > -1343 && rs[i].x < -1317 && rs[i].z < rs[sh2].z + (rs[sh2].x < -1343 ? 1e4f : 0)) sh2 = i;
+    }
     const float S0 = NJ_HW + 1.7f;  // the level shelf the road needs
+    auto blendRoad = [&](const std::vector<vec3> &rd, size_t c1, size_t c2, float x, float z, float y) {
+      float W = 1 / 36.f, H = y * W;
+      size_t cut[4] = {0, c1, c2, rd.size() - 1};
+      for (int k = 0; k < 3; k++) {
+        float bd = 1e9f, by = 0;
+        for (size_t q = cut[k]; q < cut[k + 1]; q++) {
+          vec3 a = rd[q], e = rd[q + 1] - a;
+          float L2 = e.x * e.x + e.z * e.z;
+          if (L2 < 1e-6f) continue;
+          float t = sat(((x - a.x) * e.x + (z - a.z) * e.z) / L2), dx = x - a.x - e.x * t, dz = z - a.z - e.z * t, d = dx * dx + dz * dz;
+          if (d < bd) {
+            bd = d;
+            by = a.y + e.y * t;
+          }
+        }
+        float d = std::max(0.f, sqrtf(bd) - S0), w = sat(1.4f - d / 40) / (d * d + .0004f);
+        W += w;
+        H += w * by;
+      }
+      return H / W;
+    };
     cliff.resize(CX * CZ);
     for (int j = 0; j < CZ; j++)
       for (int i = 0; i < CX; i++) {
         float x = CX0 + i * 2, z = CZ0 + j * 2, y = talus(x, z);
-        if (z > -80 && z < 230 && x > brink(z)) {
-          float W = 1 / 36.f, H = y * W;
-          size_t cut[4] = {0, h1, h2, n - 1};
-          for (int k = 0; k < 3; k++) {
-            float bd = 1e9f, by = 0;
-            for (size_t q = cut[k]; q < cut[k + 1]; q++) {
-              vec3 a = r[q], e = r[q + 1] - a;
-              float L2 = e.x * e.x + e.z * e.z;
-              if (L2 < 1e-6f) continue;
-              float t = sat(((x - a.x) * e.x + (z - a.z) * e.z) / L2), dx = x - a.x - e.x * t, dz = z - a.z - e.z * t, d = dx * dx + dz * dz;
-              if (d < bd) {
-                bd = d;
-                by = a.y + e.y * t;
-              }
-            }
-            float d = std::max(0.f, sqrtf(bd) - S0), w = sat(1.4f - d / 40) / (d * d + .0004f);
-            W += w;
-            H += w * by;
-          }
-          y = H / W;
-        }
+        if (z > -80 && z < 230 && x > brink(z)) y = blendRoad(r, h1, h2, x, z, y);
+        if (z > 790 && z < 1055 && x > brink(z)) y = blendRoad(rs, sh1, sh2, x, z, y);
         if (x > -1308) y = NJ_LOW;
         cliff[j * CX + i] = y;
       }
@@ -1083,12 +1109,52 @@ struct RoadMap {
         addRoad(NS_N[k], RK_JERSEY, {node[njN[i][k]].p, node[njN[i + 1][k]].p}, NJ_HW, one, one, 11.f, njN[i][k], njN[i + 1][k]);
     int rN = addNode({RIVER_RD, NJ_LOW, -1330}, 7, 7, false), r0 = addNode({RIVER_RD, NJ_LOW, -1000}, 7, 7, false),
         r1 = addNode({RIVER_RD, NJ_LOW, -40}, 7, 7, false), r2 = addNode({RIVER_RD, NJ_LOW, 560}, 7, 7, false),
-        r3 = addNode({YARD_X - 22, NJ_LOW, 560}, 7, 7, false);
+        r3 = addNode({YARD_X - 22, NJ_LOW, 560}, 7, 7, false), r4 = addNode({RIVER_RD, NJ_LOW, 860}, 7, 7, false),
+        r5 = addNode({RIVER_RD, NJ_LOW, 1018}, 7, 7, false), rOil = addNode({OIL_X - 22, NJ_LOW, 860}, 7, 7, false);
     addRoad("RIVER RD", RK_JERSEY, {node[rN].p, node[r0].p}, NJ_HW, one, one, 13.f, rN, r0);
     addRoad("RIVER RD", RK_JERSEY, {node[r0].p, node[r1].p}, NJ_HW, one, one, 14.f, r0, r1);
     addRoad("RIVER RD", RK_JERSEY, {node[r1].p, node[r2].p}, NJ_HW, one, one, 14.f, r1, r2);
     addRoad("TERMINAL RD", RK_JERSEY, {node[r2].p, node[r3].p}, NJ_HW, one, one, 9.f, r2, r3);
+    addRoad("RIVER RD", RK_JERSEY, {node[r2].p, node[r4].p}, NJ_HW, one, one, 14.f, r2, r4);
+    addRoad("RIVER RD", RK_JERSEY, {node[r4].p, node[r5].p}, NJ_HW, one, one, 13.f, r4, r5);
+    addRoad("REFINERY WHARF", RK_JERSEY, {node[r4].p, node[rOil].p}, NJ_HW, one, one, 9.f, r4, rOil);
     addRoad("PERSHING RD", RK_JERSEY, cliffRoad(), NJ_HW, one, one, 11.f, nj[0][8], r1);
+    // Palisade Airpark Industrial District, Airport Rd, Foundry Blvd & South Cliff Rd (complete NJ driving loop)
+    int apN = addNode({AIRPORT_RD, NJ_Y, -1270}, 7, 7, false),
+        bpAir = addNode({AIRPORT_RD, NJ_Y, BR_Z}, 8, 8, true),
+        bpWest = addNode({IND_WEST_X, NJ_Y, BR_Z}, 8, 8, false),
+        apGate = addNode({AIRPORT_RD, NJ_Y, BR_Z + 460}, 7, 7, false),
+        apFrt = addNode({AIRPORT_RD, NJ_Y, IND_ST_M}, 7, 7, false),
+        apPer = addNode({AIRPORT_RD, NJ_Y, NJ_ST[8]}, 7, 7, false),
+        apEdg = addNode({AIRPORT_RD, NJ_Y, NJ_ST[9]}, 7, 7, false),
+        apFnd = addNode({AIRPORT_RD, NJ_Y, IND_ST_S}, 7, 7, false),
+        wpFrt = addNode({IND_WEST_X, NJ_Y, IND_ST_M}, 7, 7, false),
+        wpEdg = addNode({IND_WEST_X, NJ_Y, NJ_ST[9]}, 7, 7, false),
+        wpFnd = addNode({IND_WEST_X, NJ_Y, IND_ST_S}, 7, 7, false),
+        fndBg = addNode({NJ_AV[2], NJ_Y, IND_ST_S}, 7, 7, false),
+        fndBe = addNode({NJ_AV[0], NJ_Y, IND_ST_S}, 7, 7, false),
+        beCliff = addNode({NJ_AV[0], NJ_Y, 820}, 7, 7, false);
+    addRoad("BRIDGE PLAZA", RK_JERSEY, {node[nj[2][2]].p, node[bpAir].p}, 8.f, one, one, 15.f, nj[2][2], bpAir);
+    addRoad("BRIDGE PLAZA", RK_JERSEY, {node[bpAir].p, node[bpWest].p}, 8.f, one, one, 14.f, bpAir, bpWest);
+    addRoad("AIRPORT RD", RK_JERSEY, {node[apN].p, node[bpAir].p}, NJ_HW, one, one, 13.f, apN, bpAir);
+    addRoad("AIRPORT RD", RK_JERSEY, {node[bpAir].p, node[apGate].p}, NJ_HW, one, one, 14.f, bpAir, apGate);
+    addRoad("AIRPORT RD", RK_JERSEY, {node[apGate].p, node[apFrt].p}, NJ_HW, one, one, 14.f, apGate, apFrt);
+    addRoad("AIRPORT RD", RK_JERSEY, {node[apFrt].p, node[apPer].p}, NJ_HW, one, one, 13.f, apFrt, apPer);
+    addRoad("AIRPORT RD", RK_JERSEY, {node[apPer].p, node[apEdg].p}, NJ_HW, one, one, 13.f, apPer, apEdg);
+    addRoad("AIRPORT RD", RK_JERSEY, {node[apEdg].p, node[apFnd].p}, NJ_HW, one, one, 13.f, apEdg, apFnd);
+    addRoad("FREIGHT AVE", RK_JERSEY, {node[apFrt].p, node[wpFrt].p}, NJ_HW, one, one, 12.f, apFrt, wpFrt);
+    addRoad("AIRPARK LOOP", RK_JERSEY, {node[bpWest].p, node[wpFrt].p}, NJ_HW, one, one, 13.f, bpWest, wpFrt);
+    addRoad("AIRPARK LOOP", RK_JERSEY, {node[wpFrt].p, node[wpEdg].p}, NJ_HW, one, one, 12.f, wpFrt, wpEdg);
+    addRoad("AIRPARK LOOP", RK_JERSEY, {node[wpEdg].p, node[wpFnd].p}, NJ_HW, one, one, 12.f, wpEdg, wpFnd);
+    addRoad("PERSHING RD", RK_JERSEY, {node[nj[2][8]].p, node[apPer].p}, NJ_HW, one, one, 13.f, nj[2][8], apPer);
+    addRoad("EDGEWATER ST", RK_JERSEY, {node[nj[2][9]].p, node[apEdg].p}, NJ_HW, one, one, 13.f, nj[2][9], apEdg);
+    addRoad("EDGEWATER ST", RK_JERSEY, {node[apEdg].p, node[wpEdg].p}, NJ_HW, one, one, 12.f, apEdg, wpEdg);
+    addRoad("FOUNDRY BLVD", RK_JERSEY, {node[wpFnd].p, node[apFnd].p}, NJ_HW, one, one, 13.f, wpFnd, apFnd);
+    addRoad("FOUNDRY BLVD", RK_JERSEY, {node[apFnd].p, node[fndBg].p}, NJ_HW, one, one, 13.f, apFnd, fndBg);
+    addRoad("FOUNDRY BLVD", RK_JERSEY, {node[fndBg].p, node[fndBe].p}, NJ_HW, one, one, 14.f, fndBg, fndBe);
+    addRoad("BOULEVARD EAST", RK_JERSEY, {node[nj[0][9]].p, node[fndBe].p}, NJ_HW, one, one, 14.f, nj[0][9], fndBe);
+    addRoad("BOULEVARD EAST", RK_JERSEY, {node[fndBe].p, node[beCliff].p}, NJ_HW, one, one, 12.f, fndBe, beCliff);
+    addRoad("SOUTH CLIFF RD", RK_JERSEY, cliffRoadSouth(), NJ_HW, one, one, 11.f, beCliff, r5);
     // the drive along the East River, joined to the city at 65th, 59th, 42nd and 34th Streets
     {
       static const int st[4] = {65, 59, 42, 34};

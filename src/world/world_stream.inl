@@ -23,8 +23,8 @@ struct Tile {
   DamageSnapshot damage;
   int requested = 0, applied = 0, prepared = 0;
   float dist(vec3 p) const {
-    // The eastern Jersey cells also build the export yard beyond their terrain grid.
-    const float east = kind == TK_JERSEY && a == 3 && z0 < YARD_Z1 && z1 > YARD_Z0 ? YARD_X : x1;
+    // The eastern Jersey cells also build the export yard & south port refinery wharf beyond their terrain grid.
+    const float east = kind == TK_JERSEY && a == 3 && z0 < OIL_Z1 && z1 > YARD_Z0 ? YARD_X : x1;
     float dx = std::max({x0 - p.x, 0.f, p.x - east}), dz = std::max({z0 - p.z, 0.f, p.z - z1});
     return sqrtf(dx * dx + dz * dz);
   }

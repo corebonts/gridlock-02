@@ -404,6 +404,14 @@ struct WalkNet {
       stops(x, NJ_ST_N[1], BR_Z - h, NY, TOWN, -1.2f, 1.2f, nz, 3, 9300 + s * 4);
       stops(x, BR_Z + h, NJ_ST[9], NY, TOWN, -1.2f, 1.2f, nz, 3, 9301 + s * 4);
     }
+    // Industrial district (Airport Rd) & NJ Harbor / South Port waterfront sidewalks
+    {
+      std::vector<float> iz{BR_Z - 10, BR_Z + 10, AIRFIELD[1].z - 8, AIRFIELD[1].z + 8, IND_ST_M - 8, IND_ST_M + 8, NJ_ST[8] - 8, NJ_ST[8] + 8,
+                            NJ_ST[9] - 8, NJ_ST[9] + 8, IND_ST_S - 8};
+      stops(AIRPORT_RD + NJ_HW + 2.2f, BR_Z + 12, IND_ST_S - 10, NY, TOWN, -1.2f, 1.2f, iz, 3, 9340);
+      std::vector<float> rz{560.f - 9.f, 560.f + 9.f, 860.f - 9.f, 860.f + 9.f};
+      stops(RIVER_RD + NJ_HW + 1.4f, 474.f, 980.f, NJ_LOW + .02f, PIER, -1.0f, 1.0f, rz, 3, 9350);
+    }
     crossings();
     for (int k = 0; k < (int)link.size(); k += 2)
       if (link[k].kind == CROSS && link[k].p.x < NJ_SHORE && link[k].nd >= 0 && len(gMap.node[link[k].nd].p - link[k].p) > 24) link[k].nd = link[k + 1].nd = -1;

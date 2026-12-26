@@ -1728,6 +1728,7 @@
         }
         strut(m, {-491, 15.5f, -968}, {-491, 15.5f, -946}, 1.2f, 2);
         say(10, {-480.9f, 17.6f, -950}, {0, 0, -14.4f}, 2.2f);
+        indRailSpur({-480, CURB, -957}, {-498, CURB, -957}, fine, 0, 59);
         stumps(-590, -506, -964, -942, 59, fine);
         break;
       }
@@ -1735,9 +1736,12 @@
         pier(-606, SHORE_W, -902, -866, fine, deck);
         shed(-600, -490, -898, -874, CURB, 9, 0x5f7a6a, 0x4a4f4c, fine);
         say(11, {-489.9f, 6.2f, -876}, {0, 0, -20}, 1.9f, .1f);
+        indHarborBeacon({-603, CURB, -898}, false, fine);
         if (fine) {
           docks({-490, CURB, -875}, {0, 0, -1}, {1, 0, 0}, 22, 3, 4.6f, 4.6f, 2);
           prop(PR_DUMPSTER, {-484, CURB, -870});
+          indHighMastLight({-488, CURB, -899}, 14.f, true);
+          indQuayEdge({-604, CURB, -867}, {-484, CURB, -867}, CURB, true, false);
         }
         break;
       case 57:
@@ -1745,10 +1749,24 @@
         break;
       case 55:
         pier(-700, SHORE_W, -676, -618, fine, deck);
-        shed(-694, -514, -672, -624, CURB, 11, 0xb8b0a0, 0x4a5a66, fine);
+        shed(-642, -514, -672, -624, CURB, 11, 0xb8b0a0, 0x4a5a66, fine);
         say(12, {-513.9f, 7.4f, -627}, {0, 0, -42}, 2.6f, .1f);
+        // Reusable container gantry & maritime beacon on outer Pier 55 cargo apron (keeps x=-505 box trucks clear)
+        indYardCrane({-668, CURB, -647}, 18.f, 13.f, true, 0xc8641e, fine);
+        indHarborBeacon({-696, CURB, -672}, true, fine);
+        {
+          static const unsigned pc[] = {0x1f4a7a, 0x8a2c22, 0x2a6a4a, 0xc8761c};
+          for (int i = 0; i < 2; i++)
+            for (float cz : {-654.f, -642.f}) {
+              float cx = -682.f + i * 14.f;
+              container(m, {cx, CURB, cz}, true, pc[(i + (cz > -648 ? 2 : 0)) & 3], i);
+              if (fine) solidBox({cx, CURB, cz}, {cx + 12.2f, CURB + 2.61f, cz + 2.44f}, SF_METAL);
+            }
+        }
         if (fine) {
           docks({-514, CURB, -626}, {0, 0, -1}, {1, 0, 0}, 44, 6, 5, 5, 0);
+          indHighMastLight({-694, CURB, -622}, 15.f, true);
+          indQuayEdge({-698, CURB, -620}, {-516, CURB, -620}, CURB, true, false);
         }
         break;
       case 53:
@@ -1962,6 +1980,9 @@
           m.st = S(0xf2c21a, M_METAL, .5f);
           strut(m, {-480, 1.1f, 628.4f}, {-480, 1.1f, 633}, .1f, .12f);
           for (float x : {-610.f, -570.f, -530.f}) prop(PR_LAMP, {x, 0, 634}, PI / 2);
+          indHighMastLight({-626, CURB, 622}, 15.f, true);
+          indHighMastLight({-626, CURB, 672}, 15.f, true);
+          indQuayEdge({-629, CURB, 620}, {-629, CURB, 674}, CURB, true, false);
         }
         break;
       }
@@ -2448,9 +2469,15 @@
   }
   static float cliffFace(float z) { return fabsf(terrainY(brink(z) + 4.2f, z) - NJ_Y); }  // how far the land has fallen just east of the brink
   static bool hitsRoad(float x, float z, float r) {
-    if (z < -90 || z > 240) return false;
-    static const Way w(cliffRoad());
-    return w.dist({x, 0, z}) < NJ_HW + r;
+    if (z >= -90 && z <= 240) {
+      static const Way w(cliffRoad());
+      if (w.dist({x, 0, z}) < NJ_HW + r) return true;
+    }
+    if (z >= 790 && z <= 1060) {
+      static const Way ws(cliffRoadSouth());
+      if (ws.dist({x, 0, z}) < NJ_HW + r) return true;
+    }
+    return false;
   }
   void bank(const Rect &t, bool fine) {
     if (t.x1 < NjLand::CX0 || t.x0 > NJ_SHORE) return;
@@ -2471,22 +2498,24 @@
     {
       MB m = mb();
       const float st = fine ? 2.f : 9.f;
-      for (float z = std::max(fine ? g0 : z0, -90.f); z < std::min(z1, 240.f) - .01f; z += st) {
-        float a = terrainY(-1308.02f, z), b = terrainY(-1308.02f, z + st);
-        if (std::max(a, b) < NJ_LOW + .15f) continue;
-        m.st = S(0x8a7e70, M_STONE, .95f, 0, .7f);
-        m.quad({-1308, NJ_LOW - .2f, z + st}, {-1308, NJ_LOW - .2f, z}, {-1308, a + .05f, z}, {-1308, b + .05f, z + st});
-        if (fine) solidBox({-1308.5f, NJ_LOW - 1, z}, {-1308, std::max(a, b) + .05f, z + st}, SF_CONCRETE);
+      for (vec2 band : {vec2{-90.f, 240.f}, vec2{790.f, 1060.f}}) {
+        for (float z = std::max(fine ? g0 : z0, band.x); z < std::min(z1, band.y) - .01f; z += st) {
+          float a = terrainY(-1308.02f, z), b = terrainY(-1308.02f, z + st);
+          if (std::max(a, b) < NJ_LOW + .15f) continue;
+          m.st = S(0x8a7e70, M_STONE, .95f, 0, .7f);
+          m.quad({-1308, NJ_LOW - .2f, z + st}, {-1308, NJ_LOW - .2f, z}, {-1308, a + .05f, z}, {-1308, b + .05f, z + st});
+          if (fine) solidBox({-1308.5f, NJ_LOW - 1, z}, {-1308, std::max(a, b) + .05f, z + st}, SF_CONCRETE);
+        }
       }
     }  // retaining wall behind River Road
-    // cliff road and its walls
-    if (t.meets(-1430, -1290, -60, 230)) {
-      Way w(cliffRoad());
+    // north & south cliff roads and their retaining walls
+    auto buildCliffRoad = [&](const std::vector<vec3> &pts, float joinZ, const char *railName) {
+      Way w(pts);
       size_t n = w.p.size() - 1;
       const Finish st = S(0x8a7e70, M_STONE, .95f, 0, .7f), cp = S(0xa89c8a, M_STONE, .85f, 0, 1);
       std::vector<vec3> rl[2];
       auto flush = [&](int e) {
-        if (rl[e].size() > 1) rail(rl[e], SF_CONCRETE, "Cliff Road Wall");
+        if (rl[e].size() > 1) rail(rl[e], SF_CONCRETE, railName);
         rl[e].clear();
       };
       for (size_t i = 0; i < n; i++) {
@@ -2502,7 +2531,7 @@
           float s = e ? 1 : -1;
           vec3 q0 = w.off(i, s * (NJ_HW + .55f)), q1 = w.off(i + 1, s * (NJ_HW + .55f)), out = c + (w.s[i] + w.s[i + 1]) * (.5f * s * (NJ_HW + 4.5f));
           float y = terrainY(out.x, out.z);
-          if (c.x > -1312 && fabsf(c.z + 40) < 14) {
+          if (c.x > -1312 && fabsf(c.z - joinZ) < 14) {
             if (fine) flush(e);
             continue;
           }
@@ -2548,7 +2577,9 @@
             decal(m, q + vec3{0, 2.0f, 0} - f * .06f - r * .55f, r * 1.1f, {0, 1.1f, 0}, tRoad[0]);
           }
       }
-    }
+    };
+    if (t.meets(-1430, -1290, -60, 230)) buildCliffRoad(cliffRoad(), -40.f, "Cliff Road Wall");
+    if (t.meets(-1430, -1290, 795, 1045)) buildCliffRoad(cliffRoadSouth(), 1018.f, "South Cliff Wall");
     // low bank: river road, its verges and the bulkhead
     float sz0 = z0, sz1 = z1;
     const float R = RIVER_RD;
@@ -2560,9 +2591,9 @@
       m.st = f;
       m.quad({x0, y, b}, {x1, y, b}, {x1, y, a}, {x0, y, a});
     };
-    const float ZN = -1330, ZS = 560;
+    const float ZN = -1330, ZS = 1020;
     const Finish gr = S(0x687a40, M_GRASS, .95f), pv = S(0xaca496, M_SIDEWALK, .9f);
-    street_(t, {R, NJ_LOW, ZN - 7}, {R, NJ_LOW, ZS + 7}, NJ_HW, {-40, ZS}, fine);
+    street_(t, {R, NJ_LOW, ZN - 7}, {R, NJ_LOW, ZS + 7}, NJ_HW, {-40, 560, 860, 1018}, fine);
     strip_(-1308, NJ_SHORE, -3000, ZN - 7, gr, NJ_LOW);
     strip_(-1308, NJ_SHORE, ZS + 7, 3000, gr, NJ_LOW);
     strip_(-1308, R - NJ_HW, ZN - 7, ZS + 7, gr, NJ_LOW);
@@ -2685,18 +2716,18 @@
     }
     Rng r((int)z0 * 3 + 11);
     for (float z = z0; z < z1; z += 1.8f) {
-      if (z > YARD_Z0 - 1 && z < YARD_Z1) continue;
+      if (onFill(NJ_SHORE + 1, z)) continue;
       float s = r.r(.55f, 1.35f);
       float sx = njShoreX(z);
       m.st = S(rgb(0x7a7268) * r.r(.7f, 1.15f), M_ROCK, .95f);
       m.ball({sx + r.r(-.8f, 1.6f), WATER_Y + r.r(-.4f, .9f), z}, {s, s * .7f, s}, 6, 4);
     }  // riprap
     for (float z = ceilf(z0 / 60) * 60; z < z1; z += 60)
-      if (z < YARD_Z0 - 4 || z > YARD_Z1 + 4) ladder({NJ_SHORE + 1.6f, WATER_Y, z + 13}, 0, NJ_LOW - WATER_Y);
+      if (!onFill(NJ_SHORE + 1, z + 13)) ladder({NJ_SHORE + 1.6f, WATER_Y, z + 13}, 0, NJ_LOW - WATER_Y);
     for (float z = z0 + 6; z < z1; z += 32)
-      if (z > ZN + 10 && z < ZS - 14 && fabsf(z + 40) > 12) {
+      if (z > ZN + 10 && z < ZS - 14 && fabsf(z + 40) > 12 && fabsf(z - 560) > 14 && fabsf(z - 860) > 14 && fabsf(z - 1018) > 14) {
         prop(PR_LAMP, {R + NJ_HW + .5f, NJ_LOW, z}, PI);
-        if (z > ZN + 24) grove(R - NJ_HW - 2.2f, NJ_LOW, z + 14, r.r(6, 9), fall(r), (int)(z * 7) & 1023, true);
+        if (z > ZN + 24 && z < YARD_Z0) grove(R - NJ_HW - 2.2f, NJ_LOW, z + 14, r.r(6, 9), fall(r), (int)(z * 7) & 1023, true);
       }
   }
   // Woods on level ground, with clearings full of brambles.
@@ -4050,15 +4081,178 @@
   void jersey(const Rect &t, bool fine) {
     const float Y = NJ_Y, HW = NJ_HW, xe = NjLand::CX0, ZN = NJ_ST[0] - HW, ZS = NJ_ST[9] + HW;
     if (t.x1 <= NJ_OLD_EDGE) {
-      // The old bridge road reaches an airport access road south, and a scenic reservoir overlook spur north.
+      // Western NJ Plateau: Palisade Airfield + Palisade Airpark Industrial District + Northern Reservoir Turnaround.
       noiseWall(t, fine);
       grass(t.x0, t.x1, t.z0, t.z1, Y - .035f);
-      street_(t, {MAP_X0 - 6, Y, BR_Z}, {NJ_OLD_EDGE, Y, BR_Z}, 8, {AIRPORT_RD}, fine);
-      street_(t, {AIRPORT_RD, Y, -1270.f}, {AIRPORT_RD, Y, AIRFIELD[1].z + 6}, 6, {BR_Z, AIRFIELD[1].z}, fine);
+      const Finish asph = S(0x4a4b4f, M_ASPHALT, .94f), conc = S(0x88847a, M_SIDEWALK, .92f);
+      // Connected Industrial & Airport Road Network (complete perimeter ring around Palisade Airfield!)
+      street_(t, {MAP_X0 - 6, Y, BR_Z}, {NJ_OLD_EDGE, Y, BR_Z}, 8, {AIRPORT_RD, IND_WEST_X}, fine);
+      street_(t, {AIRPORT_RD, Y, -1270.f}, {AIRPORT_RD, Y, IND_ST_S + HW}, HW, {BR_Z, AIRFIELD[1].z, IND_ST_M, NJ_ST[8], NJ_ST[9], IND_ST_S}, fine);
+      street_(t, {IND_WEST_X, Y, BR_Z - 8}, {IND_WEST_X, Y, IND_ST_S + HW}, HW, {BR_Z, IND_ST_M, NJ_ST[9], IND_ST_S}, fine);
+      street_(t, {IND_WEST_X + HW, Y, IND_ST_M}, {AIRPORT_RD - HW, Y, IND_ST_M}, HW, {IND_WEST_X, AIRPORT_RD}, fine);
+      street_(t, {AIRPORT_RD + HW, Y, NJ_ST[8]}, {NJ_OLD_EDGE, Y, NJ_ST[8]}, HW, {AIRPORT_RD}, fine);
+      street_(t, {IND_WEST_X + HW, Y, NJ_ST[9]}, {NJ_OLD_EDGE, Y, NJ_ST[9]}, HW, {IND_WEST_X, AIRPORT_RD}, fine);
+      street_(t, {IND_WEST_X + HW, Y, IND_ST_S}, {NJ_OLD_EDGE, Y, IND_ST_S}, HW, {IND_WEST_X, AIRPORT_RD}, fine);
+      // Wooded buffers along the outer perimeter & northern hills (strictly clear of industrial lots & roads)
       woods(t, MAP_X0 + 12, AIRPORT_RD - 30, -1390, BR_Z - 48, Y, 25, fine);
-      woods(t, AIRPORT_RD + 30, NJ_OLD_EDGE - 10, -1390, BR_Z - 48, Y, 25, fine);
-      woods(t, MAP_X0 + 12, MAP_X0 + 84, BR_Z + 45, 1060, Y, 18, fine);
-      woods(t, AIRPORT_RD + 36, NJ_OLD_EDGE - 18, BR_Z + 45, 1080, Y, 26, fine);
+      woods(t, AIRPORT_RD + 30, NJ_OLD_EDGE - 10, -1390, -1120, Y, 25, fine);
+      woods(t, MAP_X0 + 12, IND_WEST_X - 24, BR_Z + 45, 1080, Y, 20, fine);
+      woods(t, IND_WEST_X - 10, NJ_OLD_EDGE - 10, IND_ST_S + 28, 1080, Y, 24, fine);
+
+      // Paved industrial lots (clipped cleanly per tile via slabIn)
+      auto indLot = [&](float x0, float x1, float z0, float z1) {
+        Rect bed{x0 + 3.2f, x1 - 3.2f, z0 + 3.2f, z1 - 3.2f};
+        slabIn(t, x0, x1, z0, z1, Y, conc, fine, &bed, asph);
+      };
+      // Zone A3: North Turnpike Logistics (east of Airport Rd, north of BR_Z)
+      indLot(AIRPORT_RD + HW + 2, NJ_OLD_EDGE - 6, -1085, BR_Z - 14);
+      // Zone A1: Airpark East Freight Strip (east of Airport Rd, south of BR_Z to Foundry Blvd)
+      indLot(AIRPORT_RD + HW + 2, NJ_OLD_EDGE - 6, BR_Z + 14, -468);
+      indLot(AIRPORT_RD + HW + 2, NJ_OLD_EDGE - 6, -450, -148);
+      indLot(AIRPORT_RD + HW + 2, NJ_OLD_EDGE - 6, -128, NJ_ST[8] - HW - 2);
+      indLot(AIRPORT_RD + HW + 2, NJ_OLD_EDGE - 6, NJ_ST[8] + HW + 2, NJ_ST[9] - HW - 2);
+      indLot(AIRPORT_RD + HW + 2, NJ_OLD_EDGE - 6, NJ_ST[9] + HW + 2, IND_ST_S - HW - 2);
+      // Zone A2: South Airpark Intermodal & Salvage District (west of Airport Rd, south of Freight Ave)
+      indLot(IND_WEST_X + HW + 2, AIRPORT_RD - HW - 2, IND_ST_M + HW + 2, NJ_ST[9] - HW - 2);
+      indLot(IND_WEST_X + HW + 2, AIRPORT_RD - HW - 2, NJ_ST[9] + HW + 2, IND_ST_S - HW - 2);
+
+      const float y = Y + CURB;
+      // Zone A3 buildings
+      if (t.has(-2050, -860)) indDriveThruWarehouse({-2050, y, -860}, 62, 34, 9.5f, false, 0x6c7478, fine, &tIndAirCargo);
+      if (t.has(-2050, -1000)) indTankFarm({-2050, y, -1000}, 2, 2, 7.5f, 10.f, false, 0xdcdad2, 0xb83624, fine, &tIndRefinery);
+
+      // Zone A1 Block 1: Highway Logistics Hub & Weigh Gate
+      if (t.has(-2108, -600)) indWeighGate({-2108, y, -600}, 0, fine, &tIndPortGate);
+      if (t.has(-2034, -600)) indDriveThruWarehouse({-2034, y, -600}, 54, 36, 9.5f, true, 0x767c7e, fine, &tIndAirCargo);
+      if (t.has(-2118, -502)) indHighMastLight({-2118, y, -502}, 15.f, fine);
+
+      // Zone A1 Block 2: Palisade Air Cargo Center + "Foundry Banks" DIY Industrial Skatepark (across from Palisade Airfield)
+      if (t.has(-2094, -422)) {
+        // Foundry Banks DIY Skatepark (x = -2116..-2072, z = -444..-402)
+        MB sm = mb();
+        sm.st = S(0xb2aa9c, M_SIDEWALK, .9f);
+        sm.quad({-2116, y + .025f, -402}, {-2072, y + .025f, -402}, {-2072, y + .025f, -444}, {-2116, y + .025f, -444});
+        extGrindLedge({-2104, y, -438}, {-2084, y + .56f, -436}, 0x847e76, 0xd8a224, "Foundry Hubba", fine);
+        extGrindLedge({-2104, y, -408}, {-2084, y + .44f, -406}, 0x847e76, 0x7a3a2c, "Airpark Curb", fine);
+        if (fine) {
+          quarter(-2110.f, -422.f, 0.f, 1.55f, 11.f, 2.2f, 1.4f, "Foundry Quarter W", y);
+          quarter(-2078.f, -422.f, PI, 1.55f, 11.f, 2.2f, 1.4f, "Foundry Quarter E", y);
+          kicker(-2096.f, -422.f, 0.f, 2.1f, 3.2f, .95f, y);
+          kicker(-2092.f, -422.f, PI, 2.1f, 3.2f, .95f, y);
+          pipeRail({-2104, y + .48f, -429}, {-2084, y + .48f, -429}, .044f, S(0xe4aa22, M_METAL, .4f), "Airpark Flatbar", 3.5f, true);
+          pipeRail({-2102, y + .52f, -414}, {-2086, y + .52f, -414}, .044f, S(0x2c4862, M_METAL, .4f), "Cargo Rail", 3.5f, true);
+          extWarmLight({-2094, y + 6.5f, -422}, 18.f);
+        }
+      }
+      if (t.has(-2046, -370)) indDriveThruWarehouse({-2046, y, -370}, 68, 30, 9.5f, true, 0x5c6a74, fine, &tIndAirCargo);
+      if (t.has(-2046, -230)) indDriveThruWarehouse({-2046, y, -230}, 68, 30, 9.5f, true, 0x6e7470, fine, &tIndAirCargo);
+      if (t.has(-2118, -300)) indHighMastLight({-2118, y, -300}, 15.f, fine);
+
+      // Zone A1 Block 3: Bergen Iron & Foundry Complex + Freight Rail Spur + Substation + Steel Stockyard
+      if (t.has(-2054, -56)) indSawtoothFactory({-2054, y, -56}, 64, 34, 9.2f, 5, 0x8a3d2e, true, fine, &tIndFoundry);
+      if (t.has(-2054, 62)) indSawtoothFactory({-2054, y, 62}, 64, 32, 8.8f, 5, 0x7e4232, true, fine);
+      if (t.has(-1992, 16)) indRailSpur({-1992, y, -112}, {-1992, y, 164}, fine, 3, 41);
+      if (t.has(-2092, 145)) indSubstation({-2092, y, 145}, 28, 22, fine);
+      if (t.has(-2054, 6)) {
+        // Steel I-beam & container stockyard between the two foundry halls + Airport Rd fence
+        MB cm = mb();
+        for (int i = 0; i < 3; i++) {
+          float cx = -2078.f + i * 16.f;
+          container(cm, {cx, y, 2.f}, true, (i & 1) ? 0x6a5a4a : 0x3c5262, -1);
+          if (fine) solidBox({cx, y, 2.f}, {cx + 12.2f, y + 2.61f, 4.44f}, SF_METAL);
+        }
+        if (fine) {
+          fence({-2126, y, -124}, {-2126, y, -34}, 2.4f);
+          fence({-2126, y, 36}, {-2126, y, 176}, 2.4f);
+        }
+      }
+
+      // Zone A1 Block 4: Intermodal Container Transfer Yard (Pershing Rd to Edgewater St)
+      if (t.has(-2048, 300)) {
+        indYardCrane({-2048, y, 300}, 20.f, 13.f, true, 0xc8641e, fine);
+        MB cm = mb();
+        static const unsigned ic[] = {0x8a2c22, 0x1f4a7a, 0x2a6a4a, 0xc8761c, 0x6a6e72};
+        for (int i = 0; i < 4; i++) {
+          float cx = -2094.f + i * 14.f;
+          for (float cz : {292.f, 306.f}) {
+            container(cm, {cx, y, cz}, true, ic[(i + (cz > 300 ? 2 : 0)) % 5], i * 2);
+            if (fine) solidBox({cx, y, cz}, {cx + 12.2f, y + 2.61f, cz + 2.44f}, SF_METAL);
+          }
+        }
+        indHighMastLight({-2114, y, 244}, 15.f, fine);
+      }
+
+      // Zone A1 Block 5: Palisade Concrete & Precast Works (Edgewater St to Foundry Blvd)
+      if (t.has(-2052, 515)) indSawtoothFactory({-2052, y, 515}, 62, 36, 8.8f, 4, 0x9c7e5c, true, fine);
+      if (t.has(-2042, 668)) indAggregateHopper({-2042, y, 668}, 0.f, fine);
+      if (t.has(-2114, 725)) indHighMastLight({-2114, y, 725}, 15.f, fine);
+
+      // Zone A2 North (z = 48..392): Low-profile Intermodal Rail & Container Yard under Runway 36 approach (strictly <= 8m!)
+      if (t.has(-2350, 145)) indRailSpur({-2428, y, 145}, {-2270, y, 145}, fine, 2, 71);
+      if (t.has(-2350, 222)) indRailSpur({-2428, y, 222}, {-2270, y, 222}, fine, 2, 73);
+      if (t.has(-2350, 315)) {
+        MB cm = mb();
+        static const unsigned ic[] = {0x1f4a7a, 0x8a2c22, 0x2a6a4a, 0xc8761c, 0x5c646a};
+        for (int i = 0; i < 6; i++) {
+          float cx = -2425.f + i * 16.f;
+          for (float cz : {296.f, 326.f}) {
+            container(cm, {cx, y, cz}, true, ic[(i + (cz > 310 ? 3 : 0)) % 5], i + 1);
+            if (fine) solidBox({cx, y, cz}, {cx + 12.2f, y + 2.61f, cz + 2.44f}, SF_METAL);
+          }
+        }
+      }
+      if (t.has(-2204, 220)) indDriveThruWarehouse({-2204, y, 220}, 42, 64, 8.2f, false, 0x626c72, fine, &tIndAirCargo);
+
+      // Zone A2 South (z = 408..792): Meadowlands Salvage Yard + Crusher Workshop + Western Substation + Overhead Pipe Bridge across Airport Rd
+      if (t.has(-2360, 520)) {
+        indYardCrane({-2360, y, 520}, 18.f, 12.f, true, 0xb87620, fine);
+        if (fine) {
+          fence({-2436, y, 434}, {-2284, y, 434}, 2.4f);
+          fence({-2436, y, 434}, {-2436, y, 608}, 2.4f);
+          fence({-2284, y, 434}, {-2284, y, 608}, 2.4f);
+        }
+        MB cm = mb();
+        for (int i = 0; i < 5; i++) {
+          float cx = -2418.f + i * 14.f;
+          container(cm, {cx, y, 514.f}, true, (i & 1) ? 0x685446 : 0x545e62, -1);
+          if (fine) solidBox({cx, y, 514.f}, {cx + 12.2f, y + 2.61f, 516.44f}, SF_METAL);
+        }
+        // Scrap storage bins & crushed-metal mounds along north salvage apron
+        for (int i = 0; i < 4; i++) {
+          float bx = -2416.f + i * 28.f;
+          cm.st = S(0x7c766e, M_STONE, .9f);
+          cm.bbox({bx, y, 452}, {bx + 1.2f, y + 2.6f, 476}, 4);
+          cm.st = S(i & 1 ? 0x5e4c40 : 0x50565a, M_ROOF, .95f);
+          cm.cyl({bx + 13.f, y, 464}, {bx + 13.f, y + 3.8f, 464}, 7.2f, 1.2f, fine ? 12 : 7);
+          if (fine) {
+            solidBox({bx, y, 452}, {bx + 1.2f, y + 2.6f, 476}, SF_CONCRETE);
+            solid(SOL_CYL, {bx + 13.f, 0, 464}, {6.4f, 0, 6.4f}, 0, y, y + 3.2f, y + 3.2f, SF_METAL);
+          }
+        }
+      }
+      if (t.has(-2360, 610)) indSawtoothFactory({-2360, y, 610}, 56, 28, 7.8f, 4, 0x7c4836, true, fine);
+      if (t.has(-2218, 515)) indSubstation({-2218, y, 515}, 42, 34, fine);
+      if (t.has(-2218, 595)) indTankFarm({-2218, y, 595}, 2, 2, 2.0f, 10.f, true, 0xd4d2ca, 0xc87a1c, fine);
+      // Iconic overhead pipe bridge spanning Airport Rd at z = 560 (7.2m clearance!)
+      if (t.has(AIRPORT_RD, 560)) indPipeBridge({AIRPORT_RD - 11.5f, Y, 560}, {AIRPORT_RD + 11.5f, Y, 560}, 7.2f, 3, fine);
+      if (t.has(-2295, 695)) indDriveThruWarehouse({-2295, y, 695}, 64, 34, 9.0f, true, 0x7c5442, fine, &tIndFoundry);
+      if (t.has(-2172, 735)) indHighMastLight({-2172, y, 735}, 15.f, fine);
+
+      // Industrial streetlamps, traffic signals & utility pole lines
+      if (fine) {
+        poleLine(t, {AIRPORT_RD + HW + 1.2f, y, -1080}, {AIRPORT_RD + HW + 1.2f, y, IND_ST_S - 10}, 0, 701,
+                 {BR_Z, AIRFIELD[1].z, IND_ST_M, NJ_ST[8], NJ_ST[9], IND_ST_S});
+        poleLine(t, {IND_WEST_X + 16, y, IND_ST_S + HW + 1.2f}, {NJ_OLD_EDGE - 8, y, IND_ST_S + HW + 1.2f}, -PI / 2, 740, {AIRPORT_RD});
+        if (t.has(AIRPORT_RD, BR_Z)) {
+          prop(PR_SIGNAL, {AIRPORT_RD + HW + .8f, Y, BR_Z + 9.2f}, PI);
+          prop(PR_SIGNAL, {AIRPORT_RD - HW - .8f, Y, BR_Z - 9.2f}, 0);
+        }
+        for (float sz : {IND_ST_M, NJ_ST[8], NJ_ST[9], IND_ST_S})
+          if (t.has(AIRPORT_RD, sz)) {
+            prop(PR_STOPSIGN, {AIRPORT_RD + HW + 1.2f, y, sz - HW - 4.5f}, 0);
+            prop(PR_STOPSIGN, {AIRPORT_RD - HW - 1.2f, y, sz + HW + 4.5f}, PI);
+          }
+      }
       // Northern Reservoir Water Tank & Trailhead Turnaround at (AIRPORT_RD, -1280)
       if (t.has(AIRPORT_RD, -1285.f)) {
         MB m = mb();
@@ -4114,9 +4308,43 @@
       }
     }
     woods(t, -1960, -1392, -1500, ZN_EXT - 5, Y, 12, fine);
-    woods(t, -1960, -1392, 775, 1200, Y, 12, fine);
-    woods(t, -1560, -1392, ZS + 8, 775, Y, 11, fine);
-    woods(t, -1960, -1826, ZS + 8, 775, Y, 11, fine);
+    woods(t, -1960, -1435, IND_ST_S + 20, 1200, Y, 13, fine);
+    woods(t, -1405, -1388, 845, 1180, Y, 13, fine);
+    woods(t, -1560, -1438, ZS + 10, 478, Y, 12, fine);
+    woods(t, -1406, -1388, ZS + 12, 795, Y, 12, fine);
+    woods(t, -1960, -1826, ZS + 10, 775, Y, 12, fine);
+    // Quarry Operations & Aggregate Processing Yard (east of quarry pit, facing Boulevard East South)
+    {
+      Rect qbed{-1565, -1433, 492, 776};
+      slabIn(t, -1568, -1430, 488, 780, Y, pave, fine, &qbed, S(0x52504c, M_ASPHALT, .94f));
+      const float qy = Y + CURB;
+      if (t.has(-1512, 620)) indAggregateHopper({-1512, qy, 620}, PI * .5f, fine);
+      if (t.has(-1448, 718)) indWeighGate({-1448, qy, 718}, 0, fine, &tIndQuarry);
+      if (t.has(-1546, 540)) indHighMastLight({-1546, qy, 540}, 15.f, fine);
+      if (t.has(-1486, 535)) indDriveThruWarehouse({-1486, qy, 535}, 44, 26, 8.5f, true, 0x76746c, fine, &tIndQuarry);
+      // Conical crushed-basalt & sand aggregate stockpiles + concrete divider bins + brick quarry dispatch office
+      if (t.has(-1528, 718)) {
+        MB qm = mb();
+        for (int i = 0; i < 3; i++) {
+          float sz = 682.f + i * 34.f;
+          qm.st = S(i == 1 ? 0x9c8c72 : 0x726c66, M_ROOF, .95f);
+          qm.cyl({-1536.f, qy, sz}, {-1536.f, qy + 6.8f + (i == 1 ? 1.4f : 0.f), sz}, 12.f, 1.4f, fine ? 16 : 8);
+          qm.st = S(0x888278, M_STONE, .9f);
+          qm.bbox({-1554, qy, sz - 16.f}, {-1518, qy + 2.4f, sz - 14.8f}, 4);
+          if (fine) {
+            solid(SOL_CYL, {-1536.f, 0, sz}, {10.5f, 0, 10.5f}, 0, qy, qy + 6.0f, qy + 6.0f, SF_DIRT);
+            solidBox({-1554, qy, sz - 16.f}, {-1518, qy + 2.4f, sz - 14.8f}, SF_CONCRETE);
+          }
+        }
+        // Brick quarry scale & dispatch house south of the weigh gate
+        blk({-1486, qy, 742}, {-1462, qy + 4.8f, 764}, S(0x884434, M_BRICK, .9f), fine, SF_BRICK);
+        panes({-1462, qy, 764}, {0, 0, -1}, {1, 0, 0}, 22, 5, 1, 2.2f, 1.4f, 1.2f, 3.2f, 849);
+        if (fine) {
+          fence({-1432, qy, 562}, {-1432, qy, 696}, 2.4f);
+          fence({-1432, qy, 740}, {-1432, qy, 778}, 2.4f);
+        }
+      }
+    }
     if (fine && t.meets(-1960, -1392, ZS, PIT_Z1 + 4)) {
       auto pf = [&](vec3 a, vec3 b) {
         vec3 d = norm(b - a);
@@ -4233,6 +4461,11 @@
       }
     }
     street_(t, {-1960, Y, BR_Z}, {NJ_AV[2] - HW, Y, BR_Z}, 8, {NJ_AV[2]}, fine);
+    street_(t, {-1960, Y, NJ_ST[8]}, {NJ_AV[2] - HW, Y, NJ_ST[8]}, HW, {NJ_AV[2]}, fine);
+    street_(t, {-1960, Y, NJ_ST[9]}, {NJ_AV[2] - HW, Y, NJ_ST[9]}, HW, {NJ_AV[2]}, fine);
+    street_(t, {-1960, Y, IND_ST_S}, {NJ_AV[0] + HW, Y, IND_ST_S}, HW, {NJ_AV[2], NJ_AV[0]}, fine);
+    street_(t, {NJ_AV[0], Y, ZS}, {NJ_AV[0], Y, 820 + HW}, HW, {NJ_ST[9], IND_ST_S, 820}, fine);
+    street_(t, {NJ_AV[0] + HW, Y, 820}, {xe, Y, 820}, HW, {}, false);
     street_(t, {NJ_AV[0] + HW, Y, BR_Z}, {BR_X2 + 1, Y, BR_Z}, BR_HW, {}, false);
     street_(t, {NJ_AV[0] + HW, Y, NJ_ST[8]}, {xe, Y, NJ_ST[8]}, HW, {}, false);
     street_(t, {NJ_AV[0] + HW, Y, NJ_ST[4]}, {xe, Y, NJ_ST[4]}, 5, {}, false);
@@ -4269,9 +4502,11 @@
                      k == 0   ? ZN
                      : k == 2 ? BR_Z + 8
                      : k == 1 ? NJ_ST[1]
+                     : k == 8 ? NJ_ST[8] + HW
                               : NJ_ST[k],
                      k == 1   ? BR_Z - 8
-                     : k == 8 ? ZS
+                     : k == 7 ? NJ_ST[8] - HW
+                     : k == 8 ? NJ_ST[9] - HW
                               : NJ_ST[k + 1]}});
       bk.push_back({3,
                     k,
@@ -4364,6 +4599,8 @@
               billboard({c.x, y + 9.5f, mid.z}, 16, 7, s ? PI / 2 : -PI / 2, 3 + s, 2.4f);
             }
           }
+          if (t.has(c.x - 24, b.z0 + 73)) indPipeBridge({c.x - 24, y, b.z0 + 55}, {c.x - 24, y, b.z0 + 91}, 6.8f, 2, fine);
+          if (t.has(b.x0 + 8, b.z0 + 72)) indHighMastLight({b.x0 + 8, y, b.z0 + 72}, 15.f, fine);
           homes(t, {b.x0, b.x1, b.z1 - 42, b.z1}, id, fine, 2);
           break;
         default:
@@ -4409,7 +4646,7 @@
       };
       const float st = fine ? 2.5f : 15.f;
       for (float z = t.z0; z <= t.z1 + .01f; z += st) {
-        bool gap = fabsf(z - BR_Z) < 17 || fabsf(z - NJ_ST[4]) < 5.5f || (z > 188 && z < 212) || z < ZN_EXT || z > ZS;
+        bool gap = fabsf(z - BR_Z) < 17 || fabsf(z - NJ_ST[4]) < 5.5f || (z > 188 && z < 212) || (z > 806 && z < 834) || z < ZN_EXT || z > 1030;
         if (gap) {
           put();
           continue;
@@ -5176,6 +5413,19 @@
     }
     for (float z : {516.f, 640.f})
       if (in(-1240, z)) crane({YARD_X - 12, Y, z}, 34, 44, fine);
+    // Upgraded Export Terminal industrial/maritime features (clear of NJ_YARD, Lorraine's board, vig_night_shift & jumps!)
+    if (in(-1278, 560)) indWeighGate({-1278, Y, 560}, 0, fine, &tIndPortGate);
+    if (in(-1283, 492)) indDriveThruWarehouse({-1283, Y, 492}, 18, 52, 8.2f, false, 0x5c6870, fine, &tIndPortGate);
+    if (in(-1268, 474)) indRailSpur({-1268, Y, 408}, {-1268, Y, 540}, fine, 2, 55);
+    if (in(-1206, 505)) indYardCrane({-1206, Y, 505.5f}, 12.f, 12.5f, true, 0xd8761c, fine);
+    if (in(-1158, 476)) {
+      // Harbor Master watchhouse + green pierhead navigation beacon on NE quay corner
+      blk({-1166, Y, 473}, {-1157, Y + 5.6f, 480}, S(0x8c4434, M_BRICK, .9f), fine, SF_BRICK);
+      panes({-1157, Y, 480}, {0, 0, -1}, {1, 0, 0}, 7, 3, 1, 1.5f, 1.4f, 3.0f, 3.0f, 845);
+      indHarborBeacon({-1153.5f, Y, 473.5f}, false, fine);
+    }
+    for (vec2 lm : {vec2{-1262, 476}, vec2{-1156, 476}, vec2{-1262, 694}, vec2{-1156, 694}})
+      if (in(lm.x, lm.y)) indHighMastLight({lm.x, Y, lm.y}, 16.f, fine);
     vec3 q = NJ_YARD;
     if (!in(q.x, q.z)) return;
     m.st = S(0xf2c21a, M_PAINT, .7f);
@@ -5357,27 +5607,91 @@
       if (fine) docks({-1290, Y, 274}, {0, 0, 1}, {-1, 0, 0}, 120, 10, 5, 4.6f, 0);
       say(35, {-1273.9f, Y + 5.4f, 360}, {0, 0, -26}, 3);
     }
-    if (on(830))
-      for (int i = 0; i < 6; i++) {
-        float z = 745 + i * 34.f, x = -1291;
-        if (z > 990) break;
-        m.st = S(i % 3 == 1 ? 0xc8d0ce : 0xe0dccc, M_PLAIN, .6f);
-        m.cyl({x, Y, z}, {x, Y + 11, z}, 13, 13, fine ? 36 : 14);
-        m.st = S(0x9a9f9c, M_METAL, .6f);
-        m.cyl({x, Y + 11, z}, {x, Y + 11.4f, z}, 13.2f, 13.2f, fine ? 36 : 14);
-        if (i % 2 == 0) sign({x + 13.06f, Y + 5.5f, z + 5}, {0, 0, -10}, {0, 2.6f, 0}, tTown[28]);
-        if (fine) {
-          solid(SOL_CYL, {x, 0, z}, {13, 0, 13}, 0, Y - 1, Y + 11.4f, Y + 11.4f, SF_METAL);
-          m.st = S(0xb8a030, M_METAL, .5f);
-          const int N = 26;
-          for (int k = 0; k < N; k++) {
-            float a = -.6f + 2.6f * k / N;
-            vec3 q{x + cosf(a) * 13.7f, Y + 11.f * (k + 1) / N, z + sinf(a) * 13.7f};
-            m.box(q, {.7f, .04f, .7f});
-            solid(SOL_BOX, q, {.8f, 0, .8f}, a, q.y - .1f, q.y, q.y, SF_METAL, true);
-          }
+    // Harbor Tug Basin (z = 700..770 open water for EXPORT QUALITY stunt jump) + "Portside DIY" Waterfront Skate Plaza + South Port Oil Refinery Wharf
+    if (on(734)) {
+      // Portside DIY Waterfront Skate Plaza (x = -1288..-1254, z = 712..756, concrete pier deck overlooking Harbor Tug Basin, 70 m west of EXPORT QUALITY)
+      MB sm = mb();
+      sm.st = S(0xb2aa9c, M_SIDEWALK, .9f);
+      sm.quad({-1288, Y + .025f, 756}, {-1254, Y + .025f, 756}, {-1254, Y + .025f, 712}, {-1288, Y + .025f, 712});
+      // Solid concrete pier substructure & timber pilings supporting the over-water deck (x = NJ_SHORE..-1254)
+      sm.st = S(0x6b6154, M_STONE, .95f, 0, .6f);
+      sm.bbox({NJ_SHORE, RIVERBED, 712}, {-1254, Y + .02f, 756}, 4);
+      if (fine) {
+        solidBox({NJ_SHORE, RIVERBED, 712}, {-1254, Y + .025f, 756}, SF_CONCRETE);
+        sm.st = S(0x4a3c30, M_WOOD, .92f);
+        for (float pz = 714.f; pz <= 754.f; pz += 5.f) sm.cyl({-1253.8f, WATER_Y - 1.5f, pz}, {-1253.8f, Y + .22f, pz}, .22f, .20f, 6, false);
+        for (float px = NJ_SHORE + 2.f; px < -1254.f; px += 4.f) {
+          sm.cyl({px, WATER_Y - 1.5f, 711.8f}, {px, Y + .22f, 711.8f}, .22f, .20f, 6, false);
+          sm.cyl({px, WATER_Y - 1.5f, 756.2f}, {px, Y + .22f, 756.2f}, .22f, .20f, 6, false);
         }
+        pipeRail({-1254.5f, Y + 1.02f, 713.5f}, {-1254.5f, Y + 1.02f, 754.5f}, .045f, S(0x3a464e, M_METAL, .45f), "Tug Basin Rail", 3.5f);
+        ladder({-1253.8f, WATER_Y, 734.f}, 0, Y - WATER_Y);
       }
+      extGrindLedge({-1282, Y, 716}, {-1260, Y + .54f, 718}, 0x7c7872, 0xd8a224, "Tug Basin Ledge", fine);
+      extGrindLedge({-1282, Y, 750}, {-1260, Y + .46f, 752}, 0x7c7872, 0x2c5674, "Portside Bench", fine);
+      if (fine) {
+        quarter(-1283.f, 734.f, 0.f, 1.55f, 12.f, 2.2f, 1.4f, "Portside Quarter", Y);
+        kicker(-1271.f, 730.f, -PI / 2, 2.0f, 3.0f, .95f, Y);
+        kicker(-1271.f, 738.f, PI / 2, 2.0f, 3.0f, .95f, Y);
+        pipeRail({-1274, Y + .48f, 722}, {-1260, Y + .48f, 722}, .044f, S(0x285680, M_METAL, .4f), "Harbor Flatbar", 3.5f, true);
+        pipeRail({-1274, Y + .48f, 744}, {-1260, Y + .48f, 744}, .044f, S(0xe2a822, M_METAL, .4f), "Dock Rail", 3.5f, true);
+        indHighMastLight({-1286, Y, 754}, 13.f, true);
+      }
+      // Moored harbor work barge tucked in the Tug Basin right beside Portside DIY (60 m west of EXPORT QUALITY jump path)
+      indCoastalTanker({-1244, 0, 720}, PI * .5f, 34.f, 9.5f, fine, false);
+    }
+    if (t.z1 > OIL_Z0 && t.z0 < OIL_Z1) {
+      auto inOil = [&](float x, float z) { return t.has(std::min(x, -1261.f), z); };
+      float oz0 = std::max(t.z0, OIL_Z0), oz1 = std::min(t.z1, OIL_Z1);
+      // Asphalt-topped concrete landfill bulkhead (x = NJ_SHORE .. OIL_X)
+      m.st = S(0x56575a, M_ASPHALT, .95f);
+      m.quad({NJ_SHORE, Y, oz1}, {OIL_X, Y, oz1}, {OIL_X, Y, oz0}, {NJ_SHORE, Y, oz0});
+      m.st = S(0x6b6154, M_STONE, .95f, 0, .6f);
+      m.quad({OIL_X, RIVERBED, oz1}, {OIL_X, RIVERBED, oz0}, {OIL_X, Y, oz0}, {OIL_X, Y, oz1});
+      if (oz0 == OIL_Z0) m.quad({OIL_X, RIVERBED, oz0}, {NJ_SHORE, RIVERBED, oz0}, {NJ_SHORE, Y, oz0}, {OIL_X, Y, oz0});
+      if (oz1 == OIL_Z1) m.quad({NJ_SHORE, RIVERBED, oz1}, {OIL_X, RIVERBED, oz1}, {OIL_X, Y, oz1}, {NJ_SHORE, Y, oz1});
+      if (fine) {
+        solidBox({OIL_X - 1.2f, RIVERBED, oz0}, {OIL_X, Y, oz1}, SF_CONCRETE);
+        if (oz0 == OIL_Z0) solidBox({NJ_SHORE, RIVERBED, oz0}, {OIL_X, Y, oz0 + 1.2f}, SF_CONCRETE);
+        if (oz1 == OIL_Z1) solidBox({NJ_SHORE, RIVERBED, oz1 - 1.2f}, {OIL_X, Y, oz1}, SF_CONCRETE);
+        indQuayEdge({OIL_X - .8f, Y, oz0}, {OIL_X - .8f, Y, oz1}, Y, true, oz0 < 840 && oz1 > 810);
+      }
+      // Refinery Wharf Access Road off River Rd at z = 860
+      street_(t, {RIVER_RD + NJ_HW, Y + .006f, 860}, {OIL_X - 18, Y + .006f, 860}, NJ_HW, {RIVER_RD}, fine);
+      // Relocated & upgraded 6-tank Diked Refinery Tank Farm (2 north of z=860, 4 south of z=860, completely clear of River Rd!)
+      if (inOil(-1232, 814)) indTankFarm({-1232, Y, 814}, 2, 1, 10.5f, 11.5f, false, 0xdcdad2, 0xb83024, fine, &tIndRefinery);
+      if (inOil(-1232, 932)) indTankFarm({-1232, Y, 932}, 2, 2, 10.5f, 11.5f, false, 0xd8dcd8, 0xd48e20, fine);
+      // Overhead pipe bridge across Refinery Wharf Rd (z = 842 -> 878) + east pipe run onto the Tanker Finger Jetty
+      if (inOil(-1226, 860)) indPipeBridge({-1226, Y, 842}, {-1226, Y, 878}, 6.8f, 3, fine);
+      if (inOil(-1192, 898)) {
+        // Concrete tanker finger jetty extending east to x = -1148 (south of container ship bow at z = 846)
+        m.st = S(0x7c7870, M_SIDEWALK, .92f);
+        m.quad({OIL_X, Y, 912}, {-1148, Y, 912}, {-1148, Y, 888}, {OIL_X, Y, 888});
+        m.st = S(0x5c564c, M_STONE, .95f);
+        m.bbox({OIL_X, RIVERBED, 888}, {-1148, Y - .02f, 912}, 4);
+        if (fine) {
+          solidBox({OIL_X, RIVERBED, 888}, {-1148, Y, 912}, SF_CONCRETE);
+          indQuayEdge({OIL_X, Y, 911.4f}, {-1148, Y, 911.4f}, Y, true, true);
+        }
+        indPipeBridge({-1194, Y, 898}, {-1156, Y, 898}, 4.8f, 3, fine);
+        indHarborBeacon({-1151, Y, 892}, true, fine);
+        // Moored coastal oil tanker alongside the south face of the tanker jetty (z = 916..994, well clear of river channel)
+        indCoastalTanker({-1166, 0, 994}, -PI * .5f, 78.f, 15.f, fine, true);
+      }
+      // Brick pump house + marine fire-foam control shed + port substation + high-mast floodlights
+      if (inOil(-1282, 956)) indSubstation({-1282, Y, 956}, 18, 26, fine);
+      if (inOil(-1282, 804)) {
+        blk({-1290, Y, 788}, {-1274, Y + 6.5f, 820}, S(0x884232, M_BRICK, .9f), fine, SF_BRICK);
+        docks({-1290, Y, 792}, {0, 0, 1}, {-1, 0, 0}, 24, 3, 4.0f, 3.8f, fine ? 2 : -1);
+      }
+      if (inOil(-1202, 838)) {
+        blk({-1208, Y, 834}, {-1196, Y + 3.8f, 844}, S(0xa42420, M_CORRUGATE, .65f), fine, SF_METAL);
+        if (fine)
+          for (float bz : {848.f, 872.f}) prop(PR_BOLLARD, {-1198.f, Y, bz}, 0);
+      }
+      if (inOil(-1196, 778)) indHighMastLight({-1196, Y, 778}, 16.f, fine);
+      if (inOil(-1196, 982)) indHighMastLight({-1196, Y, 982}, 16.f, fine);
+    }
   }
   void boxcar(vec3 p, unsigned c, int name) {
     MB m = mb();
@@ -5725,7 +6039,25 @@
     m.bbox({EDR_X - .22f, 0, g0}, {EDR_X + .22f, .82f, g1}, 4);
     if (n >= 43 && n <= 47)
       council(n, fine);
-    else if (n == 48 || n == 42 || n == 50 || n == 53 || n == 61 || n == 62) {
+    else if (n == 37) {
+      // Con-Power Station 37 East River Substation, Fuel Wharf & Overhead Pipe Bridge (keeps 759.7 skate tape clear!)
+      indSubstation({1871.5f, CURB, 706.f}, 24.f, 28.f, fine);
+      indTankFarm({1871.5f, CURB, 734.f}, 1, 2, 2.1f, 11.f, true, 0xd8d6ce, 0xc84824, fine, &tIndConPower);
+      indPipeBridge({1886.2f, CURB, 722.f}, {1904.2f, CURB, 722.f}, 7.4f, 3, fine);
+      // Fuel barge transfer wharf extending from East River esplanade + moored fuel barge
+      const float wx0 = eastShoreX(722.f) - 2.f, wx1 = wx0 + 18.f;
+      m.st = S(0x7c766c, M_SIDEWALK, .92f);
+      m.quad({wx0, CURB, 742}, {wx1, CURB, 742}, {wx1, CURB, 702}, {wx0, CURB, 702});
+      m.st = S(0x5c5448, M_STONE, .95f);
+      m.bbox({wx0, RIVERBED, 702}, {wx1, CURB - .02f, 742}, 4);
+      if (fine) {
+        solidBox({wx0, RIVERBED, 702}, {wx1, CURB, 742}, SF_CONCRETE);
+        indQuayEdge({wx1 - .6f, CURB, 703}, {wx1 - .6f, CURB, 741}, CURB, true, true);
+        indHighMastLight({wx0 + 2.f, CURB, 740}, 14.f, true);
+      }
+      indHarborBeacon({wx1 - 2.f, CURB, 704}, true, fine);
+      indCoastalTanker({wx1 + 8.f, 0, 700}, PI * .5f, 44.f, 11.f, fine, false);
+    } else if (n == 48 || n == 42 || n == 50 || n == 53 || n == 61 || n == 62) {
       lawn(xk + 4, xd - 1, a + 2, b - 2, CURB + .02f);
       for (int i = 0; i < 9; i++) grove(r.r(xk + 6, xd - 3), CURB, r.r(a + 4, b - 4), r.r(6, 10), fall(r), n * 10 + i, fine);
     } else {
@@ -6230,6 +6562,26 @@
       Rng r(9);
       for (int i = 0; i < 7; i++) out.push_back({{-1286.f, NJ_LOW + .01f, 40.f + i * 6.f}, r.chance(.5f) ? 0.f : PI, 10});
     }
+    // 6b. Palisade Airfield Visitor Lot, Airpark Industrial District, Quarry Yard & South Port Refinery Wharf
+    {
+      const float py = NJ_Y + CURB + .02f;
+      // Palisade Airfield visitor lot (stalls at z = -280 and -256)
+      for (int i = 0; i < 4; i++) out.push_back({{-2208.f + i * 10.8f, NJ_Y + .08f, -280.f}, PI * .5f, 10});
+      for (int i = 0; i < 3; i++) out.push_back({{-2204.f + i * 14.4f, NJ_Y + .08f, -256.f}, -PI * .5f, 10});
+      // Airpark East Cargo & Foundry loading aprons (box trucks + industrial vehicles)
+      for (float z : {-318.f, -282.f, -6.f, 16.f, 470.f, 595.f}) out.push_back({{-2106.f, py, z}, 0.f, 13});
+      for (float z : {-342.f, -180.f, 115.f, 250.f, 355.f, 750.f}) out.push_back({{-2106.f, py, z}, PI, 12});
+      // South Airpark Logistics & Salvage aprons
+      for (float z : {120.f, 290.f, 640.f}) out.push_back({{-2182.f, py, z}, PI, 13});
+      for (float z : {360.f, 455.f, 745.f}) out.push_back({{-2246.f, py, z}, 0.f, 12});
+      // Quarry Operations & Aggregate Yard
+      for (float z : {595.f, 645.f}) out.push_back({{-1464.f, py, z}, PI, 13});
+      out.push_back({{-1464.f, py, 680.f}, PI, 12});
+      // South Port Oil Refinery Wharf
+      out.push_back({{-1260.f, NJ_LOW + .02f, 846.f}, 0.f, 13});
+      out.push_back({{-1248.f, NJ_LOW + .02f, 874.f}, PI, 13});
+      out.push_back({{-1214.f, NJ_LOW + .02f, 874.f}, PI, 12});
+    }
     // 7. Palisade Heights (NJ) car parks, motel, and residential driveways
     auto addCarPark = [&](Rect b, float y, float full, int seed, int want, std::initializer_list<float> rowsZ) {
       Rng r(seed);
@@ -6281,9 +6633,11 @@
                      k == 0   ? ZN
                      : k == 2 ? BR_Z + 8
                      : k == 1 ? NJ_ST[1]
+                     : k == 8 ? NJ_ST[8] + HW
                               : NJ_ST[k],
                      k == 1   ? BR_Z - 8
-                     : k == 8 ? ZS
+                     : k == 7 ? NJ_ST[8] - HW
+                     : k == 8 ? NJ_ST[9] - HW
                               : NJ_ST[k + 1]}});
       bk.push_back({3,
                     k,

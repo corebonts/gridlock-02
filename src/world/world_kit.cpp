@@ -8,6 +8,7 @@ struct Kit : KitData {
 #include "kit_east.inl"
 #include "kit_river_nj.inl"
 #include "world/ext/land_kit.inl"
+#include "world/ext/industrial_kit.inl"
 #include "world/ext/airfield.inl"
 };
 
@@ -66,6 +67,7 @@ void Kit::paintEast() {
 void Kit::paintJersey() {
   gridlock_kit_impl::KitCall k(*this);
   k->paintJersey();
+  k->paintIndustrialKit();
 }
 void Kit::paintExt() {
   gridlock_kit_impl::KitCall k(*this);

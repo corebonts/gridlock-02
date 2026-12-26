@@ -1634,6 +1634,51 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   testDistrict({NJ_AV[1], NJ_Y, NJ_ST[4]}, TK_JERSEY, "Palisade Heights", true);
   testDistrict({SHORE_W, 1, stZ(39)}, TK_SHORE, "waterfront", false);
   for (vec3 field : AIRFIELD) testDistrict(field, TK_AIRFIELD, "airfield", false);
+  testDistrict({-2054.f, NJ_Y, -56.f}, TK_JERSEY, "Palisade Airpark foundry", false);
+  testDistrict({-2046.f, NJ_Y, -370.f}, TK_JERSEY, "Palisade Air Cargo drive-through", false);
+  testDistrict({-1232.f, NJ_LOW, 814.f}, TK_JERSEY, "South Port Refinery tank", false);
+  // Engine integration: explosive refinery tank farm, RoadMap connectivity, overhead clearances, DIY skateparks & new tapes
+  {
+    blasts.clear();
+    vec3 refP = BlastSys::tankPos(4);
+    W.stream(refP, {}, true);
+    blasts.detonate(refP, 1.6f, -1, DR_PLAYER);
+    for (int tick = 0; tick < 60; ++tick) blasts.step(DT);
+    check(blasts.tankFire[4] > 0.f && blasts.tankFire[5] > 0.f, "South Port Refinery tanks chain-detonate");
+    blasts.clear();
+
+    auto path = gMap.route({AIRPORT_RD, NJ_Y, -300.f}, {RIVER_RD, NJ_LOW, 860.f}, {0, 0, 1});
+    check(path.size() >= 6 && gMap.nearest({IND_WEST_X, NJ_Y, -300.f}) >= 0 && gMap.nearest({RIVER_RD, NJ_LOW, 950.f}) >= 0,
+          "RoadMap routes continuously from Palisade Airfield to South Port Refinery");
+
+    // Verify full truck headroom (4.5 m) under overhead pipe bridges, weigh-gate, and drive-through warehouse
+    W.stream({AIRPORT_RD, NJ_Y, 560.f}, {}, true);
+    check(W.ray({AIRPORT_RD, NJ_Y + 3.8f, 540.f}, {0, 0, 1}, 40.f, true) >= 39.f, "Airport Rd pipe bridge clears tall trucks");
+    W.stream({-2046.f, NJ_Y, -370.f}, {}, true);
+    check(W.ray({-2090.f, NJ_Y + 3.8f, -370.f}, {1, 0, 0}, 88.f, true) >= 87.f, "Air Cargo drive-through warehouse lane clear");
+    W.stream({-1278.f, NJ_LOW, 560.f}, {}, true);
+    check(W.ray({-1292.f, NJ_LOW + 3.8f, 560.f}, {1, 0, 0}, 30.f, true) >= 29.f, "Port Palisade weigh-gate clears trucks");
+    W.stream({EDR_X, 0.f, 722.f}, {}, true);
+    check(W.ray({EDR_X, 3.8f, 706.f}, {0, 0, 1}, 32.f, true) >= 31.f, "East River Station 37 pipe bridge clears drive");
+
+    // Verify both new DIY skateparks have grindable rails and all 4 new tapes (60..63) sit cleanly on ground
+    auto hasRailsNear = [&](vec3 p) {
+      W.stream(p, {}, true);
+      int n = 0;
+      W.railsNear(p.x, p.z, 24.f, [&](int, const Rail &) { ++n; });
+      return n >= 3;
+    };
+    check(hasRailsNear({-2094.f, NJ_Y, -422.f}), "Foundry Banks DIY skatepark rails live");
+    check(hasRailsNear({-1271.f, NJ_LOW, 734.f}) && fabsf(W.ground(-1258.f, 734.f, NJ_LOW + 2.f).y - NJ_LOW) < .1f,
+          "Portside DIY skate plaza rails & over-water pier solid live");
+    bool tapesOk = true;
+    for (int ti = 60; ti < TAPE_N; ++ti) {
+      W.stream(TAPES[ti], {}, true);
+      float gy = W.ground(TAPES[ti].x, TAPES[ti].z, TAPES[ti].y + .5f).y;
+      tapesOk &= std::isfinite(gy) && gy > WATER_Y + 1.f && fabsf(gy - TAPES[ti].y) < 12.f;
+    }
+    check(tapesOk, "Appended skate tapes 60..63 land on valid walkable ground");
+  }
   if (drainGlErrors("test-destruction") != 0) rc = 1;
   __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== DESTRUCTION VERIFICATION %s ===", rc == 0 ? "PASSED" : "FAILED");
   return rc;

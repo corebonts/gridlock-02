@@ -5242,24 +5242,25 @@ void Skater::animate() {
 // ---- the harbour in motion ---------------------------------------------------
 // River traffic, buoys, gulls and the lights of the crossing. Everything here is a function of gTime and gEnv alone, so a replay shows it as it was.
 struct Harbor {
-  enum { RING, FERRY, TUG, BARGE, BUOY_R, BUOY_G, N };
+  enum { RING, FERRY, TUG, BARGE, TANKER, BUOY_R, BUOY_G, N };
   GpuMesh mesh[N];
   bool built = false;
   struct Run {
     int mesh;
     float x, z0, v, L, B;
   };  // v: metres a second along +z
-  static constexpr int RUN_N = 5;
+  static constexpr int RUN_N = 6;
   static const Run *runs() {
     static const Run r[RUN_N] = {{RING, -880, 300, 5.2f, 44, 9.5f},
                                  {FERRY, -960, -500, -7.5f, 32, 9},
                                  {TUG, -1020, 700, 2.6f, 22, 7.4f},
                                  {RING, -1000, -1300, -5.0f, 44, 9.5f},
-                                 {FERRY, 1985, 200, 6.4f, 32, 9}};
+                                 {FERRY, 1985, 200, 6.4f, 32, 9},
+                                 {TANKER, -1060, -250, -3.4f, 58, 12.5f}};
     return r;
   }
-  int hullSol[RUN_N] = {-1, -1, -1, -1, -1};
-  int cabinSol[RUN_N] = {-1, -1, -1, -1, -1};
+  int hullSol[RUN_N] = {-1, -1, -1, -1, -1, -1};
+  int cabinSol[RUN_N] = {-1, -1, -1, -1, -1, -1};
   int bargeSol = -1;
   void step() {
     if (W.cell.empty()) return;
@@ -5328,6 +5329,22 @@ struct Harbor {
         for (float x : {9.f, 21.f, 33.f, 44.f}) m.cyl({x, -.2f, 0}, {x, 3.6f, 0}, 5.6f, .5f, 20);
         m.st = S(0x6a4a40, M_METAL, .85f);
         for (float z : {-5.8f, 5.8f}) m.bbox({0, -.2f, z - .15f}, {52, .7f, z + .15f});
+      }
+      if (i == TANKER) {
+        Kit::hull(m, 58, 12.5f, 2.2f, 4.4f, S(0x22303c, M_METAL, .6f), 0x6e201a, 16, .72f, .8f, .90f);
+        m.st = S(0x683c2e, M_METAL, .76f);
+        Kit::deckTop(m, 58, 12.5f, 2.2f, .72f, .90f, .8f, 12);
+        m.st = S(0xdad8d0, M_METAL, .48f, 0, .4f);
+        for (float x : {22.f, 34.f, 45.f}) m.bbox({x - 4.f, 2.2f, -4.0f}, {x + 4.f, 3.5f, 4.0f}, 4);
+        m.st = S(0xb84828, M_METAL, .52f);
+        m.cyl({16.f, 3.7f, 0}, {49.f, 3.7f, 0}, .26f, .26f, 8);
+        m.st = S(0xf0ece2, M_PLAIN, .52f);
+        m.bbox({4.f, 2.2f, -4.4f}, {13.f, 7.6f, 4.4f}, 4);
+        m.bbox({5.f, 7.6f, -5.0f}, {12.f, 9.8f, 5.0f}, 4);
+        m.st = S(0x20343c, M_PANE, .12f);
+        m.bbox({4.95f, 8.3f, -5.05f}, {12.05f, 9.3f, 5.05f}, 12);
+        m.st = S(0x8e241c, M_METAL, .55f);
+        m.cyl({6.8f, 7.6f, 0}, {6.4f, 11.8f, 0}, .95f, .75f, 10);
       }
       if (i == BUOY_R || i == BUOY_G) {
         Finish c = S(i == BUOY_R ? 0xb8241c : 0x1f7a44, M_METAL, .5f);
@@ -5418,9 +5435,9 @@ struct Harbor {
         bulb(b, p + f * (r.L * .3f) - s * (r.B * .5f) + vec3{0, 2.f, 0}, v.eye, rgb(0xff3020), .08f, n);
       }
     }
-    for (int i = 0; i < 14; i++) {
+    for (int i = 0; i < 16; i++) {
       bool red = i & 1;
-      vec3 p{red ? -1090.f : -835.f, WATER_Y + .1f * sinf(gTime * .9f + i), -1180 + (i / 2) * 370.f};
+      vec3 p{red ? -1090.f : -835.f, WATER_Y + .1f * sinf(gTime * .9f + i), -1180 + (i / 2) * 320.f};
       if (len(p - v.eye) > 900) continue;
       R.inst(&mesh[red ? BUOY_R : BUOY_G], mTrans(p) * mQuat(qaxis({sinf((float)i), 0, cosf((float)i)}, .09f * sinf(gTime * 1.1f + i * 2))));
       if (fmodf(gTime + i * .7f, 4.f) < .5f) bulb(b, p + vec3{0, 3.35f, 0}, v.eye, rgb(red ? 0xff3020 : 0x20ff70), .13f, .3f + .7f * n);
@@ -5439,8 +5456,9 @@ struct Harbor {
       unsigned c;
       float r;
     } lit[] = {{{TOLL_X, NJ_Y + 5.6f, BR_Z - 10}, 0xe8f4ff, 20}, {{TOLL_X, NJ_Y + 5.6f, BR_Z}, 0xe8f4ff, 20}, {{TOLL_X, NJ_Y + 5.6f, BR_Z + 10}, 0xe8f4ff, 20},
-               {{NJ_YARD.x, 9, NJ_YARD.z}, 0xffd8a0, 34},        {{-1588, NJ_Y + 9, -346}, 0xfff0d8, 30},     {{-1392, NJ_Y + 5, -560}, 0xffe0b0, 18},
-               {{-1696, PIT_Y + 14, 600}, 0xfff4e0, 60}};
+               {{NJ_YARD.x, 9, NJ_YARD.z}, 0xffd8a0, 34},        {{-1228, 12, 870}, 0xffd8a0, 38},            {{-1300, NJ_LOW + 9, 1018}, 0xffd8a0, 26},
+               {{-2060, NJ_Y + 12, -300}, 0xffd8a0, 40},         {{-2140, NJ_Y + 12, 560}, 0xffd8a0, 34},     {{-1588, NJ_Y + 9, -346}, 0xfff0d8, 30},
+               {{-1392, NJ_Y + 5, -560}, 0xffe0b0, 18},          {{-1696, PIT_Y + 14, 600}, 0xfff4e0, 60}};
     for (auto &l : lit)
       if (len(l.p - v.eye) < 190) R.light(l.p, rgb(l.c) * (3 * n), l.r);
     for (float x : {BR_TOWER_E, BR_TOWER_W})

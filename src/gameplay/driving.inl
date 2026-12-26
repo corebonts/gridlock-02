@@ -1057,23 +1057,41 @@ struct BlastSys {
     float power, delay;
     int skip, by;
   };
+  static constexpr int TANK_N = 14;  // 0..3: airfield fuel farms, 4..9: South Port Oil Refinery tanks, 10..13: North Turnpike bulk fuel tanks
   std::vector<Pending> q;
-  float tankCool[4] = {}, tankFire[4] = {};
-  int tankBy[4] = {-1, -1, -1, -1};
+  float tankCool[TANK_N] = {}, tankFire[TANK_N] = {};
+  int tankBy[TANK_N] = {};
   int pumpBurst = 0;
   float pumpBurstT = 0;
   vec3 pumpBurstP{};
 
   static vec3 tankPos(int idx) {
-    const int i = idx / 2, t = idx % 2;
-    const float side = i ? -1.f : 1.f;
-    const float ux = side * (i ? 66.f : 60.f);
-    const float uz = (i ? 120.f : 124.f) + (t ? 3.8f : -3.8f);
-    return AIRFIELD[i] + vec3{ux, 2.15f, uz};
+    if (idx < 4) {
+      const int i = idx / 2, t = idx % 2;
+      const float side = i ? -1.f : 1.f;
+      const float ux = side * (i ? 66.f : 60.f);
+      const float uz = (i ? 120.f : 124.f) + (t ? 3.8f : -3.8f);
+      return AIRFIELD[i] + vec3{ux, 2.15f, uz};
+    }
+    if (idx < 10) {
+      // South Port Oil Refinery vertical storage tanks (2 north + 4 south, r = 10.5m, h = 11.5m)
+      static const vec3 ref[6] = {
+          {-1245.4f, NJ_LOW + 5.5f, 814.f}, {-1218.6f, NJ_LOW + 5.5f, 814.f}, {-1245.4f, NJ_LOW + 5.5f, 918.6f},
+          {-1218.6f, NJ_LOW + 5.5f, 918.6f}, {-1245.4f, NJ_LOW + 5.5f, 945.4f}, {-1218.6f, NJ_LOW + 5.5f, 945.4f},
+      };
+      return ref[idx - 4];
+    }
+    // North Turnpike Bulk Fuel Tank Farm (2x2, r = 7.5m, h = 10m)
+    const int k = idx - 10;
+    return {-2050.f + ((k & 1) ? 9.56f : -9.56f), NJ_Y + 5.f, -1000.f + ((k >> 1) ? 9.56f : -9.56f)};
   }
+  static float tankRadius(int idx) { return idx < 4 ? 5.8f : idx < 10 ? 11.8f : 8.8f; }
   void clear() {
     q.clear();
-    for (int i = 0; i < 4; i++) tankCool[i] = tankFire[i] = 0;
+    for (int i = 0; i < TANK_N; i++) {
+      tankCool[i] = tankFire[i] = 0;
+      tankBy[i] = -1;
+    }
     pumpBurst = 0;
     pumpBurstT = 0;
   }
@@ -1115,16 +1133,19 @@ struct BlastSys {
         }
   }
   void checkFuelFarms(vec3 at, float radius, int by) {
-    for (int idx = 0; idx < 4; idx++) {
+    for (int idx = 0; idx < TANK_N; idx++) {
       if (tankCool[idx] > 0) continue;
       vec3 tp = tankPos(idx);
-      if (len(at - tp) > radius + 5.8f) continue;
+      const float tr = tankRadius(idx);
+      if (len(at - tp) > radius + tr) continue;
       tankCool[idx] = 45.f;
-      tankFire[idx] = 22.f;
+      tankFire[idx] = idx < 4 ? 22.f : 28.f;
       tankBy[idx] = by;
-      queue(tp, 2.4f, .15f, by);
-      queue(tp + vec3{-3.4f, .5f, 0}, 1.55f, .36f, by);
-      queue(tp + vec3{3.4f, .5f, 0}, 1.55f, .54f, by);
+      const float pwr = idx < 4 ? 2.4f : 2.75f;
+      const float off = idx < 4 ? 3.4f : tr * .55f;
+      queue(tp, pwr, .15f, by);
+      queue(tp + vec3{-off, .8f, 0}, 1.75f, .38f, by);
+      queue(tp + vec3{off, .8f, 0}, 1.75f, .60f, by);
     }
   }
   void step(float dt) {
@@ -1133,16 +1154,17 @@ struct BlastSys {
       if (pumpBurstT <= 0) pumpBurst = 0;
     }
     Rng &r = debris.r;
-    for (int idx = 0; idx < 4; idx++) {
+    for (int idx = 0; idx < TANK_N; idx++) {
       if (tankCool[idx] > 0) tankCool[idx] = std::max(0.f, tankCool[idx] - dt);
       if (tankFire[idx] > 0) {
         tankFire[idx] = std::max(0.f, tankFire[idx] - dt);
         vec3 tp = tankPos(idx);
-        if (len(tp - hero.p) < 260.f && r.chance(dt * 18.f)) {
-          vec3 p = tp + vec3{r.r(-4.5f, 4.5f), r.r(.2f, 1.6f), r.r(-1.2f, 1.2f)};
+        const float spread = idx < 4 ? 4.5f : tankRadius(idx) * .6f;
+        if (len(tp - hero.p) < 340.f && r.chance(dt * 18.f)) {
+          vec3 p = tp + vec3{r.r(-spread, spread), r.r(.2f, idx < 4 ? 1.6f : 5.5f), r.r(-spread * .4f, spread * .4f)};
           float k = sat(tankFire[idx] / 12.f);
-          if (k > .2f) fx.fire(p, {r.r(-.8f, .8f), r.r(2.2f, 5.2f), r.r(-.8f, .8f)}, r.r(.7f, 1.4f) * k, r.r(.4f, .85f));
-          fx.smoke(p + vec3{0, .8f, 0}, {r.r(-.7f, .7f), r.r(2.5f, 5.5f), r.r(-.7f, .7f)}, r.r(1.6f, 3.2f), .95f, r.r(2.4f, 4.4f));
+          if (k > .2f) fx.fire(p, {r.r(-.8f, .8f), r.r(2.2f, 5.8f), r.r(-.8f, .8f)}, r.r(.7f, 1.8f) * k, r.r(.4f, .9f));
+          fx.smoke(p + vec3{0, .8f, 0}, {r.r(-.7f, .7f), r.r(2.5f, 6.2f), r.r(-.7f, .7f)}, r.r(1.8f, 4.0f), .95f, r.r(2.6f, 4.8f));
         }
       }
     }

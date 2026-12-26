@@ -191,7 +191,7 @@ struct Chart {
         bw.push_back({westShoreX(z) - o, z});
         be.push_back({eastShoreX(z) + o, z});
         bq.push_back({queensShoreX(z) - o, z});
-        float nx = (z > YARD_Z0 - o && z < YARD_Z1 + o) ? YARD_X : njShoreX(z);
+        float nx = (z > YARD_Z0 - o && z < YARD_Z1 + o) ? YARD_X : (z > OIL_Z0 - o && z < OIL_Z1 + o) ? OIL_X : njShoreX(z);
         bn.push_back({nx + o, z});
       }
       band(bw, .7f, .5f, c);
@@ -229,11 +229,21 @@ struct Chart {
     rect(NJ_SHORE, 482, YARD_X - 30, 545, C(0x474349));
     rect(NJ_SHORE, 636, YARD_X - 60, 694, C(0x474349));
     fill({{-1147, 594}, {-1121, 594}, {-1121, 822}, {-1134, 846}, {-1147, 822}}, C(0x6b3a34));
+    // South Port Oil Refinery Wharf, Tanker Jetty & Moored Coastal Tanker (Harbor Tug Basin z=700..770 stays open water)
+    rect(NJ_SHORE - 1, OIL_Z0, OIL_X, OIL_Z1, C(0x5a5650));
+    rect(OIL_X - 1, 888, -1148, 912, C(0x66625c));
+    fill({{-1174, 922}, {-1158, 922}, {-1158, 988}, {-1166, 996}, {-1174, 988}}, C(0x364452));
+    for (float tx : {-1245.f, -1219.f}) {
+      disc(tx, 814.f, 10.5f, C(0x747670));
+      disc(tx, 918.f, 10.5f, C(0x747670));
+      disc(tx, 946.f, 10.5f, C(0x747670));
+    }
     for (vec4 j : {vec4{-1186, -452, -446, 0}, vec4{-1186, -402, -396, 0}, vec4{-1186, -352, -346, 0}}) rect(NJ_SHORE, j.y, j.x, j.z, C(0x5a5650));
     rect(-1290, -232, -1273, -98, C(0x35333a));
     rect(-1289, -694, -1273, -590, C(0x35333a));
     rect(-1290, 270, -1274, 400, C(0x35333a));
-    for (int i = 0; i < 6; i++) disc(-1291, 745 + i * 34.f, 13, C(0x6a6a64));
+    rect(-1292, 466, -1274, 518, C(0x35333a));
+    rect(-1288, 712, -1254, 756, C(0xd0a49a));  // Portside DIY Skate Plaza
     std::vector<vec2> edge;
     for (float z = -1700; z <= 1500; z += 12) edge.push_back({brink(z), z});
     for (size_t i = 0; i + 1 < edge.size(); i++) fill({{-FAR, edge[i].y}, edge[i], edge[i + 1], {-FAR, edge[i + 1].y}}, C(LAND));
@@ -262,8 +272,20 @@ struct Chart {
           }
         }
       }
-    rect(MAP_X0 + 12, -1390, NJ_OLD_EDGE - 10, BR_Z - 48, C(GREEN));
-    rect(AIRPORT_RD + 36, BR_Z + 45, NJ_OLD_EDGE - 18, 1080, C(GREEN));
+    rect(MAP_X0 + 12, -1390, AIRPORT_RD - 30, BR_Z - 48, C(GREEN));
+    rect(AIRPORT_RD + 30, -1390, NJ_OLD_EDGE - 10, -1120, C(GREEN));
+    rect(MAP_X0 + 12, BR_Z + 45, IND_WEST_X - 24, 1080, C(GREEN));
+    rect(IND_WEST_X - 10, IND_ST_S + 28, NJ_OLD_EDGE - 10, 1080, C(GREEN));
+    // Palisade Airpark Industrial District pads & major factory/warehouse footprints
+    rect(AIRPORT_RD + 10, -1085, NJ_OLD_EDGE - 6, IND_ST_S - 10, C(0x424148));
+    rect(IND_WEST_X + 10, IND_ST_M + 10, AIRPORT_RD - 10, IND_ST_S - 10, C(0x424148));
+    rect(-1568, 488, -1430, 780, C(0x424148));
+    for (vec4 fb : {vec4{-2081, -877, -2019, -843}, vec4{-2061, -618, -2007, -582}, vec4{-2080, -385, -2012, -355},
+                    vec4{-2080, -245, -2012, -215}, vec4{-2086, -73, -2022, -39},   vec4{-2086, 46, -2022, 78},
+                    vec4{-2083, 497, -2021, 533},   vec4{-2225, 188, -2183, 252},   vec4{-2327, 678, -2263, 712},
+                    vec4{-1508, 522, -1464, 548}})
+      rect(fb.x, fb.y, fb.z, fb.w, C(0x2b2a30));
+    rect(-2116, -444, -2072, -402, C(0xd0a49a));  // Foundry Banks DIY Skatepark
     rect(PIT_X0, PIT_Z0, PIT_X1, PIT_Z1, C(0x6a5c42));
     rect(PIT_X0 + 18, PIT_Z0 + 18, PIT_X1 - 18, PIT_Z1 - 18, C(SAND));
     {
@@ -296,8 +318,7 @@ struct Chart {
              : high                ? C(0xc8bba2)
                                    : road);
       }
-    rect(MAP_X0, BR_Z - 8, NJ_AV[2], BR_Z + 8, road);
-    rect(AIRPORT_RD - 6, -1290, AIRPORT_RD + 6, AIRFIELD[1].z + 6, road);
+    rect(MAP_X0, BR_Z - 8, IND_WEST_X, BR_Z + 8, road);
     rect(AIRPORT_RD - 22, -1312, AIRPORT_RD + 22, -1264, C(0x5a5860));
     for (int field = 0; field < 2; ++field) {
       auto p = AIRFIELD[field];
@@ -1114,7 +1135,8 @@ struct Chart {
     static const D ds[] = {
         {"HELL'S KITCHEN", {-60, -330}}, {"THEATER DISTRICT", {440, -228}}, {"GARMENT DISTRICT", {330, 720}},    {"MIDTOWN", {790, 114}},
         {"MIDTOWN EAST", {1300, -420}},  {"TURTLE BAY", {1580, 114}},       {"PALISADE HEIGHTS", {-1600, -520}}, {"HUDSON PIERS", {-420, 560}},
-        {"MURRAY HILL", {1320, 800}},    {"UPPER WEST SIDE", {-88, -1180}}, {"UPPER EAST SIDE", {1320, -1180}},  {"PALISADE NORTH", {-1600, -1240}}};
+        {"MURRAY HILL", {1320, 800}},    {"UPPER WEST SIDE", {-88, -1180}}, {"UPPER EAST SIDE", {1320, -1180}},  {"PALISADE NORTH", {-1600, -1240}},
+        {"PALISADE AIRPARK", {-2060, 110}}, {"SOUTH PORT", {-1230, 880}}};
     for (int i = 0; i < 2; i++)
       name(FN_CAPS, 14, {AIRFIELD[i].x, AIRFIELD[i].z}, Ink::C(Ink::CAB), i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", 0, .02f, 3, true);
     for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
@@ -1148,8 +1170,12 @@ struct Chart {
       for (float z : {-1010.f, -350.f, 300.f}) road({NJ_AV[i], z}, NJ_AV_NAME[i], NJ_HW, -PI / 2, .04f);
     for (auto &r : gMap.road)
       if (r.kind == RK_JERSEY && k > .55f && fabsf(r.p[0].z - r.p.back().z) < 1) road({(r.p[0].x + r.p.back().x) * .5f, r.p[0].z}, r.name, NJ_HW, 0, .02f);
-    for (float z : {-600.f, 430.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
-    road({AIRPORT_RD, (BR_Z + AIRFIELD[1].z) * .5f}, "AIRPORT RD", 6.f, -PI / 2, .04f);
+    for (float z : {-600.f, 430.f, 920.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
+    for (float z : {(BR_Z + AIRFIELD[1].z) * .5f, 300.f}) road({AIRPORT_RD, z}, "AIRPORT RD", NJ_HW, -PI / 2, .04f);
+    road({-1880.f, IND_ST_S}, "FOUNDRY BLVD", NJ_HW, 0, .02f);
+    road({-2300.f, IND_ST_M}, "FREIGHT AVE", NJ_HW, 0, .02f);
+    road({IND_WEST_X, -300.f}, "AIRPARK LOOP", NJ_HW, -PI / 2, .04f);
+    road({-1340.f, 920.f}, "SOUTH CLIFF RD", NJ_HW, -PI / 2, .03f);
     for (float z : {-300.f, 600.f}) road({EDR_X, z}, "EAST RIVER DR", EDR_HW, -PI / 2, .04f);
     // what is where
     if (gDash.search) {

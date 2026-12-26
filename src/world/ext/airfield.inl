@@ -53,16 +53,56 @@ void airfield(int i, bool fine) {
         m.st = S(0x4a3d32, M_WOOD, .92f);
         m.cyl(p, p + vec3{0, 6.25f, 0}, .26f, .22f, 6);
       }
+      // West Hudson quay mooring cleats & rubber fenders + pier-head navigation beacons
+      indQuayEdge(o + vec3{-41.5f, 0, -168.f}, o + vec3{-41.5f, 0, 168.f}, o.y, true, false);
+      // Executive seaplane / harbor boat floating dock off the south-east apron (walkable gangway!)
+      const float dockY = -1.25f;
+      m.st = S(0x7c6448, M_WOOD, .88f);
+      m.bbox({o.x + 56.f, dockY - .35f, o.z + 159.f}, {o.x + 76.f, dockY, o.z + 165.f}, 4);
+      solidBox({o.x + 56.f, RIVERBED, o.z + 159.f}, {o.x + 76.f, dockY, o.z + 165.f}, SF_WOOD);
+      slope(o + vec3{66.f, 0, 155.f}, {o.x + 66.f, dockY, o.z + 160.f}, 2.0f, .4f, .02f, SF_WOOD);
+      m.quad({o.x + 64.f, o.y + .02f, o.z + 155.f}, {o.x + 68.f, o.y + .02f, o.z + 155.f}, {o.x + 68.f, dockY + .02f, o.z + 160.f},
+             {o.x + 64.f, dockY + .02f, o.z + 160.f});
+      // Causeway 12th Ave arrival gateway gantry near SHORE_W
+      float gx = shore - 10.f;
+      for (float gz : {-6.2f, 6.2f}) block({gx, 2.8f, gz}, {.32f, 2.8f, .32f}, 0x2c363e, M_METAL, true, .48f);
+      block({gx, 5.85f, 0}, {.45f, .45f, 6.8f}, 0x243442, M_METAL, true, .45f);
+      sign(o + vec3{gx + .48f, 5.15f, 5.2f}, {0, 0, -10.4f}, {0, 1.45f, 0}, tAirfield[0], .36f);
+      // High-mast apron floodlights
+      indHighMastLight(o + vec3{74.5f, 0, -54.f}, 14.5f, true, true);
+      indHighMastLight(o + vec3{74.5f, 0, 54.f}, 14.5f, true, true);
     }
+    // Corner harbor beacons on the river-facing pier corners (NW green, SW red)
+    indHarborBeacon(o + vec3{-37.5f, 0, -173.f}, false, false);
+    indHarborBeacon(o + vec3{-37.5f, 0, 173.f}, true, false);
   } else {
-    // Palisade Airfield: wide west FBO & hangar apron + service road collar
+    // Palisade Airfield: wide west FBO & hangar apron + service road collar + landside visitor parking
     block({-69, -6, 0}, {27, 6, 165}, 0x525254, M_ASPHALT, true, .86f);
+    // Landside visitor & crew parking lot beside the entrance road (x = +122..+178, z = +12..+54)
+    block({150.f, .02f, 33.f}, {28.f, .02f, 21.f}, 0x48484c, M_ASPHALT, false, .9f);
+    block({150.f, .02f, 8.f}, {7.f, .02f, 4.f}, 0x48484c, M_ASPHALT, false, .9f);
     // Access gatehouse & welcome gantry near Airport Rd entrance
     if (fine) {
       float gx = shore - 14.f;
       block({gx, 1.6f, -8.5f}, {2.2f, 1.6f, 1.8f}, 0xc8c0ae, M_STONE, true, .82f);
       block({gx, 3.35f, -8.5f}, {2.6f, .18f, 2.2f}, 0x2c3a48, M_METAL, true, .45f);
       block({gx, 1.8f, -6.65f}, {1.3f, .65f, .08f}, 0x3b5868, M_PANE, false, .12f);
+      // Overhead arrival portal gantry over access road
+      for (float gz : {-6.8f, 6.8f}) block({gx + 5.f, 2.8f, gz}, {.32f, 2.8f, .32f}, 0x2c363e, M_METAL, true, .48f);
+      block({gx + 5.f, 5.85f, 0}, {.45f, .45f, 7.4f}, 0x1b3048, M_METAL, true, .45f);
+      sign(o + vec3{gx + 5.48f, 5.15f, 5.6f}, {0, 0, -11.2f}, {0, 1.55f, 0}, tAirfield[1], .38f);
+      // Painted parking stalls, limestone curbs, lamp posts & shuttle shelter in visitor lot
+      block({150.f, .14f, 12.f}, {28.2f, .14f, .35f}, 0xb4ac9c, M_STONE, true, .85f);
+      block({150.f, .14f, 54.f}, {28.2f, .14f, .35f}, 0xb4ac9c, M_STONE, true, .85f);
+      block({122.f, .14f, 33.f}, {.35f, .14f, 21.f}, 0xb4ac9c, M_STONE, true, .85f);
+      block({178.f, .14f, 33.f}, {.35f, .14f, 21.f}, 0xb4ac9c, M_STONE, true, .85f);
+      for (float px = 128.f; px <= 172.f; px += 3.6f) {
+        block({px, .055f, 20.f}, {.09f, .012f, 3.3f}, 0xf0ece0, M_PLAIN, false);
+        block({px, .055f, 44.f}, {.09f, .012f, 3.3f}, 0xf0ece0, M_PLAIN, false);
+      }
+      prop(PR_SHELTER, o + vec3{138.f, .04f, 14.5f}, -PI / 2);
+      prop(PR_LAMP, o + vec3{130.f, .04f, 33.f}, 0);
+      prop(PR_LAMP, o + vec3{170.f, .04f, 33.f}, PI);
       prop(PR_SAWHORSE, o + vec3{gx - 3.6f, 0, -7.2f}, .2f);
       prop(PR_CONE, o + vec3{gx + 3.2f, 0, -7.0f});
       prop(PR_CONE, o + vec3{gx + 3.2f, 0, 7.0f});
@@ -70,6 +110,14 @@ void airfield(int i, bool fine) {
       fence(o + vec3{-95.2f, 0, -162.f}, o + vec3{-95.2f, 0, 162.f}, 2.5f);
       fence(o + vec3{-95.2f, 0, -164.2f}, o + vec3{-44.f, 0, -164.2f}, 2.5f);
       fence(o + vec3{-95.2f, 0, 164.2f}, o + vec3{-44.f, 0, 164.2f}, 2.5f);
+      // ARFF Crash-Fire-Rescue station bay between ATC tower (z=16) and Hangar 2 (z=68)
+      block({-65.f, 2.7f, 36.f}, {7.5f, 2.7f, 6.2f}, 0x923a2c, M_BRICK, true, .9f);
+      block({-65.f, 5.55f, 36.f}, {7.8f, .22f, 6.5f}, 0xc8bfa8, M_STONE, true, .82f);
+      docks(o + vec3{-57.45f, 0, 31.f}, {0, 0, 1}, {1, 0, 0}, 10.f, 2, 4.0f, 3.9f, 3);
+      glowBox({-57.4f, 4.8f, 36.f}, {.12f, .18f, .6f}, 0xff2818, .92f);
+      // High-mast west apron floodlights
+      indHighMastLight(o + vec3{-88.f, 0, -42.f}, 15.f, true, true);
+      indHighMastLight(o + vec3{-88.f, 0, 96.f}, 15.f, true, true);
     }
   }
 
@@ -81,16 +129,24 @@ void airfield(int i, bool fine) {
     // Aiming point bars (twin wide white rectangles)
     block({a * 9.5f, .012f, 126.f}, {1.8f, .01f, 9.5f}, 0xe4e1dc, M_PLAIN, false);
     block({a * 9.5f, .012f, -126.f}, {1.8f, .01f, 9.5f}, 0xe4e1dc, M_PLAIN, false);
-    // Runway edge lights (11 glowing fixtures per side; 6 point lights per side = 12 total)
+    // Runway edge lights (11 glowing fixtures per side; 4 point lights per side = 8 total to preserve budget for apron high-masts)
     for (int j = -5; j <= 5; j++) {
       vec3 p = o + vec3{a * 24.5f, .18f, j * 34.f};
       unsigned lc = (j == -5 || j == 5) ? 0x58e86a : 0xffda86;
       glowBox({a * 24.5f, .18f, j * 34.f}, {.18f, .18f, .18f}, lc, .95f);
-      if (fine && (j & 1)) extWarmLight(p, 7.5f);
+      if (fine && (j == -5 || j == -2 || j == 2 || j == 5)) extWarmLight(p, 8.5f);
     }
+    // Rubber tire touchdown skid marks & blast-pad yellow chevrons
+    block({a * 5.2f, .011f, 118.f}, {2.4f, .006f, 15.f}, 0x262628, M_ASPHALT, false, .96f);
+    block({a * 5.2f, .011f, -118.f}, {2.4f, .006f, 15.f}, 0x262628, M_ASPHALT, false, .96f);
+    block({a * 11.f, .012f, 175.5f}, {6.f, .008f, .45f}, 0xe6b420, M_PLAIN, false);
+    block({a * 11.f, .012f, -175.5f}, {6.f, .008f, .45f}, 0xe6b420, M_PLAIN, false);
   }
   // Centerline dashes
   for (int j = -9; j <= 9; j++) block({0, .012f, j * 15.f}, {.34f, .01f, 4.5f}, 0xf2f0ea, M_PLAIN, false);
+  // Low-profile ALS threshold green/white light bars flush outside ±175m clear zone
+  for (float endZ : {-178.5f, 178.5f})
+    for (int k = -3; k <= 3; k++) glowBox({k * 5.f, .12f, endZ}, {.35f, .10f, .20f}, endZ > 0 ? 0x4ef068 : 0xff4030, .95f);
 
   if (fine) {
     // Runway designation numbers: "36" at south end (z=+146) and "18" at north end (z=-146)
@@ -122,9 +178,13 @@ void airfield(int i, bool fine) {
       }
     }
 
-    // Yellow taxiway apron centerline & hold-short markings on the apron side
+    // Yellow taxiway apron centerline, blue edge reflectors & hold-short markings on the apron side
     block({side * 38.f, .014f, -92.f}, {.16f, .01f, 54.f}, 0xeeb624, M_PLAIN, false);
     block({side * 38.f, .014f, 76.f}, {.16f, .01f, 68.f}, 0xeeb624, M_PLAIN, false);
+    for (int z = -140; z <= 140; z += 28) {
+      if (z > -44 && z < 16) continue;
+      glowBox({side * 41.2f, .16f, (float)z}, {.12f, .14f, .12f}, 0x2e8eff, .92f);
+    }
     // Lead-in spurs from runway edge to apron taxiway
     for (float tz : {-132.f, -54.f, 22.f, 136.f}) {
       block({side * 31.f, .014f, tz}, {7.2f, .01f, .16f}, 0xeeb624, M_PLAIN, false);
@@ -132,6 +192,10 @@ void airfield(int i, bool fine) {
       block({side * 26.5f, .015f, tz}, {.14f, .01f, 3.2f}, 0xf2c028, M_PLAIN, false);
       block({side * 27.1f, .015f, tz}, {.14f, .01f, 3.2f}, 0xf2c028, M_PLAIN, false);
     }
+    // ILS Localizer antenna array off the north runway shoulder (clear of runway ±21m)
+    const float ilx = -side * 32.5f;
+    block({ilx, .75f, -168.f}, {4.2f, .12f, .25f}, 0xc83024, M_METAL, false, .5f);
+    for (int k = -2; k <= 2; k++) block({ilx + k * 1.7f, .75f, -168.f}, {.10f, .75f, .10f}, 0xeceae2, M_METAL, false, .5f);
   }
 
   // Aircraft stand bays (with yellow painted T-stop lines)
@@ -349,11 +413,18 @@ void airfield(int i, bool fine) {
       // Interior ATC console glow & light
       glowBox({tx, 16.0f, tz}, {2.2f, .45f, 2.2f}, 0xffe29a, .55f);
       extWarmLight(o + vec3{tx, 16.8f, tz}, 12.f);
-      // Rooftop radar dish mast + VHF antennas + twin red obstruction beacons
+      // Rooftop radar dish mast + fiberglass weather radome + green/white airport beacon + VHF antennas
       vec3 rBase = o + vec3{tx, 18.8f, tz};
       m.st = S(0x3a4044, M_METAL, .45f);
       m.cyl(rBase, rBase + vec3{0, 2.2f, 0}, .16f, .12f, 6);
       block({tx, 21.1f, tz}, {.22f, .65f, 1.85f}, 0xd6d8dc, M_METAL, false, .32f, .6f);
+      // Fiberglass radar dome + green/white rotating beacon head
+      m.st = S(0xeceae2, M_PLAIN, .45f);
+      m.ball(o + vec3{tx - side * 2.1f, 19.75f, tz - 1.8f}, {1.05f, .95f, 1.05f}, 10, 6);
+      m.st = S(0x383c40, M_METAL, .48f);
+      m.cyl(o + vec3{tx - side * 2.1f, 18.8f, tz + 2.0f}, o + vec3{tx - side * 2.1f, 21.4f, tz + 2.0f}, .12f, .09f, 6);
+      glowBox({tx - side * 2.1f, 21.6f, tz + 1.82f}, {.24f, .24f, .16f}, 0x4ef07a, .98f);
+      glowBox({tx - side * 2.1f, 21.6f, tz + 2.18f}, {.24f, .24f, .16f}, 0xffffff, .98f);
       for (float dz : {-2.8f, 2.8f}) {
         vec3 aBase = o + vec3{tx + side * 2.2f, 18.8f, tz + dz};
         m.st = S(0x383c40, M_METAL, .45f);
@@ -431,11 +502,17 @@ void airfield(int i, bool fine) {
     block({gx, .68f, gz}, {.72f, .52f, 1.15f}, 0xf0b41c, M_METAL, true, .42f);
     block({gx, .22f, gz}, {.78f, .08f, 1.25f}, 0x26282c, M_METAL, false, .55f);
     prop(PR_CONE, o + vec3{gx - side * 1.3f, 0, gz});
-    // Cargo pallets & wooden crates waiting by the dispatch apron (all solid)
-    const float cx = side * (i ? 51.f : 48.f), cz = i ? -26.f : 24.f;
-    block({cx, .12f, cz}, {1.6f, .12f, 2.2f}, 0x7c5c3a, M_WOOD, true, .88f);
-    block({cx - .4f, .68f, cz - .6f}, {.65f, .45f, .72f}, 0x9c7850, M_WOOD, true, .88f);
-    block({cx + .55f, .58f, cz + .65f}, {.55f, .35f, .65f}, 0x2a527a, M_CLOTH, true, .84f);
+    // Air-cargo roller staging deck, aluminum ULD containers & crates by dispatch apron (solid)
+    const float cx = side * (i ? 51.f : 48.f), cz = i ? -28.f : 22.f;
+    block({cx, .35f, cz}, {1.8f, .35f, 3.4f}, 0x586068, M_METAL, true, .55f);
+    block({cx, .95f, cz - 1.6f}, {1.05f, .65f, 1.05f}, 0xc8ced2, M_METAL, true, .32f, .65f);
+    block({cx, .95f, cz + 1.2f}, {1.05f, .65f, 1.05f}, 0xb8c0c4, M_METAL, true, .34f, .60f);
+    // Open steel GA aircraft tie-down shade carport on the north apron
+    const float shX = side * (i ? 72.f : 62.f), shZ = i ? -136.f : -134.f;
+    block({shX, 4.4f, shZ}, {8.5f, .18f, 14.f}, 0x48545c, M_METAL, true, .52f, .35f);
+    for (float sz : {-12.5f, 0.f, 12.5f}) {
+      block({shX + side * 7.6f, 2.2f, shZ + sz}, {.22f, 2.2f, .22f}, 0x343a40, M_METAL, true, .5f);
+    }
     // Painted service bays for airport ground vehicles
     for (int slot = 0; slot < 2; slot++) {
       vec3 sp = airfieldServiceStand(i, slot) - o;
@@ -443,8 +520,8 @@ void airfield(int i, bool fine) {
     }
   }
 
-  // Windsock & Segmented Circle (solid mast)
-  vec3 pole = o + vec3{side * (i ? 54.f : 48.f), 0, i ? -128.f : -132.f};
+  // Windsock & Segmented Circle on the runway shoulder (clear of -21..21 runway box & freeing north apron for GA carport)
+  vec3 pole = o + vec3{-side * 33.f, 0, -124.f};
   if (fine) {
     solidBox(pole + vec3{-.14f, 0, -.14f}, pole + vec3{.14f, 7.5f, .14f}, SF_METAL);
     for (int s = 0; s < 8; s++) {
@@ -460,9 +537,12 @@ void airfield(int i, bool fine) {
     m.cyl(p, p + vec3{0, -.14f, .55f}, .46f - j * .05f, .41f - j * .05f, 10);
   }
 
-  // ---- 8. Causeway Curb & Skate Plaza (Preserved & Polished) ----
+  // ---- 8. Causeway Curb, Promenade Rails & Skate Plaza (Preserved & Polished) ----
   if (!i) {
-    block({(shore + 42) / 2, .32f, 5.8f}, {(fabsf(shore) - 42) / 2, .32f, .2f}, 0x9b9791, M_STONE, true);
+    for (float cs : {-1.f, 1.f}) {
+      block({(shore + 42) / 2, .32f, cs * 5.8f}, {(fabsf(shore) - 42) / 2, .32f, .2f}, 0x9b9791, M_STONE, true);
+      if (fine) pipeRail(o + vec3{43.f, 1.02f, cs * 5.8f}, o + vec3{shore - 12.f, 1.02f, cs * 5.8f}, .045f, S(0x3a464e, M_METAL, .45f), "Causeway Rail", 4.f);
+    }
     block({(shore + 42) / 2, .014f, 4.9f}, {(fabsf(shore) - 42) / 2, .01f, .1f}, 0xf4cf73, M_PLAIN, false);
   }
   vec3 c = AIR_PARK[i], pad = c - o;

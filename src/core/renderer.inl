@@ -355,7 +355,7 @@ void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
 float westShoreX(float z){ float n=smoothstep(-912.,-1000.,z),s=smoothstep(1064.,1180.,z),u=-912.-z; float cN=clamp(-22.-18.*sin(u*.0075-.4)-10.*sin(u*.017+.9),-52.,0.); float cS=20.*sin((z-1064.)*.0042)+10.*sin((z-1064.)*.011); return -478.+n*cN+s*cS; }
 float shorePin(float a,float b,float p,float z){ return 1.-smoothstep(a-p,a,z)*smoothstep(b+p,b,z); }
-float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,705.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+m*clamp(w,-4.,54.); }
+float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,1020.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+m*clamp(w,-4.,54.); }
 float eastShoreX(float z){ float w=16.+15.*sin(z*.0043-.5)+7.*sin(z*.0108+1.2); return 1908.+clamp(w*(.35+.65*smoothstep(420.,-200.,z)),0.,38.); }
 float queensShoreX(float z){ return 2175.+36.*sin(z*.0038+1.4)+18.*sin(z*.0095-.8)+8.*sin(z*.021); }
 float rooseveltDist(vec2 p){ if(p.y<-1560.||p.y>-95.) return 999.; float hw=smoothstep(-95.,-260.,p.y)*smoothstep(-1560.,-1380.,p.y)*(39.+6.*sin(p.y*.009+.4)); float cx=2046.+10.*sin(p.y*.0041+.5); return max(abs(p.x-cx)-hw,0.); }
@@ -406,7 +406,7 @@ out vec3 vB; out vec3 vK;
 #endif
 float westShoreX(float z){ float n=smoothstep(-912.,-1000.,z),s=smoothstep(1064.,1180.,z),u=-912.-z; float cN=clamp(-22.-18.*sin(u*.0075-.4)-10.*sin(u*.017+.9),-52.,0.); float cS=20.*sin((z-1064.)*.0042)+10.*sin((z-1064.)*.011); return -478.+n*cN+s*cS; }
 float shorePin(float a,float b,float p,float z){ return 1.-smoothstep(a-p,a,z)*smoothstep(b+p,b,z); }
-float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,705.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+m*clamp(w,-4.,54.); }
+float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,1020.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+m*clamp(w,-4.,54.); }
 float eastShoreX(float z){ float w=16.+15.*sin(z*.0043-.5)+7.*sin(z*.0108+1.2); return 1908.+clamp(w*(.35+.65*smoothstep(420.,-200.,z)),0.,38.); }
 float queensShoreX(float z){ return 2175.+36.*sin(z*.0038+1.4)+18.*sin(z*.0095-.8)+8.*sin(z*.021); }
 float rooseveltDist(vec2 p){ if(p.y<-1560.||p.y>-95.) return 999.; float hw=smoothstep(-95.,-260.,p.y)*smoothstep(-1560.,-1380.,p.y)*(39.+6.*sin(p.y*.009+.4)); float cx=2046.+10.*sin(p.y*.0041+.5); return max(abs(p.x-cx)-hw,0.); }

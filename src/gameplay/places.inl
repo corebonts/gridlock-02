@@ -338,6 +338,11 @@ static const vec3 TAPES[] = {
     {-1583, 41, -345},
     {-1215.3f, 0, -396.3f},
     {-1277.4f, 3.6f, 106.2f},
+    // Appended indices 60..63 (preserves existing save.txt bit indices 0..59!)
+    {-2094.f, NJ_Y + 2.0f, -422.f},
+    {-1271.f, NJ_LOW + 2.0f, 734.f},
+    {-1342.f, 26.f, 920.f},
+    {-668.f, 2.0f, -647.f},
 };
 static const int TAPE_N = sizeof TAPES / sizeof *TAPES;
 
@@ -347,7 +352,8 @@ static const struct Plywood {
   vec3 p;
   float yaw;
 } RAMPS[] = {{{-1277, 2, -984}, 0},      {{-1384, 40, -548}, 0}, {{1908, CURB, 380}, 0},  {{-694, CURB, 8}, PI},
-             {{-1738, 40, 441}, PI / 2}, {{606, .9f, -1020}, 0}, {{-1263.6f, 2, 590}, 0}, {{-1182, 2, 694.4f}, PI / 2}};
+             {{-1738, 40, 441}, PI / 2}, {{606, .9f, -1020}, 0}, {{-1263.6f, 2, 590}, 0}, {{-1182, 2, 694.4f}, PI / 2},
+             {{-1156, NJ_LOW, 900}, 0},  {{-2076, NJ_Y + CURB, 300}, 0}};
 
 // Unique jumps: take-off within r of p while heading along yaw; d: metres to fly. wet: coming down in the river counts.
 struct Jump {
@@ -377,6 +383,9 @@ static const Jump JUMPS[] = {
     {"PICNIC TABLE", {-47, 1, .8f}, 3, 0, 4.5f, false},
     {"HEIGHTS FUNBOX", {-1510.5f, 42, 170.5f}, 3, 0, 5, false},
     {"EIGHT CARS, ONE DEX", {-1258, 5, 590}, 8, 0, 19, false},
+    // Appended indices 20..21 (preserves existing save.txt bit indices 0..19!)
+    {"TANKER LAUNCH", {-1150, NJ_LOW + 3, 900}, 9, 0, 14, true},
+    {"AIRPARK OVERPASS", {-2070, NJ_Y + 3, 300}, 9, 0, 16, false},
 };
 static const int JUMP_N = sizeof JUMPS / sizeof *JUMPS;
 

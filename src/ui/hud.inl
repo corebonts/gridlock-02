@@ -57,7 +57,7 @@ static const KeySheet &keySheet(int g) {
        {{"MOVE",
          {{"LS", "Walk / run"},
           {"L3", "Sprint"},
-          {"A", "Jump, climb, vault"},
+          {"A", "Jump, climb, vault, paraglide"},
           {"B", "Crouch, sneak"},
           {"RS", "Look around"},
           {"R3", "Look back"}}},
@@ -158,7 +158,7 @@ static const KeySheet &keySheet(int g) {
        IC_WALK,
        {{"W A S D", "Move"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump"}, {"F", "Take a ride"}, {"G", "Skateboard"}, {"J", "Punch"}, {"M", "Map"}},
        {{"MOVE",
-         {{"W A S D", "Walk"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump, climb, vault"}, {"X", "Crouch, sneak"}, {"MOUSE", "Look around"}, {"V", "Look back"}}},
+         {{"W A S D", "Walk"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump, climb, vault, paraglide"}, {"X", "Crouch, sneak"}, {"MOUSE", "Look around"}, {"V", "Look back"}}},
         {"RIDES, SHOPS", {{"F", "Get in, steal it"}, {"G", "Drop the skateboard"}, {"E", "Buy, answer, go in"}}},
         {"FIGHT",
          {{"J", "Punch, swing, fire"},
@@ -1517,7 +1517,7 @@ struct Hud {
   }
 
   // ---- one frame ----
-  float playT = 0, modeT = 0, sceneA = 0, stripA = 1, promptT = 0, prompts = 0, rideA = 0, stillT = 0;
+  float playT = 0, modeT = 0, sceneA = 0, stripA = 1, promptT = 0, prompts = 0, rideA = 0, glideA = 0, stillT = 0;
   int guideWas = -1;
   long promptOf = -1, hushed = -1;
   std::string rideName;
@@ -1656,6 +1656,20 @@ struct Hud {
         ink.text(FN_BODY, 19, X - w * .5f + 24 + kw, yb - 18.5f, C(0xffffff), m);
         take(X - w * .5f, yb - 36, w, 34);
         yb -= 42 * rideA;
+      }
+      bool canGlide = s.mode == PM_FOOT && player.canDeployGlide() && !over && gTouchOsdAlpha < .25f;
+      glideA = damp(glideA, canGlide ? 1.f : 0.f, 16, dt);
+      if (glideA > .02f) {
+        Ink::Dim d(ink, glideA);
+        const char *m = "Deploy paraglider";
+        const char *gk = gGamepadActive ? "A" : "SPACE";
+        float kw = ink.keyW(gk, 15.5f);
+        float w = ink.width(FN_BODY, 19, m) + kw + 36;
+        ink.plate(X - w * .5f, yb - 36, w, 34, .82f, 8);
+        ink.key(X - w * .5f + 12, yb - 19, gk, 15.5f, fmodf(t, .7f) < .35f ? Ink::CAB : Ink::PAPER);
+        ink.text(FN_BODY, 19, X - w * .5f + 24 + kw, yb - 18.5f, C(0xffffff), m);
+        take(X - w * .5f, yb - 36, w, 34);
+        yb -= 42 * glideA;
       }
       around(k, s);
       combo(k, yb - 4, dt);

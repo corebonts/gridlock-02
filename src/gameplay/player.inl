@@ -732,6 +732,10 @@ struct Player {
           return;
         }
       }
+      if (in.hit[K_OLLIE] && canDeployGlide()) {
+        deployGlide();
+        return;
+      }
     }
     float gait = len(hv);
     walkOn(dt);
@@ -1929,6 +1933,40 @@ struct Player {
   }
 
   // ---- mid-air bailout and paragliding ----
+  bool canDeployGlide() const {
+    if (hero.mode != PM_FOOT || ground || act != A_AIR || hero.dead || hero.busted) return false;
+    if (airT < .20f) return false;
+    float floorY = std::max(W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).y, waterY(hero.p.x, hero.p.z));
+    if (hero.p.y - floorY < 7.0f) return false;
+    if (W.ray(hero.p + vec3{0, 1.6f, 0}, {0, 1, 0}, 3.2f) < 3.2f) return false;
+    return true;
+  }
+  void deployGlide() {
+    if (aiming && len(hv) > 1.2f) hero.yaw = atan2f(hv.z, hv.x);
+    float sp = clampf(len(hv), 8.5f, 16.f);
+    glideSpeed = sp;
+    vy = clampf(vy, -18.f, 2.5f);
+    hv = yawDir(hero.yaw) * sp;
+    hero.v = {hv.x, vy, hv.z};
+    glideT = 0;
+    glideOpen = 0;
+    glidePopped = false;
+    glideBank = 0;
+    glidePitch = 0;
+    ground = false;
+    plat = -1;
+    aiming = false;
+    aimW = 0;
+    slide = {0, 0, 0};
+    visY = 0;
+    mode(PM_GLIDE);
+    act = A_MOVE;
+    actT = 0;
+    clip = nullptr;
+    loc = moved(sized(solveBody(glider()), hero.p, look.scale), hero.p, hero.yaw, {0, 0, 0}, 0);
+    sk = world(loc);
+    snd.play(SX_WHOOSH, .8f, 0, 1.0f);
+  }
   void bailAircraft(int idx) {
     Vehicle &c = cars.v[idx];
     c.driver = DR_NONE;

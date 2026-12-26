@@ -107,7 +107,7 @@ enum PMode {
   PM_SWIM,
   PM_ENTER,
   PM_GLIDE
-};  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers. PM_GLIDE: paragliding after bailing from an aircraft
+};  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers. PM_GLIDE: paragliding after bailing from an aircraft or jumping from height
 struct NpcS {
   vec3 p;
   float yaw = 0, phase = 0, speed = 0, react = 0, cheer = 0, phone = 0, talk = 0, clap = 0, gaze = 0;

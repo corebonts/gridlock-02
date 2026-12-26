@@ -445,7 +445,7 @@ static int auditAirfields(int pw, int ph, float scale) {
       ++failures;
     }
 
-    // Mid-air cutaway -> PM_FOOT in A_AIR.
+    // Mid-air cutaway -> PM_FOOT in A_AIR, then re-deploy paraglider with SPACE (K_OLLIE) after 0.2s freefall.
     hero.mode = PM_GLIDE;
     hero.p = AIRFIELD[0] + vec3{0, 45.f, 0};
     hero.v = {12.f, -2.5f, 0};
@@ -454,9 +454,84 @@ static int auditAirfields(int pw, int ph, float scale) {
     Input cutIn;
     cutIn.hit[K_ENTER] = true;
     player.step(cutIn, DT);
-    if (hero.mode != PM_FOOT || player.act != Player::A_AIR) {
-      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE CUTAWAY FAIL mode=%d act=%d", (int)hero.mode, (int)player.act);
+    if (hero.mode != PM_FOOT || player.act != Player::A_AIR || player.canDeployGlide()) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE CUTAWAY FAIL mode=%d act=%d can=%d", (int)hero.mode, (int)player.act,
+                          (int)player.canDeployGlide());
       ++failures;
+    }
+    for (int tick = 0; tick < 30; ++tick) {
+      Input fallIn;
+      player.step(fallIn, DT);
+    }
+    if (!player.canDeployGlide()) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE REDEPLOY ELIGIBILITY FAIL y=%.1f airT=%.2f", hero.p.y, player.airT);
+      ++failures;
+    }
+    {
+      Input depIn;
+      depIn.hit[K_OLLIE] = true;
+      player.step(depIn, DT);
+      if (hero.mode != PM_GLIDE || !isVecFinite(hero.p) || !isVecFinite(hero.v)) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE REDEPLOY FAIL mode=%d", (int)hero.mode);
+        ++failures;
+      }
+    }
+
+    // Normal street jump must NOT allow paraglider deployment, while high skyscraper-height drop MUST deploy cleanly.
+    player.toFoot(AIRFIELD[0] + vec3{0, 0, 20.f}, 0.f);
+    {
+      Input jmpIn;
+      jmpIn.hit[K_OLLIE] = jmpIn.down[K_OLLIE] = true;
+      player.step(jmpIn, DT);
+      for (int tick = 0; tick < 30; ++tick) {
+        Input airIn;
+        player.step(airIn, DT);
+      }
+      if (player.canDeployGlide()) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "STREET JUMP FALSE GLIDE FAIL y=%.1f", hero.p.y);
+        ++failures;
+      }
+      Input tryIn;
+      tryIn.hit[K_OLLIE] = true;
+      player.step(tryIn, DT);
+      if (hero.mode == PM_GLIDE) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "STREET JUMP DEPLOYED GLIDE FAIL");
+        ++failures;
+      }
+    }
+    // High drop (skyscraper BASE jump) -> deploys paraglider on K_OLLIE and glides to a safe landing.
+    player.toFoot(AIRFIELD[0], 0.f);
+    hero.p = AIRFIELD[0] + vec3{0, 35.f, 0};
+    player.fall();
+    player.hv = {5.5f, 0, 0};
+    for (int tick = 0; tick < 30; ++tick) {
+      Input fallIn;
+      player.step(fallIn, DT);
+    }
+    if (!player.canDeployGlide()) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "SKYSCRAPER BASE JUMP ELIGIBILITY FAIL y=%.1f airT=%.2f", hero.p.y, player.airT);
+      ++failures;
+    }
+    {
+      Input depIn;
+      depIn.hit[K_OLLIE] = true;
+      player.step(depIn, DT);
+      if (hero.mode != PM_GLIDE || player.glideOpen > .1f || player.glideSpeed < 8.f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "SKYSCRAPER BASE JUMP DEPLOY FAIL mode=%d open=%.2f sp=%.1f", (int)hero.mode,
+                            player.glideOpen, player.glideSpeed);
+        ++failures;
+      }
+      hero.hp = 1.f;
+      for (int tick = 0; tick < 3600 && hero.mode == PM_GLIDE; ++tick) {
+        Input gIn;
+        gIn.down[K_OLLIE] = true;
+        player.step(gIn, DT);
+      }
+      if (hero.mode != PM_FOOT || hero.dead || hero.hp < .99f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "SKYSCRAPER BASE JUMP LAND FAIL mode=%d dead=%d hp=%.2f", (int)hero.mode,
+                            (int)hero.dead, hero.hp);
+        ++failures;
+      }
     }
 
     // Wrecked airborne aircraft must fall to ground (never float mid-air).

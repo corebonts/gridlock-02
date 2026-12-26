@@ -20,6 +20,7 @@ struct Tile {
   float d = 0, swap = -9;
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
   bool pinned = false; // held live up to DROP_R_DAMAGED while active destruction/broken rooftop props remain in view
+  LotCollapseMask collapseMask;
   float dist(vec3 p) const {
     // The eastern Jersey cells also build the export yard beyond their terrain grid.
     const float east = kind == TK_JERSEY && a == 3 && z0 < YARD_Z1 && z1 > YARD_Z0 ? YARD_X : x1;
@@ -319,13 +320,13 @@ struct World {
         addTile(TK_JERSEY, i, j, NJ_OLD_EDGE + 175.f * i, NJ_OLD_EDGE + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
     addTile(TK_WATER, 0, 0, MAP_X0 - 1500, MAP_X1 + 1500, MAP_Z0 - 1500, MAP_Z1 + 1500);
   }
-  static void buildNear(const Tile &t, Kit &k) {
+  static void buildNear(const Tile &t, Kit &k, const LotCollapseMask *mask = nullptr) {
     switch (t.kind) {
       case TK_AIRFIELD:
         k.airfield(t.a, true);
         break;
       case TK_BLOCK:
-        k.blockNear(gMap.block[t.a]);
+        k.blockNear(gMap.block[t.a], mask);
         break;
       case TK_SHORE:
         k.shoreNear(t.a);
@@ -352,13 +353,13 @@ struct World {
     k.edges();
     k.settle();
   }
-  static void buildFar(const Tile &t, Kit &k) {
+  static void buildFar(const Tile &t, Kit &k, const LotCollapseMask *mask = nullptr) {
     switch (t.kind) {
       case TK_AIRFIELD:
         k.airfield(t.a, false);
         break;
       case TK_BLOCK:
-        k.blockFar(gMap.block[t.a]);
+        k.blockFar(gMap.block[t.a], mask);
         break;
       case TK_SHORE:
         k.shoreFar(t.a);
@@ -385,9 +386,9 @@ struct World {
     }
   }
   // A finished tile with the solids and edges of its props.
-  Kit *assemble(const Tile &t) const {
+  Kit *assemble(const Tile &t, const LotCollapseMask *mask = nullptr) const {
     Kit *k = new Kit;
-    buildNear(t, *k);
+    buildNear(t, *k, mask);
     for (auto &q : k->props) {
       q.sol0 = (int)k->sol.size();
       q.rail0 = (int)k->rails.size();
@@ -401,8 +402,8 @@ struct World {
     return k;
   }
   // Everything a worker can do for a tile without touching the World.
-  void prepare(Tile &t) const {
-    Kit *k = assemble(t);
+  void prepare(Tile &t, const LotCollapseMask *mask = nullptr) const {
+    Kit *k = assemble(t, mask);
     t.cm = cook(k->mesh, 16);
     t.cg = cook(k->glass, 32);
     k->mesh = Mesh();
@@ -533,6 +534,167 @@ struct World {
       if (t->state == Tile::LIVE) emit.insert(emit.end(), t->emit.begin(), t->emit.end());
   }
 
+  // ---- async collapse & far-skyline rebuilds ----
+  struct RebuildJob {
+    int tileId = -1, blockId = -1, collapseId = -1;
+    LotCollapseMask mask;
+    bool buildNear = true, buildFar = true, buildActor = false;
+    int actorLotIdx = -1, actorStartTier = 0, actorEndTier = -1;
+  };
+  struct RebuildResult {
+    int tileId = -1, blockId = -1, collapseId = -1;
+    LotCollapseMask mask;
+    std::unique_ptr<Kit> kit;
+    Cooked cm, cg, cf;
+    bool hasFar = false, hasActor = false;
+    int actorLotIdx = -1, actorStartTier = 0;
+    std::vector<Cooked> actorChunks;
+    std::vector<vec3> chunkPivots;
+    std::vector<vec2> chunkY;
+    vec3 footCenter{};
+    float height = 0.f, radius = 0.f;
+    uint32_t wallCol = 0;
+    bool isCurtain = false;
+  };
+  std::deque<RebuildJob> rebuildJobs;
+  std::deque<RebuildResult> rebuildDone;
+
+  Tile *findBlockTile(int blockId) {
+    for (auto &t : tile)
+      if (t->kind == TK_BLOCK && t->a == blockId) return t.get();
+    return nullptr;
+  }
+  void enqueueRebuild(const RebuildJob &job) {
+    if (job.tileId < 0 || job.tileId >= (int)tile.size()) return;
+    {
+      std::lock_guard<std::mutex> l(mx);
+      tile[job.tileId]->collapseMask = job.mask;
+      rebuildJobs.push_back(job);
+    }
+    cv.notify_one();
+  }
+  bool popRebuild(RebuildResult &out) {
+    std::lock_guard<std::mutex> l(mx);
+    if (rebuildDone.empty()) return false;
+    out = std::move(rebuildDone.front());
+    rebuildDone.pop_front();
+    return true;
+  }
+  void processRebuildJob(const RebuildJob &job) {
+    RebuildResult res;
+    res.tileId = job.tileId;
+    res.blockId = job.blockId;
+    res.collapseId = job.collapseId;
+    res.mask = job.mask;
+    const Tile &t = *tile[job.tileId];
+    const LotCollapseMask *mp = job.mask.empty() ? nullptr : &job.mask;
+    if (job.buildNear) {
+      res.kit.reset(assemble(t, mp));
+      res.cm = cook(res.kit->mesh, 16);
+      res.cg = cook(res.kit->glass, 32);
+      res.kit->mesh = Mesh();
+      res.kit->glass = Mesh();
+    }
+    if (job.buildFar) {
+      Kit fk;
+      buildFar(t, fk, mp);
+      res.cf = cook(fk.mesh, 128);
+      res.hasFar = true;
+    }
+    if (job.buildActor && job.blockId >= 0 && job.blockId < (int)gMap.block.size()) {
+      std::vector<CollapseChunkBuild> built;
+      if (Kit::buildCollapseLot(gMap.block[job.blockId], job.actorLotIdx, job.actorStartTier, job.actorEndTier, built, res.footCenter, res.height, res.radius,
+                                res.wallCol, res.isCurtain)) {
+        res.hasActor = true;
+        res.actorLotIdx = job.actorLotIdx;
+        res.actorStartTier = job.actorStartTier;
+        for (auto &cb : built) {
+          res.actorChunks.push_back(cook(cb.mesh, 0, false));
+          res.chunkPivots.push_back(cb.pivot);
+          res.chunkY.push_back({cb.y0, cb.y1});
+        }
+      }
+    }
+    std::lock_guard<std::mutex> l(mx);
+    rebuildDone.push_back(std::move(res));
+  }
+  // Atomically swaps a live tile's mesh/solids/props/far in one frame (preserving already-broken props).
+  void applyTileRebuild(RebuildResult &res) {
+    if (res.tileId < 0 || res.tileId >= (int)tile.size()) return;
+    Tile &t = *tile[res.tileId];
+    if (res.hasFar && !res.cf.i.empty()) t.far.commit(res.cf);
+    if (!res.kit || t.state != Tile::LIVE) return;
+    // Preserve props already knocked down on this tile
+    struct BrokenRec {
+      int kind;
+      vec3 p;
+    };
+    std::vector<BrokenRec> wasBroken;
+    for (int i = t.prop0; i < t.prop0 + t.nprop; i++)
+      if (props[i].broken) wasBroken.push_back({props[i].kind, props[i].p});
+    // Unregister old solids and rails
+    for (int i = t.sol0; i < t.sol0 + t.nsol; i++) {
+      Solid &s = sol[i];
+      vec2 r = s.reach();
+      int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
+      for (int b = b0; b <= b1; b++)
+        for (int a = a0; a <= a1; a++) {
+          auto &c = cell[b * GX + a];
+          c.erase(std::remove_if(c.begin(), c.end(), [&](int q) { return q >= t.sol0 && q < t.sol0 + t.nsol; }), c.end());
+        }
+    }
+    for (int i = t.rail0; i < t.rail0 + t.nrail; i++) {
+      eachCell(rails[i], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), i), c.end()); });
+      rails[i] = Rail();
+    }
+    sSol.give(t.sol0, t.nsol);
+    sRail.give(t.rail0, t.nrail);
+    sProp.give(t.prop0, t.nprop);
+    // Commit new kit + meshes in-place
+    Kit &k = *res.kit;
+    t.nsol = (int)k.sol.size();
+    t.sol0 = sSol.take(t.nsol);
+    if (sSol.top > (int)sol.size()) sol.resize(sSol.top);
+    mark.resize(sol.size(), 0);
+    t.nrail = (int)k.rails.size();
+    t.rail0 = sRail.take(t.nrail);
+    if (sRail.top > (int)rails.size()) rails.resize(sRail.top);
+    t.nprop = (int)k.props.size();
+    t.prop0 = sProp.take(t.nprop);
+    if (sProp.top > (int)props.size()) props.resize(sProp.top);
+    for (int i = 0; i < t.nsol; i++) {
+      Solid &s = sol[t.sol0 + i] = k.sol[i];
+      if (s.prop >= 0) s.prop += t.prop0;
+      vec2 r = s.reach();
+      int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
+      for (int b = b0; b <= b1; b++)
+        for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(t.sol0 + i);
+    }
+    for (int i = 0; i < t.nrail; i++) {
+      Rail &r = rails[t.rail0 + i] = k.rails[i];
+      eachCell(r, [&](std::vector<int> &c) {
+        if (c.empty() || c.back() != t.rail0 + i) c.push_back(t.rail0 + i);
+      });
+    }
+    for (int i = 0; i < t.nprop; i++) {
+      Prop &q = props[t.prop0 + i] = k.props[i];
+      q.sol0 += t.sol0;
+      q.rail0 += t.rail0;
+      for (const auto &br : wasBroken) {
+        if (br.kind == q.kind && len(q.p - br.p) < .35f) {
+          breakProp(t.prop0 + i);
+          break;
+        }
+      }
+    }
+    t.emit = k.emit;
+    t.lights = k.lights;
+    t.mesh.commit(res.cm);
+    t.glass.commit(res.cg);
+    relist();
+    version++;
+  }
+
   // ---- workers ----
   bool hold = false;
   std::vector<std::thread> pool;
@@ -543,15 +705,28 @@ struct World {
   int workers = 1;
   void run() {
     for (;;) {
-      Tile *t;
+      Tile *t = nullptr;
+      LotCollapseMask mask;
+      bool hasRebuild = false;
+      RebuildJob rjob;
       {
         std::unique_lock<std::mutex> l(mx);
-        cv.wait(l, [&] { return stop || !jobs.empty(); });
+        cv.wait(l, [&] { return stop || !rebuildJobs.empty() || !jobs.empty(); });
         if (stop) return;
-        t = jobs.front();
-        jobs.pop_front();
+        if (!rebuildJobs.empty()) {
+          rjob = rebuildJobs.front();
+          rebuildJobs.pop_front();
+          hasRebuild = true;
+        } else {
+          t = jobs.front();
+          jobs.pop_front();
+          mask = t->collapseMask;
+        }
       }
-      prepare(*t);
+      if (hasRebuild)
+        processRebuildJob(rjob);
+      else
+        prepare(*t, mask.empty() ? nullptr : &mask);
     }
   }
   void shut() {

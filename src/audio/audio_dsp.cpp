@@ -1672,6 +1672,52 @@ struct Noises : Foley {
         room(w, .2f);
         add(w, .8f);
       } break;  // slats running down on a chain drive, then the bottom bar
+      case SX_CREAK: {  // stressed steel girders groaning and mortar cracking just before structural failure
+        for (int v = 0; v < 2; v++) {
+          Wave w = len(1.15f);
+          Svf f1, f2;
+          f1.set(140.f + v * 28.f, 6.5f);
+          f2.set(340.f + v * 45.f, 5.2f);
+          float ph1 = 0, ph2 = 0;
+          for (size_t i = 0; i < w.size(); i++) {
+            float t = i / SR;
+            float env = smooth(0.f, .14f, t) * expf(-t * 1.4f);
+            float bend = 1.f - .28f * t + .04f * sinf(t * 23.f);
+            ph1 += (98.f + v * 14.f) * bend / SR;
+            ph2 += (232.f + v * 21.f) * bend / SR;
+            float grit = (ph1 - floorf(ph1) - .5f) * .8f + (ph2 - floorf(ph2) - .5f) * .5f + nz() * .18f;
+            w[i] = (f1.bp(grit) * .9f + f2.bp(grit) * .55f) * env;
+          }
+          for (int k = 0; k < 5; k++) burst(w, .10f + k * .18f + r.r(0, .05f), 1100.f + k * 240.f, .7f, 65.f, .42f);
+          drive(w, 1.5f);
+          room(w, .18f);
+          add(w, .92f);
+        }
+      } break;
+      case SX_COLLAPSE: {  // deep concrete sub-rumble, shearing slabs, cascading rubble and glass
+        for (int v = 0; v < 2; v++) {
+          Wave w = len(4.8f);
+          float ph = 0;
+          for (size_t i = 0; i < w.size(); i++) {
+            float t = i / SR;
+            float env = smooth(0.f, .18f, t) * expf(-t * .62f);
+            ph += (34.f + 46.f * expf(-t * 1.8f) + 12.f * sinf(t * 9.f + v)) / SR;
+            w[i] = osc(ph) * env * 1.45f;
+          }
+          roar(w, 0.f, 1800.f, 75.f, 1.6f, .78f, 2.2f, .45f);
+          roar(w, .45f, 1200.f, 68.f, 1.25f, .62f, 1.9f, .65f);
+          roar(w, 1.25f, 880.f, 62.f, .95f, .52f, 1.4f, .85f);
+          for (int k = 0; k < 7; k++) {
+            float at = .15f + k * .42f + v * .08f;
+            burst(w, at, 620.f + (k % 3) * 280.f, .45f, 22.f, 1.15f * expf(-k * .18f), .002f);
+            clatter(w, at + .08f, .32f, .65f + .18f * k, 8);
+          }
+          tinkle(w, .25f, 2.6f, 65, .14f);
+          drive(w, 1.75f);
+          room(w, .28f);
+          add(w, 1.0f);
+        }
+      } break;
     }
     return out;
   }
@@ -4147,7 +4193,7 @@ void Mixer::spawn(int t, float vol, float pan, float pitch, int wait, int var, f
     }
     static const float loudEcho[] = {1.f, .8f, .55f, .30f, .25f};
     if (vol > .3f)
-      punch = std::max(punch, sat(vol * (t == SX_BOOM                      ? 1.3f
+      punch = std::max(punch, sat(vol * (t == SX_BOOM || t == SX_COLLAPSE ? 1.35f
                                          : t == SX_CRASH                   ? .9f
                                          : t == SX_SHOT || t == SX_SMG     ? .55f
                                          : t == SX_THUNDER || t == SX_BAIL ? .5f
@@ -4161,9 +4207,9 @@ void Mixer::spawn(int t, float vol, float pan, float pitch, int wait, int var, f
     b->gr = vol * (pan < 0 ? 1 + .75f * pan : 1);
     b->a = 1 - .95f * sqrtf(sat(dull));
     b->near = near;
-    b->echo = t == SX_BOOM                                                         ? loudEcho[0]
+    b->echo = t == SX_BOOM || t == SX_COLLAPSE                                     ? loudEcho[0]
               : t == SX_SHOT || t == SX_SMG                                        ? loudEcho[1]
-              : t == SX_CRASH || t == SX_BACKFIRE                                  ? loudEcho[2]
+              : t == SX_CRASH || t == SX_BACKFIRE || t == SX_CREAK                 ? loudEcho[2]
               : t == SX_SCREAM || t == SX_WHISTLE || t == SX_GLASS || t == SX_RICO ? loudEcho[3]
                                                                                    : 0;
   };

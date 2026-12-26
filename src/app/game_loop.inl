@@ -275,6 +275,37 @@ struct Game {
     harbor.step();
     cars.step(DT);
     gDestruct.step(DT);
+    if (!gDestruct.crushWaves.empty()) {
+      for (const vec4 &cw : gDestruct.crushWaves) {
+        vec3 cp{cw.x, cw.y, cw.z};
+        float rad = cw.w;
+        float camD = len(flat(cp - hero.p));
+        float sh = smooth(135.f, 18.f, camD) * 1.15f;
+        if (sh > .02f) {
+          player.shake = std::max(player.shake, sh);
+          sk8.shake = std::max(sk8.shake, sh);
+        }
+        blasts.blastProps(cp, rad + 6.5f, 1.85f, DR_PLAYER);
+        for (auto &c : cars.v) {
+          if (!c.on || c.wrecked) continue;
+          float d = len(flat(c.p - cp));
+          if (d > rad + 5.5f || c.p.y > cp.y + 18.f) continue;
+          float k = 1.f - d / (rad + 5.5f);
+          c.mode = VM_SIM;
+          c.lane = -1;
+          c.v += vec3{0, -4.5f * k, 0};
+          if (c.s().cls == VC_CAR) {
+            float full = 0;
+            dent(c, -1, {0, c.s().half.y * 1.6f, 0}, {0, -1, 0}, .38f * (.4f + .6f * k), full);
+            shed(c, 16.f * (.4f + .6f * k), {0, 2.f, 0});
+          }
+          c.health = std::max(0.f, c.health - (1.25f * k + .35f));
+          if (c.health <= 0.f) c.fireT = std::max(c.fireT, 6.2f);
+        }
+        if (mode == PLAY) police.crime(1.5f, 4, cp, true);
+      }
+      gDestruct.crushWaves.clear();
+    }
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));

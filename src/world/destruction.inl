@@ -18,6 +18,8 @@ struct DestructionMgr {
   static constexpr int MAX_VENTS = 18;
   static constexpr int MAX_DELUGES = 6;
   static constexpr int MOUND_VARIANTS = 3;
+  static constexpr int MAX_LOTS = 32;
+  static constexpr int MAX_ACTORS = 3;
   static constexpr float EVICT_DIST = 420.f;
   static constexpr float EVICT_AGE = 45.f;
 
@@ -85,12 +87,63 @@ struct DestructionMgr {
     float touchedAt = 0.f;
   };
 
+  struct LotTrack {
+    bool on = false;
+    int blockId = -1, lotIdx = -1, tileId = -1;
+    float hp = 0.f, maxHp = 200.f;
+    float topHp = 0.f, maxTopHp = 180.f;
+    bool hasUpperTier = false;
+    bool topCollapsed = false;
+    bool collapsed = false;
+    bool telegraphing = false;
+    int pendingCollapseId = -1;
+    int pendingStartTier = 0;
+    float telegraphT = 0.f;
+    vec3 impactDir{1, 0, 0};
+    vec3 footCenter{};
+    float height = 0.f, radius = 10.f;
+    uint32_t wallCol = 0;
+    float touchedAt = 0.f;
+  };
+
+  struct CollapseChunk {
+    GpuMesh mesh;
+    vec3 pivot0{}, pos{}, vel{}, angVel{};
+    quat q{};
+    float y0 = 0.f, y1 = 0.f;
+    float delay = 0.f, sink = 0.f;
+    bool hitBottom = false, on = false;
+  };
+
+  struct CollapseActor {
+    bool on = false;
+    int blockId = -1, lotIdx = -1, startTier = 0;
+    vec3 footCenter{}, tiltAxis{0, 0, 1}, tint{.72f, .66f, .58f};
+    float height = 20.f, radius = 10.f, t = 0.f, maxT = 4.2f, dustAcc = 0.f;
+    bool tipMode = false, crushFired = false, isCurtain = false;
+    int nChunks = 0;
+    CollapseChunk ch[4];
+    void freeMeshes() {
+      for (int i = 0; i < 4; i++) {
+        ch[i].mesh.free();
+        ch[i].on = false;
+      }
+      nChunks = 0;
+      on = false;
+    }
+  };
+
   BlastZone blasts[MAX_BLASTS]{};
   RubbleBit rubble[RUBBLE_N]{};
   RubbleMound mounds[MAX_MOUNDS]{};
   SmolderVent vents[MAX_VENTS]{};
   WaterDeluge deluges[MAX_DELUGES]{};
+  LotTrack lots[MAX_LOTS]{};
+  CollapseActor actors[MAX_ACTORS]{};
+  std::vector<World::RebuildResult> readyRebuilds;
+  std::vector<vec4> crushWaves;  // xyz = center, w = radius (drained by game_loop for car crush, props, shake, police)
   std::vector<PinnedTile> pinnedTiles;
+  int nextCollapseId = 1;
 
   GpuMesh rubbleMesh[RB_COUNT];
   GpuMesh moundMesh[MOUND_VARIANTS];
@@ -251,8 +304,15 @@ struct DestructionMgr {
     }
     for (auto &v : vents) v = SmolderVent();
     for (auto &d : deluges) d = WaterDeluge();
+    for (auto &l : lots) l = LotTrack();
+    for (auto &a : actors) a.freeMeshes();
+    readyRebuilds.clear();
+    crushWaves.clear();
     pinnedTiles.clear();
-    for (auto &t : W.tile) t->pinned = false;
+    for (auto &t : W.tile) {
+      t->pinned = false;
+      t->collapseMask = LotCollapseMask();
+    }
     R.nBlasts = 0;
     lastEvict = 0.f;
   }
@@ -595,6 +655,237 @@ struct DestructionMgr {
     fx.burst(at + away * .4f, away * 2.f + vec3{0, 1.5f, 0}, 14, 2.2f, tint * .85f, .45f, .45f, Fx::VAPOUR, .15f, 1.5f);
   }
 
+  // ---- Tier 3: Structural integrity & procedural building collapse ----------
+
+  LotCollapseMask maskForBlock(int blockId) const {
+    LotCollapseMask m;
+    m.blockId = blockId;
+    for (const auto &lt : lots) {
+      if (!lt.on || lt.blockId != blockId || lt.lotIdx < 0 || lt.lotIdx >= 32) continue;
+      if (lt.collapsed || (lt.telegraphing && lt.pendingStartTier == 0)) m.collapsedBits |= (1u << lt.lotIdx);
+      else if (lt.topCollapsed || (lt.telegraphing && lt.pendingStartTier > 0)) m.topBrokenBits |= (1u << lt.lotIdx);
+    }
+    return m;
+  }
+
+  void damageLot(int solidId, vec3 hitAt, vec3 hitDir, float dmg, bool fromJet, bool instantCollapse = false) {
+    if (solidId < 0 || solidId >= (int)W.sol.size()) return;
+    const Solid &s = W.sol[solidId];
+    if (s.blockId < 0 || s.lotIdx < 0 || s.lotIdx >= 32) return;
+    Tile *tile = W.findBlockTile(s.blockId);
+    if (!tile) return;
+
+    // Find or allocate LotTrack for (blockId, lotIdx)
+    int idx = -1;
+    for (int i = 0; i < MAX_LOTS; i++) {
+      if (lots[i].on && lots[i].blockId == s.blockId && lots[i].lotIdx == s.lotIdx) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0) {
+      for (int i = 0; i < MAX_LOTS; i++) {
+        if (!lots[i].on) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx < 0) {
+        float oldest = 1e9f;
+        for (int i = 0; i < MAX_LOTS; i++) {
+          if (!lots[i].collapsed && !lots[i].telegraphing && lots[i].touchedAt < oldest) {
+            oldest = lots[i].touchedAt;
+            idx = i;
+          }
+        }
+      }
+      if (idx < 0) return;
+      LotTrack &lt = lots[idx] = LotTrack();
+      lt.on = true;
+      lt.blockId = s.blockId;
+      lt.lotIdx = s.lotIdx;
+      lt.tileId = tile->id;
+      lt.wallCol = s.wallCol;
+      // Measure full lot height across all tiers on this tile
+      float maxY = s.yb;
+      bool upper = (s.tierIdx > 0);
+      for (int k = tile->sol0; k < tile->sol0 + tile->nsol; k++) {
+        const Solid &o = W.sol[k];
+        if (o.blockId == s.blockId && o.lotIdx == s.lotIdx) {
+          maxY = std::max(maxY, o.yb);
+          if (o.tierIdx > 0) upper = true;
+        }
+      }
+      lt.height = maxY;
+      lt.radius = std::max(5.f, len(s.reach()));
+      lt.footCenter = {s.cx, CURB, s.cz};
+      lt.hasUpperTier = upper;
+      lt.maxHp = maxY <= 18.f ? 135.f : maxY <= 42.f ? 235.f : 350.f;
+      lt.hp = lt.maxHp;
+      lt.maxTopHp = 195.f;
+      lt.topHp = lt.maxTopHp;
+    }
+
+    LotTrack &lt = lots[idx];
+    if (lt.collapsed || lt.telegraphing) return;
+    lt.touchedAt = gTime;
+    vec3 flatDir = flat(hitDir);
+    if (len(flatDir) > .05f) lt.impactDir = norm(flatDir);
+
+    const bool hitUpper = lt.hasUpperTier && !lt.topCollapsed && s.tierIdx > 0 && !instantCollapse;
+    bool trigger = false;
+    int startTier = 0;
+    if (hitUpper) {
+      lt.topHp = std::max(0.f, lt.topHp - dmg);
+      lt.hp = std::max(lt.maxHp * .25f, lt.hp - dmg * .45f);
+      if (lt.topHp <= 0.f) {
+        trigger = true;
+        startTier = 1;
+      }
+    } else {
+      lt.hp = std::max(0.f, lt.hp - dmg);
+      if (lt.hp <= 0.f) {
+        trigger = true;
+        startTier = 0;
+      }
+    }
+
+    if (!trigger) {
+      // Structural stress telegraph once weakened below 50% HP
+      if (lt.hp < lt.maxHp * .50f || (hitUpper && lt.topHp < lt.maxTopHp * .55f)) {
+        sfxAt(SX_CREAK, hitAt, .85f, r.r(.90f, 1.08f));
+        vec3 tint = wallTintOf(lt.wallCol);
+        for (int i = 0; i < 6; i++) {
+          vec3 p = lt.footCenter + vec3{r.r(-lt.radius, lt.radius) * .6f, r.r(2.f, std::min(14.f, lt.height * .6f)), r.r(-lt.radius, lt.radius) * .6f};
+          fx.smoke(p, {r.r(-1, 1), r.r(-.5f, 1.2f), r.r(-1, 1)}, r.r(1.5f, 3.0f), .45f, 1.8f);
+          if (i < 3) addRubble(RB_BRICK, p, {r.r(-2, 2), r.r(-1, 1), r.r(-2, 2)}, r.dir() * 6.f, tint, .7f);
+        }
+      }
+      return;
+    }
+
+    // Trigger Phase 1: Structural failure telegraph + immediate async worker rebuild!
+    lt.telegraphing = true;
+    lt.pendingStartTier = startTier;
+    lt.pendingCollapseId = nextCollapseId++;
+    lt.telegraphT = (instantCollapse || fromJet) ? .32f : .55f;
+    tile->pinned = true;
+    pinNear(lt.footCenter);
+
+    sfxAt(SX_CREAK, hitAt, 1.15f, r.r(.85f, 1.0f));
+    gEvents.push(EV_EXPLODE, lt.footCenter + vec3{0, 4.f, 0}, 1.8f, -1, 0);
+
+    // Base mortar dust burst during telegraph
+    for (int i = 0; i < 12; i++) {
+      float a = TAU * i / 12.f;
+      vec3 sp = lt.footCenter + vec3{cosf(a) * lt.radius * .72f, startTier > 0 ? lt.height * .45f : 1.5f, sinf(a) * lt.radius * .72f};
+      fx.smoke(sp, {cosf(a) * 3.5f, r.r(.5f, 2.5f), sinf(a) * 3.5f}, r.r(2.4f, 4.6f), .42f, r.r(1.8f, 3.2f));
+    }
+
+    World::RebuildJob job;
+    job.tileId = tile->id;
+    job.blockId = lt.blockId;
+    job.collapseId = lt.pendingCollapseId;
+    job.mask = maskForBlock(lt.blockId);
+    job.buildNear = (tile->state == Tile::LIVE);
+    job.buildFar = true;
+    job.buildActor = true;
+    job.actorLotIdx = lt.lotIdx;
+    job.actorStartTier = startTier;
+    job.actorEndTier = (startTier == 0 && lt.topCollapsed) ? 1 : -1;
+    W.enqueueRebuild(job);
+  }
+
+  void launchActor(LotTrack &lt, World::RebuildResult &res) {
+    const int cap = R.lite ? 1 : MAX_ACTORS;
+    int pick = -1;
+    float oldest = -1.f;
+    for (int i = 0; i < cap; i++) {
+      if (!actors[i].on) {
+        pick = i;
+        break;
+      }
+      if (actors[i].t > oldest) {
+        oldest = actors[i].t;
+        pick = i;
+      }
+    }
+    if (pick < 0) return;
+    CollapseActor &ac = actors[pick];
+    ac.freeMeshes();
+    ac.on = true;
+    ac.blockId = lt.blockId;
+    ac.lotIdx = lt.lotIdx;
+    ac.startTier = res.actorStartTier;
+    ac.footCenter = res.footCenter;
+    ac.height = res.height;
+    ac.radius = res.radius;
+    ac.tint = wallTintOf(res.wallCol);
+    ac.isCurtain = res.isCurtain;
+    ac.t = 0.f;
+    ac.maxT = clampf(2.9f + res.height * .038f, 3.2f, 5.2f);
+    ac.dustAcc = 0.f;
+    ac.crushFired = false;
+    vec3 tiltDir = len(flat(lt.impactDir)) > .1f ? norm(flat(lt.impactDir)) : vec3{1, 0, 0};
+    ac.tiltAxis = norm(cross(vec3{0, 1, 0}, tiltDir));
+    ac.tipMode = (res.actorStartTier > 0) || (res.height > res.radius * 2.15f && res.height < 42.f);
+    ac.nChunks = std::min(4, (int)res.actorChunks.size());
+    for (int i = 0; i < ac.nChunks; i++) {
+      CollapseChunk &c = ac.ch[i];
+      c.mesh.commit(res.actorChunks[i]);
+      c.pivot0 = c.pos = res.chunkPivots[i];
+      c.y0 = res.chunkY[i].x;
+      c.y1 = res.chunkY[i].y;
+      c.vel = tiltDir * (ac.tipMode ? (1.2f + i * 1.4f) : (.4f + i * .35f));
+      c.q = quat();
+      float tiltRate = ac.tipMode ? (.16f + i * .10f) : (.05f + i * .035f) * ((i & 1) ? 1.f : -.7f);
+      c.angVel = ac.tiltAxis * tiltRate + vec3{0, r.r(-.06f, .06f), 0};
+      c.delay = i * (ac.tipMode ? .10f : .18f);
+      c.sink = 0.f;
+      c.hitBottom = false;
+      c.on = true;
+    }
+
+    // Big acoustic concrete collapse roar + blast smoke + sky-visible smolder column
+    sfxAt(SX_COLLAPSE, ac.footCenter + vec3{0, ac.height * .3f, 0}, 1.2f, clampf(1.08f - ac.height * .004f, .76f, 1.06f));
+    gEvents.push(EV_EXPLODE, ac.footCenter + vec3{0, 3.f, 0}, 2.4f, -1, 0);
+    addSmolder(ac.footCenter + vec3{0, 3.2f, 0}, {0, 1, 0}, clampf(1.25f + ac.radius * .04f, 1.3f, 2.2f), 58.f, true);
+    if (ac.height > 28.f) {
+      addSmolder(ac.footCenter + vec3{ac.radius * .35f, 4.5f, -ac.radius * .25f}, {0, 1, 0}, 1.5f, 48.f, false);
+    }
+    crushWaves.push_back({ac.footCenter.x, ac.footCenter.y, ac.footCenter.z, ac.radius});
+  }
+
+  void pollRebuilds() {
+    World::RebuildResult res;
+    while (W.popRebuild(res)) {
+      if (res.collapseId < 0) {
+        W.applyTileRebuild(res);
+      } else {
+        readyRebuilds.push_back(std::move(res));
+      }
+    }
+    // Check if any telegraphing lot has both finished its telegraph AND received its cooked worker result
+    for (auto &lt : lots) {
+      if (!lt.on || !lt.telegraphing || lt.telegraphT > 0.f) continue;
+      for (size_t i = 0; i < readyRebuilds.size(); i++) {
+        if (readyRebuilds[i].collapseId != lt.pendingCollapseId) continue;
+        World::RebuildResult ready = std::move(readyRebuilds[i]);
+        readyRebuilds.erase(readyRebuilds.begin() + (long)i);
+        lt.telegraphing = false;
+        if (lt.pendingStartTier == 0)
+          lt.collapsed = true;
+        else
+          lt.topCollapsed = true;
+        lt.touchedAt = gTime;
+        // Atomic same-frame swap: replace tile with ruined stump + start falling CollapseActor!
+        W.applyTileRebuild(ready);
+        if (ready.hasActor) launchActor(lt, ready);
+        break;
+      }
+    }
+  }
+
   // Dedicated high-impact strike handler for RPGs, Viper jet rockets, and plane crashes.
   void onRocketHit(vec3 at, vec3 normal, int hitSol, float power, bool fromJet) {
     const bool hitSolidValid = hitSol >= 0 && hitSol < (int)W.sol.size();
@@ -611,6 +902,13 @@ struct DestructionMgr {
     // Extra dramatic high-altitude skyscraper strike visuals (reads crisply from Viper cockpit!)
     const bool highWall = at.y > 6.0f && isBuilding;
     vec3 outN = len(normal) > .1f ? norm(normal) : vec3{0, 1, 0};
+
+    // Apply structural building damage (Tier 3 real-time procedural collapse!)
+    if (hitSolidValid && W.sol[hitSol].blockId >= 0) {
+      const bool jetCrash = pwr >= 2.0f;
+      const float structDmg = jetCrash ? 460.f : (fromJet ? 130.f : 110.f);
+      damageLot(hitSol, at, -outN, structDmg, fromJet, jetCrash);
+    }
 
     // Glass blowout shower
     if (isBuilding || at.y > 4.0f) {
@@ -668,6 +966,7 @@ struct DestructionMgr {
     uint32_t nearCol = 0;
     bool nearBuilding = false;
     bool nearCurtain = false;
+    int nearSol = hitSol;
     vec3 wallOut = dirHint;
 
     if (hitSol >= 0 && hitSol < (int)W.sol.size() && (W.sol[hitSol].bldFlags & 1)) {
@@ -677,12 +976,13 @@ struct DestructionMgr {
     } else {
       // Check if blast occurred adjacent to any building facade
       const float probeR = 6.5f * pwr;
-      W.near(at.x, at.z, probeR, [&](int, const Solid &s) {
+      W.near(at.x, at.z, probeR, [&](int si, const Solid &s) {
         if (!(s.bldFlags & 1)) return false;
         if (at.y > s.yb + probeR || at.y < s.y0 - probeR) return false;
         vec2 push{};
         if (s.push(at.x, at.z, probeR, push)) {
           nearBuilding = true;
+          nearSol = si;
           nearCol = s.wallCol;
           nearCurtain = (s.bldFlags & 2) != 0;
           if (len(push) > 1e-3f) wallOut = norm(vec3{push.x, .35f, push.y});
@@ -697,6 +997,9 @@ struct DestructionMgr {
     vec3 tint = wallTintOf(nearCol);
 
     if (nearBuilding) {
+      if (nearSol >= 0 && nearSol < (int)W.sol.size() && W.sol[nearSol].blockId >= 0) {
+        damageLot(nearSol, at, -wallOut, 68.f * pwr * pwr, false, false);
+      }
       fx.shards(at + vec3{0, 1.5f, 0}, wallOut * 5.5f + vec3{0, 2.f, 0}, (int)(22 * pwr));
       sfxAt(SX_GLASS, at, clampf(.65f * pwr, .5f, 1.1f), r.r(.85f, 1.08f));
       int nDeb = R.lite ? 6 : clampInt((int)(9 * pwr), 6, 18);
@@ -717,6 +1020,87 @@ struct DestructionMgr {
   // ---- Per-tick simulation --------------------------------------------------
 
   void step(float dt) {
+    // 0. Advance structural collapse telegraphs & poll async worker results
+    for (auto &lt : lots) {
+      if (lt.on && lt.telegraphing && lt.telegraphT > 0.f) lt.telegraphT = std::max(0.f, lt.telegraphT - dt);
+    }
+    pollRebuilds();
+
+    // 0b. Animate active collapsing buildings (pancake / shear tip-over + horizontal pyroclastic dust surge!)
+    for (auto &ac : actors) {
+      if (!ac.on) continue;
+      ac.t += dt;
+      bool anyLive = false;
+      const float baseFloor = ac.footCenter.y + 1.8f;
+      for (int i = 0; i < ac.nChunks; i++) {
+        CollapseChunk &c = ac.ch[i];
+        if (!c.on) continue;
+        if (ac.t < c.delay) {
+          anyLive = true;
+          continue;
+        }
+        const float grav = ac.tipMode ? 7.6f : (8.6f + i * .8f);
+        c.vel.y -= grav * dt;
+        c.pos += c.vel * dt;
+        float lw = len(c.angVel);
+        if (lw > 1e-4f) c.q = qnorm(qmul(qaxis(c.angVel / lw, lw * dt), c.q));
+        if (ac.tipMode) c.angVel *= 1.f + .28f * dt;
+        const float chunkHalfH = (c.y1 - c.y0) * .5f;
+        const float bottomY = c.pos.y - chunkHalfH;
+        if (bottomY <= baseFloor) {
+          if (!c.hitBottom) {
+            c.hitBottom = true;
+            // Massive ground-hugging pyroclastic dust wave rolling outward along the streets!
+            const int nRing = R.lite ? 10 : 22;
+            const vec3 dustCol = ac.tint * .72f + vec3{.22f, .21f, .19f};
+            for (int k = 0; k < nRing; k++) {
+              float a = TAU * k / nRing + r.r(-.15f, .15f);
+              vec3 dir{cosf(a), 0, sinf(a)};
+              vec3 sp = ac.footCenter + dir * (ac.radius * r.r(.45f, .95f)) + vec3{0, r.r(.6f, 3.2f), 0};
+              vec3 sv = dir * r.r(8.f, 18.f) + vec3{0, r.r(.8f, 3.5f), 0};
+              fx.add(sp, sv, r.r(3.2f, 6.2f), r.r(2.4f, 4.2f), r.r(6.5f, 10.5f), dustCol, r.r(.58f, .82f), Fx::VAPOUR, -.28f, .85f);
+            }
+            // Shower of tumbling masonry, stone slabs & shattered glass frames!
+            const int nDeb = R.lite ? 6 : 14;
+            for (int k = 0; k < nDeb; k++) {
+              float a = r.r(0, TAU);
+              vec3 dir{cosf(a), r.r(.2f, .85f), sinf(a)};
+              int rk = ac.isCurtain ? (k & 1 ? RB_GLASS_FRAME : RB_CONCRETE)
+                                    : (k % 4 == 0 ? RB_STONE : k % 4 == 1 ? RB_CONCRETE : k % 4 == 2 ? RB_GLASS_FRAME : RB_BRICK);
+              addRubble(rk, ac.footCenter + vec3{cosf(a) * ac.radius * .75f, r.r(1.5f, 5.f), sinf(a) * ac.radius * .75f},
+                        norm(dir) * r.r(6.f, 17.f), r.dir() * r.r(3.f, 11.f), (rk == RB_BRICK || rk == RB_STONE) ? ac.tint : vec3{1, 1, 1},
+                        r.r(.9f, 1.55f));
+            }
+            fx.shards(ac.footCenter + vec3{0, 3.f, 0}, {0, 6.f, 0}, R.lite ? 24 : 52);
+            if (!ac.crushFired) {
+              ac.crushFired = true;
+              crushWaves.push_back({ac.footCenter.x, ac.footCenter.y, ac.footCenter.z, ac.radius + 3.f});
+            }
+          }
+          c.sink += dt * 1.45f;
+          c.vel.y = std::max(c.vel.y, -4.5f);
+          if (c.sink >= 1.f) {
+            c.on = false;
+            continue;
+          }
+        }
+        anyLive = true;
+      }
+      // Continuous vertical dust & smoke curtains streaming off the descending tiers
+      const float dustRate = (R.lite ? 14.f : 34.f) * smooth(ac.maxT, ac.maxT - 1.2f, ac.t);
+      ac.dustAcc += dustRate * dt;
+      while (ac.dustAcc >= 1.f) {
+        ac.dustAcc -= 1.f;
+        float a = r.r(0, TAU);
+        float y = ac.footCenter.y + r.r(1.f, std::max(4.f, ac.height * (1.f - sat(ac.t / ac.maxT) * .75f)));
+        vec3 sp = ac.footCenter + vec3{cosf(a) * ac.radius * r.r(.4f, .9f), y - ac.footCenter.y, sinf(a) * ac.radius * r.r(.4f, .9f)};
+        vec3 sv = {cosf(a) * r.r(2.f, 7.5f), r.r(1.5f, 5.8f), sinf(a) * r.r(2.f, 7.5f)};
+        vec3 dc = lerp(ac.tint * .65f + vec3{.2f, .19f, .17f}, vec3{.22f, .21f, .20f}, r.r(0.f, .55f));
+        fx.add(sp, sv, r.r(2.8f, 5.8f), r.r(2.2f, 4.0f), r.r(5.8f, 9.5f), dc, r.r(.45f, .72f), Fx::VAPOUR, -.35f, .72f);
+      }
+      if (!anyLive || ac.t >= ac.maxT) ac.freeMeshes();
+    }
+
     // 1. Decay blast ember heat slowly so freshly struck skyscrapers glow dramatically
     for (auto &b : blasts) {
       if (!b.on) continue;
@@ -838,11 +1222,42 @@ struct DestructionMgr {
         if (m.dynSol >= 0) hideMoundSolid(m.dynSol);
       }
     }
-    // Unpin tiles whose damage has been silently evicted out of sight
+    // Silently evict collapsed procedural lots once >420m away, behind camera, and >=45s old -> restore far & near offscreen!
+    std::vector<int> restoredBlocks;
+    for (auto &lt : lots) {
+      if (!lt.on || lt.telegraphing) continue;
+      if (!isOutOfSightForEvict(lt.footCenter, lt.touchedAt, camPos, camFwd)) continue;
+      bool wasCollapsed = lt.collapsed || lt.topCollapsed;
+      int bid = lt.blockId;
+      lt = LotTrack();
+      if (wasCollapsed && std::find(restoredBlocks.begin(), restoredBlocks.end(), bid) == restoredBlocks.end()) {
+        restoredBlocks.push_back(bid);
+      }
+    }
+    for (int bid : restoredBlocks) {
+      Tile *tile = W.findBlockTile(bid);
+      if (!tile) continue;
+      LotCollapseMask m = maskForBlock(bid);
+      World::RebuildJob job;
+      job.tileId = tile->id;
+      job.blockId = bid;
+      job.collapseId = -1;
+      job.mask = m;
+      job.buildNear = (tile->state == Tile::LIVE);
+      job.buildFar = true;
+      job.buildActor = false;
+      W.enqueueRebuild(job);
+    }
+
+    // Unpin tiles whose damage has been silently evicted out of sight (keep pinned while any collapsed lot remains in block)
     pinnedTiles.erase(std::remove_if(pinnedTiles.begin(), pinnedTiles.end(),
                                      [&](const PinnedTile &pt) {
                                        if (!isOutOfSightForEvict(pt.p, pt.touchedAt, camPos, camFwd)) return false;
-                                       if (pt.tileId >= 0 && pt.tileId < (int)W.tile.size()) W.tile[pt.tileId]->pinned = false;
+                                       if (pt.tileId >= 0 && pt.tileId < (int)W.tile.size()) {
+                                         Tile *t = W.tile[pt.tileId].get();
+                                         if (t->kind == TK_BLOCK && !maskForBlock(t->a).empty()) return false;
+                                         t->pinned = false;
+                                       }
                                        return true;
                                      }),
                       pinnedTiles.end());
@@ -850,6 +1265,17 @@ struct DestructionMgr {
 
   void draw(const View &v) {
     vec3 fwd = norm(v.at - v.eye);
+    // Draw active collapsing building chunks (with exact facade UVs + blast damage shader!)
+    for (const auto &ac : actors) {
+      if (!ac.on) continue;
+      for (int i = 0; i < ac.nChunks; i++) {
+        const CollapseChunk &c = ac.ch[i];
+        if (!c.on || !c.mesh.n) continue;
+        float sc = 1.f - c.sink * .35f;
+        mat4 X = mTrans(c.pos - vec3{0, c.sink * 2.5f, 0}) * mQuat(c.q) * scaleMat(sc);
+        R.inst(&c.mesh, X);
+      }
+    }
     const int cap = R.lite ? RUBBLE_LITE_N : RUBBLE_N;
     for (int i = 0; i < cap; i++) {
       const RubbleBit &o = rubble[i];

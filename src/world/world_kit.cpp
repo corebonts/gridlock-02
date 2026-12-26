@@ -72,13 +72,13 @@ void Kit::paintExt() {
   k->paintExtLandmarks();
 }
 
-void Kit::blockNear(const Block &b) {
+void Kit::blockNear(const Block &b, const LotCollapseMask *mask) {
   gridlock_kit_impl::KitCall k(*this);
-  k->blockNear(b);
+  k->blockNear(b, mask);
 }
-void Kit::blockFar(const Block &b) {
+void Kit::blockFar(const Block &b, const LotCollapseMask *mask) {
   gridlock_kit_impl::KitCall k(*this);
-  k->blockFar(b);
+  k->blockFar(b, mask);
 }
 void Kit::shoreNear(int a) {
   gridlock_kit_impl::KitCall k(*this);
@@ -165,6 +165,10 @@ void Kit::kerbSpots(const Block &b, std::vector<Spot> &out) { gridlock_kit_impl:
 void Kit::extraSpots(std::vector<Spot> &out) { gridlock_kit_impl::Kit::extraSpots(out); }
 void Kit::signalHeads(int node, std::vector<SignalHead> &out) { gridlock_kit_impl::Kit::signalHeads(node, out); }
 void Kit::westLive(MB &b, vec3 eye) { gridlock_kit_impl::Kit::westLive(b, eye); }
+bool Kit::buildCollapseLot(const Block &b, int lotIdx, int startTier, int endTier, std::vector<CollapseChunkBuild> &outChunks, vec3 &outFootCenter,
+                           float &outHeight, float &outRadius, uint32_t &outWallCol, bool &outIsCurtain) {
+  return gridlock_kit_impl::Kit::buildCollapseLot(b, lotIdx, startTier, endTier, outChunks, outFootCenter, outHeight, outRadius, outWallCol, outIsCurtain);
+}
 
 const std::vector<Kit::East::Way> &Kit::East::ways() { return gridlock_kit_impl::Kit::East::ways(); }
 void Kit::airfield(int i, bool fine) {

@@ -97,6 +97,8 @@ enum Sfx {
   SX_CHATTER,
   SX_SHUTTER,
   SX_PHONE,
+  SX_CREAK,
+  SX_COLLAPSE,
   SX_N
 };
 

@@ -1258,8 +1258,8 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   }
   renderShot("02_street_blast.ppm", {avX(A6) - 4.f, 3.6f, wallGround.z + 15.f}, wallGround + vec3{0, 2.6f, 1.f}, 15.8f);
 
-  // 3. Fighter jet (Viper) diagonal rocket strafe across the tall skyscraper + rooftop prop blast
-  const vec3 jetPos{avX(A6) - 2.f, wallHigh.y + 10.f, wallHigh.z + 28.f};
+  // 3. Fighter jet (Viper) sustained skyscraper rocket barrage -> triggers Tier 3 Real-Time Building Collapse!
+  const vec3 jetPos{avX(A6) - 2.f, wallHigh.y + 12.f, wallHigh.z + 28.f};
   int jetId = cars.spawn(VK_VIPER, jetPos, -0.78f, VM_SIM);
   if (jetId >= 0) {
     Vehicle &jet = cars.v[jetId];
@@ -1267,8 +1267,13 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     jet.q = qmul(qaxis({0, 1, 0}, 0.78f), qmul(qaxis({0, 0, 1}, -0.10f), qaxis({1, 0, 0}, 0.42f)));
     cars.write(game.cur);
   }
-  for (int k = 0; k < 3; k++) {
-    vec3 hitP = wallHigh + vec3{0, (k - 1) * 9.5f, (k - 1) * 7.5f};
+  const int targetBlock = W.sol[solHigh].blockId;
+  const int targetLot = W.sol[solHigh].lotIdx;
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Targeting collapsible building block=%d lot=%d tier=%d",
+                      targetBlock, targetLot, (int)W.sol[solHigh].tierIdx);
+  // 4-rocket Viper salvo into the skyscraper facade to collapse it!
+  for (int k = 0; k < 4; k++) {
+    vec3 hitP = wallHigh + vec3{0, (k - 1.5f) * 6.5f, (k - 1.5f) * 4.5f};
     gDestruct.onRocketHit(hitP, {-1, 0, 0}, solHigh, 1.65f, true);
     fx.explode(hitP + vec3{-0.8f, 0, 0}, 1.55f);
   }
@@ -1285,28 +1290,48 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     }
     if (burstTowers >= 2) break;
   }
-  for (int i = 0; i < 85; i++) {
+  // Wait for telegraph (0.32s) + worker rebuild + 1.3s into live CollapseActor fall!
+  bool sawActiveActor = false;
+  for (int i = 0; i < 210; i++) {
     gTime += DT;
     blasts.step(DT);
     gDestruct.step(DT);
     fx.step(game.cur, DT);
+    for (const auto &ac : gDestruct.actors)
+      if (ac.on) sawActiveActor = true;
+    if (i == 45) std::this_thread::sleep_for(std::chrono::milliseconds(25));  // ensure async worker finished
   }
-  // Clear camera down 6th Ave canyon behind the banking Viper jet
-  renderShot("03_jet_closeup.ppm", {avX(A6) - 6.f, wallHigh.y + 18.f, wallHigh.z + 58.f}, wallHigh + vec3{0, 2.f, 0}, 16.4f);
+  // Capture dramatic mid-collapse shot behind the banking Viper jet!
+  renderShot("03_jet_collapse_mid.ppm", {avX(A6) - 6.f, wallHigh.y + 18.f, wallHigh.z + 64.f}, wallHigh + vec3{0, -4.f, 0}, 16.4f);
 
-  // 4. Advance 2.5s more (post-fireball aftermath!) and view down 6th Ave canyon from 235m away at golden dusk
-  for (int i = 0; i < 300; i++) {
+  // 4. Also bring down the ground-level building (solGround) completely so we verify full Ruined Stump + open street-level gap!
+  int baseSol = -1;
+  float baseD = W.ray({avX(A6), 4.f, wallHigh.z}, {1, 0, 0}, 60.f, true, &baseSol);
+  if (baseSol >= 0 && baseD < 60.f) {
+    vec3 bp{avX(A6) + baseD, 4.f, wallHigh.z};
+    for (int k = 0; k < 3; k++) gDestruct.onRocketHit(bp + vec3{0, k * 2.f, 0}, {-1, 0, 0}, baseSol, 1.8f, true);
+  }
+  for (int i = 0; i < 660; i++) {
     gTime += DT;
     blasts.step(DT);
     gDestruct.step(DT);
     fx.step(game.cur, DT);
+    if (i == 45) std::this_thread::sleep_for(std::chrono::milliseconds(25));
   }
-  const vec3 farEye{avX(A6) - 6.f, wallHigh.y + 28.f, wallHigh.z + 235.f};
-  W.stream(farEye, {0, 0, 0}, true);
-  renderShot("04_jet_dusk_far.ppm", farEye, wallHigh + vec3{0, 6.f, 0}, 18.8f);
+  if (jetId >= 0) {
+    cars.remove(jetId);
+    jetId = -1;
+    cars.write(game.cur);
+  }
+  renderShot("04_stump_aftermath.ppm", {avX(A6) - 8.f, 15.f, wallHigh.z + 36.f}, {wallHigh.x + 12.f, 4.5f, wallHigh.z}, 16.4f);
 
-  // Assert active damage persisted at 235m + finite physics
-  int activeBlasts = 0, activeRubble = 0, activeMounds = 0, activeVents = 0, pinnedCount = 0;
+  // Verify the collapsed building's upper airspace is now OPEN (ray through wallHigh passes past old wall!)
+  int postHitSol = -1;
+  float postAirRay = W.ray({avX(A6), wallHigh.y, wallHigh.z}, {1, 0, 0}, bestH + 8.f, true, &postHitSol);
+  const bool airspaceOpened = (postAirRay > bestH + 2.f);
+
+  // Assert active damage persisted + finite physics
+  int activeBlasts = 0, activeRubble = 0, activeMounds = 0, activeVents = 0, collapsedLots = 0, pinnedCount = 0;
   for (auto &b : gDestruct.blasts) if (b.on) activeBlasts++;
   for (auto &o : gDestruct.rubble) {
     if (o.on) {
@@ -1319,29 +1344,34 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   }
   for (auto &m : gDestruct.mounds) if (m.on) activeMounds++;
   for (auto &v : gDestruct.vents) if (v.on) activeVents++;
+  for (auto &lt : gDestruct.lots) if (lt.on && (lt.collapsed || lt.topCollapsed)) collapsedLots++;
   for (auto &t : W.tile) if (t->pinned) pinnedCount++;
   __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
-                      "Mid-rampage state at 235m: blasts=%d rubble=%d mounds=%d vents=%d waterTowersBurst=%d pinnedTiles=%d",
+                      "Post-collapse state: sawActor=%d collapsedLots=%d airspaceOpened=%d (ray=%.1f vs %.1f) blasts=%d rubble=%d mounds=%d vents=%d waterTowersBurst=%d pinnedTiles=%d",
+                      (int)sawActiveActor, collapsedLots, (int)airspaceOpened, postAirRay, bestH,
                       activeBlasts, activeRubble, activeMounds, activeVents, burstTowers, pinnedCount);
-  if (activeBlasts == 0 || activeRubble == 0 || activeMounds == 0 || activeVents == 0 || pinnedCount == 0) {
-    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: expected non-zero destruction state while within 420m");
+  if (!sawActiveActor || collapsedLots == 0 || !airspaceOpened || activeBlasts == 0 || activeVents == 0 || pinnedCount == 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: expected active Tier 3 collapse + open airspace + pinned tiles");
     rc = 1;
   }
 
-  // 5. Verify seamless offscreen eviction: move 520m away facing strictly away + advance 50s
+  // 5. Verify seamless offscreen eviction & skyline restore: move 520m away facing strictly away + advance 52s
   gTime += 52.f;
   const vec3 awayCam = wallHigh + vec3{-520.f, 30.f, 0.f};
   gDestruct.updateOffscreen(awayCam, {-1, 0, 0});
+  std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  gDestruct.pollRebuilds();
   gDestruct.syncRenderer();
-  int postBlasts = 0, postMounds = 0, postPinned = 0;
+  int postBlasts = 0, postMounds = 0, postLots = 0, postPinned = 0;
   for (auto &b : gDestruct.blasts) if (b.on) postBlasts++;
   for (auto &m : gDestruct.mounds) if (m.on) postMounds++;
+  for (auto &lt : gDestruct.lots) if (lt.on) postLots++;
   for (auto &t : W.tile) if (t->pinned) postPinned++;
   __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
-                      "Post offscreen reset (>420m behind cam, +52s): blasts=%d mounds=%d pinnedTiles=%d R.nBlasts=%d",
-                      postBlasts, postMounds, postPinned, R.nBlasts);
-  if (postBlasts != 0 || postMounds != 0 || postPinned != 0 || R.nBlasts != 0) {
-    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: offscreen reset did not cleanly evict all destruction state");
+                      "Post offscreen reset (>420m behind cam, +52s): blasts=%d mounds=%d lots=%d pinnedTiles=%d R.nBlasts=%d",
+                      postBlasts, postMounds, postLots, postPinned, R.nBlasts);
+  if (postBlasts != 0 || postMounds != 0 || postLots != 0 || postPinned != 0 || R.nBlasts != 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: offscreen reset did not cleanly evict all destruction & collapse state");
     rc = 1;
   }
   if (jetId >= 0) cars.remove(jetId);

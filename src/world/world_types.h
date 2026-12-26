@@ -17,6 +17,9 @@ struct Solid {
   uint32_t wallCol = 0;  // packed 0xRRGGBB building wall color when > 0
   float wallG = 0.f;     // ground-floor storefront height (world Y) when > 0
   uint8_t bldFlags = 0;  // bit 0: building facade solid, bit 1: glass curtain-wall tower
+  int16_t blockId = -1;  // gMap.block index for collapsible BK_CITY lots (-1 = non-collapsible / landmark)
+  int16_t lotIdx = -1;   // index into Kit::plan(block)
+  int8_t tierIdx = -1;   // setback tier index within Lot
   vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
                // edge in (x, z). prop: index into World::prop, or -1
   float edge(float u, float v,
@@ -441,4 +444,18 @@ struct KitWay {
   float w;
   bool road;
   std::vector<vec2> p;
+};
+
+// Thread-safe per-block collapse mask passed from World/DestructionMgr into Kit builders.
+struct LotCollapseMask {
+  int blockId = -1;
+  uint32_t collapsedBits = 0;  // bit i => lot i fully collapsed into a ruined stump
+  uint32_t topBrokenBits = 0;  // bit i => upper setback tier(s) of lot i sheared off
+  bool empty() const { return collapsedBits == 0 && topBrokenBits == 0; }
+};
+
+struct CollapseChunkBuild {
+  Mesh mesh;
+  vec3 pivot{0, 0, 0};
+  float y0 = 0.f, y1 = 0.f;
 };

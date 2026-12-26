@@ -187,7 +187,10 @@ struct Ears {
   static float reach(int s) {
     switch (s) {
       case SX_BOOM:
-        return 65;
+      case SX_COLLAPSE:
+        return 90;
+      case SX_CREAK:
+        return 42;
       case SX_SHOT:
         return 38;
       case SX_SMG:
@@ -326,6 +329,12 @@ struct Ears {
         go(SX_DEBRIS, vol * .5f, pn - .2f, .8f * slow, .55f, -1);
         go(SX_DEBRIS, vol * .35f, pn + .25f, 1.05f * slow, 1.1f, -1);
         go(SX_GLASS, vol * .4f, pn, .9f * slow, .05f, -1);
+        return;
+      case SX_COLLAPSE:
+        go(sfx, vol, pn, lp, 0, -1);
+        go(SX_GLASS, vol * .55f, pn - .25f, .85f * slow, .10f, -1);
+        go(SX_DEBRIS, vol * .65f, pn + .25f, .78f * slow, .65f, -1);
+        go(SX_DEBRIS, vol * .50f, pn - .15f, .92f * slow, 1.55f, -1);
         return;
       default:
         go(sfx, vol, pn, lp, 0, var);

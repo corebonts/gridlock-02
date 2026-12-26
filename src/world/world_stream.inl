@@ -975,7 +975,8 @@ enum EvType {
   EV_AIR,
   EV_CASH,
   EV_COP_HIT,
-  EV_COLLAPSE
+  EV_COLLAPSE,
+  EV_HELI_HIT
 };
 struct Event {
   int type;

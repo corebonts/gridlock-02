@@ -177,6 +177,7 @@ struct Options {
   bool headless = false;
   bool smokeTest = false;
   bool verifyAllExt = false;
+  bool checkReplay = false;
   bool testDestruction = false;
   bool dumpAtlasStats = false;
   bool profileInit = false;
@@ -221,6 +222,8 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       opt.noAudio = true;
     } else if (strcmp(a, "--verify-all-ext") == 0) {
       opt.verifyAllExt = true;
+    } else if (strcmp(a, "--check-replay") == 0) {
+      opt.checkReplay = true;
       opt.headless = true;
       opt.noAudio = true;
     } else if (strcmp(a, "--test-destruction") == 0) {
@@ -1035,8 +1038,12 @@ struct LinuxInput {
       }
     } else if (inReplay) {
       if (gOn(GP_A) || gOn(GP_B) || gOn(GP_START)) nextDown[K_PAUSE] = true;
-      if (gOn(GP_X) || gOn(GP_Y) || gOn(GP_DLEFT)) nextDown[K_REPLAY] = true;
+      if (gOn(GP_X) || gOn(GP_DLEFT)) nextDown[K_REPLAY] = true;
       if (gOn(GP_R1) || gOn(GP_DDOWN)) nextDown[K_CAM] = true;
+      if (gOn(GP_L1)) nextDown[K_LEFT] = true;
+      if (gOn(GP_DRIGHT)) nextDown[K_RIGHT] = true;
+      if (gOn(GP_Y)) nextDown[K_RESET] = true;
+      if (lt > 0.35f) nextDown[K_MANUAL] = true;
     } else {
       if (gOn(GP_START)) nextDown[K_PAUSE] = true;
       if (gOn(GP_SELECT)) nextDown[K_METHOD] = true;
@@ -1770,7 +1777,12 @@ static int runHeadless(const Options &opt) {
     if (auditDestruction(dir, pw, ph, baseScale) != 0) rc = 1;
   }
 
-  const bool didInspect = opt.verifyAllExt || opt.testDestruction || opt.dumpAtlasStats || !opt.inspectLandmark.empty() || !opt.inspectVehicle.empty() ||
+  if (opt.checkReplay) {
+    if (auditReplay(pw, ph, baseScale) != 0) rc = 1;
+    if (drainGlErrors("check-replay") != 0) rc = 1;
+  }
+
+  const bool didInspect = opt.verifyAllExt || opt.checkReplay || opt.testDestruction || opt.dumpAtlasStats || !opt.inspectLandmark.empty() || !opt.inspectVehicle.empty() ||
                           !opt.inspectVignette.empty() || opt.hasInspectPoint;
 
   if (opt.smokeTest) {

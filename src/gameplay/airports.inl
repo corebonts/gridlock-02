@@ -2,6 +2,8 @@ struct AirTraffic {
   struct Rocket {
     vec3 p, d;
     int owner = -1, ticks = 0;
+    long launchTick = -1;
+    vec3 launchPos{}, launchDir{};
   };
   Rocket rounds[12]{};
   int launched = 0;
@@ -39,7 +41,8 @@ struct AirTraffic {
     }
   }
 
-  void impact(vec3 p, vec3 normal, int hitSol, bool fromJet) {
+  void impact(vec3 p, vec3 normal, int hitSol, bool fromJet, long launchTick = -1, vec3 launchPos = {}, vec3 approach = {}, int owner = -1,
+              bool hitHeli = false) {
     float wy = waterY(p.x, p.z);
     if (p.y <= wy + .05f && wy > terrainY(p.x, p.z) - .05f) {
       fx.splash({p.x, wy, p.z}, 2.2f);
@@ -47,13 +50,15 @@ struct AirTraffic {
       return;
     }
     p.y = std::max(p.y, terrainY(p.x, p.z) + .15f);
+    const bool hitBuilding = hitSol >= 0 && hitSol < (int)W.sol.size() && ((W.sol[hitSol].bldFlags & 1) != 0);
+    moments.noteStrike(launchTick, launchPos, p, approach, owner, fromJet, hitBuilding, hitHeli);
     const float power = fromJet ? 1.6f : 1.4f;
     gDestruct.onRocketHit(p, normal, hitSol, power, fromJet);
     blasts.detonate(p, power, -1, DR_PLAYER, false);
   }
 
   void launch(vec3 p, vec3 d, int owner) {
-    rounds[launched++ % 12] = {p, d, owner, 240};
+    rounds[launched++ % 12] = {p, d, owner, 240, recd.count > 0 ? recd.count - 1 : 0, p, d};
     fx.flash(p, d);
     noiseAt(SX_SHOT, p, 1, .65f);
   }
@@ -126,7 +131,7 @@ struct AirTraffic {
         r.p = p0 + r.d * d;
         if (hitHeli) police.heli.hp = 0;
         if (hitGround || d < step) {
-          impact(r.p, hitGround ? vec3{0, 1, 0} : -r.d, hitGround ? -1 : hitSol, r.owner >= 0);
+          impact(r.p, hitGround ? vec3{0, 1, 0} : -r.d, hitGround ? -1 : hitSol, r.owner >= 0, r.launchTick, r.launchPos, r.d, r.owner, hitHeli);
           r.ticks = 0;
         } else if (r.ticks % 2 == 0) {
           fx.smoke(r.p, {0, .3f, 0}, .49f, .2f, .72f);

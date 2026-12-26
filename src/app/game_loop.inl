@@ -368,23 +368,60 @@ struct Game {
     mixedPaused = paused;
   }
   float wantRep = 0;
-  void startReplay() {
+  std::vector<Moment> clips;
+  int clipIdx = 0;
+  void streamClipFocus(const Moment &m) {
+    W.projectileFocus.clear();
+    vec3 primary = recd.head(m.trick ? m.rec.t0 : m.beat[0].t).pos;
+    vec3 target = primary;
+    bool hasTarget = false;
+    if (!m.trick) {
+      for (const auto &bt : m.beat) {
+        if (bt.kind == BT_BOOM || bt.kind == BT_COLLAPSE) {
+          W.projectileFocus.push_back(bt.p);
+          if (!hasTarget) {
+            target = bt.p;
+            hasTarget = true;
+          }
+        }
+      }
+    }
+    W.stream(primary, {0, 0, 0}, true);  // the place may have been left behind
+    if (hasTarget && len(flat(target - primary)) > 40.f) W.stream(target, {0, 0, 0}, true);
+    W.projectileFocus.clear();
+  }
+  void startReplay(int clipDelta = 0, bool sameCut = false) {
     if (mode != REPLAY && hero.mode == PM_BOARD && sk8.st != SK_GROUND && sk8.st != SK_BAIL) return;
     if (mode != REPLAY) {
-      const Moment *b = moments.best();
-      again = b && b->id == clip.id;
-      clip = b ? *b : moments.ride();
-    } else
+      clips = moments.recent();
+      if (clips.empty()) return;
+      clipIdx = moments.bestIndex(clips);
+      again = clips[clipIdx].id == clip.id;
+      clip = clips[clipIdx];
+    } else if (clipDelta != 0 && clips.size() > 1) {
+      clipIdx = (clipIdx + clipDelta + (int)clips.size()) % (int)clips.size();
+      clip = clips[clipIdx];
+      again = false;
+      sameCut = false;
+    } else if (!sameCut) {
       again = true;
+    }
     if (clip.beat.empty() && !clip.trick) return;
-    variant = again ? variant + 1 : (int)replay.started + 1;
+    if (sameCut && mode == REPLAY && replay.restart()) {
+      snd.play(SX_TAPE, .7f);
+      return;
+    }
+    if (!sameCut) variant = (mode == REPLAY && clipDelta == 0) || again ? variant + 1 : 0;
     W.hold = true;
-    W.stream(recd.head(clip.trick ? clip.rec.t0 : clip.beat[0].t).pos, {0, 0, 0}, true);  // the place may have been left behind
-    if (!replay.start(clip, variant)) {
+    streamClipFocus(clip);
+    if (!replay.start(clip, variant, sameCut)) {
       if (mode == REPLAY) endReplay();
       W.hold = false;
       return;
     }
+    replay.clipIdx = clipIdx;
+    replay.clipCount = std::max(1, (int)clips.size());
+    replay.manualSlow = false;
     if (mode != REPLAY) {
       liveTime = gTime;
       hour0 = gEnv.hour;
@@ -446,8 +483,14 @@ struct Game {
         endReplay();
         in.down[K_OLLIE] = false;
         memset(in.hit, 0, sizeof in.hit);
-      } else if (cam_ || rep)
-        startReplay();
+      } else if (pressed(K_LEFT) && clips.size() > 1)
+        startReplay(-1, false);
+      else if (pressed(K_RIGHT) && clips.size() > 1)
+        startReplay(+1, false);
+      else if (pressed(K_RESET))
+        startReplay(0, true);
+      else if (cam_ || rep)
+        startReplay(0, false);
     } else if (pause && mode == PLAY) {
       mode = PAUSE;
       front.openPause();
@@ -473,7 +516,9 @@ struct Game {
     menu(dt);
     if (mode == REPLAY) {
       float sdt = 0;
-      if (!replay.step(dt, sdt))
+      replay.manualSlow = in.down[K_MANUAL];
+      const float rdt = replay.manualSlow ? dt * .35f : dt;
+      if (!replay.step(rdt, sdt))
         endReplay();
       else {
         shown = replay.snap;
@@ -483,9 +528,13 @@ struct Game {
         gEnv.rain = x.rain;
         gEnv.wet = x.wet;
         gEnv.fog = x.fog;
-        W.stream(shown.pos, {0, 0, 0});
-        fx.step(shown, sdt);
         v = replay.view();
+        W.projectileFocus.clear();
+        W.projectileFocus.push_back(v.eye);
+        W.projectileFocus.push_back(v.at);
+        W.stream(v.at, {0, 0, 0});
+        W.projectileFocus.clear();
+        fx.step(shown, sdt);
       }
     }
     if (mode != REPLAY) {
@@ -586,10 +635,11 @@ struct Game {
     R.insts.clear();
     R.lights.clear();
     const vec3 camFwd = norm(v.at - v.eye);
+    const bool rp = mode == REPLAY && replay.on;
     gDestruct.updateOffscreen(v.eye, camFwd);
-    gDestruct.syncRenderer();
+    gDestruct.syncRenderer(rp, shown.t);
     W.draw(v.eye, camFwd);
-    gDestruct.draw(v);
+    gDestruct.draw(v, rp, shown.t);
     lanternLights(v.eye);
     static Mesh m;
     m.clear();

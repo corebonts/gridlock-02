@@ -4140,6 +4140,7 @@ void Police::fly(float dt) {
     c.down = true;
     c.t = 0;
     fx.explode(c.p + vec3{0, 1.5f, 0}, .6f);
+    gEvents.push(EV_HELI_HIT, c.p + vec3{0, 1.5f, 0}, 2.f, -1, DR_PLAYER);
     gDash.talk("AIR 4", "We're hit! Going down, going down!");
     gDash.say("HELICOPTER DOWN", "The city would like a word about the bill.", 0xffb52e, 3);
     return;

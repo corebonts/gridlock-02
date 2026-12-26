@@ -157,13 +157,18 @@ static Recorder recd;
 static vec3 rightOf(vec3 d) { return {-d.z, 0, d.x}; }
 
 // ---- something worth seeing again ----
-enum BeatKind { BT_LEAP, BT_HIT, BT_MISS, BT_SLIDE, BT_BOOM, BT_THROWN, BT_FALL, BT_SPLASH, BT_RIDE };
+enum BeatKind { BT_LEAP, BT_HIT, BT_MISS, BT_SLIDE, BT_BOOM, BT_THROWN, BT_FALL, BT_SPLASH, BT_RIDE, BT_COLLAPSE };
 struct Beat {
   int kind;
   long a, t, b;
   float mag = 0;
   vec3 p;
   int veh = -1, with = -1;
+  long launchT = -1;
+  vec3 approach{0, 0, 0};
+  float radius = 4.3f;
+  int hits = 1;
+  bool fromAir = false;
 };  // a..b: recorded ticks it lasts, t: the instant that matters; p: where; veh: the vehicle it is about, -1 the player with whatever he rides; with: the other
     // vehicle
 struct Moment {
@@ -227,13 +232,17 @@ static Body bodyAt(const Star &w, long i) {
   if (id >= 0 && recd.veh(i, id).kind >= 0) {
     const VehS &o = recd.veh(i, id), &p = recd.veh(i - 4, id), &n = recd.veh(i + 4, id);
     const VehSpec &q = VEH[o.kind];
-    bool car = q.cls == VC_CAR;
-    float h = car ? q.cy : .80f;
+    const bool car = q.cls == VC_CAR, air = q.cls == VC_AIRCRAFT, boat = q.cls == VC_BOAT;
+    float h = (car || air || boat) ? q.cy : .80f;
     vec3 v;
     if (p.gen == o.gen && n.gen == o.gen && p.kind >= 0 && n.kind >= 0) v = (n.p - p.p) * 15.f;
     vec3 m = o.p + qrot(o.q, {0, h, 0});
     m.y = std::max(m.y, waterY(m.x, m.z) + .35f);
-    return {m, v, car ? .75f + q.half.x * .62f : q.cls == VC_MOTO ? 1.4f : 1.2f, h, id};
+    float k = air ? .75f + std::max(q.half.x, q.half.z) * .62f
+                  : (car || boat) ? .75f + q.half.x * .62f
+                  : q.cls == VC_MOTO ? 1.4f
+                                     : 1.2f;
+    return {m, v, k, h, id};
   }
   if (w.veh >= 0) return {w.at, {0, 0, 0}, 2.2f, .8f, -1};
   bool rides = s.mode == PM_BOARD && !(s.flags & SNF_BAIL);
@@ -243,39 +252,53 @@ static Body bodyAt(const Star &w, long i) {
 // Somebody's recorded path, smoothed: middle of the body, direction of travel, ground below and size.
 struct Motion {
   Star who;
-  Curve body, dir, floor, size, calm;
+  Curve body, dir, dir3, floor, size, calm;
   double a = 0, b = 0;  // calm: the path as a helicopter would fly it
+  bool air = false;
   void build(double a_, double b_, const Star &w) {
     who = w;
     a = a_;
     b = b_;
-    body.t0 = dir.t0 = floor.t0 = size.t0 = a;
+    air = false;
+    body.t0 = dir.t0 = dir3.t0 = floor.t0 = size.t0 = a;
     body.v.clear();
     dir.v.clear();
+    dir3.v.clear();
     floor.v.clear();
     size.v.clear();
-    vec3 l = w.veh == -2 ? norm(flat(w.dir)) : yawDir(recd.head((long)a).heading), d = l;
+    vec3 l = w.veh == -2 ? norm(flat(w.dir)) : yawDir(recd.head((long)a).heading), d = l, d3 = l;
     float big = 1;
     bool found = false;
     for (double t = a; t <= b + Curve::STEP; t += Curve::STEP) {
-      Body p = bodyAt(w, (long)std::min(t, b));
+      long ti = (long)std::min(t, b);
+      Body p = bodyAt(w, ti);
+      if (p.veh >= 0) {
+        const VehS &vo = recd.veh(ti, p.veh);
+        if (vo.kind >= 0 && VEH[vo.kind].cls == VC_AIRCRAFT) air = true;
+      }
       vec3 f = flat(p.v);
       body.v.push_back(p.c);
       if (len(f) > .8f)
         d = f;
       else
         d = norm(d) * .05f;
+      if (len(p.v) > 1.2f)
+        d3 = p.v;
+      else
+        d3 = norm(d3) * .05f;
       if (!found && len(f) > .8f) {
         found = true;
         l = norm(f);
       }
       dir.v.push_back(d);
+      dir3.v.push_back(d3);
       floor.v.push_back({0, W.ground(p.c.x, p.c.z, p.c.y).y, 0});
       size.v.push_back({p.k, p.rest, 0});
       big = std::max(big, p.k);
     }
     body.soften(big > 1.1f ? 1 : 2, big > 1.1f ? 1 : 2);
     dir.soften(6, 2);
+    dir3.soften(4, 2);
     floor.soften(3, 2);
     size.soften(3, 1);
     calm = body;
@@ -284,8 +307,17 @@ struct Motion {
       if (len(q) > .02f) l = norm(q);
       q = l;
     }
+    vec3 l3 = l;
+    for (auto &q : dir3.v) {
+      if (len(q) > .02f) l3 = norm(q);
+      q = l3;
+    }
   }
   vec3 dirAt(double t) const { return norm(dir.at(t)); }
+  vec3 dir3At(double t) const {
+    vec3 v = dir3.at(t);
+    return len(v) > .02f ? norm(v) : dirAt(t);
+  }
   float k(double t) const { return size.at(t).x; }
 };
 
@@ -326,7 +358,8 @@ struct Replay {
   size_t cur = 0;
   double t = 0;
   float shotT = 0, total = 0, jolt = 9, joltK = 1, back = 9;
-  int variant = 0, shown = -1;
+  int variant = 0, shown = -1, clipIdx = 0, clipCount = 1;
+  bool manualSlow = false;
   Snap snap;
   vec3 eye, at;
   float seed = 0;
@@ -359,8 +392,31 @@ struct Replay {
     vec3 h = q.half;
     float z = s.side;
     bool car = q.cls == VC_CAR;
+    bool air = q.cls == VC_AIRCRAFT;
     const auto &f = carArt.info[o.kind];
-    if (s.type == SH_CABIN) {
+    if (air) {
+      vec3 st = q.seat;
+      if (s.type == SH_CABIN) {
+        if (s.v == 0)
+          e = {st.x - .22f, st.y + .62f, .16f}, a = {h.x + 28.f, st.y + .05f, 0};
+        else if (s.v == 1)
+          e = {st.x - .75f, st.y + .95f, z * .45f}, a = {h.x + 24.f, st.y - .35f, 0};
+        else
+          e = {st.x + .45f, st.y + .58f, z * .28f}, a = {-h.x * .35f, st.y + .35f, z * h.z * .35f};
+      } else if (s.type == SH_NOSE) {
+        if (s.v == 0)
+          e = {-.45f, 1.15f, z * (h.z * .88f)}, a = {h.x + 24.f, 1.0f, z * .9f};
+        else
+          e = {h.x * .72f, 1.25f, z * 1.45f}, a = {-.6f, 1.45f, z * h.z * .55f};
+      } else {
+        if (s.v == 0)
+          e = {-h.x * .82f, q.cy + 2.15f, z * .35f}, a = {h.x + 14.f, q.cy, 0};
+        else if (s.v == 1)
+          e = {h.x * .15f, .28f, z * 1.65f}, a = {h.x + 24.f, -2.2f, 0};
+        else
+          e = {-h.x * .40f, 1.35f, z * (h.z + .85f)}, a = {h.x * .9f, q.cy, 0};
+      }
+    } else if (s.type == SH_CABIN) {
       vec3 st = q.seat;
       if (s.v == 0)
         e = {st.x + .98f, st.y + .46f, .16f}, a = {st.x - .3f, st.y + .56f, st.z * .9f};
@@ -412,20 +468,32 @@ struct Replay {
     bool car = k > 1.6f;
     vec3 p = mo.body.at(q), d = s.type == SH_ORBIT ? s.dir : mo.dirAt(q), r = rightOf(d) * s.side, g{p.x, 0, p.z};
     float fl = mo.floor.at(q).y, air = std::max(0.f, p.y - fl - mo.size.at(q).y);
+    const bool fly = mo.air && air > 4.f;
+    const bool place = mo.who.veh == -2;
+    vec3 d3 = fly ? mo.dir3At(q) : d;
     switch (s.type) {
       case SH_FOLLOW:
+        if (fly) return p - d3 * ((lerp(2.7f, 2.2f, u) + s.w * .45f) * k) + r * (lerp(.55f, .95f, s.w) * k) + vec3{0, (.28f + s.w * .25f) * k, 0};
         return g - d * ((lerp(2.3f, 1.85f, u) + s.w * .5f) * k) + r * (lerp(.45f, .8f, s.w) * k) +
                vec3{0, fl + (car ? .62f : .38f) + air * .6f + (s.w > 1.5f ? 1.3f * k : 0), 0};
       case SH_LEAD:
+        if (fly) return p + d3 * (lerp(3.4f, 2.4f, u) * k) + r * (lerp(.85f, 1.35f, s.w) * k) + vec3{0, lerp(.18f, -.22f, s.w) * k, 0};
         return g + d * (lerp(2.6f, 2.f, u) * k) + r * (lerp(.75f, 1.3f, s.w) * k) + vec3{0, fl + (car ? .50f : .34f) + air * .55f, 0};
       case SH_DOLLY:
+        if (fly) return p + r * (lerp(2.7f, 3.6f, s.w) * k) + d3 * (lerp(s.a0, s.a1, u) * k) + vec3{0, .20f * k, 0};
         return g + r * (lerp(2.5f, 3.3f, s.w) * k * (car ? .82f : 1)) + d * (lerp(s.a0, s.a1, u) * k) + vec3{0, fl + (car ? .62f : .48f) + air * .6f, 0};
       case SH_ORBIT: {
-        float a = lerp(s.a0, s.a1, u), R = lerp(2.95f, 2.5f, u) * k * (car ? .80f : 1);
+        float a = lerp(s.a0, s.a1, u);
+        if (fly) return p + (d * cosf(a) + r * sinf(a)) * (lerp(3.1f, 2.6f, u) * k) + vec3{0, lerp(.25f, .55f, u) * k, 0};
+        if (place && (air > 6.f || k > 5.5f)) {
+          float R = std::max(12.f, lerp(2.8f, 2.4f, u) * k);
+          return g + (d * cosf(a) + r * sinf(a)) * R + vec3{0, std::max(fl + 1.8f, p.y + lerp(-1.5f, 2.5f, u)), 0};
+        }
+        float R = lerp(2.95f, 2.5f, u) * k * (car ? .80f : 1);
         return g + (d * cosf(a) + r * sinf(a)) * R + vec3{0, std::max(fl + .32f, p.y - lerp(.75f, .05f, u) + (car ? s.w * 1.1f : 0)), 0};
       }
       case SH_CRANE:
-        return s.fix + s.dir * (u * 1.1f * k) + vec3{0, lerp(0, 2.5f, smooth(-.1f, 1.1f, u)) * std::min(k, 1.9f), 0};
+        return s.fix + s.dir * (u * 1.1f * k) + vec3{0, lerp(0, 2.5f, smooth(-.1f, 1.1f, u)) * std::min(k, 2.4f), 0};
       case SH_HELI: {
         float a = lerp(s.a0, s.a1, u);
         vec3 c = mo.calm.at(q), rr = rightOf(s.dir) * s.side;
@@ -544,15 +612,16 @@ struct Replay {
         Body b = bodyAt(who, (long)q);
         if (b.veh < 0) return 0;
         const VehS &o = recd.veh((long)q, b.veh);
+        const bool air = VEH[o.kind].cls == VC_AIRCRAFT;
         vec3 e = eyeAt(s, q), f = norm(aimAt(s, q) - e);
         float k = .90f;
-        if (s.type == SH_CABIN && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK)) return 0;
+        if (s.type == SH_CABIN && !air && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK)) return 0;
         if (s.type != SH_CABIN && stuck(e, (long)q, b.veh)) k = -1.5f;
-        if (qrot(o.q, {0, 1, 0}).y < .75f) k *= .5f;
+        if (!air && qrot(o.q, {0, 1, 0}).y < .75f) k *= .5f;
         if (len(b.v) < 7 && s.type != SH_CABIN) k *= .6f;
         if (i) {
           float T = std::max(.01f, playLen(q - (s.b - s.a) / (n - 1), q, s.ramp, s.pace));
-          if (acosf(clampf(dot(f, pd), -1, 1)) / T > 2.2f) k *= .5f;
+          if (acosf(clampf(dot(f, pd), -1, 1)) / T > (air ? 3.4f : 2.2f)) k *= .5f;
         }
         pd = f;
         sum += k;
@@ -624,9 +693,10 @@ struct Replay {
               m = std::min(len(e - pe), len((e - bd) - (pe - pb))) / T;
         if (s.type == SH_KERB && b.k > 1.6f) {
           if (w > 5) k *= .6f;
-        } else if (w > 1.7f)
+        } else if (w > (mo.air ? 3.2f : 1.7f))
           k *= .7f;
-        if (m > 11) k *= m > 15 ? 0 : .5f;
+        float mLim = mo.air ? 22.f : 11.f;
+        if (m > mLim) k *= m > mLim * 1.4f ? 0 : .5f;
       }
       pd = f;
       pe = e;
@@ -715,6 +785,8 @@ struct Replay {
             vec3 r = rightOf(kd) * side;
             float bias = (film ? -.045f : -.06f) * k - .01f * v;
             auto on = [&](vec3 q, float h) { return vec3{q.x, W.ground(q.x, q.z, kf + 1.5f).y + h, q.z}; };
+            const bool hiPlace = place && (kp.y - kf > 7.5f || K > 5.5f);
+            const bool flyAir = mo.air && (kp.y - kf > 6.f);
             switch (s.type) {
               case SH_FOLLOW:
                 s.fov = car ? 1.15f : 1.42f;
@@ -746,38 +818,83 @@ struct Replay {
                 s.shake = .4f;
               } break;
               case SH_KERB: {
-                static const float X[3][2] = {{1.5f, 1.5f}, {.7f, 1.9f}, {2.4f, 1.3f}},
-                                   Y[5][2] = {{1.5f, .95f}, {.4f, 1.15f}, {2.6f, .80f}, {-.5f, 1.3f}, {3.4f, 1.6f}};
-                const float *q = car || place ? Y[v] : X[v];
-                s.fix = on(kp + kd * (q[0] * K) + r * (q[1] * K), car ? .34f : .30f);
-                s.fov = 1.22f;
-                s.tall = car ? 3.1f * K : 4.4f;
-                s.dof = .25f;
-                s.shake = car ? .6f : .3f;
+                if (hiPlace) {
+                  static const float H[5][2] = {{2.8f, .7f}, {3.6f, 1.4f}, {2.2f, 1.8f}, {4.4f, .9f}, {3.2f, 2.3f}};
+                  const float *q = H[v];
+                  float D = std::max(15.f, K * q[0]);
+                  s.fix = on(kp + kd * D + r * (D * q[1] * .45f), 1.4f);
+                  s.fov = 1.08f;
+                  s.tall = std::max(14.f, 2.6f * K);
+                  s.dof = .18f;
+                  s.shake = .55f;
+                } else {
+                  static const float X[3][2] = {{1.5f, 1.5f}, {.7f, 1.9f}, {2.4f, 1.3f}},
+                                     Y[5][2] = {{1.5f, .95f}, {.4f, 1.15f}, {2.6f, .80f}, {-.5f, 1.3f}, {3.4f, 1.6f}};
+                  const float *q = car || place ? Y[v] : X[v];
+                  s.fix = on(kp + kd * (q[0] * K) + r * (q[1] * K), car ? .34f : .30f);
+                  s.fov = 1.22f;
+                  s.tall = car ? 3.1f * K : 4.4f;
+                  s.dof = .25f;
+                  s.shake = car ? .6f : .3f;
+                }
               } break;
               case SH_CRANE:
-                s.fix = on(kp - kd * ((v == 1 ? -1.6f : .9f) * K) + r * ((v == 2 ? 3.8f : 3.f) * K * (car ? .85f : 1)), car ? 1.3f : .9f);
+                if (flyAir) {
+                  vec3 d3 = mo.dir3At(key);
+                  s.fix = kp + d3 * ((v == 1 ? 18.f : -14.f) + K * 2.f) + r * (K * (v == 2 ? 4.2f : 3.2f)) + vec3{0, (v - 1) * 4.f, 0};
+                } else if (hiPlace) {
+                  float D = std::max(18.f, K * (v == 2 ? 3.6f : 2.8f));
+                  s.fix = kp + kd * D + r * (D * (v == 1 ? .65f : .38f));
+                  s.fix.y = std::max(W.ground(s.fix.x, s.fix.z, kf + 2.f).y + 2.5f, lerp(kf + 3.f, kp.y + 4.f, v == 0 ? .65f : .35f));
+                } else {
+                  s.fix = on(kp - kd * ((v == 1 ? -1.6f : .9f) * K) + r * ((v == 2 ? 3.8f : 3.f) * K * (car ? .85f : 1)), car ? 1.3f : .9f);
+                }
                 s.fov = .92f;
                 s.dof = .3f;
                 s.shake = .25f;
                 break;
               case SH_LONG: {
-                float ph = v % 3 == 0 ? .42f : v % 3 == 1 ? .75f : .2f, L = (v < 3 ? 8.5f : v < 6 ? 6.2f : 11.f) * (car || place ? K * 1.35f : K);
-                s.fix = on(kp + kd * (cosf(ph) * L + 1.2f * K) + r * sinf(ph) * L, v < 3 ? .8f : .5f);
-                if (car) s.fix.y += v < 3 ? .5f : .3f;
-                s.fov = .5f;
-                s.tall = (wide ? 4.3f : 3.1f) * (car || place ? K * .82f : K);
-                s.dof = 1;
-                s.shake = .22f;
+                if (flyAir) {
+                  vec3 d3 = mo.dir3At(key);
+                  float ahead = v < 3 ? 52.f : v < 6 ? 82.f : 34.f;
+                  float lat = (v % 3 == 0 ? 16.f : v % 3 == 1 ? 26.f : 11.f);
+                  float dy = v < 3 ? -3.f : v < 6 ? 6.f : -9.f;
+                  s.fix = kp + d3 * ahead + r * lat + vec3{0, dy, 0};
+                  s.fix.y = std::max(s.fix.y, W.ground(s.fix.x, s.fix.z, s.fix.y + 4.f).y + 3.f);
+                  s.fov = .45f;
+                  s.tall = 3.2f * K;
+                  s.dof = .4f;
+                  s.shake = .25f;
+                } else if (hiPlace) {
+                  float ph = v % 3 == 0 ? .25f : v % 3 == 1 ? .68f : 1.08f;
+                  float L = std::max(22.f, (v < 3 ? 4.2f : v < 6 ? 3.1f : 5.6f) * K);
+                  vec3 p0 = kp + kd * (cosf(ph) * L) + r * (sinf(ph) * L);
+                  float gy = W.ground(p0.x, p0.z, std::max(kf, kp.y) + 2.f).y;
+                  float elev = v < 3 ? lerp(gy + 3.f, kp.y + 3.f, .55f) : v < 6 ? gy + 2.5f : std::max(gy + 8.f, kp.y + 8.f);
+                  s.fix = {p0.x, elev, p0.z};
+                  s.fov = .55f;
+                  s.tall = std::max(14.f, (wide ? 3.8f : 2.8f) * K);
+                  s.dof = .45f;
+                  s.shake = .25f;
+                } else {
+                  float ph = v % 3 == 0 ? .42f : v % 3 == 1 ? .75f : .2f, L = (v < 3 ? 8.5f : v < 6 ? 6.2f : 11.f) * (car || place ? K * 1.35f : K);
+                  s.fix = on(kp + kd * (cosf(ph) * L + 1.2f * K) + r * sinf(ph) * L, v < 3 ? .8f : .5f);
+                  if (car) s.fix.y += v < 3 ? .5f : .3f;
+                  s.fov = .5f;
+                  s.tall = (wide ? 4.3f : 3.1f) * (car || place ? K * .82f : K);
+                  s.dof = 1;
+                  s.shake = .22f;
+                }
               } break;
               case SH_HELI: {
                 static const float A[3][4] = {{2.5f, 3.4f, 17, 19}, {.6f, 1.5f, 24, 14}, {2.0f, 2.9f, 12, 27}};
+                float sc = hiPlace ? std::max(1.25f, K / 4.2f) : flyAir ? std::max(1.35f, K / 3.8f) : (K < 1.6f ? .8f : 1.f);
                 s.a0 = A[v][0];
                 s.a1 = A[v][1];
-                s.w = A[v][2] * (K < 1.6f ? .8f : 1);
-                s.fix.y = A[v][3] * (K < 1.6f ? .8f : 1);
-                s.fov = .4f;
-                s.tall = (car || place ? 4.2f : 5.2f) * K;
+                s.w = A[v][2] * sc;
+                s.fix.y = A[v][3] * sc;
+                s.fov = .45f;
+                s.tall = (hiPlace ? 3.0f : (car || place ? 4.2f : 5.2f)) * K;
                 s.dof = 0;
                 s.shake = .35f;
               } break;
@@ -830,11 +947,11 @@ struct Replay {
     cast.back().build(a, b, w);
     return (int)cast.size() - 1;
   }
-  bool start(const Moment &m, int var = 0) {
+  bool start(const Moment &m, int var = 0, bool sameCut = false) {
     if (recd.count < 90) return false;
     if (m.id != shown)
       memset(worn, 0, sizeof worn);
-    else
+    else if (!sameCut)
       for (auto &r : worn)
         for (float &w : r) w *= .72f;
     variant = var;
@@ -849,7 +966,8 @@ struct Replay {
       rec.valid = true;
       rec.bail = m.bad;
     }
-    for (auto &s : shots) worn[s.type][s.v] += 1;
+    if (!sameCut)
+      for (auto &s : shots) worn[s.type][s.v] += 1;
     rec.title = m.title;
     tag = m.tag;
     shown = m.id;
@@ -861,6 +979,17 @@ struct Replay {
     jolt = 9;
     back = 0;
     seed = (float)(m.t1 % 97);
+    return true;
+  }
+  bool restart() {
+    if (shots.empty()) return false;
+    on = true;
+    cur = 0;
+    t = shots[0].a;
+    shotT = total = 0;
+    jolt = 9;
+    back = 0;
+    manualSlow = false;
     return true;
   }
   static bool jump(long i) { return len(flat(recd.head(i).pos - recd.head(i - 1).pos)) > .7f + len(recd.head(i).vel) / 60; }  // a respawn
@@ -1007,7 +1136,14 @@ struct Replay {
     if (m.beat.empty()) return false;
     const double lo = (double)recd.oldest() + 12, hi = (double)recd.count - 2;
     double a = hi, b = lo;
-    for (auto &q : m.beat) a = std::min(a, (double)q.a - 170), b = std::max(b, (double)q.b + 260);
+    bool hasCollapse = false;
+    for (auto &q : m.beat) {
+      double pre = (q.launchT >= 0 && q.launchT < q.a) ? (double)q.launchT - 110.0 : (double)q.a - 170.0;
+      double post = q.kind == BT_COLLAPSE ? (double)q.b + 120.0 : (double)q.b + 260.0;
+      a = std::min(a, pre);
+      b = std::max(b, post);
+      if (q.kind == BT_COLLAPSE) hasCollapse = true;
+    }
     a = std::max(a, lo);
     b = std::min(b, hi);
     if (b - a < 60) return false;
@@ -1074,12 +1210,56 @@ struct Replay {
           shoot(me, {SH_WHEEL, SH_DOLLY, SH_ORBIT}, from, lerp((float)A, (float)B, .7f), T, {{A, B, .5f}});
           shoot(me, {SH_HELI, SH_LEAD, SH_LONG}, from, std::min(next, B + 80), B, {{A, B, .7f}});
         } break;
-        case BT_BOOM: {
-          int spot = actor(a, b, {-2, q.p + vec3{0, .5f, 0}, norm(flat(q.p - recd.head(q.t).pos) + vec3{.01f, 0, 0}), 4.3f});
-          bump.push_back({q.t, 2.4f});
-          if (!close) shoot(spot, {SH_LONG, SH_CRANE, SH_KERB}, std::max(from, T - 130), T - 3, T - 20, {});
-          shoot(spot, {SH_KERB, SH_ORBIT, SH_LONG}, T - 4, T + 80, T + 6, {{T - 2, T + 16, .10f, 4, 18}, {T + 10, T + 90, .34f}}, true);
-          shoot(spot, {SH_HELI, SH_CRANE, SH_LONG}, T - 24, std::min(next, T + 220), T + 40, {{T, T + 60, .7f}});
+        case BT_BOOM:
+        case BT_COLLAPSE: {
+          const bool col = q.kind == BT_COLLAPSE;
+          vec3 open = len(flat(q.approach)) > .05f ? norm(flat(q.approach) * -1.f)
+                                                   : norm(flat(recd.head(q.t).pos - q.p) + vec3{.01f, 0, 0});
+          float rad = std::max(col ? 10.f : 4.3f, q.radius);
+          int spot = actor(a, b, {-2, q.p + vec3{0, col ? 0.f : .5f, 0}, open, rad});
+          int heroActor = actor(a, b, Star());
+          bump.push_back({q.t, col ? 2.8f : 2.4f});
+          const int style = variant % 3;
+          const bool hasLaunch = q.launchT >= 0 && q.t - q.launchT > 16 && q.t - q.launchT < 380;
+          if (q.fromAir && (hasLaunch || !close)) {
+            double runA = std::max(from, std::max(a, hasLaunch ? (double)q.launchT - 90.0 : T - 140.0));
+            double runB = std::min(T - 6.0, std::max(runA + 42.0, hasLaunch ? (double)q.launchT + 74.0 : T - 8.0));
+            if (runB - runA >= 22.0) {
+              if (style == 1)
+                shoot(heroActor, {SH_LONG, SH_CRANE, SH_LEAD, SH_FOLLOW}, runA, runB, hasLaunch ? (double)q.launchT + 10.0 : (runA + runB) * .5, {});
+              else if (style == 2)
+                shoot(heroActor, {SH_CABIN, SH_NOSE, SH_WHEEL, SH_FOLLOW}, runA, runB, hasLaunch ? (double)q.launchT + 8.0 : (runA + runB) * .5, {});
+              else
+                shoot(heroActor, {SH_LEAD, SH_NOSE, SH_FOLLOW, SH_DOLLY}, runA, runB, hasLaunch ? (double)q.launchT + 8.0 : (runA + runB) * .5, {});
+            }
+          } else if (hasLaunch && !close) {
+            double runA = std::max(from, std::max(a, (double)q.launchT - 65.0));
+            double runB = std::min(T - 6.0, std::max(runA + 36.0, (double)q.launchT + 46.0));
+            if (runB - runA >= 20.0) shoot(heroActor, {SH_DOLLY, SH_LEAD, SH_KERB, SH_FOLLOW}, runA, runB, (double)q.launchT + 4.0, {});
+          } else if (!close) {
+            shoot(spot, {SH_LONG, SH_CRANE, SH_KERB}, std::max(from, T - 78.0), T - 3.0, T - 16.0, {});
+          }
+          if (col) {
+            double midB = std::min(next, T + 150.0);
+            shoot(spot, {SH_KERB, SH_LONG, SH_CRANE, SH_ORBIT}, std::max(a, T - 14.0), midB, T + 22.0,
+                  {{T - 4.0, T + 24.0, .24f, 6, 18}, {T + 20.0, T + 140.0, .52f}}, true);
+            double tailA = std::max(a, std::min(midB - 18.0, T + 58.0));
+            double tailB = std::min(next, std::max((double)q.b, T + 420.0));
+            if (tailB - tailA >= 40.0)
+              shoot(spot, {SH_HELI, SH_CRANE, SH_LONG, SH_KERB}, tailA, tailB, T + 180.0, {{T + 60.0, T + 280.0, .65f}});
+          } else {
+            double impB = std::min(next, T + 88.0);
+            shoot(spot, {SH_KERB, SH_LONG, SH_ORBIT, SH_CRANE}, std::max(a, T - 10.0), impB, T + 8.0,
+                  {{T - 3.0, T + 18.0, .14f, 5, 18}, {T + 14.0, T + 88.0, .38f}}, true);
+            double aftA = std::max(a, impB - 16.0);
+            double aftB = std::min(next, std::max((double)q.b, T + 210.0));
+            if (aftB - aftA >= 36.0)
+              shoot(spot, {SH_HELI, SH_CRANE, SH_LONG}, aftA, aftB, T + 48.0, {{T + 10.0, T + 95.0, .68f}});
+            if (q.fromAir && i + 1 == m.beat.size() && b - from > 64.0 && style != 1) {
+              double flyA = std::max(a, from - 6.0), flyB = std::min(b, flyA + 145.0);
+              if (flyB - flyA >= 36.0) shoot(heroActor, {SH_FOLLOW, SH_DOLLY, SH_WHEEL, SH_LEAD}, flyA, flyB, (flyA + flyB) * .5, {});
+            }
+          }
         } break;
         case BT_THROWN:
           bump.push_back({q.t, 1.5f});
@@ -1110,10 +1290,11 @@ struct Replay {
     if (shots.empty()) return false;
     if (Shot &z = shots.back(); z.b - z.a < 150)
       z.ramp.push_back({z.a + 20, z.b + 99, clampf((float)(z.b - z.a) / 170, .3f, 1)});  // little was recorded after it: make it last
+    const float maxSec = hasCollapse ? 18.5f : 15.5f;
     for (int it = 0; it < 30; it++) {
       float L = 0;
       for (auto &s : shots) L += playLen(s.a, s.b, s.ramp);
-      if (L < 15.5f) break;
+      if (L < maxSec) break;
       for (auto &s : shots)
         for (auto &r : s.ramp) r.s = std::min(1.f, r.s * 1.05f);
     }
@@ -1971,6 +2152,14 @@ struct Moments {
     long t0 = 0;
     float top = 0, y = 0;
   } fall;
+  struct StrikeNote {
+    long tick = -1, launchT = -1;
+    vec3 launchP{}, hitP{}, approach{};
+    int owner = -1;
+    bool fromAir = false, hitBld = false, hitHeli = false;
+  };
+  StrikeNote strikes[24]{};
+  int strikeN = 0;
   float hitT = 9, health[VEH_MAX] = {}, roll = 0;
   uint32_t hits[8] = {};
   int nhit = 0, misses = 0;
@@ -1979,6 +2168,26 @@ struct Moments {
   long trickT = -1;
   bool trickBail = false;
   TrickRec seenRec;
+
+  void noteStrike(long launchT, vec3 launchP, vec3 hitP, vec3 approach, int owner, bool fromJet, bool hitBld, bool hitHeli) {
+    bool air = fromJet || (hero.riding() && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT);
+    strikes[strikeN++ % 24] = {recd.count > 0 ? recd.count - 1 : 0, launchT, launchP, hitP, approach, owner, air, hitBld, hitHeli};
+  }
+  const StrikeNote *matchStrike(long t, vec3 p, float maxDist = 42.f, long maxTicks = 260) const {
+    const StrikeNote *best = nullptr;
+    float bestD = maxDist;
+    int lim = std::min(strikeN, 24);
+    for (int i = 0; i < lim; i++) {
+      const StrikeNote &s = strikes[(strikeN - 1 - i) % 24];
+      if (s.tick < 0 || std::abs(t - s.tick) > maxTicks) continue;
+      float d = len(s.hitP - p);
+      if (d < bestD) {
+        bestD = d;
+        best = &s;
+      }
+    }
+    return best;
+  }
 
   static std::string money(long v) { return "$" + commas(v); }
   static std::string a_(int kind) {
@@ -2015,9 +2224,15 @@ struct Moments {
     now.beat.push_back(q);
     std::stable_sort(now.beat.begin(), now.beat.end(), [](const Beat &a, const Beat &b) { return a.t < b.t; });
     while (now.beat.size() > 4) {
+      auto prio = [](const Beat &x) -> float {
+        if (x.kind == BT_COLLAPSE) return 1000.f + x.mag;
+        if (x.kind == BT_MISS) return -100.f + x.mag;
+        if (x.kind == BT_BOOM) return 100.f + x.mag + x.hits * 8.f;
+        return x.mag;
+      };
       size_t k = 0;
       for (size_t i = 1; i < now.beat.size(); i++)
-        if (now.beat[i].kind == BT_MISS || now.beat[i].mag < now.beat[k].mag) k = i;
+        if (prio(now.beat[i]) < prio(now.beat[k])) k = i;
       now.beat.erase(now.beat.begin() + k);
     }
     if (!title.empty() && now.title.find(title) == std::string::npos) {
@@ -2141,13 +2356,99 @@ struct Moments {
         }
         if (e.mag < 9) continue;
         beat({BT_HIT, t, t, t + 150, e.mag, e.p, mine ? -1 : e.who, with}, w, n, "", mine);
-      } else if (e.type == EV_COLLAPSE)
-        beat({BT_BOOM, t, t, t + 260, std::max(38.f, e.mag), e.p, -1, -1}, 1.45f, e.mag > 35.f ? "TOWER DOWN" : "DEMOLITION", "COLLAPSE");
-      else if (e.type == EV_EXPLODE && (e.by == DR_PLAYER || len(e.p - hero.p) < 45))
-        beat({BT_BOOM, t, t, t + 170, 30, e.p, e.who, -1}, .85f + (e.by == DR_PLAYER ? .15f : 0),
-             e.who == me                                     ? "BLOWN UP"
-             : e.who >= 0 && cars.v[e.who].kind == VK_POLICE ? "TAKEDOWN"
-                                                             : "KABOOM");
+      } else if (e.type == EV_COLLAPSE) {
+        const StrikeNote *st = matchStrike(t, e.p, 65.f, 360);
+        const bool fromAir = (st && st->fromAir) || (me >= 0 && cars.v[me].s().cls == VC_AIRCRAFT);
+        const long launchT = st ? st->launchT : -1;
+        vec3 approach = st ? st->approach : norm(flat(e.p - hero.p) + vec3{.01f, 0, 0});
+        float rad = clampf(e.mag * .45f, 10.f, 24.f);
+        if (open) {
+          // Supersede minor blast puffs at the exact same spot so the collapse gets clean multi-act framing.
+          now.beat.erase(std::remove_if(now.beat.begin(), now.beat.end(),
+                                        [&](const Beat &b) { return b.kind == BT_BOOM && std::abs(b.t - t) < 120 && len(flat(b.p - e.p)) < 38.f; }),
+                         now.beat.end());
+        }
+        Beat b{BT_COLLAPSE, t, t, t + 450, 55.f + e.mag * .5f, e.p, -1, -1, launchT, approach, rad, 1, fromAir};
+        std::string title = e.mag > 35.f ? "SKYSCRAPER COLLAPSE" : "BUILDING COLLAPSE";
+        if (fromAir) title = "AIR STRIKE + " + title;
+        beat(b, 1.48f, title, "COLLAPSE");
+      } else if (e.type == EV_HELI_HIT) {
+        const StrikeNote *st = matchStrike(t, e.p, 55.f, 120);
+        const bool fromAir = (st && st->fromAir) || (me >= 0 && cars.v[me].s().cls == VC_AIRCRAFT);
+        Beat b{BT_BOOM, t, t, t + 260, 48.f, e.p, -1, -1, st ? st->launchT : -1, st ? st->approach : norm(e.p - hero.p), 9.f, 1, fromAir};
+        beat(b, 1.28f, "CHOPPER DOWN", "AIR 4");
+      } else if (e.type == EV_EXPLODE && (e.by == DR_PLAYER || len(e.p - hero.p) < 45)) {
+        const StrikeNote *st = matchStrike(t, e.p, 35.f, 140);
+        const bool fromAir = (st && st->fromAir) || (me >= 0 && cars.v[me].s().cls == VC_AIRCRAFT);
+        const bool hasVeh = e.who >= 0 && e.who < VEH_MAX && cars.v[e.who].on;
+        const bool isTanker = hasVeh && cars.v[e.who].kind == VK_FUELTRUCK;
+        const bool isCop = hasVeh && cars.v[e.who].kind == VK_POLICE;
+        const bool isAircraft = hasVeh && cars.v[e.who].s().cls == VC_AIRCRAFT;
+        const bool hitBld = st && st->hitBld;
+        float mag = 12.f + e.mag * 10.f + (e.by == DR_PLAYER ? 6.f : 0.f);
+        if (isTanker) mag += 24.f;
+        else if (isCop) mag += 18.f;
+        else if (isAircraft) mag += 20.f;
+        else if (hasVeh) mag += 12.f;
+        else if (hitBld) mag += 10.f;
+        float worth = clampf(.58f + mag * .014f, .62f, 1.30f);
+        vec3 approach = st ? st->approach : norm(flat(e.p - hero.p) + vec3{.01f, 0, 0});
+        // Skip redundant blast right on top of a collapse that already owns this spot.
+        if (open) {
+          bool onCollapse = false;
+          for (const auto &cb : now.beat)
+            if (cb.kind == BT_COLLAPSE && std::abs(cb.t - t) < 120 && len(flat(cb.p - e.p)) < 38.f) onCollapse = true;
+          if (onCollapse) continue;
+        }
+        // Cluster rapid salvos / chain reactions into a single rich beat so the climax isn't evicted or fragmented.
+        Beat *cluster = nullptr;
+        if (open) {
+          for (size_t bi = now.beat.size(); bi-- > 0;) {
+            Beat &cb = now.beat[bi];
+            if (cb.kind == BT_BOOM && t - cb.t <= 165 && t >= cb.a - 30 && len(flat(cb.p - e.p)) < 62.f) {
+              cluster = &cb;
+              break;
+            }
+          }
+        }
+        if (cluster) {
+          cluster->a = std::min(cluster->a, t);
+          cluster->b = std::max(cluster->b, t + 185);
+          cluster->hits++;
+          cluster->fromAir |= fromAir;
+          if (st && st->launchT >= 0 && (cluster->launchT < 0 || st->launchT < cluster->launchT)) cluster->launchT = st->launchT;
+          float span = len(e.p - cluster->p);
+          cluster->radius = clampf(std::max(cluster->radius, span * .65f + 5.5f), 4.3f, 22.f);
+          if (mag > cluster->mag) {
+            cluster->t = t;
+            cluster->p = lerp(cluster->p, e.p, .72f);
+            cluster->mag = mag;
+            if (len(flat(approach)) > .05f) cluster->approach = approach;
+          } else {
+            cluster->p = lerp(cluster->p, e.p, .25f);
+          }
+          last = std::max(last, t);
+          now.t1 = std::max(now.t1, cluster->b);
+          now.worth = std::min(1.52f, std::max(now.worth, worth) + .09f);
+          if (now.title.find("COLLAPSE") == std::string::npos && now.title.find("CHOPPER") == std::string::npos) {
+            if (isTanker)
+              now.title = cluster->fromAir ? "AIR STRIKE: FUEL TANKER" : "FUEL TANKER BLAST";
+            else if (cluster->fromAir && cluster->hits >= 2)
+              now.title = cluster->hits >= 4 ? "CARPET BOMB" : "AIR STRIKE";
+            else if (cluster->hits >= 3)
+              now.title = "CHAIN REACTION";
+          }
+          if (cluster->hits >= 2 && (now.tag.empty() || now.tag.find("BLAST") != std::string::npos)) now.tag = fmt("%d BLASTS", cluster->hits);
+          continue;
+        }
+        std::string title = e.who == me  ? "BLOWN UP"
+                            : isTanker   ? (fromAir ? "AIR STRIKE: FUEL TANKER" : "FUEL TANKER BLAST")
+                            : isCop      ? "TAKEDOWN"
+                            : fromAir    ? (hitBld ? "AIR STRIKE" : "ROCKET STRIKE")
+                                         : "KABOOM";
+        Beat b{BT_BOOM, t, t, t + 175, mag, e.p, e.who, -1, st ? st->launchT : -1, approach, clampf(4.3f + e.mag * 1.6f, 4.3f, 9.5f), 1, fromAir};
+        beat(b, worth, title);
+      }
       else if (e.type == EV_WRECKED && e.who >= 0 && e.by == DR_PLAYER && cars.v[e.who].kind == VK_POLICE && !lastOf(BT_BOOM, t - 5))
         beat({BT_HIT, t, t, t + 150, 20, e.p, e.who, -1}, .8f, "TAKEDOWN");
       else if (e.type == EV_BAIL && e.by == DR_PLAYER)
@@ -2178,7 +2479,7 @@ struct Moments {
   void flight(float dt) {
     const long t = recd.count - 1;
     const int id = hero.riding() ? hero.veh : -1;
-    if (id < 0 || cars.v[id].s().cls == VC_BICYCLE) {
+    if (id < 0 || cars.v[id].s().cls == VC_BICYCLE || cars.v[id].s().cls == VC_AIRCRAFT || cars.v[id].s().cls == VC_BOAT) {
       air = Air();
       return;
     }
@@ -2437,18 +2738,49 @@ struct Moments {
     }
   }
   // The one Z should show: recent and worth it. None when nothing that is still on tape was.
+  float scoreOf(const Moment &m) const {
+    long a = m.trick ? m.rec.t0 : m.beat.empty() ? -1 : m.beat[0].a;
+    if (a < recd.oldest() + 40) return -1.f;
+    return m.worth - .045f * (recd.count - m.t1) / 120.f + 1.f;
+  }
   const Moment *best() const {
     const Moment *b = nullptr;
     float top = 0;
     auto look = [&](const Moment &m) {
-      long a = m.trick ? m.rec.t0 : m.beat.empty() ? -1 : m.beat[0].a;
-      if (a < recd.oldest() + 40) return;
-      float q = m.worth - .045f * (recd.count - m.t1) / 120.f + 1;
+      float q = scoreOf(m);
       if (q > top) top = q, b = &m;
     };
     for (auto &m : kept) look(m);
     if (open) look(now);
     return b;
+  }
+  // All still-on-tape moments, newest first, for browsing in replay mode.
+  std::vector<Moment> recent() {
+    std::vector<Moment> out;
+    auto push = [&](const Moment &m) {
+      long a = m.trick ? m.rec.t0 : m.beat.empty() ? -1 : m.beat[0].a;
+      if (a < recd.oldest() + 40) return;
+      out.push_back(m);
+    };
+    if (open) push(now);
+    for (size_t i = kept.size(); i-- > 0;) push(kept[i]);
+    if (out.empty()) {
+      Moment r = ride();
+      if (!r.beat.empty()) out.push_back(std::move(r));
+    }
+    return out;
+  }
+  int bestIndex(const std::vector<Moment> &list) const {
+    int bi = 0;
+    float top = -1.f;
+    for (size_t i = 0; i < list.size(); i++) {
+      float q = scoreOf(list[i]);
+      if (q > top) {
+        top = q;
+        bi = (int)i;
+      }
+    }
+    return bi;
   }
   // With nothing special on tape, the last few seconds will do, if he went anywhere.
   Moment ride() {

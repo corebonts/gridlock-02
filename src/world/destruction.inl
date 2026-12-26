@@ -64,6 +64,7 @@ struct DestructionMgr {
     float yaw = 0.f, scale = 1.f;
     vec3 tint{0.65f, 0.55f, 0.48f};
     int dynSol = -1;
+    float createdAt = 0.f;
     float touchedAt = 0.f;
   };
 
@@ -111,6 +112,7 @@ struct DestructionMgr {
   struct CollapseChunk {
     GpuMesh mesh;
     vec3 pivot0{}, pos{}, vel{}, angVel{};
+    vec3 vel0{}, angVel0{};
     quat q{};
     float y0 = 0.f, y1 = 0.f;
     float delay = 0.f, sink = 0.f;
@@ -118,10 +120,10 @@ struct DestructionMgr {
   };
 
   struct CollapseActor {
-    bool on = false;
+    bool on = false, liveDone = false;
     int blockId = -1, lotIdx = -1, startTier = 0;
     vec3 footCenter{}, tiltAxis{0, 0, 1}, tint{.72f, .66f, .58f};
-    float height = 20.f, radius = 10.f, t = 0.f, maxT = 4.2f, dustAcc = 0.f;
+    float height = 20.f, radius = 10.f, t = 0.f, maxT = 4.2f, dustAcc = 0.f, startTime = 0.f;
     bool tipMode = false, crushFired = false, isCurtain = false;
     int nChunks = 0;
     CollapseChunk ch[4];
@@ -132,6 +134,7 @@ struct DestructionMgr {
       }
       nChunks = 0;
       on = false;
+      liveDone = false;
     }
   };
 
@@ -591,7 +594,7 @@ struct DestructionMgr {
     m.yaw = r.r(0, TAU);
     m.scale = clampf(scale, .75f, 1.35f);
     m.tint = tint;
-    m.touchedAt = gTime;
+    m.createdAt = m.touchedAt = gTime;
     // Low skateable/jumpable collision mound
     Solid s{};
     s.t = SOL_CYL;
@@ -971,8 +974,9 @@ struct DestructionMgr {
         pick = i;
         break;
       }
-      if (actors[i].t > oldest) {
-        oldest = actors[i].t;
+      float score = actors[i].liveDone ? (1000.f + (gTime - actors[i].startTime)) : actors[i].t;
+      if (score > oldest) {
+        oldest = score;
         pick = i;
       }
     }
@@ -980,6 +984,8 @@ struct DestructionMgr {
     CollapseActor &ac = actors[pick];
     ac.freeMeshes();
     ac.on = true;
+    ac.liveDone = false;
+    ac.startTime = gTime;
     ac.blockId = lt.blockId;
     ac.lotIdx = lt.lotIdx;
     ac.startTier = res.actorStartTier;
@@ -1002,10 +1008,10 @@ struct DestructionMgr {
       c.pivot0 = c.pos = res.chunkPivots[i];
       c.y0 = res.chunkY[i].x;
       c.y1 = res.chunkY[i].y;
-      c.vel = tiltDir * (ac.tipMode ? (1.2f + i * 1.4f) : (.4f + i * .35f));
+      c.vel0 = c.vel = tiltDir * (ac.tipMode ? (1.2f + i * 1.4f) : (.4f + i * .35f));
       c.q = quat();
       float tiltRate = ac.tipMode ? (.16f + i * .10f) : (.05f + i * .035f) * ((i & 1) ? 1.f : -.7f);
-      c.angVel = ac.tiltAxis * tiltRate + vec3{0, r.r(-.06f, .06f), 0};
+      c.angVel0 = c.angVel = ac.tiltAxis * tiltRate + vec3{0, r.r(-.06f, .06f), 0};
       c.delay = i * (ac.tipMode ? .10f : .18f);
       c.sink = 0.f;
       c.hitBottom = false;
@@ -1200,6 +1206,10 @@ struct DestructionMgr {
     // 0b. Animate active collapsing buildings (pancake / shear tip-over + horizontal pyroclastic dust surge!)
     for (auto &ac : actors) {
       if (!ac.on) continue;
+      if (ac.liveDone) {
+        if (gTime - ac.startTime > 36.f) ac.freeMeshes();
+        continue;
+      }
       ac.t += dt;
       bool anyLive = false;
       const float baseFloor = ac.footCenter.y + 1.8f;
@@ -1229,7 +1239,7 @@ struct DestructionMgr {
               vec3 dir{cosf(a), 0, sinf(a)};
               vec3 sp = ac.footCenter + dir * (ac.radius * r.r(.45f, .95f)) + vec3{0, r.r(.6f, 3.2f), 0};
               vec3 sv = dir * r.r(8.f, 18.f) + vec3{0, r.r(.8f, 3.5f), 0};
-              fx.add(sp, sv, r.r(3.2f, 6.2f), r.r(2.4f, 4.2f), r.r(6.5f, 10.5f), dustCol, r.r(.58f, .82f), Fx::VAPOUR, -.28f, .85f);
+              fx.burst(sp, sv, 1, .9f, dustCol, r.r(.58f, .82f), r.r(3.2f, 5.2f), Fx::VAPOUR, -.28f, r.r(3.6f, 6.2f));
             }
             // Shower of tumbling masonry, stone slabs & shattered glass frames!
             const int nDeb = R.lite ? 6 : 14;
@@ -1268,9 +1278,9 @@ struct DestructionMgr {
         vec3 sp = ac.footCenter + vec3{cosf(a) * ac.radius * r.r(.4f, .9f), y - ac.footCenter.y, sinf(a) * ac.radius * r.r(.4f, .9f)};
         vec3 sv = {cosf(a) * r.r(2.f, 7.5f), r.r(1.5f, 5.8f), sinf(a) * r.r(2.f, 7.5f)};
         vec3 dc = lerp(ac.tint * .65f + vec3{.2f, .19f, .17f}, vec3{.22f, .21f, .20f}, r.r(0.f, .55f));
-        fx.add(sp, sv, r.r(2.8f, 5.8f), r.r(2.2f, 4.0f), r.r(5.8f, 9.5f), dc, r.r(.45f, .72f), Fx::VAPOUR, -.35f, .72f);
+        fx.burst(sp, sv, 1, .6f, dc, r.r(.45f, .72f), r.r(2.6f, 4.6f), Fx::VAPOUR, -.35f, r.r(3.0f, 5.8f));
       }
-      if (!anyLive || ac.t >= ac.maxT) ac.freeMeshes();
+      if (!anyLive || ac.t >= ac.maxT) ac.liveDone = true;
     }
 
     // 1. Decay blast ember heat slowly so freshly struck skyscrapers glow dramatically
@@ -1523,11 +1533,59 @@ struct DestructionMgr {
                       pinnedTiles.end());
   }
 
-  void draw(const View &v) {
+  static bool evalCollapseChunk(const CollapseActor &ac, int idx, float rt, vec3 &posOut, quat &qOut, float &sinkOut) {
+    if (idx < 0 || idx >= ac.nChunks) return false;
+    const CollapseChunk &c = ac.ch[idx];
+    posOut = c.pivot0;
+    qOut = quat();
+    sinkOut = 0.f;
+    if (rt <= c.delay) return true;
+    if (rt >= ac.maxT) return false;
+    const float grav = ac.tipMode ? 7.6f : (8.6f + idx * .8f);
+    const float baseFloor = ac.footCenter.y + 1.8f;
+    const float chunkHalfH = (c.y1 - c.y0) * .5f;
+    vec3 vel = c.vel0, angVel = c.angVel0;
+    float el = rt - c.delay;
+    const float stepDt = 1.f / 60.f;
+    while (el > 1e-4f) {
+      float h = std::min(stepDt, el);
+      el -= h;
+      vel.y -= grav * h;
+      posOut += vel * h;
+      float lw = len(angVel);
+      if (lw > 1e-4f) qOut = qnorm(qmul(qaxis(angVel / lw, lw * h), qOut));
+      if (ac.tipMode) angVel *= 1.f + .28f * h;
+      if (posOut.y - chunkHalfH <= baseFloor) {
+        sinkOut += h * 1.45f;
+        vel.y = std::max(vel.y, -4.5f);
+        if (sinkOut >= 1.f) return false;
+      }
+    }
+    return true;
+  }
+
+  void draw(const View &v, bool inReplay = false, float playTime = 0.f) {
     vec3 fwd = norm(v.at - v.eye);
     // Draw active collapsing building chunks (with exact facade UVs + blast damage shader!)
     for (const auto &ac : actors) {
       if (!ac.on) continue;
+      if (inReplay) {
+        const float rt = playTime - ac.startTime;
+        if (rt >= ac.maxT) continue;
+        for (int i = 0; i < ac.nChunks; i++) {
+          const CollapseChunk &c = ac.ch[i];
+          if (!c.mesh.n) continue;
+          vec3 pos;
+          quat q;
+          float sink = 0.f;
+          if (!evalCollapseChunk(ac, i, rt, pos, q, sink)) continue;
+          float sc = 1.f - sink * .35f;
+          mat4 X = mTrans(pos - vec3{0, sink * 2.5f, 0}) * mQuat(q) * scaleMat(sc);
+          R.inst(&c.mesh, X);
+        }
+        continue;
+      }
+      if (ac.liveDone) continue;
       for (int i = 0; i < ac.nChunks; i++) {
         const CollapseChunk &c = ac.ch[i];
         if (!c.on || !c.mesh.n) continue;
@@ -1536,19 +1594,22 @@ struct DestructionMgr {
         R.inst(&c.mesh, X);
       }
     }
-    const int cap = R.lite ? RUBBLE_LITE_N : RUBBLE_N;
-    for (int i = 0; i < cap; i++) {
-      const RubbleBit &o = rubble[i];
-      if (!o.on) continue;
-      vec3 d = o.c - v.eye;
-      float L = len(d);
-      if (L > 220.f || dot(d, fwd) < -8.f) continue;
-      mat4 X = mTrans(o.c) * mQuat(o.q) * scaleMat(o.scale);
-      bool useTint = (o.kind == RB_BRICK || o.kind == RB_STONE || o.kind == RB_AWNING);
-      R.inst(&rubbleMesh[o.kind], X, useTint ? vec4{o.tint.x, o.tint.y, o.tint.z, 2.f} : vec4{1, 1, 1, 0});
+    if (!inReplay) {
+      const int cap = R.lite ? RUBBLE_LITE_N : RUBBLE_N;
+      for (int i = 0; i < cap; i++) {
+        const RubbleBit &o = rubble[i];
+        if (!o.on) continue;
+        vec3 d = o.c - v.eye;
+        float L = len(d);
+        if (L > 220.f || dot(d, fwd) < -8.f) continue;
+        mat4 X = mTrans(o.c) * mQuat(o.q) * scaleMat(o.scale);
+        bool useTint = (o.kind == RB_BRICK || o.kind == RB_STONE || o.kind == RB_AWNING);
+        R.inst(&rubbleMesh[o.kind], X, useTint ? vec4{o.tint.x, o.tint.y, o.tint.z, 2.f} : vec4{1, 1, 1, 0});
+      }
     }
     for (const auto &m : mounds) {
       if (!m.on) continue;
+      if (inReplay && m.createdAt > playTime + .05f) continue;
       vec3 d = m.p - v.eye;
       float L = len(d);
       if (L > 260.f || dot(d, fwd) < -12.f) continue;
@@ -1572,12 +1633,14 @@ struct DestructionMgr {
     }
   }
 
-  void syncRenderer() const {
+  void syncRenderer(bool inReplay = false, float playTime = 0.f) const {
     int n = 0;
     for (int i = 0; i < MAX_BLASTS; i++) {
       if (!blasts[i].on) continue;
+      if (inReplay && blasts[i].createdAt > playTime + .05f) continue;
+      float heat = inReplay ? clampf(1.f - std::max(0.f, playTime - blasts[i].createdAt) * .026f, 0.f, 1.f) * (blasts[i].style < .5f ? 1.f : 0.f) : blasts[i].heat;
       R.blastP[n] = {blasts[i].p.x, blasts[i].p.y, blasts[i].p.z, blasts[i].r};
-      R.blastI[n] = {blasts[i].heat, blasts[i].style, blasts[i].seed, blasts[i].sootScale};
+      R.blastI[n] = {heat, blasts[i].style, blasts[i].seed, blasts[i].sootScale};
       n++;
     }
     R.nBlasts = n;

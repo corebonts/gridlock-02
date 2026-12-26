@@ -151,8 +151,8 @@ static const KeySheet &keySheet(int g) {
        {{"SWIM", {{"LS", "Swim"}, {"L3", "Faster"}, {"A", "Climb out at the bank"}}}, GP_GAME}},
       {"REPLAY",
        IC_TAPE,
-       {{"X", "New angles"}, {"A", "Back"}},
-       {{"TAPE", {{"X RB", "New camera angles"}, {"A B", "Back to the game"}, {"D-UP", "Music on / off"}}}}}};
+       {{"X", "New angles"}, {"LB D-RIGHT", "Clips"}, {"Y", "Rewatch"}, {"LT", "Slow"}, {"A", "Back"}},
+       {{"TAPE", {{"X RB", "New camera angles"}, {"LB D-RIGHT", "Previous / next clip"}, {"Y", "Rewatch same cut"}, {"LT", "Hold: extra slow-mo"}, {"A B", "Back to the game"}, {"D-UP", "Music on / off"}}}}}};
   static const KeySheet S[GU_N] = {
       {"ON FOOT",
        IC_WALK,
@@ -249,8 +249,8 @@ static const KeySheet &keySheet(int g) {
        {{"SWIM", {{"W A S D", "Swim"}, {"SHIFT", "Faster"}, {"SPACE", "Climb out at the bank"}, {"F", "Board nearby boat"}}}, GAME}},
       {"REPLAY",
        IC_TAPE,
-       {{"Z", "New angles"}, {"SPACE", "Back"}},
-       {{"TAPE", {{"Z C", "New camera angles"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
+       {{"Z", "New angles"}, {"A D", "Clips"}, {"R", "Rewatch"}, {"SHIFT", "Slow"}, {"SPACE", "Back"}},
+       {{"TAPE", {{"Z C", "New camera angles"}, {"A D", "Previous / next clip"}, {"R", "Rewatch same cut"}, {"SHIFT", "Hold: extra slow-mo"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
   if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT) {
     static const KeySheet flight = {
       "AIRCRAFT", IC_CAR,
@@ -1687,7 +1687,7 @@ struct Hud {
     const vec4 w = C(0xf4f4ee, .92f);
     const Fx o = ol(2, 0x101010, 1);
     const Shot &s = r.shots[r.cur];
-    float sp = std::max(.05f, s.speed);
+    float sp = std::max(.04f, s.speed * (r.manualSlow ? .35f : 1.f));
     bool slow = sp < .67f;
     float yt = b + 28, xs = x + ink.width(FN_TAPE, 22, slow ? "SLOW" : "PLAY") + 12;
     ink.text(FN_TAPE, 22, x, yt, w, slow ? "SLOW" : "PLAY", -1, o);
@@ -1696,7 +1696,9 @@ struct Hud {
       xs += 9;
     }
     ink.poly({{xs, yt - 8}, {xs + 14, yt}, {xs, yt + 8}}, w);
-    ink.text(FN_TAPE, 22, W_ - x, yt, w, slow ? fmt("1/%d", (int)roundf(1 / sp)) : "SP", 1, o);
+    std::string spLabel = slow ? fmt("1/%d", (int)roundf(1 / sp)) : "SP";
+    if (r.clipCount > 1) spLabel = fmt("CLIP %d/%d  %s", r.clipIdx + 1, r.clipCount, spLabel.c_str());
+    ink.text(FN_TAPE, 22, W_ - x, yt, w, spLabel, 1, o);
     int sec = 1187 + (int)(r.t / 120), m = (int)(fmodf(gEnv.hour + 24, 24.f) * 60), hh = m / 60 % 12;
     ink.text(FN_TAPE, 22, x, H - b - 47, w, fmt("%s %d:%02d", m >= 720 ? "PM" : "AM", hh ? hh : 12, m % 60), -1, o);
     ink.text(FN_TAPE, 22, x, H - b - 20, w, "OCT 12 2002", -1, o);
@@ -1707,7 +1709,12 @@ struct Hud {
     std::string pts = !r.tag.empty() ? r.tag : r.rec.bail ? "SLAM" : r.rec.pts > 0 ? commas(r.rec.pts) + " PTS" : "REPLAY";
     ink.text(FN_STEN, 24, x, my, C(r.rec.bail ? 0xff6a4c : Ink::CAB), pts);
     float q = W_ - x;
-    for (auto &e : {KeyRow{"Z", "New angles"}, KeyRow{"SPACE", go_}}) {
+    std::vector<KeyRow> keys;
+    if (r.clipCount > 1) keys.push_back(gGamepadActive ? KeyRow{"LB", "Clips"} : KeyRow{"A D", "Clips"});
+    keys.push_back(gGamepadActive ? KeyRow{"X", "New angles"} : KeyRow{"Z", "New angles"});
+    keys.push_back(gGamepadActive ? KeyRow{"A", go_} : KeyRow{"SPACE", go_});
+    for (auto it = keys.rbegin(); it != keys.rend(); ++it) {
+      const auto &e = *it;
       q -= ink.width(FN_BODY, 17, e.d);
       ink.text(FN_BODY, 17, q, my, C(Ink::PAPER), e.d);
       q -= 7 + ink.keyW(e.k, 13);

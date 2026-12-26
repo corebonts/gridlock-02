@@ -287,3 +287,217 @@ static int auditAirfields(int pw, int ph, float scale) {
   }
   return failures;
 }
+
+static int auditReplay(int pw, int ph, float scale) {
+  int failures = 0;
+  // Reset transient state cleanly for a deterministic Viper airstrike replay test.
+  game.endReplay();
+  gDestruct.clear();
+  blasts.clear();
+  moments = Moments();
+  replay = Replay();
+  game.mode = Game::PLAY;
+  game.in = {};
+
+  // Target intersection & facade in Midtown (open avenue approach from south -> north).
+  const vec3 target{60.f, 1.f, 0.f};
+  W.stream(target, {0, 0, 0}, true);
+
+  // Spawn a fuel tanker + 2 sedans at the target intersection.
+  int tgtIds[3] = {-1, -1, -1};
+  tgtIds[0] = cars.spawn(VK_FUELTRUCK, target + vec3{0, 0, 0}, 0, VM_SIM);
+  tgtIds[1] = cars.spawn(VK_SEDAN, target + vec3{6.f, 0, -3.f}, .3f, VM_SIM);
+  tgtIds[2] = cars.spawn(VK_CAB, target + vec3{-6.f, 0, 4.f}, -.2f, VM_SIM);
+
+  // Spawn a Viper F-16A diving gently toward the target from 180m south, 48m up.
+  const vec3 startP = target + vec3{0, 48.f, 185.f};
+  W.stream(startP, {0, 0, -80}, true);
+  int jetId = cars.spawn(VK_VIPER, startP, -PI * .5f, VM_SIM);
+  if (jetId < 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: could not spawn Viper");
+    return 1;
+  }
+  Vehicle &jet = cars.v[jetId];
+  jet.driver = DR_PLAYER;
+  jet.engine = true;
+  jet.airborne = true;
+  jet.pitch = -.20f;
+  jet.q = qmul(qaxis({0, 1, 0}, PI * .5f), qaxis({0, 0, 1}, jet.pitch));
+  jet.v = jet.fwd() * 82.f;
+
+  hero.mode = PM_CAR;
+  hero.veh = jetId;
+  hero.p = jet.p;
+  hero.v = jet.v;
+  hero.yaw = jet.yaw();
+  hero.dead = hero.busted = false;
+
+  // Record 1.0s approach, then fire a 3-rocket salvo, then fly past for 2.8s.
+  for (int tick = 0; tick < 460; ++tick) {
+    if (jet.on && !jet.wrecked) {
+      jet.in = VehCtl();
+      jet.in.thr = .85f;
+      // Hold gentle dive during firing window, then pull up cleanly after firing.
+      jet.in.lean = tick < 175 ? -.06f : .42f;
+      jet.in.jump = (tick >= 105 && tick <= 170);
+    }
+    game.tick(true);
+  }
+
+  // 1. Verify aircraft sizing in bodyAt() (must be aircraft-scale > 4.0, not 1.2 bicycle scale).
+  const long midTick = std::max(recd.oldest() + 10, recd.count - 300);
+  const Body jb = bodyAt(Star(), midTick);
+  if (jb.k < 4.0f) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: Viper bodyAt().k=%.2f (expected > 4.0)", jb.k);
+    ++failures;
+  }
+
+  // 2. Verify no bogus BT_LEAP was emitted while flying the Viper, and that airstrike beats clustered cleanly.
+  auto recentClips = moments.recent();
+  bool sawAirBoom = false, sawBogusLeap = false;
+  for (const auto &m : recentClips) {
+    for (const auto &bt : m.beat) {
+      if (bt.kind == BT_LEAP) sawBogusLeap = true;
+      if ((bt.kind == BT_BOOM || bt.kind == BT_COLLAPSE) && bt.fromAir) sawAirBoom = true;
+    }
+  }
+  if (sawBogusLeap) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: bogus BT_LEAP recorded during Viper flight");
+    ++failures;
+  }
+  if (!sawAirBoom) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: no fromAir BT_BOOM/BT_COLLAPSE beat recorded (clips=%zu)", recentClips.size());
+    ++failures;
+  }
+
+  // 3. Start replay and verify multi-act edit, camera finiteness, hull clearance, and framing.
+  game.startReplay();
+  if (game.mode != Game::REPLAY || !replay.on || replay.shots.size() < 2) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: replay did not start cleanly (mode=%d shots=%zu)", (int)game.mode, replay.shots.size());
+    ++failures;
+  } else {
+    bool hasJetShot = false, hasBlastShot = false;
+    for (size_t si = 0; si < replay.shots.size(); ++si) {
+      const Shot &s = replay.shots[si];
+      const Motion &mo = replay.cast[s.who];
+      if (mo.air) hasJetShot = true;
+      if (mo.who.veh == -2) hasBlastShot = true;
+      double mid = (s.a + s.b) * .5;
+      vec3 e = replay.eyeAt(s, mid), a = replay.aimAt(s, mid);
+      auto isFin = [](vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+      if (!isFin(e) || !isFin(a)) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: non-finite camera on shot %zu", si);
+        ++failures;
+      }
+      if (mo.air && !Replay::bolted(s.type)) {
+        float dist = len(e - mo.body.at(mid));
+        if (dist < 5.0f) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: external jet shot %zu inside hull (dist=%.2f)", si, dist);
+          ++failures;
+        }
+      }
+    }
+    if (!hasJetShot || !hasBlastShot) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: expected both jet and blast shots (jet=%d blast=%d shots=%zu)", (int)hasJetShot,
+                          (int)hasBlastShot, replay.shots.size());
+      ++failures;
+    }
+
+    // Render 3 representative replay frames (Act 1 jet, Act 2 impact, Act 3 aftermath) for visual inspection.
+    std::string dir = "/tmp/gridlock-inspect/replay-jet";
+    ensureDir("/tmp/gridlock-inspect");
+    ensureDir(dir);
+    const char *names[3] = {"act1_jet.ppm", "act2_impact.ppm", "act3_aftermath.ppm"};
+    for (int k = 0; k < 3; ++k) {
+      size_t si = std::min(replay.shots.size() - 1, (size_t)(k * (int)replay.shots.size() / 3));
+      replay.cur = si;
+      const Shot &s = replay.shots[si];
+      replay.t = lerp((float)s.a, (float)s.b, k == 1 ? .22f : .5f);
+      replay.shotT = .35f;
+      replay.total = 1.0f;
+      recd.sample(replay.t, replay.snap);
+      game.shown = replay.snap;
+      gTime = game.shown.t;
+      gEnv.hour = 15.5f;
+      View v = replay.view();
+      W.stream(v.at, {0, 0, 0}, true);
+      fx.step(game.shown, DT);
+      game.draw(v, DT, 0, pw, ph, scale);
+      writePpmScreenshot(dir + "/" + names[k], pw, ph);
+    }
+
+    // 4. Test rewatch same cut (R), cycling variants (Z), and manual slow-mo (SHIFT).
+    const size_t shotsBefore = replay.shots.size();
+    const ShotT firstTypeBefore = replay.shots[0].type;
+    game.startReplay(0, true);
+    if (replay.shots.size() != shotsBefore || replay.shots[0].type != firstTypeBefore) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: rewatch same cut altered shot layout");
+      ++failures;
+    }
+    double t0 = replay.t;
+    game.in.down[K_MANUAL] = false;
+    game.advance(1.f / 60.f, true);
+    double dNorm = replay.t - t0;
+    game.startReplay(0, true);
+    t0 = replay.t;
+    game.in.down[K_MANUAL] = true;
+    game.advance(1.f / 60.f, true);
+    double dSlow = replay.t - t0;
+    game.in.down[K_MANUAL] = false;
+    if (!(dSlow > 0 && dNorm > dSlow * 2.0)) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: manual slow-mo did not slow playback (norm=%.3f slow=%.3f)", dNorm, dSlow);
+      ++failures;
+    }
+    // Cycle 2 more director styles to confirm all 3 variants build cleanly.
+    for (int v = 0; v < 2; ++v) {
+      game.startReplay(0, false);
+      if (!replay.on || replay.shots.empty()) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: variant %d failed to build", v + 1);
+        ++failures;
+      }
+    }
+  }
+
+  // 5. Verify DestructionMgr analytical collapse replay & blast-scar timestamp filtering.
+  DestructionMgr::CollapseActor dummy{};
+  dummy.on = true;
+  dummy.footCenter = {0, 0, 0};
+  dummy.height = 30.f;
+  dummy.radius = 10.f;
+  dummy.maxT = 4.0f;
+  dummy.startTime = 100.f;
+  dummy.nChunks = 1;
+  dummy.ch[0].pivot0 = {0, 20.f, 0};
+  dummy.ch[0].y0 = 15.f;
+  dummy.ch[0].y1 = 25.f;
+  dummy.ch[0].vel0 = {1.f, 0, 0};
+  dummy.ch[0].angVel0 = {0, 0, .1f};
+  dummy.ch[0].delay = 0.f;
+  vec3 pPre, pMid, pEnd;
+  quat qPre, qMid, qEnd;
+  float sPre = 0, sMid = 0, sEnd = 0;
+  bool okPre = DestructionMgr::evalCollapseChunk(dummy, 0, -1.f, pPre, qPre, sPre);
+  bool okMid = DestructionMgr::evalCollapseChunk(dummy, 0, 1.5f, pMid, qMid, sMid);
+  bool okEnd = DestructionMgr::evalCollapseChunk(dummy, 0, 4.5f, pEnd, qEnd, sEnd);
+  if (!okPre || len(pPre - dummy.ch[0].pivot0) > .001f || !okMid || !(pMid.y < pPre.y - 2.f) || okEnd) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: CollapseActor analytical replay check failed");
+    ++failures;
+  }
+  gDestruct.addBlastZone({10, 5, 10}, 5.f, 1.f, 0.f, 1.f);
+  float blastT = gTime;
+  gDestruct.syncRenderer(true, blastT - 2.f);
+  int beforeCount = R.nBlasts;
+  gDestruct.syncRenderer(true, blastT + .5f);
+  int afterCount = R.nBlasts;
+  if (afterCount <= beforeCount) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: blast scar timestamp filter failed (before=%d after=%d)", beforeCount, afterCount);
+    ++failures;
+  }
+
+  game.endReplay();
+  for (int id : tgtIds)
+    if (id >= 0) cars.remove(id);
+  cars.remove(jetId);
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Replay audit: %d failures (title='%s' shots=%zu)", failures, replay.rec.title.c_str(), replay.shots.size());
+  return failures;
+}

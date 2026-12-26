@@ -568,8 +568,12 @@ struct Engine {
       }
     } else if (inReplay) {
       if (gOn(ASRC_GP_A) || gOn(ASRC_GP_B) || gOn(ASRC_GP_START)) nextDown[K_PAUSE] = true;
-      if (gOn(ASRC_GP_X) || gOn(ASRC_GP_Y) || gOn(ASRC_GP_DLEFT)) nextDown[K_REPLAY] = true;
+      if (gOn(ASRC_GP_X) || gOn(ASRC_GP_DLEFT)) nextDown[K_REPLAY] = true;
       if (gOn(ASRC_GP_R1) || gOn(ASRC_GP_DDOWN)) nextDown[K_CAM] = true;
+      if (gOn(ASRC_GP_L1)) nextDown[K_LEFT] = true;
+      if (gOn(ASRC_GP_DRIGHT)) nextDown[K_RIGHT] = true;
+      if (gOn(ASRC_GP_Y)) nextDown[K_RESET] = true;
+      if (lt > 0.35f) nextDown[K_MANUAL] = true;
     } else {
       // Gameplay (PLAY)
       if (gOn(ASRC_GP_START)) nextDown[K_PAUSE] = true;

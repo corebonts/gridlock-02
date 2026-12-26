@@ -2177,7 +2177,7 @@ void Missions::script(float dt) {
             say(C_LORRAINE, "Then it's a dead end with a RAMP. I built it for a dentist. Do not brake.");
             num[2] = 0;
           }
-          bool river = hero.p.x > NJ_SHORE && hero.p.x < SHORE_W && (hero.mode == PM_SWIM || hero.p.y < 0);
+          bool river = hero.p.x > njShoreX(hero.p.z) && hero.p.x < westShoreX(hero.p.z) && (hero.mode == PM_SWIM || hero.p.y < 0);
           if (river) {
             next(5);
             return;

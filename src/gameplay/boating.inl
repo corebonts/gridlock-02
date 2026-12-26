@@ -8,20 +8,27 @@ static inline bool boatWaterAt(float x, float z, float& wy) {
   return wy > -50.f && terrainY(x, z) < wy + .05f;
 }
 
-// Exact CPU twin of riverWave() in renderer.inl VS_SCENE
+// Exact CPU twin of asymmetric 5-wave harbor swells in renderer.inl VS_SCENE
 static inline float riverWaveAt(float x, float z, float baseY) {
   if (baseY > -1.0f) {
     // Gentle ripples on Central Park Pond
     return .022f * sinf(x * .35f + z * .28f + gTime * 1.4f);
   }
-  const float openH = clampf(std::min(x + 1255.f, -495.f - x) / 55.f, 0.f, 1.f);
-  const float openE = clampf((x - 1922.f) / 45.f, 0.f, 1.f);
-  const float wa = lerp(.24f, 1.f, std::max(openH, openE));
   const float t = gTime;
-  const float p1 = x * .14f + z * .09f + t * 1.65f;
-  const float p2 = -x * .19f + z * .17f + t * 2.15f + 1.3f;
-  const float p3 = x * .07f - z * .23f + t * 2.55f + 2.7f;
-  return (.24f * sinf(p1) + .16f * sinf(p2) + .11f * sinf(p3)) * wa;
+  const float shoalD = std::max((northShoalR(x, z) - 1.f) * 18.f, 0.f);
+  const float rHW = rooseveltHW(z);
+  const float roosD = rHW > .01f ? std::max(fabsf(x - rooseveltCX(z)) - rHW, 0.f) : 999.f;
+  const float openH = clampf(std::min(x - (njShoreX(z) + 14.f), (westShoreX(z) - 14.f) - x) / 55.f, 0.f, 1.f) * clampf(shoalD / 24.f, 0.f, 1.f);
+  const float openE = clampf(std::min(x - (eastShoreX(z) + 12.f), (queensShoreX(z) - 12.f) - x) / 42.f, 0.f, 1.f) * clampf(roosD / 22.f, 0.f, 1.f);
+  const float swMod = .74f + .26f * sinf(x * .013f + z * .011f) * cosf(z * .0085f - t * .16f);
+  const float wa = lerp(.22f, 1.f, std::max(openH, openE)) * swMod;
+  const float warp = .35f * sinf(x * .031f - z * .027f + t * .32f);
+  const float p1 = x * .125f + z * .085f + t * 1.55f + warp;
+  const float p2 = -x * .175f + z * .155f + t * 2.05f + 1.3f - warp * .7f;
+  const float p3 = x * .065f - z * .215f + t * 2.45f + 2.7f;
+  const float p4 = x * .24f + z * .19f - t * 2.85f + .6f;
+  const float p5 = -x * .09f - z * .135f + t * 1.32f + 4.1f;
+  return (.21f * sinf(p1) + .14f * sinf(p2) + .095f * sinf(p3) + .055f * sinf(p4) + .075f * sinf(p5)) * wa;
 }
 
 static void boatStep(Vehicle& c, float dt) {

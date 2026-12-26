@@ -4500,21 +4500,8 @@
         box({a, 0, c}, {b, C, d}, kerb, SF_CONCRETE, false, 12);
         paving(a, b, c, d, C, hex);
       };
-      const float zb = std::min(z1, -1098.f);
-      if (W0) {
-        k.roads(264, 272, z0, z1);
-        if (zb > z0) {
-          k.roads(256, 264, z0, zb);
-          walk(251, 256, z0, zb);
-        }
-      }
-      if (E0) {
-        k.roads(784, 792, z0, z1);
-        if (zb > z0) {
-          k.roads(792, 800, z0, zb);
-          walk(800, 805, z0, zb);
-        }
-      }
+      if (W0) k.roads(264, 272, z0, z1);
+      if (E0) k.roads(784, 792, z0, z1);
       if (S0) {
         k.roads(x0, x1, -921, -912);
         walk(std::max(x0, 272.f), std::min(x1, 784.f), -926, -921);
@@ -4588,43 +4575,6 @@
       if (S0) wl(true, -926, std::max(x0, 277.f), std::min(x1, 779.f));
       if (W0) wl(false, 277, std::max(z0, -1406.f), zs);
       if (E0) wl(false, 779, std::max(z0, -1406.f), zs);
-      // apartment houses facing the park beyond the last city block, plain backs behind them
-      struct Lot {
-        float a, b, h;
-        unsigned c;
-        int style;
-        float set;
-      };
-      static const Lot wst[] = {{-1134, -1099, 52, 0xb8a484, 1, 0},
-                                {-1210, -1146, 62, 0xb0a288, 1, -1},
-                                {-1286, -1222, 58, 0x8a5a44, 7, 0},
-                                {-1362, -1298, 70, 0xb8a68a, 1, -1},
-                                {-1440, -1374, 54, 0x9a7a5c, 1, 44}},
-                       est[] = {{-1134, -1099, 46, 0xc4b89e, 1, 0},
-                                {-1210, -1146, 26, 0xc8c0ac, 1, 0},
-                                {-1286, -1222, 60, 0xbcae90, 1, 48},
-                                {-1362, -1298, 52, 0xa8947a, 2, 0},
-                                {-1440, -1374, 66, 0xc0b498, 1, 54}};
-      for (int e = 0; e < 2; e++)
-        if (e ? E0 : W0)
-          for (int i = 0; i < 5; i++) {
-            const Lot &l = e ? est[i] : wst[i];
-            float zc = std::max((l.a + l.b) * .5f, -1405.f);
-            if (!in(e ? 790.f : 266.f, zc)) continue;
-            float a = e ? 805 : 204, b = e ? 852 : 251;
-            plain(a, b, l.a, l.b, l.h, l.c, l.style, 0xc8bca2, 200 + i * 3 + e, 0, std::max(0.f, l.set), 6);
-            if (l.set < 0)
-              for (float z : {l.a + 11, l.b - 11}) {
-                Poly t = rc(b - 22, b - 4, z - 8, z + 8);
-                float y = C + 5.1f + roundf((l.h - 5.1f) / 3.4f) * 3.4f;
-                tower({{t, y + 30.6f}, {rc(b - 20, b - 6, z - 6, z + 6), y + 40.8f}}, y, face(l.c, 1), lime(), i * 5 + 3);
-                Poly c = ngon(b - 13, z, 3.6f, 8, PI / 8);
-                prism(c, y + 40.8f, y + 47, lime(), 0, -1, false);
-                cone(ngon(b - 13, z, 4.2f, 8, PI / 8), y + 47, {b - 13, y + 54, z}, verdigris());
-              }
-            box({e ? 880.f : 120.f, 0, l.a - 14}, {e ? 930.f : 170.f, 34.f + 9 * ((i * 7 + e) % 5), l.b + 4}, S(0x8a7a68, M_FACADE, .9f, 0, (i % 3) / 8.f));
-            k.roads(e ? 805 : 170, e ? 880 : 251, l.a - 12, l.a);
-          }
       if (z0 < -1400) north(x0, x1);
     }
     static bool wallAt(bool ew, float x, float z) {
@@ -4635,7 +4585,7 @@
     }
     void north(float x0, float x1) {  // green hoarding across the park where the map ends, and more park behind it
       const float z = -1407;
-      float a = x0 < 270 ? 251 : x0, b = x1 > 785 ? 805 : x1;
+      float a = x0 < 270 ? 272 : x0, b = x1 > 785 ? 784 : x1;
       MB w = fr({a, z}, {b, z}, 0);
       int n = (int)((b - a) / 2.44f);
       for (int i = 0; i < n; i++) {
@@ -4665,7 +4615,7 @@
         m.crown({x, terrainY(x, zz) + h * .55f, zz}, {h * .32f, h * .45f, h * .32f}, rgb(lc) * .9f, x);
       }
       for (float e : {0.f, 1.f})
-        if (e ? x1 > 785 : x0 < 270) k.roads(e ? 784 : 256, e ? 800 : 272, -1600, -1420);
+        if (e ? x1 > 785 : x0 < 270) k.roads(e ? 784 : 264, e ? 792 : 272, -1600, -1420);
     }
 
     void park(vec4 c) {

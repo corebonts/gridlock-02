@@ -4470,7 +4470,7 @@ void Police::fly(float dt) {
     float s = 0;
     int w = streets.nearest(who, s);
     vec3 d{1, 0, 0}, t = w >= 0 ? streets.at(2 * w, s, &d) : who;
-    const bool open = w < 0 || len(flat(t - who)) > 45 || inRiver(who.x) || (w < (int)gMap.road.size() && gMap.road[w].kind == RK_BRIDGE);
+    const bool open = w < 0 || len(flat(t - who)) > 45 || inRiver(who.x, who.z) || (w < (int)gMap.road.size() && gMap.road[w].kind == RK_BRIDGE);
     vec3 back = norm(flat(c.p - who) + vec3{.01f, 0, 0});
     if (open)
       c.via = who + back * 24.f + vec3{-d.z, 0, d.x} * 20.f;
@@ -5333,7 +5333,7 @@ struct Harbor {
     b.quad({p.x - B * .3f, y, p.z}, {p.x + B * .3f, y, p.z}, {p.x + B * .16f, y, p.z - dir * v * 4}, {p.x - B * .16f, y, p.z - dir * v * 4});
   }
   void gulls(MB &b, vec3 eye) {
-    float x = eye.x < -300 ? clampf(eye.x, NJ_SHORE + 30, SHORE_W - 30) : eye.x > 1750 ? SHORE_E + 12.f : 1e9f;
+    float x = eye.x < -300 ? clampf(eye.x, njShoreX(eye.z) + 30, westShoreX(eye.z) - 30) : eye.x > 1750 ? eastShoreX(eye.z) + 12.f : 1e9f;
     if (x > 1e8f || eye.y > 90) return;
     int k0 = (int)floorf(eye.z / 80);
     for (int k = k0 - 1; k <= k0 + 2; k++)

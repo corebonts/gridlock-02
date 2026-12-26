@@ -332,9 +332,13 @@ struct WalkNet {
       Poly pk = {{272, -1405}, {784, -1405}, {784, -921}, {272, -921}};
       loop(pk, 2.4f, 4.7f, CURB, 9000, SIDE);
       for (int s = 0; s < 2; s++) {
-        float z = stZ(60) + 8.4f;
-        int l = nearest({s ? 781.6f : 274.4f, CURB, z}, 3);
-        if (l >= 0) corner.push_back({split(l, {s ? 781.6f : 274.4f, CURB, z}), corner.back().pad, 9000});
+        for (int n = 60; n <= ST_HI; n++)
+          for (float off : {-1.f, 1.f}) {
+            float z = stZ(n) + off * (stHW(n) + 2.4f);
+            if (z < -1403.f || z > -923.f) continue;
+            int l = nearest({s ? 781.6f : 274.4f, CURB, z}, 3);
+            if (l >= 0) corner.push_back({split(l, {s ? 781.6f : 274.4f, CURB, z}), corner.back().pad, 9000});
+          }
       }
     }
     auto stops = [&](float x, float z0, float z1, float y, int kind, float lo, float hi, std::vector<float> at, float out, int id) {
@@ -353,25 +357,27 @@ struct WalkNet {
     for (int n = ST_LO; n <= ST_HI; n++)
       for (float s : {-1.f, 1.f}) zs.push_back(stZ(n) + s * (stHW(n) + 2.4f));
     const float RZ = RAMP_FOOT.z, G = RAMP_HW + 3;
-    for (vec2 z : {vec2{-985, RZ - G}, vec2{RZ + G, 1000}}) {
+    for (vec2 z : {vec2{stZ(ST_HI) + 3, RZ - G}, vec2{RZ + G, 1000}}) {
       stops(-454.9f, z.x, z.y, CURB, SIDE, -.6f, 1.0f, zs, 3, 9001);
       std::vector<vec3> p;
-      for (float a = z.x + 4; a < z.y; a += 38) p.push_back({-471.5f, CURB, a});
+      for (float a = z.x + 4; a < z.y; a += 38) p.push_back({westShoreX(a) + 6.5f, CURB, a});
       auto n = strip(p, PIER, -3.2f, 3.2f);
       for (size_t i = 1; i < n.size(); i += 3) tie(n[i], 20, PIER, 1 << PIER);
     }
     {
       const float x = avX(A1) + 8 + 2.4f;
       float z = stZ(ST_HI);
-      for (int s : {59, 42, 34, 32}) {
+      for (int s : {65, 59, 42, 34, 32}) {
         float e = s == 32 ? stZ(33) : stZ(s) - stHW(s);
-        stops(x, z + 2.4f, e - 2.4f, CURB, SIDE, -1.7f, 1.7f, zs, 3, 9100 + s);
+        if (e - z > 6) stops(x, z + 2.4f, e - 2.4f, CURB, SIDE, -1.7f, 1.7f, zs, 3, 9100 + s);
         z = s == 32 ? 0 : stZ(s) + stHW(s);
       }
     }
-    // Jersey: two columns of blocks, and one pavement along either edge of town
+    // Jersey: two columns of blocks, and one pavement along either edge of town (including Northern NJ extension)
     std::vector<float> nz;
     for (float q : NJ_ST)
+      for (float s : {-1.f, 1.f}) nz.push_back(q + s * (NJ_HW + 1.7f));
+    for (float q : NJ_ST_N)
       for (float s : {-1.f, 1.f}) nz.push_back(q + s * (NJ_HW + 1.7f));
     const float NY = NJ_Y + CURB;
     for (int k = 0; k < 9; k++)
@@ -383,9 +389,19 @@ struct WalkNet {
                    : Poly{{NJ_AV[1] + NJ_HW, a}, {NJ_AV[0] - NJ_HW, a}, {NJ_AV[0] - NJ_HW, b}, {NJ_AV[1] + NJ_HW, b}};
         loop(q, 1.8f, 3.5f, NY, 9200 + k * 2 + c, TOWN);
       }
+    {
+      const float znBand[3] = {NJ_ST_N[1], NJ_ST_N[0], NJ_ST[0]};
+      for (int k = 0; k < 2; k++)
+        for (int c = 0; c < 2; c++) {
+          float a = znBand[k] + NJ_HW, b = znBand[k + 1] - NJ_HW;
+          Poly q = c ? Poly{{NJ_AV[2] + NJ_HW, a}, {NJ_AV[1] - NJ_HW, a}, {NJ_AV[1] - NJ_HW, b}, {NJ_AV[2] + NJ_HW, b}}
+                     : Poly{{NJ_AV[1] + NJ_HW, a}, {NJ_AV[0] - NJ_HW, a}, {NJ_AV[0] - NJ_HW, b}, {NJ_AV[1] + NJ_HW, b}};
+          loop(q, 1.8f, 3.5f, NY, 9240 + k * 2 + c, TOWN);
+        }
+    }
     for (int s = 0; s < 2; s++) {
       float x = s ? NJ_AV[0] + NJ_HW + 2 : NJ_AV[2] - NJ_HW - 1.8f, h = s ? BR_HW + 3 : 11;
-      stops(x, NJ_ST[0], BR_Z - h, NY, TOWN, -1.2f, 1.2f, nz, 3, 9300 + s * 4);
+      stops(x, NJ_ST_N[1], BR_Z - h, NY, TOWN, -1.2f, 1.2f, nz, 3, 9300 + s * 4);
       stops(x, BR_Z + h, NJ_ST[9], NY, TOWN, -1.2f, 1.2f, nz, 3, 9301 + s * 4);
     }
     crossings();

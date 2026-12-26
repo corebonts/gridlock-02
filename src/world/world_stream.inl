@@ -70,7 +70,7 @@ struct Slots {
 
 struct World {
   static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, DROP_R_DAMAGED = 420, SWAP = .7f;
-  static const int GX = 512 + NJ_EXTENSION / 8, GZ = 340;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
+  static const int GX = 512 + NJ_EXTENSION / 8, GZ = 345;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
                                         // one look melts into the other
   std::vector<Solid> sol;
   std::vector<Rail> rails;
@@ -90,7 +90,7 @@ struct World {
 
   // ---- queries. Indices into sol, rails and props stay valid while their tile is loaded ----
   static int cx(float x) { return std::max(0, std::min(GX - 1, (int)floorf((x + 2060 + NJ_EXTENSION) / GC))); }
-  static int cz(float z) { return std::max(0, std::min(GZ - 1, (int)floorf((z + 1480) / GC))); }
+  static int cz(float z) { return std::max(0, std::min(GZ - 1, (int)floorf((z + 1520) / GC))); }
   // Calls fn(index, solid) for every solid whose footprint may come within r of (x, z); fn returns true to stop.
   template <class F>
   void near(float x, float z, float r, F &&fn) const {
@@ -180,7 +180,7 @@ struct World {
     stamp++;
     float hx = fabsf(d.x) > 1e-6f ? GC / fabsf(d.x) : 1e9f, hz = fabsf(d.z) > 1e-6f ? GC / fabsf(d.z) : 1e9f;
     int a = cx(o.x), b = cz(o.z);
-    float gx = (o.x + 2060 + NJ_EXTENSION) / GC, gz = (o.z + 1480) / GC, tx = d.x > 0 ? (floorf(gx) + 1 - gx) * hx : (gx - floorf(gx)) * hx,
+    float gx = (o.x + 2060 + NJ_EXTENSION) / GC, gz = (o.z + 1520) / GC, tx = d.x > 0 ? (floorf(gx) + 1 - gx) * hx : (gx - floorf(gx)) * hx,
           tz = d.z > 0 ? (floorf(gz) + 1 - gz) * hz : (gz - floorf(gz)) * hz, t = 0;
     for (int guard = 0; guard < 1200; guard++) {
       for (int i : cell[b * GX + a])
@@ -296,14 +296,15 @@ struct World {
           break;
         case 55: west = -700; break;
         case 58: west = -606; break;
+        case 63: west = -680; break;  // 63rd St Riverside Pier & transfer gantry
       }
       addTile(TK_SHORE, n, 0, west, avX(A12), north, stZ(n));
-      addTile(TK_EAST, n, 0, avX(A1), SHORE_E, stZ(n + 1), stZ(n));
+      addTile(TK_EAST, n, 0, avX(A1), SHORE_E + 52, stZ(n + 1), stZ(n));
     }
     for (int j = 0; j < 4; j++)
       for (int i = 0; i < 4; i++) addTile(TK_PARK, i, j, avX(A8) + 132 * i, avX(A8) + 132 * (i + 1), -912 - 127.f * (4 - j), -912 - 127.f * (3 - j));
     for (int i = -1; i < AV_N; i++) {
-      float x0 = i < 0 ? SHORE_W : avX(i), x1 = i + 1 < AV_N ? avX(i + 1) : SHORE_E;
+      float x0 = i < 0 ? SHORE_W - 60 : avX(i), x1 = i + 1 < AV_N ? avX(i + 1) : SHORE_E + 52;
       if (i < A8 || i >= A5) addTile(TK_EDGE_N, i, 0, x0, x1, stZ(ST_HI) - 110, stZ(ST_HI));
       addTile(TK_EDGE_S, i, 0, x0, x1, stZ(ST_LO), stZ(ST_LO) + 110);
     }

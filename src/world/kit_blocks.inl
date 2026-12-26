@@ -244,7 +244,7 @@
           p.text(nm[(i * 5 + j * 4) % 13], F_IMPACT, 13, x + 21, y + 47, c == 0xf4f0e4 || c == 0xf5c518 ? 0xb01020 : 0xffffff, 38);
         }
     });
-    for (int n : {33, 34, 42, 47, 50, 51, 53, 57, 59})
+    for (int n : {33, 34, 42, 47, 50, 51, 53, 57, 59, 63})
       tStation[n - ST_LO] = A.add(500, 96, [&](Paint &p) {
         p.all(0x141414);
         p.fill(0xffffff, 0, 84, 500, 4);
@@ -774,8 +774,8 @@
   using Item = KitItem;
   using Cut = KitCut;  // stretch of kerb lowered for a crossing or a driveway
   static bool stationAt(int av, int n) {
-    return ((av == A8 || av == A7) && (n == 34 || n == 42 || n == 50 || n == 59)) || (av == A8 && n == 50) ||
-           (av == A6 && (n == 34 || n == 42 || n == 47 || n == 57)) || (av == ALEX && (n == 33 || n == 42 || n == 51 || n == 59)) || (av == A5 && n == 53);
+    return ((av == A8 || av == A7) && (n == 34 || n == 42 || n == 50 || n == 59)) || (av == A8 && (n == 50 || n == 63)) ||
+           (av == A6 && (n == 34 || n == 42 || n == 47 || n == 57)) || (av == ALEX && (n == 33 || n == 42 || n == 51 || n == 59 || n == 63)) || (av == A5 && n == 53);
   }
   // ---- the plan: which building stands on which lot. Pure data from the block number, shared by the near and far versions ----
   using Use = KitUse;
@@ -794,6 +794,29 @@
   }  // plan letters in the order of Use
   // The mix along an avenue (a) or in the middle of a block (i).
   static const char *avenueMix(int a, int n) {
+    if (n >= 60) {
+      switch (a) {
+        case A12:
+        case A11:
+          return "PPATWPRG";
+        case A10:
+        case A9:
+          return "PPWTTPRPW";
+        case A8:
+          return "PPAPHPBP";  // Central Park West pre-war towers & apartments
+        case A5:
+        case AMAD:
+          return "PPPBPWPH";  // 5th Ave & Madison Museum Mile limestone & pre-war
+        case APARK:
+          return "PPAPPPBH";  // Park Ave pre-war co-ops
+        case ALEX:
+        case A3:
+          return "PAWTPRPT";
+        case A2:
+        default:
+          return "TTPTWAPW";
+      }
+    }
     switch (a) {
       case A12:
       case A11:
@@ -4022,34 +4045,47 @@
   }
   // Between the last avenue and the water at both ends of the map: a strip of park with a path and a railing on the quay.
   void riverEnd(bool west, float x0, float x1, float z0, float z1) {
-    const float a = west ? x0 : avX(A1) + 8, b = west ? avX(A12) - 13 : x1, q = west ? x0 : x1, s = west ? 1.f : -1.f;
+    const float inner = west ? avX(A12) - 13 : avX(A1) + 8, s = west ? 1.f : -1.f;
     MB m = mb();
     Rng r((int)(x0 + z0));
-    padPoly({{a, z0}, {b, z0}, {b, z1}, {a, z1}}, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
-    if (!farView) solidBox({a, -.5f, z0}, {b, CURB, z1}, SF_CONCRETE);
-    lawn(std::min(q + s * 5, west ? b - 3.4f : a + 3.4f), std::max(q + s * 5, west ? b - 3.4f : a + 3.4f), z0, z1, CURB + .02f);
-    m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
-    if (west)
-      m.quad({q, RIVERBED, z0}, {q, RIVERBED, z1}, {q, CURB, z1}, {q, CURB, z0});
-    else
-      m.quad({q, RIVERBED, z1}, {q, RIVERBED, z0}, {q, CURB, z0}, {q, CURB, z1});
-    for (float z = z0 + 6; z < z1 - 4; z += 9)
-      grove(r.r(std::min(q + s * 8, west ? b - 6 : a + 6), std::max(q + s * 8, west ? b - 6 : a + 6)), CURB, z + r.r(-2, 2), r.r(7, 11), fall(r),
-            (int)(z + x0) & 1023, !farView);
-    const float x = q + s * .4f;
-    if (farView) {
-      m.st = S(0x3c4a4a, M_METAL, .5f, 0, .3f);
-      for (float y : {.4f, .72f, 1.03f}) strut(m, {x, CURB + y, z0}, {x, CURB + y, z1}, .08f, .06f);
-      return;
+    const float step = 10.f;
+    for (float z = z0; z < z1 - .01f; z += step) {
+      float zn = std::min(z1, z + step);
+      float qa = west ? westShoreX(z) : eastShoreX(z), qb = west ? westShoreX(zn) : eastShoreX(zn);
+      Poly p = west ? Poly{{qa, z}, {inner, z}, {inner, zn}, {qb, zn}} : Poly{{inner, z}, {qa, z}, {qb, zn}, {inner, zn}};
+      padPoly(p, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
+      if (!farView) solidPoly(p, RIVERBED, CURB, SF_CONCRETE);
+      m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
+      if (west)
+        m.quad({qa, RIVERBED, z}, {qb, RIVERBED, zn}, {qb, CURB, zn}, {qa, CURB, z});
+      else
+        m.quad({qb, RIVERBED, zn}, {qa, RIVERBED, z}, {qa, CURB, z}, {qb, CURB, zn});
+      float qm = (qa + qb) * .5f;
+      float la = std::min(qm + s * 5, west ? inner - 3.4f : inner + 3.4f), lb = std::max(qm + s * 5, west ? inner - 3.4f : inner + 3.4f);
+      if (lb - la > 1.f) lawn(la, lb, z, zn, CURB + .02f);
+      vec3 ra{qa + s * .4f, CURB, z}, rb{qb + s * .4f, CURB, zn};
+      if (farView) {
+        m.st = S(0x3c4a4a, M_METAL, .5f, 0, .3f);
+        for (float y : {.4f, .72f, 1.03f}) strut(m, ra + vec3{0, y, 0}, rb + vec3{0, y, 0}, .08f, .06f);
+      } else
+        tileRun(PR_RIVER_RAIL, ra, rb, 2.5f);
     }
-    tileRun(PR_RIVER_RAIL, {x, CURB, z0}, {x, CURB, z1}, 2.5f);
-    for (float z = z0 + 12; z < z1 - 24; z += 26) {
-      prop(PR_LAMP, {q + s * 4.4f, CURB, z}, west ? PI : 0);
-      prop(PR_BENCH, {q + s * 1.7f, CURB, z + 8}, west ? -PI / 2 : PI / 2);
+    for (float z = z0 + 6; z < z1 - 4; z += 9) {
+      float q = west ? westShoreX(z) : eastShoreX(z);
+      float gx0 = std::min(q + s * 8, west ? inner - 6 : inner + 6), gx1 = std::max(q + s * 8, west ? inner - 6 : inner + 6);
+      if (gx1 - gx0 > 1.f) grove(r.r(gx0, gx1), CURB, z + r.r(-2, 2), r.r(7, 11), fall(r), (int)(z + x0) & 1023, !farView);
+    }
+    if (!farView) {
+      for (float z = z0 + 12; z < z1 - 24; z += 26) {
+        float q = west ? westShoreX(z) : eastShoreX(z);
+        prop(PR_LAMP, {q + s * 4.4f, CURB, z}, west ? PI : 0);
+        prop(PR_BENCH, {q + s * 1.7f, CURB, z + 8}, west ? -PI / 2 : PI / 2);
+      }
     }
   }
   void edge(bool north, int i, float x0, float x1, float z0, float z1) {
-    roads(x0, x1, z0, z1);
+    float rx0 = i < 0 ? avX(A12) - 13 : x0, rx1 = i + 1 >= AV_N ? avX(A1) + 8 : x1;
+    roads(rx0, rx1, z0, z1);
     const float road = north ? stZ(ST_HI) : stZ(ST_LO);
     MB m = mb();
     Block b = beyond(north, i);
@@ -4068,8 +4104,11 @@
     }
     Rng r(b.id * 3);
     float zb = north ? z0 : z1 - 22;
-    const float sw = (x1 - x0) / roundf((x1 - x0) / 22), bw = sw - 1;
-    for (float x = x0; x < x1 - 1; x += sw) {
+    float bx0 = i < 0 ? std::max(westShoreX(zb + 11) + 4.f, avX(A12) - 24.f) : x0;
+    float bx1 = i + 1 >= AV_N ? std::min(eastShoreX(zb + 11) - 4.f, avX(A1) + 24.f) : x1;
+    if (bx1 - bx0 < 12.f) return;
+    const float sw = (bx1 - bx0) / std::max(1.f, roundf((bx1 - bx0) / 22)), bw = sw - 1;
+    for (float x = bx0; x < bx1 - 1; x += sw) {
       float h = 14 + r.r(0, 24) + centre(x, road) * 70;
       m.st = S(rgb(0x8a7c6a) * r.r(.7f, 1.2f), M_FACADE, .9f, 0, r.i(5) / 8.f);
       for (float q : {zb, zb + 22}) {

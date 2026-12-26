@@ -54,6 +54,10 @@ struct WaterTraffic {
         {VK_SKIFF, {-1244.f, WATER_Y, -349.f + 3.6f + 2.80f}, PI / 2},
         {VK_RUNABOUT, {-1220.f, WATER_Y, -349.f + 3.6f + 2.70f}, PI / 2},
 
+        // ---- Northern NJ Hudson Cove Boat Launch (z = -1322.5, dock x = -1270..-1236) ----
+        {VK_SKIFF, {-1248.f, WATER_Y, -1325.f - .65f - 2.80f}, -PI / 2},
+        {VK_JETSKI, {-1256.f, WATER_Y, -1320.f + .65f + 1.56f}, PI / 2},
+
         // ---- Central Park Pond Boat Hire Jetty (POND_Y = -0.35 m) ----
         {VK_ROWBOAT, {623.8f, POND_Y, -1016.0f}, 0.10f},
         {VK_ROWBOAT, {623.8f, POND_Y, -1010.8f}, 0.25f},

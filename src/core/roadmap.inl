@@ -8,7 +8,7 @@
 //     blocks, land and water are. No geometry is made here.
 // ============================================================================
 
-static const int AV_N = 14, ST_LO = 33, ST_HI = 60;  // avenues 12..1 (index 0..13), streets by their number
+static const int AV_N = 14, ST_LO = 33, ST_HI = 65;  // avenues 12..1 (index 0..13), streets by their number
 static const float AV_P = 176, ST_P = 76, AV_X0 = -440, CURB = .14f, WALK_AV = 5, WALK_ST = 5.5f;
 static const float WATER_Y = -2.2f, SHORE_W = -478, SHORE_E = 1908, NJ_SHORE = -1270, NJ_TOP = -1375, NJ_Y = 40, NJ_LOW = 2, RIVERBED = -9;
 // Keep the existing 8 m collision, 40 m pedestrian and 48 m lane cells aligned.
@@ -39,7 +39,61 @@ static const float PARK_X0 = 277, PARK_X1 = 779, PARK_Z0 = -1420, PARK_Z1 = -926
 static const vec2 POND{655, -1010};
 static const float POND_R = 46, POND_Y = -.35f;
 static inline bool inPark(float x, float z) { return x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
-static inline bool inRiver(float x) { return (x < SHORE_W && x > NJ_SHORE) || x > SHORE_E; }
+
+// Analytical curved shorelines (exact twin in renderer.inl GLSL_COMMON) so terrain, meshes, foam, waves, boats, and map agree.
+static inline float westShoreX(float z) {
+  float north = smooth(-912.f, -1000.f, z);
+  float south = smooth(1064.f, 1180.f, z);
+  float u = -912.f - z;
+  float curveN = clampf(-22.f - 18.f * sinf(u * .0075f - .4f) - 10.f * sinf(u * .017f + .9f), -52.f, 0.f);
+  float curveS = 20.f * sinf((z - 1064.f) * .0042f) + 10.f * sinf((z - 1064.f) * .011f);
+  return SHORE_W + north * curveN + south * curveS;
+}
+static inline float njShoreX(float z) {
+  auto pin = [&](float a, float b, float pad) { return 1.f - smooth(a - pad, a, z) * smooth(b + pad, b, z); };
+  float m = pin(-1345.f, -1290.f, 22.f) * pin(-700.f, -585.f, 28.f) * pin(-465.f, -335.f, 32.f) *
+            pin(-235.f, -95.f, 28.f) * pin(55.f, 155.f, 28.f) * pin(265.f, 705.f, 30.f);
+  float wave = 24.f + 22.f * sinf(z * .0047f + .9f) + 12.f * sinf(z * .0115f - .4f) + 5.f * sinf(z * .026f + 1.7f);
+  return NJ_SHORE + m * clampf(wave, -4.f, 54.f);
+}
+static inline float eastShoreX(float z) {
+  float w = 16.f + 15.f * sinf(z * .0043f - .5f) + 7.f * sinf(z * .0108f + 1.2f);
+  return SHORE_E + clampf(w * (.35f + .65f * smooth(420.f, -200.f, z)), 0.f, 38.f);
+}
+static inline float queensShoreX(float z) {
+  return 2175.f + 36.f * sinf(z * .0038f + 1.4f) + 18.f * sinf(z * .0095f - .8f) + 8.f * sinf(z * .021f);
+}
+static inline float rooseveltCX(float z) { return 2046.f + 10.f * sinf(z * .0041f + .5f); }
+static inline float rooseveltHW(float z) {
+  if (z < -1560.f || z > -95.f) return 0.f;
+  float t = smooth(-95.f, -260.f, z) * smooth(-1560.f, -1380.f, z);
+  return t * (39.f + 6.f * sinf(z * .009f + .4f));
+}
+static inline bool onRoosevelt(float x, float z) {
+  float hw = rooseveltHW(z);
+  return hw > 1.f && fabsf(x - rooseveltCX(z)) < hw;
+}
+static constexpr float SHOAL_X = -1168.f, SHOAL_Z = -1235.f, SHOAL_RX = 16.f, SHOAL_RZ = 28.f;
+static inline float northShoalR(float x, float z) {
+  float dx = (x - SHOAL_X) / SHOAL_RX, dz = (z - SHOAL_Z) / SHOAL_RZ;
+  float ang = atan2f(dz, dx);
+  float wobble = 1.f + .16f * sinf(ang * 3.f + .7f) + .09f * cosf(ang * 5.f - 1.1f);
+  return sqrtf(dx * dx + dz * dz) / wobble;
+}
+static inline bool onNorthShoal(float x, float z) {
+  return fabsf(x - SHOAL_X) < SHOAL_RX * 1.3f && fabsf(z - SHOAL_Z) < SHOAL_RZ * 1.3f && northShoalR(x, z) < 1.f;
+}
+static inline float northShoalY(float x, float z) {
+  float r = northShoalR(x, z);
+  if (r >= 1.f) return RIVERBED;
+  return lerp(WATER_Y - .6f, 1.55f, smooth(1.f, .18f, r));
+}
+static inline bool inRiver(float x, float z) {
+  bool hudson = x < westShoreX(z) && x > njShoreX(z) && !onNorthShoal(x, z);
+  bool east = x > eastShoreX(z) && x < queensShoreX(z) && !onRoosevelt(x, z);
+  return hudson || east;
+}
+static inline bool inRiver(float x) { return inRiver(x, 0.f); }
 
 // The bridge: up the 57th Street corridor from 10th Avenue, over 11th and 12th, across the Hudson onto the cliff top.
 static const float BR_Z = -760, BR_HW = 10, BR_OUT = 12.8f, BR_X0 = -98, BR_X1 = -470, BR_X2 = NJ_TOP, BR_Y1 = 28, BR_YM = 43, BR_TOWER_E = -590,
@@ -179,6 +233,7 @@ inline const std::vector<vec3> &rampOn() {  // fork to deck: under it, round, an
 static const float NJ_AV[3] = {-1420, -1560, -1740};
 static const char *NJ_AV_NAME[3] = {"BOULEVARD EAST", "PALISADE AV", "BERGENLINE AV"};
 static const float NJ_ST[10] = {-1060, -900, BR_Z, -600, -440, -280, -120, 40, 200, 400};
+static const float NJ_ST_N[2] = {-1220, -1350};
 static const float NJ_HW = 6.5f, RIVER_RD = -1300;
 static const float YARD_X = -1150, YARD_Z0 = 470, YARD_Z1 = 700, PIT_X0 = -1812, PIT_X1 = -1580, PIT_Z0 = 452, PIT_Z1 = 760, PIT_Y = 26, EDR_X = 1895,
                    EDR_HW = 7.4f;               // the export terminal's landfill; the quarry; the drive along the East River
@@ -376,8 +431,19 @@ inline const NjLand &njLand() {
   return l;
 }
 static float njY(float x, float z) {
-  if (x > NJ_SHORE) return onFill(x, z) ? NJ_LOW : RIVERBED;
-  if (x > -1308) return NJ_LOW;
+  float ns = njShoreX(z);
+  if (x > ns) {
+    if (onFill(x, z)) return NJ_LOW;
+    if (onNorthShoal(x, z)) return northShoalY(x, z);
+    return RIVERBED;
+  }
+  if (x > -1308) {
+    if (ns > NJ_SHORE + 4.f && x > ns - 7.f && !onFill(x, z)) {
+      float t = sat((x - (ns - 7.f)) / 7.f);
+      return lerp(NJ_LOW, WATER_Y + .25f, t * t);
+    }
+    return NJ_LOW;
+  }
   if (x > NjLand::CX0) return njLand().cliffY(x, z);
   return inPit(x, z) ? njLand().pitY(x, z) : NJ_Y;
 }
@@ -391,17 +457,25 @@ static float parkHill(float x, float z) {
 }
 // Height of the land itself (no kerbs, decks or buildings).
 static float terrainY(float x, float z) {
-  if (x >= SHORE_W && x <= SHORE_E) return inPark(x, z) ? parkHill(x, z) : 0;
-  return x > SHORE_E ? RIVERBED : njY(x, z);
+  float sw = westShoreX(z), se = eastShoreX(z);
+  if (x >= sw && x <= se) return inPark(x, z) ? parkHill(x, z) : 0;
+  if (x > se) return onRoosevelt(x, z) ? 1.2f : x >= queensShoreX(z) ? 0.4f : RIVERBED;
+  return njY(x, z);
 }
-static inline bool terrainFlat(float x, float z) { return x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
+static inline bool terrainFlat(float x, float z) {
+  float sw = westShoreX(z), se = eastShoreX(z);
+  if (x >= sw && x <= se) return !inPark(x, z);
+  if (x > se) return !onRoosevelt(x, z);
+  if (x < NjLand::CX0) return !inPit(x, z);
+  return false;
+}
 static vec3 terrainN(float x, float z) {
   if (terrainFlat(x, z)) return {0, 1, 0};
   const float e = .4f;
   return norm(vec3{terrainY(x - e, z) - terrainY(x + e, z), 2 * e, terrainY(x, z - e) - terrainY(x, z + e)});
 }
 static inline float waterY(float x, float z) {
-  return inRiver(x) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
+  return inRiver(x, z) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
 
 // ---- blocks ----------------------------------------------------------------
@@ -501,9 +575,9 @@ static int specialAt(int i, int n) {
   return BK_CITY;
 }
 static int districtAt(vec3 p) {
-  if (p.x < NJ_SHORE || onFill(p.x, p.z)) return DS_JERSEY;
+  if (p.x < njShoreX(p.z) || onFill(p.x, p.z)) return DS_JERSEY;
   if (fabsf(p.z - BR_Z) < 16 && p.x < BR_X0 && p.y > 4) return DS_BRIDGE;
-  if (p.x < SHORE_W || p.x > SHORE_E) return p.x < SHORE_W && p.y > -1 ? DS_PIERS : DS_RIVER;
+  if (p.x < westShoreX(p.z) || p.x > eastShoreX(p.z)) return p.x < westShoreX(p.z) && p.y > -1 ? DS_PIERS : DS_RIVER;
   if (inPark(p.x, p.z)) return DS_PARK;
   if (p.x < avX(A12) + 14) return DS_PIERS;
   float n = 47 - p.z / ST_P;
@@ -897,7 +971,7 @@ struct RoadMap {
       for (int &v : g) v = -1;
     for (int i = 0; i < AV_N; i++)
       for (int n = ST_LO; n <= ST_HI; n++) {
-        if (n == ST_HI && i > A8 && i < A5) continue;
+        if (n >= 60 && i > A8 && i < A5) continue;
         grid[i][n] = addNode({avX(i), 0, stZ(n)}, avHW(i), stHW(n), !(n == 57 && i < A10));
         if (avDir(i) < 0) node[grid[i][n]].off = -stZ(n) / 13.f;
       }
@@ -995,23 +1069,37 @@ struct RoadMap {
         std::vector<float> o = toll ? std::vector<float>{8.8f, 14.2f} : one;
         addRoad(NS[k], RK_JERSEY, {node[nj[i][k]].p, node[nj[i + 1][k]].p}, toll ? TOLL_HW : NJ_HW, o, o, 12.f, nj[i][k], nj[i + 1][k]);
       }
-    int r0 = addNode({RIVER_RD, NJ_LOW, -1000}, 7, 7, false), r1 = addNode({RIVER_RD, NJ_LOW, -40}, 7, 7, false),
-        r2 = addNode({RIVER_RD, NJ_LOW, 560}, 7, 7, false), r3 = addNode({YARD_X - 22, NJ_LOW, 560}, 7, 7, false);
+    // Northern NJ plateau extension (Crestview Av & North Bluff Rd)
+    int njN[3][2];
+    for (int i = 0; i < 3; i++)
+      for (int k = 0; k < 2; k++) njN[i][k] = addNode({NJ_AV[i], NJ_Y, NJ_ST_N[k]}, NJ_HW + 1, NJ_HW + 1, false);
+    for (int i = 0; i < 3; i++) {
+      addRoad(NJ_AV_NAME[i], RK_JERSEY, {node[njN[i][1]].p, node[njN[i][0]].p}, NJ_HW, one, one, 12.f, njN[i][1], njN[i][0]);
+      addRoad(NJ_AV_NAME[i], RK_JERSEY, {node[njN[i][0]].p, node[nj[i][0]].p}, NJ_HW, one, one, 13.f, njN[i][0], nj[i][0]);
+    }
+    static const char *NS_N[2] = {"CRESTVIEW AV", "NORTH BLUFF RD"};
+    for (int k = 0; k < 2; k++)
+      for (int i = 0; i < 2; i++)
+        addRoad(NS_N[k], RK_JERSEY, {node[njN[i][k]].p, node[njN[i + 1][k]].p}, NJ_HW, one, one, 11.f, njN[i][k], njN[i + 1][k]);
+    int rN = addNode({RIVER_RD, NJ_LOW, -1330}, 7, 7, false), r0 = addNode({RIVER_RD, NJ_LOW, -1000}, 7, 7, false),
+        r1 = addNode({RIVER_RD, NJ_LOW, -40}, 7, 7, false), r2 = addNode({RIVER_RD, NJ_LOW, 560}, 7, 7, false),
+        r3 = addNode({YARD_X - 22, NJ_LOW, 560}, 7, 7, false);
+    addRoad("RIVER RD", RK_JERSEY, {node[rN].p, node[r0].p}, NJ_HW, one, one, 13.f, rN, r0);
     addRoad("RIVER RD", RK_JERSEY, {node[r0].p, node[r1].p}, NJ_HW, one, one, 14.f, r0, r1);
     addRoad("RIVER RD", RK_JERSEY, {node[r1].p, node[r2].p}, NJ_HW, one, one, 14.f, r1, r2);
     addRoad("TERMINAL RD", RK_JERSEY, {node[r2].p, node[r3].p}, NJ_HW, one, one, 9.f, r2, r3);
     addRoad("PERSHING RD", RK_JERSEY, cliffRoad(), NJ_HW, one, one, 11.f, nj[0][8], r1);
-    // the drive along the East River, joined to the city at 59th, 42nd and 34th Streets
+    // the drive along the East River, joined to the city at 65th, 59th, 42nd and 34th Streets
     {
-      static const int st[3] = {59, 42, 34};
-      int e[3], top = addNode({EDR_X, 0, -984}, 7, 7, false), end = addNode({EDR_X, 0, 1060}, 7, 7, false);
+      static const int st[4] = {65, 59, 42, 34};
+      int e[4], top = addNode({EDR_X, 0, stZ(65) - 18}, 7, 7, false), end = addNode({EDR_X, 0, 1060}, 7, 7, false);
       const std::vector<float> two = {2.0f, 5.4f};
-      for (int k = 0; k < 3; k++) {
+      for (int k = 0; k < 4; k++) {
         e[k] = addNode({EDR_X, 0, stZ(st[k])}, EDR_HW, stHW(st[k]), true);
         addRoad(names[st[k]], RK_STREET, {node[grid[A1][st[k]]].p, node[e[k]].p}, stHW(st[k]), one, one, 9.f, grid[A1][st[k]], e[k]);
       }
-      int seq[5] = {top, e[0], e[1], e[2], end};
-      for (int k = 0; k < 4; k++) addRoad("EAST RIVER DR", RK_STREET, {node[seq[k]].p, node[seq[k + 1]].p}, EDR_HW, two, two, 17.f, seq[k], seq[k + 1]);
+      int seq[6] = {top, e[0], e[1], e[2], e[3], end};
+      for (int k = 0; k < 5; k++) addRoad("EAST RIVER DR", RK_STREET, {node[seq[k]].p, node[seq[k + 1]].p}, EDR_HW, two, two, 17.f, seq[k], seq[k + 1]);
     }
     connect();
     bin.assign(BX * BZ, {});

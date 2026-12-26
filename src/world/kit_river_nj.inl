@@ -1983,6 +1983,34 @@
         say(21, {-495.9f, 7, 1042}, {0, 0, -34}, 2.0f, .1f);
         if (fine) docks({-496, CURB, 1044}, {0, 0, -1}, {1, 0, 0}, 38, 5, 5, 4.6f, 1);
         break;
+      case 63: {  // 63rd St Riverside Pier & historic rusted rail-transfer gantry
+        const float sx = westShoreX(-1222.f);
+        pier(-668.f, sx + 2.f, -1240.f, -1204.f, fine, S(0x7c6e5c, M_WOOD, .9f, 0, .5f));
+        MB q = mb();
+        // Rusted riveted steel transfer gantry near outer end (69th St Transfer Bridge homage)
+        const float gx0 = -654.f, gx1 = -626.f, gz0 = -1233.f, gz1 = -1211.f;
+        q.st = S(0x5c3e30, M_METAL, .78f);
+        for (float x : {gx0, gx1})
+          for (float z : {gz0, gz1}) {
+            q.bbox({x - .45f, CURB, z - .45f}, {x + .45f, CURB + 15.f, z + .45f});
+            if (fine) solidBox({x - .45f, CURB, z - .45f}, {x + .45f, CURB + 15.f, z + .45f}, SF_METAL);
+          }
+        for (float z : {gz0, gz1}) {
+          strut(q, {gx0, CURB + 14.2f, z}, {gx1, CURB + 14.2f, z}, .65f, 1.1f);
+          strut(q, {gx0, CURB + 7.5f, z}, {gx1, CURB + 14.2f, z}, .3f, .3f);
+          strut(q, {gx0, CURB + 14.2f, z}, {gx1, CURB + 7.5f, z}, .3f, .3f);
+        }
+        for (float x : {gx0, gx1}) strut(q, {x, CURB + 14.2f, gz0}, {x, CURB + 14.2f, gz1}, .65f, 1.1f);
+        if (fine) {
+          for (float x = -660.f; x < sx - 8.f; x += 22.f) {
+            prop(PR_BENCH, {x, CURB, -1236.f}, PI);
+            prop(PR_LAMP, {x + 9.f, CURB, -1208.f}, PI / 2);
+          }
+          prop(PR_BINOCULARS, {-664.f, CURB, -1222.f}, PI);
+          ladder({-668.f, WATER_Y, -1222.f}, PI, CURB - WATER_Y);
+        }
+        break;
+      }
       default:
         break;
     }
@@ -1990,6 +2018,8 @@
   // Stretches of a tile where the railing is left open: z ranges.
   static std::vector<vec2> openings(int n) {
     switch (n) {
+      case 63:
+        return {{-1240, -1204}};
       case 58:
         return {{-902, -866}};
       case 55:
@@ -2049,11 +2079,27 @@
     const float RZ = RAMP_FOOT.z, G = RAMP_HW + 1.6f;
     auto pad = [&](float a, float b) {
       if (b - a < .1f) return;
-      Poly q = {{SHORE_W, a}, {xk, a}, {xk, b}, {SHORE_W, b}};
-      padPoly(q, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
-      if (fine) solidBox({SHORE_W, RIVERBED, a}, {xk, CURB, b}, SF_CONCRETE);
-      m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
-      m.quad({SHORE_W, RIVERBED, a}, {SHORE_W, RIVERBED, b}, {SHORE_W, CURB, b}, {SHORE_W, CURB, a});
+      const float step = n >= 60 ? 9.5f : (b - a);
+      for (float z = a; z < b - .01f; z += step) {
+        float zn = std::min(b, z + step);
+        float xa = westShoreX(z), xb = westShoreX(zn);
+        Poly q = {{xa, z}, {xk, z}, {xk, zn}, {xb, zn}};
+        padPoly(q, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
+        if (fine) solidPoly(q, RIVERBED, CURB, SF_CONCRETE);
+        m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
+        m.quad({xa, RIVERBED, z}, {xb, RIVERBED, zn}, {xb, CURB, zn}, {xa, CURB, z});
+        if (n >= 60) {
+          float xm = std::max(xa, xb) + 3.5f;
+          if (xm < bikeX((z + zn) * .5f) - 2.6f) lawn(xm, bikeX((z + zn) * .5f) - 2.6f, z, zn, CURB + .02f);
+          if (fine && std::none_of(openings(n).begin(), openings(n).end(), [&](vec2 o) { return zn > o.x && z < o.y; })) {
+            for (float rz = z + 1.f; rz < zn; rz += 2.2f) {
+              float s = r.r(.55f, 1.15f);
+              m.st = S(rgb(0x726a60) * r.r(.75f, 1.15f), M_ROCK, .95f);
+              m.ball({westShoreX(rz) - r.r(.3f, 1.5f), WATER_Y + r.r(-.3f, .8f), rz}, {s, s * .65f, s}, 6, 4);
+            }
+          }
+        }
+      }
     };
     if (RZ > za && RZ - G < zb) {
       pad(za, RZ - G);
@@ -2110,8 +2156,11 @@
       if (fabsf(a - RZ) < 9) a = std::max(a, RZ + G);
       if (fabsf(b - RZ) < 9) b = std::min(b, RZ - G);
       if (b - a < 2) return;
-      float x = SHORE_W + .35f;
-      tileRun(PR_RIVER_RAIL, {x, CURB, a}, {x, CURB, b}, 2.5f);
+      const float step = n >= 60 ? 9.5f : (b - a);
+      for (float z = a; z < b - .01f; z += step) {
+        float zn = std::min(b, z + step);
+        tileRun(PR_RIVER_RAIL, {westShoreX(z) + .35f, CURB, z}, {westShoreX(zn) + .35f, CURB, zn}, 2.5f);
+      }
     });
     std::vector<vec2> op = openings(n);
     auto blocked = [&](float z, float g) {
@@ -2121,16 +2170,18 @@
       return false;
     };
     if (!blocked(za + 30, 1))
-      ladder({SHORE_W, WATER_Y, za + 30}, PI, CURB - WATER_Y);
+      ladder({westShoreX(za + 30), WATER_Y, za + 30}, PI, CURB - WATER_Y);
     else if (!blocked(za + 5, 1))
-      ladder({SHORE_W, WATER_Y, za + 5}, PI, CURB - WATER_Y);
+      ladder({westShoreX(za + 5), WATER_Y, za + 5}, PI, CURB - WATER_Y);
     else if (!blocked(zb - 5, 1))
-      ladder({SHORE_W, WATER_Y, zb - 5}, PI, CURB - WATER_Y);
+      ladder({westShoreX(zb - 5), WATER_Y, zb - 5}, PI, CURB - WATER_Y);
     for (float z = za + 9; z < zb - 6; z += 19) {
       if (!blocked(z, 3)) {
-        prop(PR_BENCH, {-474.6f, CURB, z}, -PI / 2);
-        prop(PR_LAMP, {-471, 0, z + 6}, PI);
-        if (r.chance(.5f)) prop(PR_TRASH, {-473.6f, CURB, z + 2.4f});
+        float wx = westShoreX(z);
+        prop(PR_BENCH, {wx + 3.4f, CURB, z}, -PI / 2);
+        prop(PR_LAMP, {wx + 7.f, 0, z + 6}, PI);
+        if (r.chance(.5f)) prop(PR_TRASH, {wx + 4.4f, CURB, z + 2.4f});
+        if (n >= 60 && wx < SHORE_W - 10.f) grove(wx + 12.f, CURB, z + 5.f, r.r(6.5f, 9.5f), fall(r), n * 100 + (int)z + 7, true);
       }
       if (fabsf(z + 4 - RZ) > 12 && fabsf(z + 4 - BR_Z) > 14) {
         prop(PR_LAMP, {xk - .6f, 0, z + 4}, 0);
@@ -2509,7 +2560,7 @@
       m.st = f;
       m.quad({x0, y, b}, {x1, y, b}, {x1, y, a}, {x0, y, a});
     };
-    const float ZN = -1000, ZS = 560;
+    const float ZN = -1330, ZS = 560;
     const Finish gr = S(0x687a40, M_GRASS, .95f), pv = S(0xaca496, M_SIDEWALK, .9f);
     street_(t, {R, NJ_LOW, ZN - 7}, {R, NJ_LOW, ZS + 7}, NJ_HW, {-40, ZS}, fine);
     strip_(-1308, NJ_SHORE, -3000, ZN - 7, gr, NJ_LOW);
@@ -2518,15 +2569,35 @@
     strip_(R + NJ_HW, NJ_SHORE, ZN - 7, YARD_Z0, gr, NJ_LOW - .01f);
     strip_(R + NJ_HW, NJ_SHORE, YARD_Z0, ZS + 7, S(0x4c4c4e, M_ASPHALT, .95f), NJ_LOW);
     slabIn(t, R + NJ_HW, R + NJ_HW + 2.6f, ZN + 8, ZS - 7, NJ_LOW, pv, fine);
-    m.st = S(0x6b6154, M_STONE, .95f, 0, .6f);
-    if (!onFill(NJ_SHORE + 1, (z0 + z1) * .5f)) {
-      float a = z0, b = z1;
-      if (a < YARD_Z0 && b > YARD_Z0) b = YARD_Z0;
-      m.quad({NJ_SHORE, RIVERBED, b}, {NJ_SHORE, RIVERBED, a}, {NJ_SHORE, NJ_LOW, a}, {NJ_SHORE, NJ_LOW, b});
-      if (fine) solidBox({NJ_SHORE - 1.2f, RIVERBED, a}, {NJ_SHORE, NJ_LOW, b}, SF_CONCRETE);
+    // Curved NJ shoreline: natural basalt riprap coves & headlands outside fixed dock/fill zones
+    const float shStep = fine ? 9.f : 15.f;
+    for (float z = z0; z < z1 - .01f; z += shStep) {
+      float zn = std::min(z1, z + shStep);
+      float zm = (z + zn) * .5f;
+      if (onFill(NJ_SHORE + 1, zm)) continue;
+      float xa = njShoreX(z), xb = njShoreX(zn);
+      bool natural = std::max(xa, xb) > NJ_SHORE + 4.f;
+      if (natural) {
+        float ia = std::max(NJ_SHORE, xa - 7.f), ib = std::max(NJ_SHORE, xb - 7.f);
+        m.st = gr;
+        if (ia > NJ_SHORE + .05f || ib > NJ_SHORE + .05f)
+          m.quad({NJ_SHORE, NJ_LOW - .01f, zn}, {ib, NJ_LOW - .01f, zn}, {ia, NJ_LOW - .01f, z}, {NJ_SHORE, NJ_LOW - .01f, z});
+        m.st = S(0x746b60, M_ROCK, .95f);
+        m.quad({ib, NJ_LOW - .01f, zn}, {xb, WATER_Y + .25f, zn}, {xa, WATER_Y + .25f, z}, {ia, NJ_LOW - .01f, z});
+        m.quad({xb, RIVERBED, zn}, {xa, RIVERBED, z}, {xa, WATER_Y + .25f, z}, {xb, WATER_Y + .25f, zn});
+        if (fine) {
+          solidPoly({{NJ_SHORE - .5f, z}, {ia, z}, {ib, zn}, {NJ_SHORE - .5f, zn}}, RIVERBED, NJ_LOW, SF_DIRT);
+          solidPoly({{ia, z}, {xa, z}, {xb, zn}, {ib, zn}}, RIVERBED, WATER_Y + .35f, SF_DIRT);
+        }
+      } else {
+        m.st = S(0x6b6154, M_STONE, .95f, 0, .6f);
+        m.quad({xb, RIVERBED, zn}, {xa, RIVERBED, z}, {xa, NJ_LOW, z}, {xb, NJ_LOW, zn});
+        if (fine) solidBox({std::min(xa, xb) - 1.2f, RIVERBED, z}, {std::max(xa, xb), NJ_LOW, zn}, SF_CONCRETE);
+      }
     }
+    // Northern NJ Hudson Cove Boat Launch & Picnic Grove (z = -1330..-1295)
     const vec3 rd{R + 6.5f, NJ_LOW, ZN - 6};
-    if (t.has(rd.x, rd.z)) {  // the road's northern end: a turning circle, a rail to sit on and a view of the bridge from below
+    if (t.has(rd.x, rd.z)) {
       m.st = S(0x434345, M_ASPHALT, .9f);
       int n = fine ? 32 : 12;
       vec3 c0 = rd + vec3{0, .022f, 0};
@@ -2537,17 +2608,62 @@
         m.vert(p, {0, 1, 0}, {p.x, -p.z});
       }
       for (int i = 0; i < n; i++) m.tri(base + i, ci, base + (i + 1) % n);
+      // Sloped concrete boat launch ramp descending into the northern Hudson cove
+      vec3 ra{-1282.f, NJ_LOW + .02f, -1312.f}, rb{-1258.f, WATER_Y - .35f, -1312.f};
+      Way lw({ra, rb});
+      ribbon(lw, 0, 1, -5.5f, 5.5f, .02f, S(0x88847c, M_STONE, .92f, 0, .7f));
       if (fine) {
+        slope(ra, rb, 5.5f, 1.5f, .02f, SF_CONCRETE);
+        // Floating timber boat dock beside the launch ramp
+        const float dockY = -1.25f;
+        m.st = S(0x7a6a56, M_WOOD, .9f, 0, .5f);
+        m.quad({-1270.f, dockY, -1320.f}, {-1236.f, dockY, -1320.f}, {-1236.f, dockY, -1325.f}, {-1270.f, dockY, -1325.f});
+        solidBox({-1270.f, RIVERBED, -1325.f}, {-1236.f, dockY, -1320.f}, SF_WOOD);
+        slope({-1277.f, NJ_LOW, -1322.5f}, {-1269.f, dockY, -1322.5f}, 2.2f, .4f, .02f, SF_WOOD);
         std::vector<vec3> g;
-        for (int i = 0; i <= 16; i++) g.push_back(rd + yawDir(-PI * .82f + PI * .98f * i / 16) * 13.3f);
+        for (int i = 0; i <= 14; i++) g.push_back(rd + yawDir(-PI * .85f + PI * .85f * i / 14) * 13.3f);
         for (size_t i = 0; i + 1 < g.size(); i++)
           prop(PR_TIMBER_RAIL, (g[i] + g[i + 1]) * .5f, atan2f(g[i + 1].z - g[i].z, g[i + 1].x - g[i].x));
+        prop(PR_PICNIC, {-1284.f, NJ_LOW, -1344.f}, 0);
+        prop(PR_PICNIC, {-1284.f, NJ_LOW, -1352.f}, 0);
         prop(PR_BENCH, rd + vec3{8, 0, -15.5f}, -PI / 2);
         prop(PR_LAMP, rd + vec3{0, 0, -14.4f}, PI / 2);
         prop(PR_TRASH, rd + vec3{11, 0, -13.5f}, 0);
-        decal(m, {R - 9.2f, NJ_LOW + 2.1f, ZN + 14}, {1.0f, 0, 0}, {0, 1.0f, 0}, tRoad[0]);
-        m.st = S(0x9aa0a2, M_METAL, .5f);
-        m.cyl({R - 8.7f, NJ_LOW, ZN + 13.9f}, {R - 8.7f, NJ_LOW + 2.2f, ZN + 13.9f}, .035f, .035f, 6);
+      }
+    }
+    // Northern Hudson Basalt Shoal Islet & Navigation Beacon (offshore at SHOAL_X, SHOAL_Z)
+    if (SHOAL_Z >= t.z0 && SHOAL_Z < t.z1 && t.x1 >= NJ_SHORE - 20.f) {
+      const int nr_ = fine ? 20 : 10, nt = fine ? 18 : 10;
+      uint32_t v0 = (uint32_t)m.out->v.size();
+      for (int j = 0; j <= 4; j++) {
+        float frac = (float)j / 4.f;
+        for (int i = 0; i <= nt; i++) {
+          float ang = TAU * i / nt;
+          float wobble = 1.f + .16f * sinf(ang * 3.f + .7f) + .09f * cosf(ang * 5.f - 1.1f);
+          float x = SHOAL_X + cosf(ang) * SHOAL_RX * wobble * frac;
+          float z = SHOAL_Z + sinf(ang) * SHOAL_RZ * wobble * frac;
+          float y = lerp(1.55f, WATER_Y - .8f, frac * frac);
+          m.st = S(j < 2 ? 0x626b40 : 0x6e665c, j < 2 ? M_GRASS : M_ROCK, .94f);
+          m.vert({x, y, z}, norm(vec3{cosf(ang) * .35f * frac, 1.f, sinf(ang) * .35f * frac}), {x, z});
+        }
+      }
+      for (int j = 0; j < 4; j++)
+        for (int i = 0; i < nt; i++) {
+          uint32_t a = v0 + j * (nt + 1) + i, b = a + nt + 1;
+          m.tri(a, b, b + 1);
+          m.tri(a, b + 1, a + 1);
+        }
+      // Red/white steel channel beacon tower on the shoal crest
+      m.st = S(0xb82824, M_METAL, .55f);
+      m.cyl({SHOAL_X, 1.3f, SHOAL_Z}, {SHOAL_X, 6.2f, SHOAL_Z}, .55f, .28f, 8);
+      m.st = S(0xf0ece2, M_PLAIN, .6f);
+      m.cyl({SHOAL_X, 3.2f, SHOAL_Z}, {SHOAL_X, 4.6f, SHOAL_Z}, .44f, .38f, 8);
+      m.st = S(0xff4a3a, M_GLOW, .4f, .9f);
+      m.ball({SHOAL_X, 6.5f, SHOAL_Z}, {.36f, .36f, .36f}, 8, 6);
+      if (fine) {
+        solid(SOL_CYL, {SHOAL_X, 0, SHOAL_Z}, {SHOAL_RX * .88f, 0, SHOAL_RZ * .88f}, 0, RIVERBED, 1.4f, 1.4f, SF_DIRT);
+        solid(SOL_CYL, {SHOAL_X, 0, SHOAL_Z}, {.6f, 0, .6f}, 0, 1.2f, 6.5f, 6.5f, SF_METAL, true);
+        (void)nr_;
       }
     }
     for (int i = 0; i < 46; i += fine ? 1 : 3) {
@@ -2568,11 +2684,12 @@
       return;
     }
     Rng r((int)z0 * 3 + 11);
-    for (float z = z0; z < z1; z += 1.5f) {
+    for (float z = z0; z < z1; z += 1.8f) {
       if (z > YARD_Z0 - 1 && z < YARD_Z1) continue;
-      float s = r.r(.5f, 1.2f);
+      float s = r.r(.55f, 1.35f);
+      float sx = njShoreX(z);
       m.st = S(rgb(0x7a7268) * r.r(.7f, 1.15f), M_ROCK, .95f);
-      m.ball({NJ_SHORE + r.r(.2f, 1.8f), WATER_Y + r.r(-.5f, .9f), z}, {s, s * .7f, s}, 6, 4);
+      m.ball({sx + r.r(-.8f, 1.6f), WATER_Y + r.r(-.4f, .9f), z}, {s, s * .7f, s}, 6, 4);
     }  // riprap
     for (float z = ceilf(z0 / 60) * 60; z < z1; z += 60)
       if (z < YARD_Z0 - 4 || z > YARD_Z1 + 4) ladder({NJ_SHORE + 1.6f, WATER_Y, z + 13}, 0, NJ_LOW - WATER_Y);
@@ -3933,14 +4050,37 @@
   void jersey(const Rect &t, bool fine) {
     const float Y = NJ_Y, HW = NJ_HW, xe = NjLand::CX0, ZN = NJ_ST[0] - HW, ZS = NJ_ST[9] + HW;
     if (t.x1 <= NJ_OLD_EDGE) {
-      // The old bridge road now reaches an airport access road. No edits to the mission lane graph.
+      // The old bridge road reaches an airport access road south, and a scenic reservoir overlook spur north.
       noiseWall(t, fine);
       grass(t.x0, t.x1, t.z0, t.z1, Y - .035f);
       street_(t, {MAP_X0 - 6, Y, BR_Z}, {NJ_OLD_EDGE, Y, BR_Z}, 8, {AIRPORT_RD}, fine);
-      street_(t, {AIRPORT_RD, Y, BR_Z + 8}, {AIRPORT_RD, Y, AIRFIELD[1].z + 6}, 6, {BR_Z, AIRFIELD[1].z}, fine);
-      woods(t, MAP_X0 + 12, NJ_OLD_EDGE - 10, -1390, BR_Z - 48, Y, 25, fine);
+      street_(t, {AIRPORT_RD, Y, -1270.f}, {AIRPORT_RD, Y, AIRFIELD[1].z + 6}, 6, {BR_Z, AIRFIELD[1].z}, fine);
+      woods(t, MAP_X0 + 12, AIRPORT_RD - 30, -1390, BR_Z - 48, Y, 25, fine);
+      woods(t, AIRPORT_RD + 30, NJ_OLD_EDGE - 10, -1390, BR_Z - 48, Y, 25, fine);
       woods(t, MAP_X0 + 12, MAP_X0 + 84, BR_Z + 45, 1060, Y, 18, fine);
       woods(t, AIRPORT_RD + 36, NJ_OLD_EDGE - 18, BR_Z + 45, 1080, Y, 26, fine);
+      // Northern Reservoir Water Tank & Trailhead Turnaround at (AIRPORT_RD, -1280)
+      if (t.has(AIRPORT_RD, -1285.f)) {
+        MB m = mb();
+        m.st = S(0x4a4a4e, M_ASPHALT, .92f);
+        m.quad({AIRPORT_RD - 22, Y + .01f, -1264}, {AIRPORT_RD + 22, Y + .01f, -1264}, {AIRPORT_RD + 22, Y + .01f, -1312}, {AIRPORT_RD - 22, Y + .01f, -1312});
+        // Steel municipal water tank on braced legs
+        vec3 wt{AIRPORT_RD, Y, -1332.f};
+        m.st = S(0x8a989c, M_METAL, .52f, 0, .5f);
+        m.cyl(wt + vec3{0, 14, 0}, wt + vec3{0, 23, 0}, 8.5f, 8.5f, fine ? 20 : 10);
+        m.cyl(wt + vec3{0, 23, 0}, wt + vec3{0, 26.5f, 0}, 8.7f, .5f, fine ? 20 : 10);
+        m.st = S(0x525a5e, M_METAL, .58f);
+        for (int i = 0; i < 6; i++) {
+          float a = TAU * i / 6.f;
+          m.cyl(wt + vec3{cosf(a) * 6.5f, 0, sinf(a) * 6.5f}, wt + vec3{cosf(a) * 5.8f, 14.5f, sinf(a) * 5.8f}, .38f, .32f, 6);
+        }
+        if (fine) {
+          solid(SOL_CYL, {wt.x, 0, wt.z}, {8.5f, 0, 8.5f}, 0, Y, Y + 26.f, Y + 26.f, SF_METAL);
+          prop(PR_PICNIC, {AIRPORT_RD - 16.f, Y, -1296.f}, 0);
+          prop(PR_BENCH, {AIRPORT_RD + 16.f, Y, -1296.f}, PI / 2);
+          prop(PR_LAMP, {AIRPORT_RD + 14.f, Y, -1272.f}, PI);
+        }
+      }
       if (t.has(AIRPORT_RD + 16, BR_Z + 14)) {
         vec3 post{AIRPORT_RD + 16, Y, BR_Z + 14};
         MB m = mb();
@@ -3955,11 +4095,12 @@
     noiseWall(t, fine);
     if (t.x0 >= xe) return;
     const float px1 = std::min(t.x1, xe);
+    const float ZN_EXT = NJ_ST_N[1] - HW;  // -1356.5: north edge of playable Palisade North streets
     MB m = mb();
     const Finish pave = S(0xb0a99c, M_SIDEWALK, .92f);
     // open country north and south of the town, and round the quarry
     auto land = [&](float a, float b, float c, float d) { grass(std::max(a, t.x0), std::min(b, px1), std::max(c, t.z0), std::min(d, t.z1), Y); };
-    land(-1960, xe, -1500, ZN);
+    land(-1960, xe, -1500, ZN_EXT);
     if (t.z1 > ZS) {
       land(-1960, xe, ZS, PIT_Z0);
       land(-1960, PIT_X0, PIT_Z0, PIT_Z1);
@@ -3972,7 +4113,7 @@
         m.quad({-1747, Y + .02f, 405}, {-1735, Y + .02f, 412}, {-1733.5f, Y + .02f, 400}, {-1746.5f, Y + .02f, 400});
       }
     }
-    woods(t, -1960, -1392, -1500, ZN - 5, Y, 12, fine);
+    woods(t, -1960, -1392, -1500, ZN_EXT - 5, Y, 12, fine);
     woods(t, -1960, -1392, 775, 1200, Y, 12, fine);
     woods(t, -1560, -1392, ZS + 8, 775, Y, 11, fine);
     woods(t, -1960, -1826, ZS + 8, 775, Y, 11, fine);
@@ -3991,13 +4132,104 @@
       pf({PIT_X0 + 24, Y, PIT_Z0 - 2}, {PIT_X1 + 2, Y, PIT_Z0 - 2});
       pf({PIT_X1 + 2, Y, PIT_Z0 - 2}, {PIT_X1 + 2, Y, PIT_Z1 + 2});
     }
-    // the street grid
+    // the street grid (including Northern Palisade Heights extension: Crestview Av & North Bluff Rd)
     std::vector<float> avs(NJ_AV, NJ_AV + 3), sts(NJ_ST, NJ_ST + 10);
-    for (int i = 0; i < 3; i++) street_(t, {NJ_AV[i], Y, ZN}, {NJ_AV[i], Y, ZS}, HW, sts, fine);
+    sts.push_back(NJ_ST_N[0]);
+    sts.push_back(NJ_ST_N[1]);
+    for (int i = 0; i < 3; i++) street_(t, {NJ_AV[i], Y, ZN_EXT}, {NJ_AV[i], Y, ZS}, HW, sts, fine);
+    for (int k = 0; k < 2; k++)
+      for (int i = 0; i < 2; i++)
+        street_(t, {NJ_AV[i + 1] + HW, Y, NJ_ST_N[k]}, {NJ_AV[i] - HW, Y, NJ_ST_N[k]}, HW, {NJ_AV[i], NJ_AV[i + 1]}, fine);
     for (int k = 0; k < 10; k++) {
       for (int i = 0; i < 2; i++) {
         bool toll = k == 2 && i == 0;
         street_(t, {NJ_AV[i + 1] + HW, Y, NJ_ST[k]}, {NJ_AV[i] - HW, Y, NJ_ST[k]}, toll ? TOLL_HW : HW, {NJ_AV[i], NJ_AV[i + 1]}, fine);
+      }
+    }
+    // Northern NJ plateau blocks (between -1350..-1220 and -1220..-1060)
+    {
+      const float znBand[3] = {NJ_ST_N[1], NJ_ST_N[0], NJ_ST[0]};
+      for (int k = 0; k < 2; k++) {
+        float za = znBand[k] + HW, zb = znBand[k + 1] - HW;
+        const float y = Y + CURB;
+        // Column 0: Palisade Av .. Boulevard East
+        Rect b0{NJ_AV[1] + HW, NJ_AV[0] - HW, za, zb};
+        if (t.meets(b0.x0 - 3, b0.x1 + 3, b0.z0 - 3, b0.z1 + 3)) {
+          Rect bed{b0.x0 + 3.4f, b0.x1 - 3.4f, b0.z0 + 3.4f, b0.z1 - 3.4f};
+          slabIn(t, b0.x0, b0.x1, b0.z0, b0.z1, Y, pave, fine, &bed, S(0x64763e, M_GRASS, .95f));
+          if (k == 1) {
+            // North Palisade neighborhood park (east half) + homes (west half)
+            homes(t, {b0.x0, b0.x0 + 62, b0.z0, b0.z1}, 60 + k, fine, 4 | 1 | 2);
+            if (fine && t.has(b0.x1 - 26, (za + zb) * .5f)) {
+              float cx = b0.x1 - 28, cz = (za + zb) * .5f;
+              m.st = S(0x4e5456, M_ASPHALT, .9f);
+              m.quad({cx - 12, y + .02f, cz + 14}, {cx + 12, y + .02f, cz + 14}, {cx + 12, y + .02f, cz - 14}, {cx - 12, y + .02f, cz - 14});
+              prop(PR_HOOP, {cx, y, cz - 13.f}, PI / 2);
+              prop(PR_PICNIC, {cx - 18.f, y, cz + 12.f}, 0);
+              prop(PR_BENCH, {cx + 14.f, y, cz}, PI / 2);
+            }
+            for (float gz = za + 14; gz < zb - 10; gz += 24)
+              if (t.has(b0.x1 - 12, gz)) {
+                Rng gr((int)gz);
+                grove(b0.x1 - 12, y, gz, 8.f, fall(gr), (int)gz & 1023, fine);
+              }
+          } else {
+            homes(t, b0, 62 + k, fine);
+          }
+        }
+        // Column 1: Bergenline Av .. Palisade Av
+        Rect b1{NJ_AV[2] + HW, NJ_AV[1] - HW, za, zb};
+        if (t.meets(b1.x0 - 3, b1.x1 + 3, b1.z0 - 3, b1.z1 + 3)) {
+          Rect bed{b1.x0 + 3.4f, b1.x1 - 3.4f, b1.z0 + 3.4f, b1.z1 - 3.4f};
+          slabIn(t, b1.x0, b1.x1, b1.z0, b1.z1, Y, pave, fine, &bed, S(0x62723e, M_GRASS, .95f));
+          homes(t, b1, 64 + k, fine);
+        }
+        // Column 2: West of Bergenline Av (-1960 .. NJ_AV[2]-HW)
+        Rect b2{-1960, NJ_AV[2] - HW, za, zb};
+        if (t.meets(b2.x0 - 3, b2.x1 + 3, b2.z0 - 3, b2.z1 + 3)) {
+          Rect bed{b2.x0, b2.x1 - 3.4f, b2.z0 + 3.4f, b2.z1 - 3.4f};
+          slabIn(t, b2.x0, b2.x1, b2.z0, b2.z1, Y, pave, fine, &bed, S(0x64763e, M_GRASS, .95f));
+          homes(t, b2, 66 + k, fine, 8);
+          woods(t, -1955, -1835, za + 6, zb - 6, y, 11, fine);
+        }
+        // Column 3: Cliff edge east of Boulevard East -> Palisade North Bluff Overlook
+        Rect b3{NJ_AV[0] + HW, xe, za, zb};
+        if (t.meets(b3.x0 - 3, b3.x1 + 3, b3.z0 - 3, b3.z1 + 3)) {
+          Rect bed{b3.x0 + 4.4f, b3.x1, b3.z0 + 1, b3.z1 - 1};
+          slabIn(t, b3.x0, b3.x1, b3.z0, b3.z1, Y, pave, fine, &bed, S(0x64763e, M_GRASS, .95f));
+          if (k == 0 && t.has(-1392, -1285)) {
+            const vec3 oc{-1392.f, y, -1285.f};
+            m.st = S(0xb8a890, M_PAVER, .9f);
+            m.quad({oc.x - 16, oc.y + .04f, oc.z + 22}, {oc.x + 5.5f, oc.y + .04f, oc.z + 22},
+                   {oc.x + 5.5f, oc.y + .04f, oc.z - 22}, {oc.x - 16, oc.y + .04f, oc.z - 22});
+            if (fine) {
+              for (float dz : {-12.f, 0.f, 12.f}) {
+                prop(PR_BINOCULARS, {oc.x + 3.2f, oc.y, oc.z + dz}, 0);
+                prop(PR_BENCH, {oc.x - 2.f, oc.y, oc.z + dz + 4.f}, PI / 2);
+              }
+              prop(PR_LAMP, {oc.x - 12.f, Y, oc.z - 14.f}, PI);
+              prop(PR_LAMP, {oc.x - 12.f, Y, oc.z + 14.f}, PI);
+            }
+          } else {
+            for (float gz = za + 8; gz < zb - 6; gz += fine ? 11.f : 16.f) {
+              Rng r((int)(gz * 17));
+              float gx = -1392 - r.r(0, 12);
+              if (t.has(gx, gz)) grove(gx, y, gz, r.r(6.5f, 9.5f), fall(r), (int)(gz * 3) & 1023, fine);
+            }
+          }
+        }
+      }
+      if (fine) {
+        for (int i = 0; i < 3; i++)
+          for (int k = 0; k < 2; k++) {
+            vec3 nd{NJ_AV[i], Y, NJ_ST_N[k]};
+            if (!t.has(nd.x, nd.z)) continue;
+            for (float s : {-1.f, 1.f}) {
+              vec3 q{nd.x + s * (HW + 1.2f), Y + CURB, nd.z - s * (HW + 5)};
+              if (i == 0 && s > 0 && q.x > NJ_AV[0]) continue;
+              prop(PR_STOPSIGN, q, s > 0 ? 0 : PI);
+            }
+          }
       }
     }
     street_(t, {-1960, Y, BR_Z}, {NJ_AV[2] - HW, Y, BR_Z}, 8, {NJ_AV[2]}, fine);
@@ -4177,7 +4409,7 @@
       };
       const float st = fine ? 2.5f : 15.f;
       for (float z = t.z0; z <= t.z1 + .01f; z += st) {
-        bool gap = fabsf(z - BR_Z) < 17 || fabsf(z - NJ_ST[4]) < 5.5f || (z > 188 && z < 212) || z < ZN || z > ZS;
+        bool gap = fabsf(z - BR_Z) < 17 || fabsf(z - NJ_ST[4]) < 5.5f || (z > 188 && z < 212) || z < ZN_EXT || z > ZS;
         if (gap) {
           put();
           continue;
@@ -5325,26 +5557,84 @@
         m.ball({x + 14, NJ_Y + (i % 4 ? h : 86.f) + 3, z}, {1.6f, 3.6f, 1.6f}, 7, 6);
       }
     }
-    // across the East River: low works, four striped chimneys, a soft-drink sign in lights, and a cantilever bridge going over
-    m.st = S(0x6a6e66, M_STONE, .9f);
-    m.bbox({2160, -9, -3000}, {3400, .4f, 3000}, 4);
+    // across the East River: curved Queens / LIC shoreline, Roosevelt Island, low works, four striped chimneys, a soft-drink sign, and cantilever bridge
+    for (float z = -3000; z < 3000; z += 40.f) {
+      float zn = z + 40.f, qa = queensShoreX(z), qb = queensShoreX(zn);
+      m.st = S(0x6a6e66, M_STONE, .9f);
+      m.quad({qa, .4f, zn}, {3400, .4f, zn}, {3400, .4f, z}, {qb, .4f, z});
+      m.quad({qa, RIVERBED, z}, {qb, RIVERBED, zn}, {qb, .4f, zn}, {qa, .4f, z});
+    }
+    // Roosevelt Island in the East River (z = -1560..-95, beneath the 59th St cantilever bridge)
+    for (float z = -1560.f; z < -95.f; z += 22.f) {
+      float zn = std::min(-95.f, z + 22.f);
+      float ca = rooseveltCX(z), ha = rooseveltHW(z), cb = rooseveltCX(zn), hb = rooseveltHW(zn);
+      if (ha < 1.f && hb < 1.f) continue;
+      m.st = S(0x5c6e3c, M_GRASS, .94f);
+      m.quad({cb - hb, 1.2f, zn}, {cb + hb, 1.2f, zn}, {ca + ha, 1.2f, z}, {ca - ha, 1.2f, z});
+      m.st = S(0x807a6e, M_STONE, .92f, 0, .7f);
+      m.quad({ca - ha, RIVERBED, z}, {cb - hb, RIVERBED, zn}, {cb - hb, 1.2f, zn}, {ca - ha, 1.2f, z});
+      m.quad({cb + hb, RIVERBED, zn}, {ca + ha, RIVERBED, z}, {ca + ha, 1.2f, z}, {cb + hb, 1.2f, zn});
+      if (ha > 14.f && (int)fabsf(z) % 44 < 22) {
+        m.crown({ca - ha * .68f, 6.f, z + 8.f}, {5.f, 5.f, 5.f}, rgb(fall(r)) * .82f, z);
+        m.crown({ca + ha * .68f, 6.f, z + 14.f}, {5.f, 5.f, 5.f}, rgb(fall(r)) * .82f, z + 2.f);
+      }
+    }
+    // Roosevelt Island southern stone lighthouse & mid-century brick residential slabs
+    {
+      float lx = rooseveltCX(-160.f);
+      m.st = S(0xa69e8e, M_STONE, .88f, 0, .8f);
+      m.cyl({lx, 1.2f, -160.f}, {lx, 17.5f, -160.f}, 2.4f, 1.6f, 10);
+      m.st = S(0xffd278, M_GLOW, .4f, .85f);
+      m.ball({lx, 18.2f, -160.f}, {.8f, .9f, .8f}, 8, 6);
+      for (float z = -1420.f; z < -320.f; z += 72.f) {
+        if (fabsf(z + 1040.f) < 42.f) continue;  // clear of 59th St bridge deck
+        float cx = rooseveltCX(z), hw = rooseveltHW(z);
+        if (hw < 22.f) continue;
+        float h = r.r(24.f, 54.f), bw = hw * .88f, bd = r.r(28.f, 48.f);
+        m.st = S(rgb(r.chance(.5f) ? 0x945c48 : 0xb8a88e) * r.r(.82f, 1.1f), M_FACADE, .9f, 0, r.i(8) / 8.f);
+        m.bbox({cx - bw * .55f, 1.2f, z - bd * .5f}, {cx + bw * .55f, 1.2f + h, z + bd * .5f}, 4);
+      }
+    }
+    // Hudson River Coast Guard channel buoys & two moored river barges
+    {
+      static const vec3 buoys[] = {{-1020, WATER_Y, -1180}, {-740, WATER_Y, -980}, {-1040, WATER_Y, -510},
+                                   {-735, WATER_Y, -180},  {-1035, WATER_Y, 220},  {-760, WATER_Y, 680}};
+      for (int i = 0; i < 6; i++) {
+        vec3 bp = buoys[i];
+        bool red = (i & 1) == 0;
+        m.st = S(red ? 0xc82820 : 0x1e7a42, M_METAL, .5f);
+        m.cyl(bp + vec3{0, -.6f, 0}, bp + vec3{0, 1.1f, 0}, 1.3f, 1.1f, 10);
+        m.cyl(bp + vec3{0, 1.1f, 0}, bp + vec3{0, 3.6f, 0}, .7f, .18f, 8);
+        m.st = S(red ? 0xff4030 : 0x40ff80, M_GLOW, .4f, .9f);
+        m.ball(bp + vec3{0, 3.9f, 0}, {.28f, .28f, .28f}, 6, 5);
+      }
+      static const vec2 barges[] = {{-1178.f, -840.f}, {-1160.f, 290.f}};
+      for (vec2 bg : barges) {
+        m.st = S(0x52342c, M_METAL, .8f);
+        m.bbox({bg.x - 8.f, WATER_Y - .8f, bg.y - 26.f}, {bg.x + 8.f, .6f, bg.y + 26.f}, 4);
+        m.st = S(0x7c6a52, M_ROOF, .95f);
+        m.cyl({bg.x, .6f, bg.y - 10.f}, {bg.x, 3.8f, bg.y - 10.f}, 6.f, 1.2f, 10);
+        m.cyl({bg.x, .6f, bg.y + 10.f}, {bg.x, 3.5f, bg.y + 10.f}, 6.f, 1.2f, 10);
+      }
+    }
     for (int i = 0; i < 360; i++) {
-      float x = 2172 + r.f() * r.f() * 900, z = r.r(-2700, 2700), h = r.r(8, 26) + (r.chance(.05f) ? r.r(20, 60) : 0), w = r.r(20, 60), d = r.r(16, 50);
+      float z = r.r(-2700, 2700), x = queensShoreX(z) + 14.f + r.f() * r.f() * 900, h = r.r(8, 26) + (r.chance(.05f) ? r.r(20, 60) : 0), w = r.r(20, 60), d = r.r(16, 50);
       m.st = S(rgb(r.chance(.5f) ? 0x8a5a48 : 0x8a8478) * r.r(.75f, 1.15f), M_FACADE, .9f, 0, r.chance(.6f) ? 6 / 8.f : r.i(8) / 8.f);
       m.bbox({x, 0, z}, {x + w, h, z + d}, 4);
     }
     for (int k = 0; k < 4; k++)
       for (int j = 0; j < 5; j++) {
         m.st = S(j == 4 ? 0xc8301f : j == 3 ? 0xf0ece2 : 0xa8a298, M_STONE, .8f);
-        m.cyl({2205, j * 22.f, -360.f + k * 34}, {2205, j * 22.f + 22, -360.f + k * 34}, 5.4f - j * .4f, 5.0f - j * .4f, 14);
+        m.cyl({2235, j * 22.f, -360.f + k * 34}, {2235, j * 22.f + 22, -360.f + k * 34}, 5.4f - j * .4f, 5.0f - j * .4f, 14);
       }
     m.st = S(0x8a8478, M_STONE, .9f);
-    m.bbox({2180, 0, -400}, {2250, 34, -230}, 4);
+    m.bbox({2210, 0, -400}, {2280, 34, -230}, 4);
+    float qSignX = queensShoreX(95.f) + 6.f;
     m.st = S(0x24282a, M_METAL, .6f);
     for (float z = 64; z < 130; z += 11) {
-      m.bbox({2164, 0, z}, {2164.6f, 21, z + .6f}, 4);
+      m.bbox({qSignX, 0, z}, {qSignX + .6f, 21, z + .6f}, 4);
     }
-    sign({2163.6f, 6, 60}, {0, 0, 72}, {0, 15, 0}, tTown[29], 1);
+    sign({qSignX - .4f, 6, 60}, {0, 0, 72}, {0, 15, 0}, tTown[29], 1);
     const float BZ = -1040;
     m.st = S(0x7a7464, M_METAL, .6f);
     auto top = [](float x) {
@@ -5375,15 +5665,21 @@
         m.bbox({x, 0, z}, {x + w, h, z + d}, 4);
       }
     m.st = S(0x55555a, M_ASPHALT, .9f);
-    m.bbox({SHORE_W, -9, 1174}, {SHORE_E, -.05f, 3000}, 4);
-    m.bbox({SHORE_W, -9, -3000}, {SHORE_E, -.05f, -1420}, 4);
-    // north of 60th Street the blocks go on either side of the park
-    for (int e = 0; e < 2; e++) m.bbox({e ? 792.f : SHORE_W, -9, -1420}, {e ? SHORE_E : 264.f, -.05f, -1098}, 4);
+    for (float z = 1174.f; z < 3000.f; z += 60.f) {
+      float zn = std::min(3000.f, z + 60.f);
+      m.quad({westShoreX(zn), -.05f, zn}, {eastShoreX(zn), -.05f, zn}, {eastShoreX(z), -.05f, z}, {westShoreX(z), -.05f, z});
+    }
+    const float northEnd = stZ(ST_HI) - 110.f;
+    for (float z = -3000.f; z < northEnd; z += 60.f) {
+      float zn = std::min(northEnd, z + 60.f);
+      m.quad({westShoreX(zn), -.05f, zn}, {eastShoreX(zn), -.05f, zn}, {eastShoreX(z), -.05f, z}, {westShoreX(z), -.05f, z});
+    }
+    // north of 65th Street the skyline continues on either side of Central Park
     static const unsigned hue[] = {0x8a6a58, 0xa09684, 0x7a4a3c, 0xb8a888, 0x94816c, 0x9a5f48};
     for (int i = 0; i + 1 < AV_N; i++)
       for (int k = 0; k < 6; k++) {
-        const float x0 = avX(i) + 13, x1 = avX(i + 1) - 13, z1 = -1106.f - k * 76;
-        if (x1 > 120 && x0 < 930 && (k < 5 || (x0 > 264 && x1 < 792))) continue;
+        const float x0 = avX(i) + 13, x1 = avX(i + 1) - 13, z1 = northEnd - 8.f - k * 76;
+        if (x0 > 264 && x1 < 792) continue;
         m.st = S(0xa8a094, M_SIDEWALK, .95f);
         m.bbox({x0 - 5, -.2f, z1 - 65}, {x1 + 5, .2f, z1 + 5}, 4);
         for (int row = 0; row < 2; row++)
@@ -5405,21 +5701,31 @@
     m.st = S(0x434345, M_ASPHALT, .9f);
     m.quad({xw, 0, zb}, {xk, 0, zb}, {xk, 0, za}, {xw, 0, za});
     m.quad({xd, 0, zb}, {xe, 0, zb}, {xe, 0, za}, {xd, 0, za});
-    auto cross_ = [](int s) { return s == 59 || s == 42 || s == 34; };
+    auto cross_ = [](int s) { return s == 65 || s == 59 || s == 42 || s == 34; };
     float a = za + (cross_(n + 1) ? stHW(n + 1) : 0), b = zb - (cross_(n) ? stHW(n) : 0);
     if (cross_(n + 1)) m.quad({xk, 0, a}, {xd, 0, a}, {xd, 0, za}, {xk, 0, za});
     if (cross_(n)) m.quad({xk, 0, zb}, {xd, 0, zb}, {xd, 0, b}, {xk, 0, b});
     padPoly({{xk, a}, {xd - .02f, a}, {xd - .02f, b}, {xk, b}}, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
-    padPoly({{xe, za}, {SHORE_E, za}, {SHORE_E, zb}, {xe, zb}}, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
-    m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
-    m.quad({SHORE_E, RIVERBED, zb}, {SHORE_E, RIVERBED, za}, {SHORE_E, CURB, za}, {SHORE_E, CURB, zb});
+    // Curved East River esplanade & granite seawall tracing eastShoreX(z)
+    const float eStep = 9.5f;
+    for (float z = za; z < zb - .01f; z += eStep) {
+      float zn = std::min(zb, z + eStep);
+      float ea = eastShoreX(z), eb = eastShoreX(zn);
+      Poly ep = {{xe, z}, {ea, z}, {eb, zn}, {xe, zn}};
+      padPoly(ep, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
+      if (fine) solidPoly(ep, RIVERBED, CURB, SF_CONCRETE);
+      m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
+      m.quad({eb, RIVERBED, zn}, {ea, RIVERBED, z}, {ea, CURB, z}, {eb, CURB, zn});
+      float em = std::min(ea, eb);
+      if (em > SHORE_E + 6.f) lawn(xe + 4.f, em - 3.5f, z, zn, CURB + .02f);
+    }
     const Finish conc = S(0xb8b0a0, M_STONE, .85f, 0, 1);
     m.st = conc;
-    float g0 = za + (cross_(n + 1) ? 16.f : n == 59 ? 24.f : 0), g1 = zb - (cross_(n) ? 16.f : n == 33 ? 24.f : 0);
+    float g0 = za + (cross_(n + 1) ? 16.f : n == 64 ? 24.f : 0), g1 = zb - (cross_(n) ? 16.f : n == 33 ? 24.f : 0);
     m.bbox({EDR_X - .22f, 0, g0}, {EDR_X + .22f, .82f, g1}, 4);
     if (n >= 43 && n <= 47)
       council(n, fine);
-    else if (n == 48 || n == 42 || n == 50 || n == 53) {
+    else if (n == 48 || n == 42 || n == 50 || n == 53 || n == 61 || n == 62) {
       lawn(xk + 4, xd - 1, a + 2, b - 2, CURB + .02f);
       for (int i = 0; i < 9; i++) grove(r.r(xk + 6, xd - 3), CURB, r.r(a + 4, b - 4), r.r(6, 10), fall(r), n * 10 + i, fine);
     } else {
@@ -5457,7 +5763,6 @@
     }
     if (!fine) return;
     solidBox({xk, -.5f, a}, {xd, CURB, b}, SF_CONCRETE);
-    solidBox({xe, RIVERBED, za}, {SHORE_E, CURB, zb}, SF_CONCRETE);
     solidBox({EDR_X - .2f, 0, g0}, {EDR_X + .2f, .82f, g1}, SF_CONCRETE, true);
     rail({{EDR_X, .84f, g0}, {EDR_X, .84f, g1}}, SF_CONCRETE, "Drive Divider");
     for (float s : {-1.f, 1.f}) {
@@ -5472,12 +5777,17 @@
       prop(PR_SIGNAL, {xd - .8f, 0, zb - stHW(n) - .8f}, PI / 2);
       prop(PR_SIGNAL, {xe + .6f, 0, zb + .1f - stHW(n)}, PI);
     }
-    const float x = SHORE_E - .4f, ra = n == 41 ? za + 3.3f : za, rb = n == 42 ? zb - 3.3f : zb;
-    tileRun(PR_RIVER_RAIL, {x, CURB, ra}, {x, CURB, rb}, 2.5f);
-    ladder({SHORE_E, WATER_Y, za + 38}, 0, CURB - WATER_Y);
+    const float ra = n == 41 ? za + 3.3f : za, rb = n == 42 ? zb - 3.3f : zb;
+    for (float z = ra; z < rb - .01f; z += 9.5f) {
+      float zn = std::min(rb, z + 9.5f);
+      tileRun(PR_RIVER_RAIL, {eastShoreX(z) - .4f, CURB, z}, {eastShoreX(zn) - .4f, CURB, zn}, 2.5f);
+    }
+    ladder({eastShoreX(za + 38), WATER_Y, za + 38}, 0, CURB - WATER_Y);
     for (float z = za + 8; z < zb - 4; z += 24) {
+      float ex = eastShoreX(z + 9);
       prop(PR_LAMP, {xe + .7f, 0, z}, PI);
-      prop(PR_BENCH, {SHORE_E - 1.6f, CURB, z + 9}, PI / 2);
+      prop(PR_BENCH, {ex - 1.6f, CURB, z + 9}, PI / 2);
+      if (ex > SHORE_E + 9.f) grove(ex - 6.5f, CURB, z + 14, r.r(6.f, 8.5f), fall(r), n * 31 + (int)z, true);
       if (fabsf(z - a) > 6) prop(PR_LAMP, {xk + .6f, 0, z + 6}, PI);
       if (r.chance(.6f) && z + 15 > a + 1 && z + 15 < b - 1) prop(PR_TREE_A + r.i(3), {xk + 1.5f, CURB, z + 15});
     }
@@ -5870,7 +6180,7 @@
     for (float x = -3400; x < 3400; x += 200)
       if (x < SHORE_W || x + 200 > SHORE_E)
         for (float z = -3000; z < 3000; z += 200) {
-          const bool nearRiver = ((x >= -1400 && x < -400) || (x >= 1800 && x < 2200)) && z >= -1200 && z < 1200;
+          const bool nearRiver = ((x >= -1400 && x < -400) || (x >= 1800 && x < 2400)) && z >= -1600 && z < 1200;
           if (nearRiver) {
             const float step = 10.f;
             for (float ix = x; ix < x + 200; ix += step)
@@ -6040,5 +6350,16 @@
           } else if (q.c != 3)
             addHomes(b, id);
       }
+    }
+    // 8. Northern NJ plateau home driveways (Crestview Av & North Bluff Rd)
+    const float znBand[3] = {NJ_ST_N[1], NJ_ST_N[0], NJ_ST[0]};
+    for (int k = 0; k < 2; k++) {
+      float za = znBand[k] + HW, zb = znBand[k + 1] - HW;
+      if (k == 1)
+        addHomes({NJ_AV[1] + HW, NJ_AV[1] + HW + 62, za, zb}, 60 + k, 4 | 1 | 2);
+      else
+        addHomes({NJ_AV[1] + HW, NJ_AV[0] - HW, za, zb}, 62 + k);
+      addHomes({NJ_AV[2] + HW, NJ_AV[1] - HW, za, zb}, 64 + k);
+      addHomes({-1960, NJ_AV[2] - HW, za, zb}, 66 + k, 8);
     }
   }

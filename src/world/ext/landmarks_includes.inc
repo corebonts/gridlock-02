@@ -13,3 +13,5 @@
 #include "world/ext/lm_west_depot.inl"
 #include "world/ext/lm_metro_general.inl"
 #include "world/ext/lm_east_steam.inl"
+#include "world/ext/lm_lincoln_arts.inl"
+#include "world/ext/lm_north_gallery.inl"

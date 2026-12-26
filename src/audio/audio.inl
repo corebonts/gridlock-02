@@ -773,8 +773,8 @@ struct Ears {
             cold;
     o.crowd = (o.crowd + FOLK[ds] * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
     const float north = smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
-                jersey = ds == DS_JERSEY ? smooth(NJ_SHORE, NJ_TOP - 80, p.x) : 0,
-                dw = std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)), over = inRiver(p.x) ? 1.f : 0.f,
+                jersey = ds == DS_JERSEY ? smooth(njShoreX(p.z), NJ_TOP - 80, p.x) : 0,
+                dw = std::min(std::min(fabsf(p.x - westShoreX(p.z)), fabsf(p.x - eastShoreX(p.z))), fabsf(p.x - njShoreX(p.z))), over = inRiver(p.x, p.z) ? 1.f : 0.f,
                 shore = std::max(over, smooth(170, 15, dw));
     const bool bridge = onBridge(p);
     const float dry = 1 - gEnv.rain, dawn = 1 + .8f * smooth(4.5f, 5.8f, h) * smooth(9.5f, 7, h);
@@ -839,7 +839,7 @@ struct Ears {
       }
     works = {b < .03f ? 0 : b, b > 0 ? pan(w) : 0};  // two sheds in five have somebody at work behind them
     float dx = 99;
-    if (p.x > SHORE_W && p.x < SHORE_E && p.z > PARK_Z1 && p.y < 12)
+    if (p.x > westShoreX(p.z) && p.x < eastShoreX(p.z) && p.z > PARK_Z1 && p.y < 12)
       dx = std::min(std::min(fabsf(p.x - avX(A8)), fabsf(p.x - avX(A6))), std::min(fabsf(p.x - avX(ALEX)), fabsf(p.x - bwayX(p.z))));
     grate = smooth(24, 7, dx);
   }

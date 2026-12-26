@@ -114,10 +114,25 @@ struct Chart {
     auto C = [](unsigned h, float a = 1) { return Ink::C(h, a); };
     const float FAR = 4200;
     const vec4 road = C(ROAD), walk = C(WALK), dim = C(0x403e46);
-    // the land, with streets in it and blocks laid on top; beyond the edge of play the grid goes on, fainter
-    rect(SHORE_W, -FAR, SHORE_E, FAR, C(0x5b5860));
-    rect(SHORE_W, stZ(ST_HI) - 6, SHORE_E, stZ(ST_LO) + 6, road);
-    rect(SHORE_E + 235, -FAR, FAR, FAR, C(0x3f3d44));
+    // the land, with curved riverbanks, streets in it and blocks laid on top; beyond the edge of play the grid goes on, fainter
+    for (float z = -FAR; z < FAR; z += 40.f) {
+      float zn = std::min(FAR, z + 40.f);
+      fill({{westShoreX(z), z}, {eastShoreX(z), z}, {eastShoreX(zn), zn}, {westShoreX(zn), zn}}, C(0x5b5860));
+      fill({{queensShoreX(z), z}, {FAR, z}, {FAR, zn}, {queensShoreX(zn), zn}}, C(0x3f3d44));
+    }
+    // Roosevelt Island in the East River
+    for (float z = -1560.f; z < -95.f; z += 24.f) {
+      float zn = std::min(-95.f, z + 24.f);
+      float ca = rooseveltCX(z), ha = rooseveltHW(z), cb = rooseveltCX(zn), hb = rooseveltHW(zn);
+      if (ha > 1.f || hb > 1.f) fill({{ca - ha, z}, {ca + ha, z}, {cb + hb, zn}, {cb - hb, zn}}, C(GREEN));
+    }
+    // Northern Hudson basalt shoal islet
+    disc(SHOAL_X, SHOAL_Z, SHOAL_RX, C(0x5d624d), SHOAL_RZ);
+    for (float z = stZ(ST_HI) - 6; z < stZ(ST_LO) + 6; z += 24.f) {
+      float zn = std::min(stZ(ST_LO) + 6, z + 24.f);
+      fill({{westShoreX(z), z}, {eastShoreX(z), z}, {eastShoreX(zn), zn}, {westShoreX(zn), zn}}, road);
+      fill({{westShoreX(z), z}, {avX(A12) - 13, z}, {avX(A12) - 13, zn}, {westShoreX(zn), zn}}, walk);
+    }
     for (int i = -1; i < AV_N; i++)
       for (int k = 21; k < 86; k++) {
         if (k >= ST_LO && k < ST_HI) continue;
@@ -125,9 +140,8 @@ struct Chart {
         if (x0 > x1 || (i >= A8 && i < A5 && k >= 59)) continue;
         rect(x0, stZ(k + 1) + 6, x1, stZ(k) - 6, dim);
       }
-    rect(SHORE_W, stZ(ST_HI) - 6, avX(A12) - 13, stZ(ST_LO) + 6, walk);
     rect(avX(A1) + 8, stZ(ST_HI) - 6, EDR_X - EDR_HW, stZ(ST_LO) + 6, C(0x44424a));
-    for (int k : {59, 42, 34}) rect(avX(A1), stZ(k) - 9, EDR_X, stZ(k) + 9, road);
+    for (int k : {65, 59, 42, 34}) rect(avX(A1), stZ(k) - 9, EDR_X, stZ(k) + 9, road);
     rect(PARK_X0, -FAR, PARK_X1, PARK_Z1, C(GREEN));
     disc(POND.x, POND.y, POND_R, C(WATER));
     {
@@ -172,37 +186,45 @@ struct Chart {
     for (int i = 1; i < 4; i++) {
       vec4 c = C(0x2b5a70, .75f - i * .17f);
       float o = 9.f * i;
-      band({{SHORE_W - o, -FAR}, {SHORE_W - o, FAR}}, .7f, .5f, c);
-      band({{SHORE_E + o, -FAR}, {SHORE_E + o, FAR}}, .7f, .5f, c);
-      band({{SHORE_E + 235 - o, -FAR}, {SHORE_E + 235 - o, FAR}}, .7f, .5f, c);
-      band({{NJ_SHORE + o, -FAR},
-            {NJ_SHORE + o, YARD_Z0 - o},
-            {YARD_X + o, YARD_Z0 - o},
-            {YARD_X + o, YARD_Z1 + o},
-            {NJ_SHORE + o, YARD_Z1 + o},
-            {NJ_SHORE + o, FAR}},
-           .7f, .5f, c);
-    }  // lines in the water along the banks
-    // the shore: piers, the ship, the ferry docks
+      std::vector<vec2> bw, be, bq, bn;
+      for (float z = -FAR; z <= FAR; z += 45.f) {
+        bw.push_back({westShoreX(z) - o, z});
+        be.push_back({eastShoreX(z) + o, z});
+        bq.push_back({queensShoreX(z) - o, z});
+        float nx = (z > YARD_Z0 - o && z < YARD_Z1 + o) ? YARD_X : njShoreX(z);
+        bn.push_back({nx + o, z});
+      }
+      band(bw, .7f, .5f, c);
+      band(be, .7f, .5f, c);
+      band(bq, .7f, .5f, c);
+      band(bn, .7f, .5f, c);
+    }  // lines in the water along the curved banks
+    // the shore: piers, the ship, the ferry docks (including 63rd St Riverside Pier)
     struct P {
       float x, z0, z1;
       int k;
     };
-    static const P pier[] = {{-606, -902, -866, 1}, {-700, -676, -618, 1}, {-700, -314, -232, 1}, {-556, -140, -124, 0}, {-700, 2, 23, 0},
+    static const P pier[] = {{-668, -1240, -1204, 0},
+                             {-606, -902, -866, 1}, {-700, -676, -618, 1}, {-700, -314, -232, 1}, {-556, -140, -124, 0}, {-700, 2, 23, 0},
                              {-650, 168, 214, 2},   {-590, 262, 274, 0},   {-560, 320, 331, 0},   {-520, 414, 424, 0},   {-540, 466, 524, 1},
                              {-630, 618, 676, 0},   {-690, 772, 830, 2},   {-566, 926, 966, 0},   {-600, 1000, 1050, 1}};
     for (auto &p : pier) {
-      rect(p.x, p.z0, SHORE_W + 1, p.z1, C(0x5a5650));
-      if (p.k == 1) rect(p.x + 6, p.z0 + 5, SHORE_W - 14, p.z1 - 5, C(0x35333a));
-      if (p.k == 2) rect(p.x + 8, p.z0 + 6, SHORE_W - 40, p.z1 - 6, C(GREEN));
+      float sx = westShoreX((p.z0 + p.z1) * .5f);
+      rect(p.x, p.z0, sx + 2, p.z1, C(0x5a5650));
+      if (p.k == 1) rect(p.x + 6, p.z0 + 5, sx - 14, p.z1 - 5, C(0x35333a));
+      if (p.k == 2) rect(p.x + 8, p.z0 + 6, sx - 40, p.z1 - 6, C(GREEN));
     }
     // Manhattan Hudson Boat Basin floating dock (between Pier 44 & 45)
     rect(-562, 148, SHORE_W + 1, 154, C(0x8c7050));
     fill({{-488, 30}, {-618, 27}, {-690, 37}, {-702, 40}, {-702, 52}, {-690, 56}, {-638, 67}, {-512, 67}, {-488, 61}}, C(0x5c666e));
     for (vec2 h : {vec2{-502, 948}, vec2{-525, 948}, vec2{-548, 948}}) disc(h.x, h.y, 7, C(0x2c2b31));
-    // New Jersey: the bank, the cliff, the town, the quarry
-    Poly low = {{NJ_TOP - 10, -FAR}, {NJ_SHORE, -FAR}, {NJ_SHORE, FAR}, {NJ_TOP - 10, FAR}};
-    fill(low, C(0x4f5146));
+    // New Jersey: the curved bank, the cliff, the town, the quarry
+    for (float z = -FAR; z < FAR; z += 40.f) {
+      float zn = std::min(FAR, z + 40.f);
+      fill({{NJ_TOP - 10, z}, {njShoreX(z), z}, {njShoreX(zn), zn}, {NJ_TOP - 10, zn}}, C(0x4f5146));
+    }
+    // Northern NJ Hudson Cove boat launch dock
+    rect(-1270, -1325, -1236, -1320, C(0x8c7050));
     rect(NJ_SHORE - 1, YARD_Z0, YARD_X, YARD_Z1, C(0x5a5650));
     rect(NJ_SHORE, 482, YARD_X - 30, 545, C(0x474349));
     rect(NJ_SHORE, 636, YARD_X - 60, 694, C(0x474349));
@@ -275,7 +297,8 @@ struct Chart {
                                    : road);
       }
     rect(MAP_X0, BR_Z - 8, NJ_AV[2], BR_Z + 8, road);
-    rect(AIRPORT_RD - 6, BR_Z, AIRPORT_RD + 6, AIRFIELD[1].z + 6, road);
+    rect(AIRPORT_RD - 6, -1290, AIRPORT_RD + 6, AIRFIELD[1].z + 6, road);
+    rect(AIRPORT_RD - 22, -1312, AIRPORT_RD + 22, -1264, C(0x5a5860));
     for (int field = 0; field < 2; ++field) {
       auto p = AIRFIELD[field];
       rect(p.x - 42, p.z - 180, p.x + 42, p.z + 180, C(0x696970));
@@ -407,6 +430,7 @@ struct Chart {
              {"FERRIES", {-510, 495}, 1},            {"BOAT HIRE", {621, -1010}, 1},
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"NJ MARINA", {-1222, -399}, 0},        {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
+             {"HUDSON COVE", {-1264, -1315}, 1},     {"NORTH BLUFF", {-1392, -1285}, 1},      {"RIVERSIDE PIER", {-600, -1222}, 1},
              {"SLANT TOWER", mid(ALEX, 53), 1},      {"HELMSLEY BUILDING", {avX(APARK), stZ(45) - ST_P * .5f}, 1}};
     for (int i = 0; i < EXT_LANDMARK_N; i++) {
       const ExtLandmarkDesc &d = EXT_LANDMARKS[i];
@@ -1090,13 +1114,14 @@ struct Chart {
     static const D ds[] = {
         {"HELL'S KITCHEN", {-60, -330}}, {"THEATER DISTRICT", {440, -228}}, {"GARMENT DISTRICT", {330, 720}},    {"MIDTOWN", {790, 114}},
         {"MIDTOWN EAST", {1300, -420}},  {"TURTLE BAY", {1580, 114}},       {"PALISADE HEIGHTS", {-1600, -520}}, {"HUDSON PIERS", {-420, 560}},
-        {"MURRAY HILL", {1320, 800}}};
+        {"MURRAY HILL", {1320, 800}},    {"UPPER WEST SIDE", {-88, -1180}}, {"UPPER EAST SIDE", {1320, -1180}},  {"PALISADE NORTH", {-1600, -1240}}};
     for (int i = 0; i < 2; i++)
       name(FN_CAPS, 14, {AIRFIELD[i].x, AIRFIELD[i].z}, Ink::C(Ink::CAB), i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", 0, .02f, 3, true);
     for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
     for (float z : {k < .55f ? 40.f : -330.f, 560.f})
       if (k >= .55f || z < 100) name(FN_DIN, 27, {-900, z}, Ink::C(0x7fb4c9, .9f), "HUDSON RIVER", -PI / 2, .30f, 4);
     name(FN_DIN, 24, {1960, 40}, Ink::C(0x7fb4c9, .9f), "EAST RIVER", -PI / 2, .30f, 2);
+    name(FN_CAPS, 12, {2046, -720}, Ink::C(0xd4e8c8, .9f), "ROOSEVELT ISLAND", -PI / 2, .06f, 3);
     const float fs = clampf(10.5f * sqrtf(k / .45f), 9.6f, 15);
     auto road = [&](vec2 at, const std::string &s_, float hw, float rot, float tr) {
       bool in = 2 * hw * k > fs * .72f;
@@ -1173,10 +1198,10 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    const float wy = w.x < NJ_SHORE ? NJ_Y
+    const float wy = w.x < njShoreX(w.y) ? NJ_Y
                    : (fabsf(w.y - BR_Z) < 16 && w.x < BR_X0) ? std::max(5.f, bridgeY(w.x))
-                   : (w.x < SHORE_W && !onFill(w.x, w.y))    ? WATER_Y
-                                                             : 0.f;
+                   : (w.x < westShoreX(w.y) && !onFill(w.x, w.y)) ? WATER_Y
+                                                                   : 0.f;
     vec3 w3{w.x, wy, w.y};
     if (!onPanel) {
       for (int i = 0; i < 4; i++) {

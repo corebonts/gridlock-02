@@ -218,6 +218,8 @@ static int mapAndroidKey(int kc) {
       return K_4;
     case AKEYCODE_5:
       return K_5;
+    case AKEYCODE_6:
+      return K_6;
     case AKEYCODE_ENTER:
     case AKEYCODE_NUMPAD_ENTER:
     case AKEYCODE_DPAD_CENTER:

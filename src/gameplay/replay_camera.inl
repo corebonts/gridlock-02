@@ -2141,7 +2141,9 @@ struct Moments {
         }
         if (e.mag < 9) continue;
         beat({BT_HIT, t, t, t + 150, e.mag, e.p, mine ? -1 : e.who, with}, w, n, "", mine);
-      } else if (e.type == EV_EXPLODE && (e.by == DR_PLAYER || len(e.p - hero.p) < 45))
+      } else if (e.type == EV_COLLAPSE)
+        beat({BT_BOOM, t, t, t + 260, std::max(38.f, e.mag), e.p, -1, -1}, 1.45f, e.mag > 35.f ? "TOWER DOWN" : "DEMOLITION", "COLLAPSE");
+      else if (e.type == EV_EXPLODE && (e.by == DR_PLAYER || len(e.p - hero.p) < 45))
         beat({BT_BOOM, t, t, t + 170, 30, e.p, e.who, -1}, .85f + (e.by == DR_PLAYER ? .15f : 0),
              e.who == me                                     ? "BLOWN UP"
              : e.who >= 0 && cars.v[e.who].kind == VK_POLICE ? "TAKEDOWN"

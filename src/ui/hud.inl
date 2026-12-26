@@ -605,7 +605,8 @@ struct Hud {
       ink.shade(xr - 65, y, 66, 68, 13, 6, C(0, .45f));
       ink.box(xr - 64, y, 64, 64, 13, C(0xffffff));
       ink.box(xr - 60.5f, y + 3.5f, 57, 57, 10, C(Ink::CAB), C(0xf09a12), 2.2f, C(Ink::NIGHT));
-      static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG, IC_LAUNCHER};
+      static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG, IC_LAUNCHER, IC_CHARGE};
+      static_assert(sizeof(ic) / sizeof(*ic) == WP_N, "weapon icon table out of sync");
       ink.icon(ic[hero.weapon], xr - 32, y + 32, 43, C(Ink::NIGHT));
     }
     if (hero.weapon >= WP_PISTOL) {
@@ -672,6 +673,20 @@ struct Hud {
                  on ? .06f * sinf(t * 3 + i) : 0);
       }
       y += 34 * heatA;
+    }
+    if (gDestruct.mayhemT > 0.f && gDestruct.mayhemCash >= 10000) {
+      float ma = sat(gDestruct.mayhemT * .7f);
+      Ink::Dim dm(ink, ma);
+      std::string amt = "$" + commas(gDestruct.mayhemCash);
+      std::string sub = gDestruct.mayhemBuildings > 0
+                            ? fmt("%d BLDG%s DOWN", gDestruct.mayhemBuildings, gDestruct.mayhemBuildings > 1 ? "S" : "")
+                            : "NYC PROPERTY DMG";
+      float w = std::max(148.f, std::max(ink.width(FN_STEN, 23, amt), ink.width(FN_CAPS, 11.5f, sub)) + 24.f);
+      ink.plate(xr - w, y + 4, w, 46, .76f, 7);
+      ink.box(xr - w, y + 4, 4.5f, 46, 2, C(Ink::STOP));
+      ink.text(FN_CAPS, 11.5f, xr - 10, y + 17, C(Ink::CAB), sub, 1);
+      ink.text(FN_STEN, 23, xr - 10, y + 38, C(Ink::PAPER), amt, 1, ol(2.f, Ink::NIGHT, 1));
+      y += 54 * ma;
     }
     take(xr - 205, 16, 220, y - 12);
     cornerY = y;
@@ -1585,7 +1600,7 @@ struct Hud {
       if (g == GU_FOOT && hero.weapon)
         for (size_t i = 0; i < row.size(); i++)
           if (!strcmp(row[i].d, "Punch")) {
-            row[i].d = gun() ? "Fire" : "Swing";
+            row[i].d = hero.weapon == WP_CHARGE ? "Throw" : gun() ? "Fire" : "Swing";
             if (gGamepadActive && gun()) row[i].k = "RT";
             if (gun()) row.insert(row.begin() + (long)i + 1, {gGamepadActive ? "LT" : "Q", "Aim"});
             break;

@@ -20,6 +20,8 @@ struct DestructionMgr {
   static constexpr int MOUND_VARIANTS = 3;
   static constexpr int MAX_LOTS = 32;
   static constexpr int MAX_ACTORS = 3;
+  static constexpr int MAX_MAINS = 6;
+  static constexpr int MAX_CHARGES = 8;
   static constexpr float EVICT_DIST = 420.f;
   static constexpr float EVICT_AGE = 45.f;
 
@@ -133,20 +135,54 @@ struct DestructionMgr {
     }
   };
 
+  struct MainJet {
+    bool on = false;
+    bool fire = false;  // true = ruptured NYC gas main flame jet, false = pressurized steam main
+    vec3 p{};
+    float t = 0.f, life = 26.f, acc = 0.f;
+  };
+
+  struct Charge {
+    bool on = false, stuck = false, armed = false;
+    vec3 p{}, v{}, n{0, 1, 0};
+    quat q{};
+    int stickSol = -1;
+    int stickCar = -1;
+    uint32_t stickGen = 0;
+    vec3 stickLocal{};
+    float fuse = -1.f;  // >= 0 once remote detonator triggered (staggered controlled demolition!)
+    float age = 0.f;
+  };
+
+  struct ChargeDet {
+    vec3 p{}, n{0, 1, 0};
+    int hitSol = -1;
+  };
+
   BlastZone blasts[MAX_BLASTS]{};
   RubbleBit rubble[RUBBLE_N]{};
   RubbleMound mounds[MAX_MOUNDS]{};
   SmolderVent vents[MAX_VENTS]{};
   WaterDeluge deluges[MAX_DELUGES]{};
+  MainJet mains[MAX_MAINS]{};
+  Charge charges[MAX_CHARGES]{};
   LotTrack lots[MAX_LOTS]{};
   CollapseActor actors[MAX_ACTORS]{};
   std::vector<World::RebuildResult> readyRebuilds;
   std::vector<vec4> crushWaves;  // xyz = center, w = radius (drained by game_loop for car crush, props, shake, police)
+  std::vector<ChargeDet> pendingDets;
   std::vector<PinnedTile> pinnedTiles;
   int nextCollapseId = 1;
+  // Rolling Fall 2002 NYC property-damage mayhem tally (ephemeral per spree, zero save.txt changes)
+  long mayhemCash = 0;
+  int mayhemBuildings = 0;
+  float mayhemT = 0.f;
+  std::string bannerTitle, bannerSub;
+  float bannerT = 0.f;
 
   GpuMesh rubbleMesh[RB_COUNT];
   GpuMesh moundMesh[MOUND_VARIANTS];
+  GpuMesh chargeMesh;
   bool initialized = false;
   float lastEvict = 0.f;
   vec3 lastCamPos{0, 0, 0}, lastCamFwd{1, 0, 0};
@@ -284,6 +320,19 @@ struct DestructionMgr {
       }
       upload(moundMesh[v], m);
     }
+    // Fall 2002 olive-drab canvas demolition satchel charge with dark straps & blinking LED module
+    {
+      Mesh m;
+      MB b(&m);
+      b.st = S(0x4b5338, M_CLOTH, .88f);
+      b.roundBox({0, 0, 0}, {.18f, .075f, .13f}, .02f);
+      b.st = S(0x202224, M_METAL, .55f, 0, .4f);
+      for (float sx : {-.09f, .09f}) b.box({sx, 0, 0}, {.022f, .082f, .136f});
+      b.box({0, .085f, 0}, {.055f, .018f, .045f});
+      b.st = S(0xff2a1a, M_GLOW, .35f, .85f);
+      b.box({.025f, .105f, 0}, {.014f, .012f, .014f});
+      upload(chargeMesh, m);
+    }
   }
 
   void init() {
@@ -304,10 +353,17 @@ struct DestructionMgr {
     }
     for (auto &v : vents) v = SmolderVent();
     for (auto &d : deluges) d = WaterDeluge();
+    for (auto &mj : mains) mj = MainJet();
+    for (auto &ch : charges) ch = Charge();
     for (auto &l : lots) l = LotTrack();
     for (auto &a : actors) a.freeMeshes();
     readyRebuilds.clear();
     crushWaves.clear();
+    pendingDets.clear();
+    mayhemCash = 0;
+    mayhemBuildings = 0;
+    mayhemT = 0.f;
+    bannerT = 0.f;
     pinnedTiles.clear();
     for (auto &t : W.tile) {
       t->pinned = false;
@@ -558,7 +614,115 @@ struct DestructionMgr {
 
   // ---- Gameplay impact hooks ------------------------------------------------
 
+  void noteMayhem(long dollars, bool building = false, bool upperOnly = false) {
+    if (dollars <= 0) return;
+    if (mayhemT <= 0.f) {
+      mayhemCash = 0;
+      mayhemBuildings = 0;
+    }
+    mayhemCash += dollars;
+    mayhemT = 18.f;
+    if (building) {
+      mayhemBuildings++;
+      bannerTitle = upperOnly ? "TOWER SHEARED!" : mayhemBuildings >= 3 ? "MIDTOWN MAYHEM!" : mayhemBuildings == 2 ? "SKYLINE ALTERED!" : "DEMOLITION!";
+      bannerSub = upperOnly ? "Upper floors brought down" : "Procedural block leveled";
+      bannerT = 3.2f;
+    }
+  }
+
+  void addMainJet(vec3 p, bool isFire) {
+    // Avoid overlapping jets
+    for (auto &mj : mains) {
+      if (mj.on && len(flat(mj.p - p)) < 7.f) {
+        mj.t = 0.f;
+        mj.fire |= isFire;
+        return;
+      }
+    }
+    int pick = 0;
+    float best = 1e9f;
+    for (int i = 0; i < MAX_MAINS; i++) {
+      if (!mains[i].on) {
+        pick = i;
+        break;
+      }
+      if (mains[i].life - mains[i].t < best) {
+        best = mains[i].life - mains[i].t;
+        pick = i;
+      }
+    }
+    float gy = W.ground(p.x, p.z, p.y + 1.5f).y;
+    mains[pick] = {true, isFire, {p.x, gy + .06f, p.z}, 0.f, isFire ? 26.f : 28.f, 0.f};
+    noteMayhem(85000);
+    sfxAt(isFire ? SX_BOOM : SX_BLOWER, mains[pick].p, .85f, isFire ? 1.15f : .85f);
+  }
+
+  int armedChargeCount() const {
+    int n = 0;
+    for (const auto &ch : charges)
+      if (ch.on && ch.fuse < 0.f) n++;
+    return n;
+  }
+
+  void throwCharge(vec3 pos, vec3 vel) {
+    int pick = -1;
+    float oldest = -1.f;
+    for (int i = 0; i < MAX_CHARGES; i++) {
+      if (!charges[i].on) {
+        pick = i;
+        break;
+      }
+      if (charges[i].fuse < 0.f && charges[i].age > oldest) {
+        oldest = charges[i].age;
+        pick = i;
+      }
+    }
+    if (pick < 0) return;
+    Charge &c = charges[pick] = Charge();
+    c.on = true;
+    c.armed = true;
+    c.p = pos;
+    c.v = vel;
+    c.q = qnorm(qaxis(r.dir(), r.r(0, TAU)));
+    sfxAt(SX_SWING, pos, .55f, 1.25f);
+  }
+
+  bool detonateCharges() {
+    int n = 0;
+    for (auto &c : charges) {
+      if (c.on && c.fuse < 0.f) {
+        c.fuse = .04f + n * .18f;  // crisp staggered controlled-demolition sequence!
+        n++;
+      }
+    }
+    if (n > 0) sfxAt(SX_CLICK, lastCamPos, .9f, 1.35f);
+    return n > 0;
+  }
+
+  void applyDominoShock(vec3 center, float radius, float height, int skipBlock, int skipLot) {
+    const float reach = radius + 9.5f;
+    const float dmg = clampf(45.f + height * 1.1f, 50.f, 95.f);
+    int seenLots[8][2];
+    int nSeen = 0;
+    W.near(center.x, center.z, reach, [&](int si, const Solid &s) {
+      if (s.blockId < 0 || s.lotIdx < 0) return false;
+      if (s.blockId == skipBlock && s.lotIdx == skipLot) return false;
+      for (int k = 0; k < nSeen; k++)
+        if (seenLots[k][0] == s.blockId && seenLots[k][1] == s.lotIdx) return false;
+      if (nSeen >= 8) return true;
+      vec2 push{};
+      if (!s.push(center.x, center.z, reach, push)) return false;
+      seenLots[nSeen][0] = s.blockId;
+      seenLots[nSeen][1] = s.lotIdx;
+      nSeen++;
+      vec3 dir = len(push) > 1e-3f ? norm(vec3{-push.x, 0, -push.y}) : vec3{1, 0, 0};
+      damageLot(si, {s.cx, CURB + 4.f, s.cz}, dir, dmg, false, false);
+      return false;
+    });
+  }
+
   void spawnWaterTowerBurst(vec3 p, vec3 vel) {
+    noteMayhem(55000);
     vec3 top = p + vec3{0, 4.8f, 0};
     fx.splash(top, 2.8f, vel * .35f);
     addWaterDeluge(p + vec3{0, 3.4f, 0});
@@ -576,6 +740,7 @@ struct DestructionMgr {
   }
 
   void spawnBillboardBurst(vec3 p, vec3 vel) {
+    noteMayhem(42000);
     vec3 mid = p + vec3{0, 3.8f, 0};
     fx.sparks(mid, vel * .4f + vec3{0, 2.f, 0}, 34);
     fx.shards(mid, vel * .4f, 22);
@@ -600,6 +765,7 @@ struct DestructionMgr {
       fx.shards(at - dir * .08f, dir * -2.6f + vec3{0, 1.1f, 0}, storefront ? 18 : 12);
       sfxAt(SX_GLASS, at, storefront ? .78f : .60f, r.r(.92f, 1.12f));
       addBlastZone(at, storefront ? 1.55f : 1.35f, 0.f, 1.f, .35f);
+      noteMayhem(storefront ? 4500 : 2500);
       if (r.chance(.45f)) fx.litter(at - dir * .5f, .9f, .55f, {.65f, .82f, .84f});
     } else {
       // Masonry / limestone bullet chip + building-tinted dust puff
@@ -846,9 +1012,12 @@ struct DestructionMgr {
       c.on = true;
     }
 
-    // Big acoustic concrete collapse roar + blast smoke + sky-visible smolder column
+    // Big acoustic concrete collapse roar + blast smoke + sky-visible smolder column + replay beat!
     sfxAt(SX_COLLAPSE, ac.footCenter + vec3{0, ac.height * .3f, 0}, 1.2f, clampf(1.08f - ac.height * .004f, .76f, 1.06f));
     gEvents.push(EV_EXPLODE, ac.footCenter + vec3{0, 3.f, 0}, 2.4f, -1, 0);
+    gEvents.push(EV_COLLAPSE, ac.footCenter + vec3{0, ac.height * .35f, 0}, ac.height, ac.blockId, 0);
+    const long bldVal = ac.startTier > 0 ? 1450000L : (long)(2400000.f + ac.height * 165000.f);
+    noteMayhem(bldVal, true, ac.startTier > 0);
     addSmolder(ac.footCenter + vec3{0, 3.2f, 0}, {0, 1, 0}, clampf(1.25f + ac.radius * .04f, 1.3f, 2.2f), 58.f, true);
     if (ac.height > 28.f) {
       addSmolder(ac.footCenter + vec3{ac.radius * .35f, 4.5f, -ac.radius * .25f}, {0, 1, 0}, 1.5f, 48.f, false);
@@ -1012,8 +1181,10 @@ struct DestructionMgr {
       }
       if (pwr >= 1.15f) addRubbleMound(at + wallOut * .9f, tint, clampf(pwr * .72f, .8f, 1.3f));
       addSmolder(at + vec3{0, 1.4f, 0}, wallOut, clampf(pwr * .88f, .85f, 1.55f), 28.f + 10.f * pwr, true);
+      noteMayhem((long)(18000.f * pwr));
     } else if (pwr >= 1.25f) {
       addSmolder(at + vec3{0, .6f, 0}, {0, 1, 0}, pwr * .75f, 22.f, true);
+      if (at.y < 4.5f && at.x > -470.f && at.x < 1900.f && r.chance(.42f)) addMainJet(at, true);
     }
   }
 
@@ -1075,6 +1246,7 @@ struct DestructionMgr {
             if (!ac.crushFired) {
               ac.crushFired = true;
               crushWaves.push_back({ac.footCenter.x, ac.footCenter.y, ac.footCenter.z, ac.radius + 3.f});
+              if (ac.height > 16.f) applyDominoShock(ac.footCenter, ac.radius, ac.height, ac.blockId, ac.lotIdx);
             }
           }
           c.sink += dt * 1.45f;
@@ -1204,6 +1376,94 @@ struct DestructionMgr {
         }
       }
     }
+
+    // 5. Ruptured underground NYC gas & steam mains
+    for (auto &mj : mains) {
+      if (!mj.on) continue;
+      mj.t += dt;
+      if (mj.t >= mj.life) {
+        mj.on = false;
+        continue;
+      }
+      const float camD = len(mj.p - lastCamPos);
+      if (camD > 360.f) continue;
+      const float k = smooth(mj.life, mj.life - 4.f, mj.t);
+      mj.acc += (R.lite ? 16.f : 34.f) * k * dt;
+      while (mj.acc >= 1.f) {
+        mj.acc -= 1.f;
+        if (mj.fire) {
+          vec3 sp = mj.p + vec3{r.r(-.35f, .35f), r.r(0.f, .5f), r.r(-.35f, .35f)};
+          fx.fire(sp, {r.r(-.9f, .9f), r.r(7.5f, 13.5f) * k, r.r(-.9f, .9f)}, r.r(.75f, 1.45f) * k, r.r(.45f, .85f));
+          if (r.chance(.45f)) {
+            fx.smoke(sp + vec3{0, 2.5f, 0}, {r.r(-1.f, 1.f), r.r(5.5f, 9.5f), r.r(-1.f, 1.f)}, r.r(2.0f, 4.4f), .90f, r.r(2.4f, 4.2f));
+          }
+        } else {
+          vec3 sp = mj.p + vec3{r.r(-.28f, .28f), r.r(0.f, .4f), r.r(-.28f, .28f)};
+          fx.add(sp, {r.r(-1.1f, 1.1f), r.r(10.f, 16.f) * k, r.r(-1.1f, 1.1f)}, r.r(1.2f, 2.4f), .38f, r.r(2.2f, 3.8f), {.93f, .95f, .96f}, .44f * k,
+                 Fx::VAPOUR, -.6f, .65f);
+        }
+      }
+    }
+
+    // 6. Throwable / sticky demolition charges (arc flight, wall/ground stick, blinking red LED, staggered remote detonation)
+    for (auto &c : charges) {
+      if (!c.on) continue;
+      c.age += dt;
+      if (c.age > 180.f && c.fuse < 0.f) {
+        c.on = false;
+        continue;
+      }
+      if (!c.stuck) {
+        c.v.y -= 14.5f * dt;
+        vec3 stepV = c.v * dt;
+        float dist = len(stepV);
+        if (dist > 1e-4f) {
+          int hitSol = -1;
+          float tHit = W.ray(c.p, stepV / dist, dist, true, &hitSol);
+          if (tHit < dist) {
+            c.p += (stepV / dist) * std::max(0.f, tHit - .06f);
+            c.n = norm(-stepV);
+            c.v = {};
+            c.stuck = true;
+            c.stickSol = hitSol;
+            sfxAt(SX_CLICK, c.p, .7f, 1.1f);
+          } else {
+            c.p += stepV;
+            float gy = W.ground(c.p.x, c.p.z, c.p.y + .4f).y;
+            if (c.p.y <= gy + .08f) {
+              c.p.y = gy + .08f;
+              c.n = {0, 1, 0};
+              c.v = {};
+              c.stuck = true;
+              sfxAt(SX_THUD, c.p, .45f, 1.35f);
+            }
+          }
+        }
+        c.q = qnorm(qmul(qaxis({1, .4f, .2f}, 9.f * dt), c.q));
+      }
+      // Blinking red LED pulse on armed charges
+      const float period = c.fuse >= 0.f ? .10f : .55f;
+      if (fmodf(c.age, period) < dt && len(c.p - lastCamPos) < 90.f) {
+        fx.add(c.p + c.n * .09f, {0, .05f, 0}, .11f, .05f, .09f, {9.f, .7f, .3f}, 1.f, Fx::SPARK, 0.f, 0.f);
+      }
+      if (c.fuse >= 0.f) {
+        c.fuse -= dt;
+        if (c.fuse <= 0.f) {
+          pendingDets.push_back({c.p, c.n, c.stickSol});
+          c.on = false;
+        }
+      }
+    }
+
+    // 7. Decay mayhem tally timer
+    if (mayhemT > 0.f) {
+      mayhemT = std::max(0.f, mayhemT - dt);
+      if (mayhemT <= 0.f) {
+        mayhemCash = 0;
+        mayhemBuildings = 0;
+      }
+    }
+    if (bannerT > 0.f) bannerT = std::max(0.f, bannerT - dt);
   }
 
   // Pure silent offscreen reset: only clear scars/mounds/pinned tiles when >420m away, outside frustum, and >=45s old.
@@ -1294,6 +1554,21 @@ struct DestructionMgr {
       if (L > 260.f || dot(d, fwd) < -12.f) continue;
       mat4 X = mAt(m.p, m.yaw) * scaleMat(m.scale);
       R.inst(&moundMesh[m.variant], X, {m.tint.x, m.tint.y, m.tint.z, 2.f});
+    }
+    for (const auto &c : charges) {
+      if (!c.on || !chargeMesh.n) continue;
+      vec3 d = c.p - v.eye;
+      if (len(d) > 120.f || dot(d, fwd) < -4.f) continue;
+      R.inst(&chargeMesh, mTrans(c.p) * mQuat(c.q));
+      const float period = c.fuse >= 0.f ? .10f : .55f;
+      if (fmodf(c.age, period) < period * .45f) R.light(c.p + c.n * .12f, {2.8f, .18f, .08f}, 3.2f);
+    }
+    for (const auto &mj : mains) {
+      if (!mj.on || !mj.fire) continue;
+      if (len(mj.p - v.eye) < 160.f) {
+        float fl = .85f + .15f * sinf(gTime * 27.f + mj.p.x);
+        R.light(mj.p + vec3{0, 2.4f, 0}, vec3{4.8f, 1.9f, .45f} * fl, 18.f);
+      }
     }
   }
 

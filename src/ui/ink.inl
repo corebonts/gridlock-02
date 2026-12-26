@@ -55,6 +55,7 @@ enum Icon {
   IC_KEY,
   IC_HOME,
   IC_CHECK,
+  IC_CHARGE,
   IC_N
 };
 
@@ -591,6 +592,16 @@ struct Ink {
       case IC_CHECK:
         bar(16, 48, 38, 22, 16);
         bar(38, 22, 82, 74, 16);
+        break;
+      case IC_CHARGE:
+        // Olive-drab canvas satchel pack with straps & detonator cap
+        p.fill(W_, 16, 14, 64, 54);
+        p.fill(W_, 34, 68, 28, 12);
+        p.fill(K, 16, 32, 64, 6);
+        p.fill(K, 16, 50, 64, 6);
+        p.disc(K, 62, 41, 8);
+        p.disc(W_, 62, 41, 4);
+        bar(48, 80, 58, 90, 5);
         break;
       default:
         break;

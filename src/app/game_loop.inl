@@ -275,6 +275,26 @@ struct Game {
     harbor.step();
     cars.step(DT);
     gDestruct.step(DT);
+    if (!gDestruct.pendingDets.empty()) {
+      for (const auto &det : gDestruct.pendingDets) {
+        if (det.hitSol >= 0) gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true);
+        blasts.detonate(det.p, 1.75f, -1, DR_PLAYER, false);
+      }
+      gDestruct.pendingDets.clear();
+    }
+    for (const auto &mj : gDestruct.mains) {
+      if (!mj.on || !mj.fire) continue;
+      for (auto &c : cars.v) {
+        if (!c.on || c.wrecked) continue;
+        if (len(flat(c.p - mj.p)) < 2.6f && fabsf(c.p.y - mj.p.y) < 3.5f) {
+          c.fireT = std::max(c.fireT, 5.2f);
+        }
+      }
+    }
+    if (gDestruct.bannerT > 0.f && mode == PLAY) {
+      gDash.say(gDestruct.bannerTitle, gDestruct.bannerSub, 0xf2b21a, 3.0f);
+      gDestruct.bannerT = 0.f;
+    }
     if (!gDestruct.crushWaves.empty()) {
       for (const vec4 &cw : gDestruct.crushWaves) {
         vec3 cp{cw.x, cw.y, cw.z};
@@ -300,7 +320,10 @@ struct Game {
             shed(c, 16.f * (.4f + .6f * k), {0, 2.f, 0});
           }
           c.health = std::max(0.f, c.health - (1.25f * k + .35f));
-          if (c.health <= 0.f) c.fireT = std::max(c.fireT, 6.2f);
+          if (c.health <= 0.f) {
+            c.fireT = std::max(c.fireT, 6.2f);
+            if (c.kind == VK_FUELTRUCK) blasts.queue(c.p + vec3{0, 1.5f, 0}, 2.0f, .18f, DR_PLAYER);
+          }
         }
         if (mode == PLAY) police.crime(1.5f, 4, cp, true);
       }
@@ -626,7 +649,7 @@ static int mapKey(int code) {
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
-      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
+      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {22, K_6},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
       {SRC_CTRL, K_FIRE}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;

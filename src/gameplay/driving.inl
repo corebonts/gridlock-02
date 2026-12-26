@@ -1193,6 +1193,7 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   }
   if (q.kind == PR_STEAMSTACK) {
     fx.burst(q.p + vec3{0, .8f, 0}, {0, 7.5f, 0}, 28, 2.2f, {.92f, .94f, .96f}, .75f, .35f, Fx::VAPOUR, -.45f, 2.2f);
+    if (v > 10.f) gDestruct.addMainJet(q.p, false);
   }
   if (q.kind == PR_WATER_TOWER) {
     gDestruct.spawnWaterTowerBurst(q.p, vc);

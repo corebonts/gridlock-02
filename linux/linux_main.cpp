@@ -562,7 +562,7 @@ enum SdlScancode {
   SC_I = 12, SC_J = 13, SC_K = 14, SC_L = 15, SC_M = 16, SC_N = 17, SC_O = 18, SC_P = 19,
   SC_Q = 20, SC_R = 21, SC_S = 22, SC_T = 23, SC_U = 24, SC_V = 25, SC_W = 26, SC_X = 27,
   SC_Y = 28, SC_Z = 29,
-  SC_1 = 30, SC_2 = 31, SC_3 = 32, SC_4 = 33, SC_5 = 34,
+  SC_1 = 30, SC_2 = 31, SC_3 = 32, SC_4 = 33, SC_5 = 34, SC_6 = 35,
   SC_RETURN = 40, SC_ESCAPE = 41, SC_TAB = 43, SC_SPACE = 44, SC_F11 = 68,
   SC_RIGHT = 79, SC_LEFT = 80, SC_DOWN = 81, SC_UP = 82, SC_KP_ENTER = 88,
   SC_LCTRL = 224, SC_LSHIFT = 225, SC_RCTRL = 228, SC_RSHIFT = 229,
@@ -857,6 +857,8 @@ struct LinuxInput {
         return K_4;
       case SC_5:
         return K_5;
+      case SC_6:
+        return K_6;
       case SC_RETURN:
       case SC_KP_ENTER:
         return K_OK;
@@ -1325,13 +1327,41 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   }
   renderShot("04_stump_aftermath.ppm", {avX(A6) - 8.f, 15.f, wallHigh.z + 36.f}, {wallHigh.x + 12.f, 4.5f, wallHigh.z}, 16.4f);
 
+  // 4b. Tier 4 verification: throwable sticky demolition satchel charges + remote detonation + ruptured NYC gas/steam mains + mayhem tally!
+  const vec3 satchelOrigin = {avX(A6) + 2.f, CURB + 2.0f, wallGround.z - 12.f};
+  gDestruct.throwCharge(satchelOrigin, {13.5f, 4.2f, 0.f});
+  gDestruct.throwCharge(satchelOrigin + vec3{0, 0.2f, 2.2f}, {13.5f, 3.6f, 0.f});
+  gDestruct.addMainJet({avX(A6) + 2.5f, CURB, wallHigh.z + 6.f}, true);
+  gDestruct.addMainJet({avX(A6) - 3.0f, CURB, wallHigh.z + 12.f}, false);
+  for (int i = 0; i < 95; i++) {
+    gTime += DT;
+    gDestruct.step(DT);
+    fx.step(game.cur, DT);
+  }
+  const int armedBeforeDet = gDestruct.armedChargeCount();
+  renderShot("05_tier4_satchel_gasmain.ppm", {avX(A6) - 9.f, 4.2f, wallHigh.z + 24.f}, {avX(A6) + 6.f, 2.8f, wallHigh.z + 5.f}, 19.2f);
+  const bool detStarted = gDestruct.detonateCharges();
+  int chargeDetsFired = 0;
+  for (int i = 0; i < 80; i++) {
+    gTime += DT;
+    blasts.step(DT);
+    gDestruct.step(DT);
+    for (const auto &det : gDestruct.pendingDets) {
+      if (det.hitSol >= 0) gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true);
+      blasts.detonate(det.p, 1.75f, -1, DR_PLAYER, false);
+      chargeDetsFired++;
+    }
+    gDestruct.pendingDets.clear();
+    fx.step(game.cur, DT);
+  }
+
   // Verify the collapsed building's upper airspace is now OPEN (ray through wallHigh passes past old wall!)
   int postHitSol = -1;
   float postAirRay = W.ray({avX(A6), wallHigh.y, wallHigh.z}, {1, 0, 0}, bestH + 8.f, true, &postHitSol);
   const bool airspaceOpened = (postAirRay > bestH + 2.f);
 
   // Assert active damage persisted + finite physics
-  int activeBlasts = 0, activeRubble = 0, activeMounds = 0, activeVents = 0, collapsedLots = 0, pinnedCount = 0;
+  int activeBlasts = 0, activeRubble = 0, activeMounds = 0, activeVents = 0, collapsedLots = 0, pinnedCount = 0, activeMains = 0;
   for (auto &b : gDestruct.blasts) if (b.on) activeBlasts++;
   for (auto &o : gDestruct.rubble) {
     if (o.on) {
@@ -1345,13 +1375,16 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   for (auto &m : gDestruct.mounds) if (m.on) activeMounds++;
   for (auto &v : gDestruct.vents) if (v.on) activeVents++;
   for (auto &lt : gDestruct.lots) if (lt.on && (lt.collapsed || lt.topCollapsed)) collapsedLots++;
+  for (auto &mj : gDestruct.mains) if (mj.on) activeMains++;
   for (auto &t : W.tile) if (t->pinned) pinnedCount++;
   __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
-                      "Post-collapse state: sawActor=%d collapsedLots=%d airspaceOpened=%d (ray=%.1f vs %.1f) blasts=%d rubble=%d mounds=%d vents=%d waterTowersBurst=%d pinnedTiles=%d",
+                      "Post-collapse state: sawActor=%d collapsedLots=%d airspaceOpened=%d (ray=%.1f vs %.1f) blasts=%d rubble=%d mounds=%d vents=%d mains=%d armed=%d detFired=%d mayhem=$%ld (%d bldgs) waterTowersBurst=%d pinnedTiles=%d",
                       (int)sawActiveActor, collapsedLots, (int)airspaceOpened, postAirRay, bestH,
-                      activeBlasts, activeRubble, activeMounds, activeVents, burstTowers, pinnedCount);
-  if (!sawActiveActor || collapsedLots == 0 || !airspaceOpened || activeBlasts == 0 || activeVents == 0 || pinnedCount == 0) {
-    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: expected active Tier 3 collapse + open airspace + pinned tiles");
+                      activeBlasts, activeRubble, activeMounds, activeVents, activeMains, armedBeforeDet, chargeDetsFired,
+                      gDestruct.mayhemCash, gDestruct.mayhemBuildings, burstTowers, pinnedCount);
+  if (!sawActiveActor || collapsedLots == 0 || !airspaceOpened || activeBlasts == 0 || activeVents == 0 || pinnedCount == 0 ||
+      armedBeforeDet < 2 || !detStarted || chargeDetsFired < 2 || activeMains < 2 || gDestruct.mayhemCash <= 0 || gDestruct.mayhemBuildings <= 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: expected active Tier 3+4 collapse, satchels, gas/steam mains, mayhem tally, & pinned tiles");
     rc = 1;
   }
 

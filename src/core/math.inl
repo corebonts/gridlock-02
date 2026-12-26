@@ -302,6 +302,7 @@ enum Key {
   K_3,
   K_4,
   K_5,
+  K_6,
   K_OK,
   K_FIRE,
   K_AIM,

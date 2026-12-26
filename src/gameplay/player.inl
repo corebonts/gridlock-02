@@ -896,6 +896,7 @@ struct Player {
     return n.p + vec3{0, n.rag >= 0 ? .25f : 1.15f, 0};
   }
   bool gunOut() const { return hero.weapon >= WP_PISTOL; }
+  bool twoHandGun() const { return hero.weapon == WP_SMG || hero.weapon == WP_LAUNCHER; }
   // The person or vehicle nearest to a direction, preferring people. Returns false when there is nobody.
   bool pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) const {
     float best = 1e9f;
@@ -932,6 +933,7 @@ struct Player {
   vec3 muzzle() const {
     vec3 h = sk.j[J_HAR];
     if (hero.weapon == WP_LAUNCHER) return h + aimDir * .56f + vec3{0, .12f, 0};
+    if (hero.weapon == WP_CHARGE) return h + aimDir * .22f + vec3{0, .12f, 0};
     return h + aimDir * (hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
   }
   void arms(const Input &in, float dt) {
@@ -940,6 +942,11 @@ struct Player {
         hero.weapon = k;
         snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
       }
+    const int nArmed = gDestruct.armedChargeCount();
+    if (nArmed > 0 && hero.weapon == WP_CHARGE) {
+      gDash.hint(fmt("%d CHARGE%s ARMED  —  [E] DETONATE", nArmed, nArmed > 1 ? "S" : ""), .2f);
+      if (in.hit[K_ACT]) gDestruct.detonateCharges();
+    }
     fireT -= dt;
     holdT = std::max(0.f, holdT - dt);
     flashT = std::max(0.f, flashT - dt);
@@ -1001,8 +1008,12 @@ struct Player {
     if (!gunOut() && aiming && lockNpc < 0 && !mouse && !q) aiming = false;
     if (fire && free && fireT <= 0) {
       if (hero.ammo[hero.weapon] <= 0) {
-        snd.play(SX_CLICK, .5f);
-        fireT = .35f;
+        if (hero.weapon == WP_CHARGE && gDestruct.detonateCharges()) {
+          fireT = .35f;
+        } else {
+          snd.play(SX_CLICK, .5f);
+          fireT = .35f;
+        }
       } else
         shoot();
     }
@@ -1114,6 +1125,14 @@ struct Player {
       launchRocket(m, d);
       gEvents.push(EV_SHOT, m, 1, -1, 0);
       shake = std::max(shake, .18f);
+      return;
+    }
+    if (hero.weapon == WP_CHARGE) {
+      fireT = .45f;
+      flashT = 0.f;
+      kick = .45f;
+      vec3 vel = d * 14.5f + vec3{0, 3.8f, 0} + hv * .45f;
+      gDestruct.throwCharge(m, vel);
       return;
     }
     float sp = (smg ? .022f : .007f) * (len(hv) > 1 ? 1.8f : 1);
@@ -2261,7 +2280,7 @@ struct Player {
         k.v[q ? KP_RX : KP_LX] += .14f * fl * sinf(a);
       }
       BodyIn o = poseBody(b, hero.yaw, k, look, grip);
-      if (aimW > .02f) aimPose(o, aimDir, hero.weapon >= WP_SMG, aimW, kick);
+      if (aimW > .02f) aimPose(o, aimDir, twoHandGun(), aimW, kick);
       return o;
     }
     if (idleClip >= 0 && act == A_MOVE) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
@@ -2288,8 +2307,8 @@ struct Player {
     }
     if (grip > 0 && aimW < .5f)
       for (int q = 0; q < 2; q++)
-        if (q || hero.weapon >= WP_SMG) {
-          if (hero.weapon >= WP_SMG) {
+        if (q || twoHandGun()) {
+          if (twoHandGun()) {
             vec3 rt = cross(F, U), g = o.pelvis + F * .24f + U * .16f + rt * .08f;
             reachTo(o, q, q ? g : g + F * .16f - rt * .16f + U * .05f, -U + (q ? rt : -rt), 1, q ? rt * -.112f : U * .11f);
           } else if (len(o.pmR) < .1f)
@@ -2297,7 +2316,7 @@ struct Player {
         }
     if (aimW > .02f) {
       if (gunOut())
-        aimPose(o, aimDir, hero.weapon >= WP_SMG, aimW, kick);
+        aimPose(o, aimDir, twoHandGun(), aimW, kick);
       else {
         PoseKey g = keyAt(CL_JAB, 0);
         BodyIn e = poseBody(b, hero.yaw, g, look, 1);
@@ -2354,7 +2373,7 @@ struct Player {
   }
   void pose(float dt) {
     const bool busy =
-        hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon >= WP_SMG || hero.busted || aimW > .2f;
+        hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || twoHandGun() || hero.busted || aimW > .2f;
     stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
     stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
     if (hero.mode == PM_RAGDOLL) {
@@ -2514,6 +2533,18 @@ struct Player {
     b.st = S(0x101113, M_PLAIN, .95f);
     b.cyl({.50f, 0, .12f}, {.502f, 0, .12f}, .055f, .055f, 16);
     gun[WP_LAUNCHER].upload(m);
+    m.clear();
+    // Fall 2002 olive-drab canvas demolition satchel with dark webbing straps & blinking red LED
+    b.st = S(0x4f5638, M_PLAIN, .88f);
+    b.roundBox({.04f, 0, .02f}, {.11f, .065f, .085f}, .012f);
+    b.st = S(0x282924, M_PLAIN, .85f);
+    b.box({.04f, 0, .065f}, {.115f, .018f, .012f});
+    b.box({.04f, 0, -.025f}, {.115f, .018f, .012f});
+    b.st = S(0x1d1e21, M_METAL, .45f, 0, .5f);
+    b.box({.105f, 0, .02f}, {.038f, .042f, .048f});
+    b.st = S(0xff2c1a, M_GLOW, .2f, 1.3f);
+    b.box({.146f, .012f, .035f}, {.008f, .011f, .011f});
+    gun[WP_CHARGE].upload(m);
   }
   void drawItem(const Skel &k, int item, vec3 aim = {0, 0, 0}) {  // whatever anyone holds in the right fist: Weapon in the low bits, 16 for the muzzle flash.
                                                                   // aim: where a gun points, else along the forearm. Police use it too
@@ -2534,7 +2565,7 @@ struct Player {
     }
     mat4 X = frame(x, cross(z, x), z, o);
     R.inst(&gun[w], X);
-    if (item & 16) {
+    if ((item & 16) && w != WP_CHARGE) {
       vec3 m = xform(X, w == WP_LAUNCHER ? vec3{.5f, 0, .12f} : vec3{w == WP_SMG ? .40f : .20f, 0, .075f});
       R.light(m, vec3{1, .72f, .35f} * 4.f, 3.6f);
     }

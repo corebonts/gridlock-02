@@ -1248,6 +1248,37 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
                       wallGround.x, wallGround.y, wallGround.z, W.sol[solGround].wallCol,
                       wallHigh.x, wallHigh.y, wallHigh.z, W.sol[solHigh].wallCol, (W.sol[solHigh].bldFlags >> 1) & 1);
 
+  auto awaitGeometry = [&] {
+    gDestruct.publish();
+    for (int i = 0; i < 8000; ++i) {
+      gDestruct.pollRebuilds();
+      gDestruct.publish();
+      bool done = gDestruct.dirtyTiles.empty();
+      for (auto &t : W.tile)
+        if (t->requested != t->applied) done = false;
+      if (done) return;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: fracture rebuild timed out");
+    rc = 1;
+  };
+  auto simulate = [&](int steps) {
+    for (int i = 0; i < steps; i++) {
+      gTime += DT;
+      gDestruct.step(DT);
+      fx.step(game.cur, DT);
+    }
+    awaitGeometry();
+  };
+  auto check = [&](bool pass, const char *label) {
+    __android_log_print(pass ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Gridlock02", "%s: %s", pass ? "PASS" : "FAIL", label);
+    if (!pass) rc = 1;
+  };
+  auto report = [&] {
+    for (auto &s : gDestruct.structures)
+      __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "tile=%d key=%d cells=%d/%zu cuts=%zu solids=%d from %.1f %.1f %.1f to %.1f %.1f %.1f", s.tile, s.key,
+                          s.remaining, s.bays.size(), s.cuts.size(), W.tile[s.tile]->nsol, s.lo.x, s.lo.y, s.lo.z, s.hi.x, s.hi.y, s.hi.z);
+  };
   // 1. Before shot (clean street & towers)
   renderShot("01_before.ppm", wallGround + vec3{-24.f, 7.f, 22.f}, wallGround + vec3{0, 12.f, 0}, 15.8f);
 
@@ -1259,15 +1290,19 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   gDestruct.onRocketHit(wallGround + vec3{0, 1.5f, 3.5f}, {-1, 0, 0}, solGround, 1.45f, false);
   blasts.detonate(wallGround + vec3{-0.5f, 1.5f, 3.5f}, 1.45f, -1, DR_PLAYER, false);
 
+  awaitGeometry();
   for (int i = 0; i < 180; i++) {
     gTime += DT;
     blasts.step(DT);
     gDestruct.step(DT);
     fx.step(game.cur, DT);
   }
+  awaitGeometry();
+  report();
+  check(!gDestruct.pieces.empty() && !gDestruct.mayhemBuildings, "local breach without a building-wide failure");
   renderShot("02_street_blast.ppm", {avX(A6) - 4.f, 3.6f, wallGround.z + 15.f}, wallGround + vec3{0, 2.6f, 1.f}, 15.8f);
 
-  // 3. Fighter jet (Viper) sustained skyscraper rocket barrage -> triggers Tier 3 Real-Time Building Collapse!
+  // 3. Fighter jet (Viper) sustained skyscraper rocket barrage.
   const vec3 jetPos{avX(A6) - 2.f, wallHigh.y + 12.f, wallHigh.z + 28.f};
   int jetId = cars.spawn(VK_VIPER, jetPos, -0.78f, VM_SIM);
   if (jetId >= 0) {
@@ -1276,16 +1311,18 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     jet.q = qmul(qaxis({0, 1, 0}, 0.78f), qmul(qaxis({0, 0, 1}, -0.10f), qaxis({1, 0, 0}, 0.42f)));
     cars.write(game.cur);
   }
-  const int targetBlock = W.sol[solHigh].blockId;
-  const int targetLot = W.sol[solHigh].lotIdx;
-  __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Targeting collapsible building block=%d lot=%d tier=%d",
-                      targetBlock, targetLot, (int)W.sol[solHigh].tierIdx);
-  // 4-rocket Viper salvo into the skyscraper facade to collapse it!
-  for (int k = 0; k < 4; k++) {
-    vec3 hitP = wallHigh + vec3{0, (k - 1.5f) * 6.5f, (k - 1.5f) * 4.5f};
-    gDestruct.onRocketHit(hitP, {-1, 0, 0}, solHigh, 1.65f, true);
-    fx.explode(hitP + vec3{-0.8f, 0, 0}, 1.55f);
+  // Aim at the actual surfaces after every tile swap. The middle shot
+  // goes directly through the ray that we test after the salvo.
+  for (int k = -2; k <= 2; k++) {
+    vec3 origin{avX(A6), wallHigh.y + k * 5.f, wallHigh.z + k * 3.f};
+    int id = -1;
+    float d = W.ray(origin, {1, 0, 0}, 60, true, &id);
+    if (id < 0) continue;
+    vec3 hitP = origin + vec3{d, 0, 0};
+    gDestruct.onRocketHit(hitP, {-1, 0, 0}, id, 1.65f, true);
+    fx.explode(hitP + vec3{-.8f, 0, 0}, 1.55f);
   }
+  awaitGeometry();
   // Also find and burst a nearby rooftop water tower if present
   int burstTowers = 0;
   for (auto &t : W.tile) {
@@ -1299,21 +1336,21 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     }
     if (burstTowers >= 2) break;
   }
-  // Wait for telegraph (0.32s) + worker rebuild + 1.3s into live CollapseActor fall!
+  // Record physical pieces before and after the first impacts.
   bool sawActiveActor = false;
   for (int i = 0; i < 210; i++) {
     gTime += DT;
     blasts.step(DT);
     gDestruct.step(DT);
     fx.step(game.cur, DT);
-    for (const auto &ac : gDestruct.actors)
-      if (ac.on) sawActiveActor = true;
-    if (i == 45) std::this_thread::sleep_for(std::chrono::milliseconds(25));  // ensure async worker finished
+    for (const auto &ac : gDestruct.pieces)
+      if (ac.active) sawActiveActor = true;
+    if (i == 45) awaitGeometry();
   }
   // Capture dramatic mid-collapse shot behind the banking Viper jet!
   renderShot("03_jet_collapse_mid.ppm", {avX(A6) - 6.f, wallHigh.y + 18.f, wallHigh.z + 64.f}, wallHigh + vec3{0, -4.f, 0}, 16.4f);
 
-  // 4. Also bring down the ground-level building (solGround) completely so we verify full Ruined Stump + open street-level gap!
+  // 4. Hit a different floor of the damaged tower while work is pending.
   int baseSol = -1;
   float baseD = W.ray({avX(A6), 4.f, wallHigh.z}, {1, 0, 0}, 60.f, true, &baseSol);
   if (baseSol >= 0 && baseD < 60.f) {
@@ -1325,14 +1362,16 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     blasts.step(DT);
     gDestruct.step(DT);
     fx.step(game.cur, DT);
-    if (i == 45) std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    if (i == 45) awaitGeometry();
   }
   if (jetId >= 0) {
     cars.remove(jetId);
     jetId = -1;
     cars.write(game.cur);
   }
-  renderShot("04_stump_aftermath.ppm", {avX(A6) - 8.f, 15.f, wallHigh.z + 36.f}, {wallHigh.x + 12.f, 4.5f, wallHigh.z}, 16.4f);
+  awaitGeometry();
+  report();
+  renderShot("04_partial_aftermath.ppm", {avX(A6) - 8.f, 15.f, wallHigh.z + 36.f}, {wallHigh.x + 12.f, 4.5f, wallHigh.z}, 16.4f);
 
   // 4b. Tier 4 verification: throwable sticky demolition satchel charges + remote detonation + ruptured NYC gas/steam mains + mayhem tally!
   const vec3 satchelOrigin = {avX(A6) + 2.f, CURB + 2.0f, wallGround.z - 12.f};
@@ -1354,7 +1393,7 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     blasts.step(DT);
     gDestruct.step(DT);
     for (const auto &det : gDestruct.pendingDets) {
-      if (det.hitSol >= 0) gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true);
+      gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true);
       blasts.detonate(det.p, 1.75f, -1, DR_PLAYER, false);
       chargeDetsFired++;
     }
@@ -1368,7 +1407,7 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   const bool airspaceOpened = (postAirRay > bestH + 2.f);
 
   // Assert active damage persisted + finite physics
-  int activeBlasts = 0, activeRubble = 0, activeMounds = 0, activeVents = 0, collapsedLots = 0, pinnedCount = 0, activeMains = 0;
+  int activeBlasts = 0, activeRubble = 0, activeMounds = 0, activeVents = 0, damagedLots = 0, pinnedCount = 0, activeMains = 0;
   for (auto &b : gDestruct.blasts) if (b.on) activeBlasts++;
   for (auto &o : gDestruct.rubble) {
     if (o.on) {
@@ -1381,17 +1420,18 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   }
   for (auto &m : gDestruct.mounds) if (m.on) activeMounds++;
   for (auto &v : gDestruct.vents) if (v.on) activeVents++;
-  for (auto &lt : gDestruct.lots) if (lt.on && (lt.collapsed || lt.topCollapsed)) collapsedLots++;
+  for (auto &lt : gDestruct.structures)
+    if (!lt.cuts.empty()) damagedLots++;
   for (auto &mj : gDestruct.mains) if (mj.on) activeMains++;
   for (auto &t : W.tile) if (t->pinned) pinnedCount++;
   __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
-                      "Post-collapse state: sawActor=%d collapsedLots=%d airspaceOpened=%d (ray=%.1f vs %.1f) blasts=%d rubble=%d mounds=%d vents=%d mains=%d armed=%d detFired=%d mayhem=$%ld (%d bldgs) waterTowersBurst=%d pinnedTiles=%d",
-                      (int)sawActiveActor, collapsedLots, (int)airspaceOpened, postAirRay, bestH,
-                      activeBlasts, activeRubble, activeMounds, activeVents, activeMains, armedBeforeDet, chargeDetsFired,
-                      gDestruct.mayhemCash, gDestruct.mayhemBuildings, burstTowers, pinnedCount);
-  if (!sawActiveActor || collapsedLots == 0 || !airspaceOpened || activeBlasts == 0 || activeVents == 0 || pinnedCount == 0 ||
-      armedBeforeDet < 2 || !detStarted || chargeDetsFired < 2 || activeMains < 2 || gDestruct.mayhemCash <= 0 || gDestruct.mayhemBuildings <= 0) {
-    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: expected active Tier 3+4 collapse, satchels, gas/steam mains, mayhem tally, & pinned tiles");
+                      "Post-collapse state: sawActor=%d damagedLots=%d airspaceOpened=%d (ray=%.1f vs %.1f) blasts=%d rubble=%d mounds=%d vents=%d mains=%d "
+                      "armed=%d detFired=%d mayhem=$%ld (%d bldgs) waterTowersBurst=%d pinnedTiles=%d",
+                      (int)sawActiveActor, damagedLots, (int)airspaceOpened, postAirRay, bestH, activeBlasts, activeRubble, activeMounds, activeVents,
+                      activeMains, armedBeforeDet, chargeDetsFired, gDestruct.mayhemCash, gDestruct.mayhemBuildings, burstTowers, pinnedCount);
+  if (!sawActiveActor || damagedLots == 0 || !airspaceOpened || activeBlasts == 0 || activeVents == 0 || pinnedCount == 0 || armedBeforeDet < 2 ||
+      !detStarted || chargeDetsFired < 2 || activeMains < 2 || gDestruct.mayhemCash <= 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: expected falling structure, satchels, gas/steam mains, mayhem tally, & pinned tiles");
     rc = 1;
   }
 
@@ -1399,13 +1439,12 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   gTime += 52.f;
   const vec3 awayCam = wallHigh + vec3{-520.f, 30.f, 0.f};
   gDestruct.updateOffscreen(awayCam, {-1, 0, 0});
-  std::this_thread::sleep_for(std::chrono::milliseconds(40));
-  gDestruct.pollRebuilds();
+  awaitGeometry();
   gDestruct.syncRenderer();
   int postBlasts = 0, postMounds = 0, postLots = 0, postPinned = 0;
   for (auto &b : gDestruct.blasts) if (b.on) postBlasts++;
   for (auto &m : gDestruct.mounds) if (m.on) postMounds++;
-  for (auto &lt : gDestruct.lots) if (lt.on) postLots++;
+  postLots = gDestruct.structures.size();
   for (auto &t : W.tile) if (t->pinned) postPinned++;
   __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
                       "Post offscreen reset (>420m behind cam, +52s): blasts=%d mounds=%d lots=%d pinnedTiles=%d R.nBlasts=%d",
@@ -1415,6 +1454,186 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     rc = 1;
   }
   if (jetId >= 0) cars.remove(jetId);
+  // The Hudson Bridge uses a sloped deck and two different rail networks.
+  gDestruct.clear();
+  const float bx = (BR_TOWER_E + BR_TOWER_W) * .5f;
+  vec3 bridge{bx, bridgeY(bx) + .18f, BR_Z + 11.5f};
+  W.stream(bridge, {}, true);
+  for (float off : {0.f, 10.f, -10.f}) gDestruct.strike(bridge + vec3{off, 0, 0}, {0, 1, 0}, 1.6f);
+  awaitGeometry();
+  simulate(300);
+  check(W.ground(bx, bridge.z, bridge.y + 1).y < bridge.y - 1, "bridge outer walkway removed");
+  for (float side : {-1.f, 1.f}) {
+    bool clear = true;
+    for (float x = BR_X0 - 4; x > BR_X2 + 4; x -= 2) {
+      if (fmodf(BR_X0 - x, 100) == 4) W.stream({x, bridgeY(x), BR_Z}, {}, true);
+      vec3 p{x, bridgeY(x) + .1f, BR_Z + side * 5.2f}, n{};
+      if (fabsf(W.ground(x, p.z, p.y + .5f).y - bridgeY(x)) > .2f || W.collide(p, .95f, .25f, 1.55f, n)) clear = false;
+    }
+    check(clear, side > 0 ? "westbound vehicle clearance" : "eastbound vehicle clearance");
+  }
+  W.stream(bridge, {}, true);
+  renderShot("06_bridge.ppm", bridge + vec3{-30, 11, 26}, bridge, 14.f);
+  for (float dir : {-1.f, 1.f}) {
+    float x = bx - 42 * dir;
+    int id = cars.spawn(VK_CAB, {x, bridgeY(x) + .1f, BR_Z + dir * 5.2f}, dir > 0 ? 0 : PI, VM_SIM);
+    check(id >= 0, "test cab available");
+    if (id < 0) continue;
+    auto &car = cars.v[id];
+    car.driver = DR_PLAYER;
+    car.v = {dir * 16, 0, 0};
+    for (int tick = 0; tick < 720 && (car.p.x - bx) * dir < 35; tick++) {
+      car.in.thr = .25f;
+      cars.step(DT);
+    }
+    check((car.p.x - bx) * dir >= 35 && fabsf(car.p.y - bridgeY(car.p.x)) < 1, dir > 0 ? "drove east across damaged span" : "drove west across damaged span");
+    cars.remove(id);
+  }
+  gDestruct.clear();
+  awaitGeometry();
+  // Drop real simulated panels onto the player and a parked cab.
+  Hero savedHero = hero;
+  hero = Hero();
+  hero.p = {bx, bridgeY(bx), BR_Z + 5.2f};
+  vec3 parked{bx, bridgeY(bx), BR_Z - 5.2f};
+  int cab = cars.spawn(VK_CAB, parked, 0);
+  for (vec3 p : {hero.p, parked}) {
+    Mesh m;
+    MB b(&m);
+    b.st = S(0x706459, M_STONE, .9f);
+    b.box(p + vec3{0, 4, 0}, {.9f, .24f, .8f});
+    FractureCut cut;
+    cut.id = ++gDestruct.serial;
+    gDestruct.spawnPiece(cut, -1, m, false, 720);
+  }
+  simulate(160);
+  check(hero.hp < 1, "falling panel hits player");
+  check(cab >= 0 && cars.v[cab].health < 1, "falling panel hits parked car");
+  simulate(360);
+  bool blocked = false;
+  for (auto &m : gDestruct.mounds) blocked |= m.on;
+  check(!blocked, "settling panels leave bridge lanes clear");
+  cars.remove(cab);
+  hero = savedHero;
+  // A registered landmark must retain its spine after repeated strikes.
+  for (auto &b : gMap.block)
+    if (b.special == BK_EXT_CLINTON_FIREHOUSE) {
+      vec3 center{(b.x0 + b.x1) * .5f, 4, (b.z0 + b.z1) * .5f};
+      W.stream(center, {}, true);
+      Tile *t = W.findBlockTile(b.id);
+      int target = -1;
+      for (int i = t->sol0; i < t->sol0 + t->nsol; i++)
+        if (W.sol[i].structure >= 0 && W.sol[i].yb > 14) {
+          target = i;
+          break;
+        }
+      check(target >= 0, "landmark registered for fracture");
+      if (target < 0) break;
+      Solid original = W.sol[target];
+      vec3 corner{original.cx - original.hx + .8f, original.y0 + 3, original.cz + original.hz - .8f};
+      for (int i = 0; i < 3; i++) gDestruct.strike(corner, {-.6f, .2f, .7f}, 1.55f, target);
+      awaitGeometry();
+      simulate(480);
+      simulate(420);
+      auto *s = gDestruct.findStructure(t->id, original.structure);
+      check(s && s->landmark && s->remaining > 0 && s->cuts.size() > 1, "landmark loses connected sections and keeps its core");
+      check(W.ray(corner + vec3{0, 0, 5}, {0, 0, -1}, 10, true) > 6, "open corner after fracture");
+      check(W.ray({original.cx, corner.y, original.cz}, {0, 0, 1}, 2, true) < .1f, "landmark center solid");
+      renderShot("07_corner.ppm", corner + vec3{-14, 5, 18}, corner + vec3{2, 2, -1}, 15.f);
+      report();
+      break;
+    }
+  for (auto &b : gMap.block)
+    if (b.special == BK_EMPIRE) {
+      gDestruct.clear();
+      awaitGeometry();
+      vec3 center{(b.x0 + b.x1) * .5f, 6, (b.z0 + b.z1) * .5f};
+      W.stream(center, {}, true);
+      Tile *t = W.findBlockTile(b.id);
+      int target = -1;
+      for (int i = t->sol0; i < t->sol0 + t->nsol; i++) {
+        const auto &s = W.sol[i];
+        if (s.structure >= 0 && s.yb > center.y && s.y0 < center.y && s.hx > 20) {
+          target = i;
+          break;
+        }
+      }
+      check(target >= 0, "Empire State Building mass registered");
+      if (target >= 0) {
+        Solid s = W.sol[target];
+        vec3 impact{s.cx + s.hx - .5f, center.y, s.cz};
+        gDestruct.strike(impact, {1, 0, 0}, 2.1f, target);
+        simulate(100);
+        auto *model = gDestruct.findStructure(t->id, s.structure);
+        check(model && model->landmark && !model->cuts.empty() && model->remaining > 0, "built-in landmark retains its core");
+        check(W.ray({s.cx, center.y, s.cz}, {1, 0, 0}, 3, true) < .1f, "built-in core still collides");
+      }
+      break;
+    }
+  // Discover test targets in live tiles rather than relying on runtime solid IDs.
+  auto testDistrict = [&](vec3 focus, TileKind kind, const char *label, bool demolish) {
+    gDestruct.clear();
+    awaitGeometry();
+    W.stream(focus, {}, true);
+    Tile *target = nullptr;
+    int id = -1;
+    float best = 1e6f;
+    for (auto &t : W.tile)
+      if (t->state == Tile::LIVE && t->kind == kind) {
+        for (int i = t->sol0; i < t->sol0 + t->nsol; i++) {
+          auto &s = W.sol[i];
+          if (s.structure < 0 || s.yb - s.y0 < 3 || s.hx < 2 || s.hz < 2 || s.y0 > focus.y + 3) continue;
+          float d = len(vec3{s.cx, s.y0, s.cz} - focus);
+          if (d < best) {
+            best = d;
+            target = t.get();
+            id = i;
+          }
+        }
+      }
+    check(target != nullptr, label);
+    if (!target) return;
+    const Solid s = W.sol[id];
+    Fracture::Structure stable;
+    stable.init(*target, s, W.sol);
+    int dummy = 0;
+    for (int k = 0; k < 120; k++) stable.solve(dummy, .05f);
+    check(!dummy, "intact structure remains in equilibrium");
+    vec3 impact{s.cx, s.y0 + 2, s.cz};
+    impact += vec3{s.cs, 0, s.sn} * (s.hx - .3f);
+    gDestruct.strike(impact, {s.cs, 0, s.sn}, 1.6f, id);
+    simulate(60);
+    auto *model = gDestruct.findStructure(target->id, s.structure);
+    check(model && !model->cuts.empty() && model->remaining > 0, "local damage in district");
+    if (!model || !demolish) return;
+    // Remove only foundation-level supports. The upper mass must then fail
+    // under gravity without receiving a second blast.
+    int first = model->cuts.size();
+    for (int i = 0; i < model->nx * model->nz; i++)
+      if (model->bays[i].present) model->detach(i, {0, 0, 0}, gDestruct.serial);
+    int broken = model->cuts.size();
+    model->nextSolve = 0;
+    gDestruct.dirty(target->id);
+    simulate(2);
+    model = gDestruct.findStructure(target->id, s.structure);
+    check(model && broken > first && model->cuts.size() > (size_t)broken && model->collapsed && gDestruct.mayhemBuildings == 1,
+          "loss of supports propagates and counts once");
+    simulate(150);
+    for (const auto &piece : gDestruct.pieces)
+      if (!isVecFinite(piece.p) || !isVecFinite(piece.v) || !isVecFinite(piece.w)) check(false, "finite rigid body state");
+    renderShot("08_demolition.ppm", impact + vec3{16, 8, 12}, impact, 15);
+    simulate(860);
+    bool solidRubble = false;
+    for (const auto &m : gDestruct.mounds)
+      if (m.on && m.dynSol >= 0 && !gDestruct.clearRoute(m.p)) {
+        const auto &sol = W.sol[m.dynSol];
+        solidRubble |= sol.yb > m.p.y + .25f;
+      }
+    check(solidRubble, "heavy debris leaves solid rubble away from the roadway");
+  };
+  testDistrict({NJ_AV[1], NJ_Y, NJ_ST[4]}, TK_JERSEY, "Palisade Heights", true);
+  testDistrict({SHORE_W, 1, stZ(39)}, TK_SHORE, "waterfront", false);
+  for (vec3 field : AIRFIELD) testDistrict(field, TK_AIRFIELD, "airfield", false);
   if (drainGlErrors("test-destruction") != 0) rc = 1;
   __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== DESTRUCTION VERIFICATION %s ===", rc == 0 ? "PASSED" : "FAILED");
   return rc;

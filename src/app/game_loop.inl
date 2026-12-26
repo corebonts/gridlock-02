@@ -277,7 +277,7 @@ struct Game {
     gDestruct.step(DT);
     if (!gDestruct.pendingDets.empty()) {
       for (const auto &det : gDestruct.pendingDets) {
-        if (det.hitSol >= 0) gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true);
+        gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true);
         blasts.detonate(det.p, 1.75f, -1, DR_PLAYER, false);
       }
       gDestruct.pendingDets.clear();
@@ -305,26 +305,7 @@ struct Game {
           player.shake = std::max(player.shake, sh);
           sk8.shake = std::max(sk8.shake, sh);
         }
-        blasts.blastProps(cp, rad + 6.5f, 1.85f, DR_PLAYER);
-        for (auto &c : cars.v) {
-          if (!c.on || c.wrecked) continue;
-          float d = len(flat(c.p - cp));
-          if (d > rad + 5.5f || c.p.y > cp.y + 18.f) continue;
-          float k = 1.f - d / (rad + 5.5f);
-          c.mode = VM_SIM;
-          c.lane = -1;
-          c.v += vec3{0, -4.5f * k, 0};
-          if (c.s().cls == VC_CAR) {
-            float full = 0;
-            dent(c, -1, {0, c.s().half.y * 1.6f, 0}, {0, -1, 0}, .38f * (.4f + .6f * k), full);
-            shed(c, 16.f * (.4f + .6f * k), {0, 2.f, 0});
-          }
-          c.health = std::max(0.f, c.health - (1.25f * k + .35f));
-          if (c.health <= 0.f) {
-            c.fireT = std::max(c.fireT, 6.2f);
-            if (c.kind == VK_FUELTRUCK) blasts.queue(c.p + vec3{0, 1.5f, 0}, 2.0f, .18f, DR_PLAYER);
-          }
-        }
+        blasts.blastProps(cp, rad, 1.2f, DR_PLAYER);
         if (mode == PLAY) police.crime(1.5f, 4, cp, true);
       }
       gDestruct.crushWaves.clear();

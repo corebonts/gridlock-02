@@ -46,8 +46,8 @@ struct Kit : KitData {
   void paintJersey();
   void paintExt();
 
-  void blockNear(const Block &b, const LotCollapseMask *mask = nullptr);
-  void blockFar(const Block &b, const LotCollapseMask *mask = nullptr);
+  void blockNear(const Block &b);
+  void blockFar(const Block &b);
   void shoreNear(int a);
   void shoreFar(int a);
   void eastNear(int a);
@@ -79,6 +79,4 @@ struct Kit : KitData {
   static void extraSpots(std::vector<Spot> &out);
   static void signalHeads(int node, std::vector<SignalHead> &out);
   static void westLive(MB &b, vec3 eye);
-  static bool buildCollapseLot(const Block &b, int lotIdx, int startTier, int endTier, std::vector<CollapseChunkBuild> &outChunks, vec3 &outFootCenter,
-                               float &outHeight, float &outRadius, uint32_t &outWallCol, bool &outIsCurtain);
 };

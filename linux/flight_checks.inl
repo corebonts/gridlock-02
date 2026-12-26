@@ -458,29 +458,17 @@ static int auditReplay(int pw, int ph, float scale) {
     }
   }
 
-  // 5. Verify DestructionMgr analytical collapse replay & blast-scar timestamp filtering.
-  DestructionMgr::CollapseActor dummy{};
-  dummy.on = true;
-  dummy.footCenter = {0, 0, 0};
-  dummy.height = 30.f;
-  dummy.radius = 10.f;
-  dummy.maxT = 4.0f;
-  dummy.startTime = 100.f;
-  dummy.nChunks = 1;
-  dummy.ch[0].pivot0 = {0, 20.f, 0};
-  dummy.ch[0].y0 = 15.f;
-  dummy.ch[0].y1 = 25.f;
-  dummy.ch[0].vel0 = {1.f, 0, 0};
-  dummy.ch[0].angVel0 = {0, 0, .1f};
-  dummy.ch[0].delay = 0.f;
-  vec3 pPre, pMid, pEnd;
-  quat qPre, qMid, qEnd;
-  float sPre = 0, sMid = 0, sEnd = 0;
-  bool okPre = DestructionMgr::evalCollapseChunk(dummy, 0, -1.f, pPre, qPre, sPre);
-  bool okMid = DestructionMgr::evalCollapseChunk(dummy, 0, 1.5f, pMid, qMid, sMid);
-  bool okEnd = DestructionMgr::evalCollapseChunk(dummy, 0, 4.5f, pEnd, qEnd, sEnd);
-  if (!okPre || len(pPre - dummy.ch[0].pivot0) > .001f || !okMid || !(pMid.y < pPre.y - 2.f) || okEnd) {
-    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: CollapseActor analytical replay check failed");
+  // Rewind and interpolate recorded translations and rotations after a contact.
+  Fracture::Piece piece;
+  piece.p = {0, 20, 0};
+  piece.sample(100);
+  piece.p = {1, 12, 0};
+  piece.q = qaxis({1, 0, 0}, 1);
+  piece.sample(101);
+  piece.p = {2, 13, 0};
+  piece.sample(102);
+  if (piece.at(99).p.y != 20 || piece.at(101.5f).p.y != 12.5f || piece.at(103).p.y != 13 || fabsf(piece.at(100.5f).q.x - sinf(.25f)) > .001f) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "REPLAY FAIL: recorded fracture motion");
     ++failures;
   }
   gDestruct.addBlastZone({10, 5, 10}, 5.f, 1.f, 0.f, 1.f);

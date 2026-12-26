@@ -17,7 +17,8 @@ struct Solid {
   uint32_t wallCol = 0;  // packed 0xRRGGBB building wall color when > 0
   float wallG = 0.f;     // ground-floor storefront height (world Y) when > 0
   uint8_t bldFlags = 0;  // bit 0: building facade solid, bit 1: glass curtain-wall tower
-  int16_t blockId = -1;  // gMap.block index for collapsible BK_CITY lots (-1 = non-collapsible / landmark)
+  int structure = -1;    // Stable within a generated tile, even after cutting a solid into several prisms.
+  int16_t blockId = -1;  // gMap.block index for collapsible BK_CITY lots (-1 outside ordinary city lots)
   int16_t lotIdx = -1;   // index into Kit::plan(block)
   int8_t tierIdx = -1;   // setback tier index within Lot
   vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
@@ -446,16 +447,42 @@ struct KitWay {
   std::vector<vec2> p;
 };
 
-// Thread-safe per-block collapse mask passed from World/DestructionMgr into Kit builders.
-struct LotCollapseMask {
-  int blockId = -1;
-  uint32_t collapsedBits = 0;  // bit i => lot i fully collapsed into a ruined stump
-  uint32_t topBrokenBits = 0;  // bit i => upper setback tier(s) of lot i sheared off
-  bool empty() const { return collapsedBits == 0 && topBrokenBits == 0; }
+// Immutable by value while the streaming workers clip a tile. IDs never refer
+// to transient World::sol slots. A cut is a detached bay or bridge section.
+struct FractureCut {
+  vec3 lo, hi;
+  int structure = -1, id = 0;
+  bool bridge = false;
+  vec3 kick;
+  vec2 corners[4], inward[4];
+  void footprint(vec2 a, vec2 b, vec2 c, vec2 d) {
+    corners[0] = a;
+    corners[1] = b;
+    corners[2] = c;
+    corners[3] = d;
+    lo.x = hi.x = a.x;
+    lo.z = hi.z = a.y;
+    for (int j = 0; j < 4; j++) {
+      vec2 p = corners[j], e = norm(corners[(j + 1) % 4] - p);
+      inward[j] = {-e.y, e.x};
+      lo.x = std::min(lo.x, p.x);
+      hi.x = std::max(hi.x, p.x);
+      lo.z = std::min(lo.z, p.y);
+      hi.z = std::max(hi.z, p.y);
+    }
+  }
+  float distance(vec3 p, int j) const {
+    if (j == 4) return p.y - lo.y;
+    if (j == 5) return hi.y - p.y;
+    return dot(vec2{p.x, p.z} - corners[j], inward[j]);
+  }
+  bool contains(vec3 p) const {
+    for (int j = 0; j < 6; j++)
+      if (distance(p, j) < -.001f) return false;
+    return true;
+  }
 };
-
-struct CollapseChunkBuild {
-  Mesh mesh;
-  vec3 pivot{0, 0, 0};
-  float y0 = 0.f, y1 = 0.f;
+struct DamageSnapshot {
+  std::vector<FractureCut> cuts;
+  bool empty() const { return cuts.empty(); }
 };

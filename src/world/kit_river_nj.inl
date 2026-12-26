@@ -542,6 +542,10 @@
       for (float s : {-1.f, 1.f}) {
         float z = BR_Z + s * 12.35f;
         m.st = st;
+        if (fine) {
+          slope({a, ya - 1.3f, z}, {x, yb - 1.3f, z}, .21f, .31f, .29f, SF_METAL, true);
+          slope({a, ya - 1.2f - D, z}, {x, yb - 1.2f - D, z}, .24f, .31f, .29f, SF_METAL, true);
+        }
         bar({a, ya - 1.3f, z}, {x, yb - 1.3f, z}, .45f, .6f);
         bar({a, ya - 1.2f - D, z}, {x, yb - 1.2f - D, z}, .5f, .6f);
         m.st = dk;
@@ -668,6 +672,8 @@
           strip(m, {x, yd, zd}, {x, yc, BR_Z + s * cableZ(x)}, {0, 0, s}, .22f);
           continue;
         }
+        // A thin target for the paired suspenders, separate from the main cable.
+        solidBox({x - .38f, yd, zd - .35f}, {x + .38f, yc - 1.6f, zd + .35f}, SF_METAL, true);
         for (float o : {-.32f, .32f})
           for (float c : {-CAB_GAP, CAB_GAP})
             if (c * o > 0) strut(m, {x + o, yd, zd + s * c * .4f}, {x + o, yc, BR_Z + s * (cableZ(x) + c)}, .075f, .075f);

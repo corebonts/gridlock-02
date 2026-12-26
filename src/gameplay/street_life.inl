@@ -1355,6 +1355,7 @@ struct Life {
     if (k >= pool.size()) return -1;
     int id = r.chance(.5f) ? pool[k].second : at(pool[k].second).rev;
     const auto &l = at(id);
+    if (brokenWalk(l)) return -1;
     float c = dot(me - l.p, l.d), a = std::max(0.f, c - r1), b = std::min(l.len, c + r1);
     if (b <= a) return -1;
     s = r.r(a, b);
@@ -1769,6 +1770,16 @@ struct Life {
     }
     return roadClear(l, T * .8f);
   }
+  bool brokenWalk(const WalkNet::Link &l) const {
+    if (l.kind != WalkNet::DECK) return false;
+    float end = l.p.x + l.d.x * l.len;
+    for (const auto &s : gDestruct.structures)
+      if (W.tile[s.tile]->kind == TK_BRIDGE && !s.cuts.empty()) {
+        const auto &c = s.cuts.front();
+        if (c.lo.y < bridgeY(c.lo.x) && l.p.z > c.lo.z && l.p.z < c.hi.z && std::max(l.p.x, end) > c.lo.x && std::min(l.p.x, end) < c.hi.x) return true;
+      }
+    return false;
+  }
   // Which way at the next corner: seldom back, gladly over the road when the light allows it. away: the danger he runs from.
   int choose(bool jog, int from, const vec3 *away = nullptr) {
     const auto &l = at(from);
@@ -1778,6 +1789,7 @@ struct Life {
     for (int o : out) {
       if (o == l.rev && out.size() > 1) continue;
       const auto &q = at(o);
+      if (brokenWalk(q)) continue;
       float w = r.f() + .25f * std::max(0.f, dot(q.d, l.d));
       if (away)
         w = dot(q.d, norm(flat(q.p - *away))) + .2f * r.f() - (q.kind == WalkNet::CROSS && !roadClear(q, 3) ? 2.f : 0.f);
@@ -1803,7 +1815,19 @@ struct Life {
   bool follow(Npc &n, float ahead, bool panic) {
     const auto *l = &at(n.link);
     float s = dot(n.p - l->p, l->d);
-    if (n.next < 0 || at(n.next).a != l->b) n.next = choose(n.jog, n.link, panic ? &n.from : nullptr);
+    if (brokenWalk(*l) && s < l->len - .5f) {
+      // Turn back on the approach to a missing section.
+      for (float ahead = 0; ahead < 5; ahead += 1) {
+        vec3 p = n.p + l->d * ahead;
+        if (W.ground(p.x, p.z, p.y + .5f).y < p.y - .8f) {
+          n.link = l->rev;
+          n.next = -1;
+          n.goal = l->p;
+          return true;
+        }
+      }
+    }
+    if (n.next < 0 || at(n.next).a != l->b || brokenWalk(at(n.next))) n.next = choose(n.jog, n.link, panic ? &n.from : nullptr);
     const auto *x = &at(n.next);
     bool cross = x->kind == WalkNet::CROSS && l->kind != WalkNet::CROSS,
          go = !cross || panic || (n.lead || n.mate < 0 ? s < l->len - 2.6f || mayCross(n, *x) : true);
@@ -3914,6 +3938,12 @@ struct Life {
       Fig &f = fig[i];
       if (f.link < 0) continue;
       const auto *l = &at(f.link);
+      if (brokenWalk(*l)) {
+        lose(i);
+        --figs;
+        continue;
+      }
+      if (f.next >= 0 && brokenWalk(at(f.next))) f.next = -1;
       const float h = dt * 2;
       if (f.mate >= 0) {
         const Fig &o = fig[f.mate];

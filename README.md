@@ -29,6 +29,7 @@ Grab the latest pre-built binaries directly from GitHub Releases (automatically 
 - **Auto-show/hide Touch OSD**: Touching the screen during gameplay smoothly reveals a multi-touch virtual gamepad (floating left thumbstick, drag-to-look camera, and context-aware action buttons for on-foot, vehicles, BMX, skateboard, and replay); pressing any gamepad button or moving a stick immediately hides it.
 - **THPS-style skating & trigger vehicles**: On skateboards, you auto-cruise at constant speed, hold `A` to crouch & speed up (release to ollie), and brake/stop with `LT` or Left Stick Down. On cars, motorcycles, and BMX, `RT` / `LT` handle acceleration and braking, keeping Left Stick Y free for wheelie/manual balance and air flips.
 - **Flyable Fall 2002 aircraft**: Three planes — the easy Hudson 172 trainer, nimble Falcon S-300, and rocket-armed Viper F-16A — operate from Hudson Municipal on the Manhattan waterfront and Palisade Airfield in New Jersey, each with three marked bays, runway markings, and auto-takeoff flight handling (see **Controls → Flying**).
+- **Structural damage** starts at the point of impact. Blasts can open a corner, expose the floors or bring down unsupported sections. Falling panels, beams and columns can hit the player and vehicles. Landmark cores and the Hudson Bridge roadway stay in place while outer sections can fall away.
 - **Performance options** (in **Options**, saved to `save.txt`):
   - **Show FPS**: Live FPS, frame time (`ms`), and dynamic render scale overlay.
   - **FPS limit**: `30`, `40`, `60` (default), `90`, `120`, or `UNLIMITED` (vsync off), with precision frame pacing and per-target GPU budgets.
@@ -81,6 +82,14 @@ Requires Android SDK (`build-tools;36.0.0`, `platforms;android-36`, `ndk;28.2.13
 
 Progress is saved in `Android/data/com.gridlock02.app/files/save/save.txt`.
 
+### Android destruction benchmark
+
+`python3 tools/benchmark_destruction.py /tmp/gridlock-bench` builds an isolated release APK in a new directory. Its package is `com.gridlock02.fracturebench`, with its own save directory. The script only builds the APK.
+
+On launch, the benchmark warms up and renders four 300-frame phases from the same Midtown camera at a fixed height of 640 pixels. Pass `--adaptive` to use the normal Android dynamic resolution settings. The phases cover an intact street, one rocket, a sustained barrage and recovery. The `GridBench` log reports average FPS, the slowest 60-frame window, 95th-percentile frame interval, fracture cuts, peak moving pieces and pending updates. Pending updates include both queued changes and work in flight.
+
+The game models supports only for damaged structures. The mobile solver simulates up to 96 moving pieces at once, or 40 in lite mode. During large failures it samples exposed surfaces across the falling floors. Heavy pieces can settle into pooled solid rubble away from essential routes. Damage clears after the player leaves the area and looks away. It is never written to saves.
+
 ### Linux (Headed & Headless / ASan)
 
 Requires only `g++` (or `clang++`) and Python 3 to build — **no `-dev` packages needed** (loads `libEGL.so.1` and `libSDL2-2.0.so.0` dynamically at runtime). The 4 bundled fonts are embedded directly into the executable, making `linux/build/gridlock` a **single-file portable binary**.
@@ -96,6 +105,10 @@ Requires only `g++` (or `clang++`) and Python 3 to build — **no `-dev` package
 # Headless Mesa EGL smoke test (no display needed) + optional screenshot
 ./linux/build/gridlock --headless --smoke-test --screenshot /tmp/frame.ppm
 ./linux/build/gridlock-asan --headless --smoke-test
+
+# Local breaches, landmark cores, bridge driving, impacts, rubble and replay
+./linux/build/gridlock --headless --test-destruction --out-dir /tmp/gridlock-destruction
+./linux/build/gridlock --headless --check-replay
 ```
 
 Progress is saved in `~/.local/share/gridlock-02/save.txt`.

@@ -2338,253 +2338,8 @@
     put(clipPoly(mid, A - n * .3f, n), CURB + 3.1f);
     solid(SOL_WEDGE, {c.x, 0, c.y}, {BAY_D * .5f, 0, (b - a) * .5f}, atan2f(in.y, in.x), 0, CURB, CURB + BAY_UP, SF_CONCRETE);
   }
-  void buildRuinedStump(const Lot &l, int salt) {  // jagged demolished masonry stump + climbable rubble mound + bent steel I-beams
-    if (l.tier.empty()) return;
-    const Tier &t = l.tier[0];
-    const size_t n = t.p.size();
-    if (n < 3) return;
-    Rng r(l.seed * 31 + salt * 13 + 7);
-    vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f}, c{0, 0};
-    for (vec2 q : t.p) {
-      lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)};
-      hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)};
-      c = c + q * (1.f / n);
-    }
-    const float span = std::max(4.f, std::min(hi.x - lo.x, hi.y - lo.y));
-    const float moundH = clampf(2.6f + l.H * .055f, 2.8f, 6.2f);
-    const Finish outW = wallOf(l, .62f);
-    const Finish inW = S(0x2c2826, M_BRICK, .95f);
-    const Finish capW = S(0x4a4642, M_STONE, .96f, 0, .5f);
-    const Finish rubW = S(0x524d47, M_ROCK, .96f);
-
-    // 1. Jagged broken perimeter walls (higher near corners, dipped jagged spans between)
-    const float thick = .42f;
-    for (size_t i = 0; i < n; i++) {
-      vec2 a = t.p[i], b = t.p[(i + 1) % n];
-      float w = len(b - a);
-      if (w < .2f) continue;
-      vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w}, nn = cross(rr, vec3{0, 1, 0});
-      MB m = facade({a.x, CURB, a.y}, rr, nn);
-      int segs = farView ? 2 : clampi((int)(w / 2.6f), 2, 12);
-      float prevH = clampf(3.2f + r.r(-.5f, 2.0f), 1.8f, std::min(6.2f, l.H * .45f));
-      for (int s = 0; s < segs; s++) {
-        float x0 = w * s / segs, x1 = w * (s + 1) / segs;
-        float endBias = (s == segs - 1) ? 1.4f : 0.f;
-        float h1 = clampf(1.3f + endBias + r.r(0.f, 2.4f) * (s % 2 ? .55f : 1.0f), 1.1f, std::min(5.8f, l.H * .45f));
-        float h0 = prevH;
-        prevH = h1;
-        // Outer charred masonry face
-        m.st = outW;
-        uint32_t v0 = m.vert({x0, 0, 0}, {0, 0, 1}, {x0, 0});
-        m.vert({x1, 0, 0}, {0, 0, 1}, {x1, 0});
-        m.vert({x1, h1, 0}, {0, 0, 1}, {x1, h1});
-        m.vert({x0, h0, 0}, {0, 0, 1}, {x0, h0});
-        m.tri(v0, v0 + 1, v0 + 2);
-        m.tri(v0, v0 + 2, v0 + 3);
-        if (!farView) {
-          // Inner dark scorched face + jagged broken top cap
-          m.st = inW;
-          uint32_t vi = m.vert({x1, 0, -thick}, {0, 0, -1}, {x1, 0});
-          m.vert({x0, 0, -thick}, {0, 0, -1}, {x0, 0});
-          m.vert({x0, h0, -thick}, {0, 0, -1}, {x0, h0});
-          m.vert({x1, h1, -thick}, {0, 0, -1}, {x1, h1});
-          m.tri(vi, vi + 1, vi + 2);
-          m.tri(vi, vi + 2, vi + 3);
-          m.st = capW;
-          m.quad({x0, h0, 0}, {x1, h1, 0}, {x1, h1, -thick}, {x0, h0, -thick});
-        }
-      }
-    }
-
-    // 2. Faceted interior rubble hill rising from perimeter to jagged center peak
-    MB m = mb();
-    m.st = rubW;
-    vec3 peak{c.x + r.r(-span * .12f, span * .12f), CURB + moundH, c.y + r.r(-span * .12f, span * .12f)};
-    for (size_t i = 0; i < n; i++) {
-      vec2 a = t.p[i], b = t.p[(i + 1) % n];
-      vec2 ma = a + (c - a) * .48f, mb_ = b + (c - b) * .48f;
-      float yMidA = CURB + moundH * .58f + r.r(-.3f, .45f), yMidB = CURB + moundH * .58f + r.r(-.3f, .45f);
-      vec3 pa{a.x, CURB + .35f, a.y}, pb{b.x, CURB + .35f, b.y};
-      vec3 qa{ma.x, yMidA, ma.y}, qb{mb_.x, yMidB, mb_.y};
-      m.quad(pa, pb, qb, qa);
-      vec3 pn = norm(cross(qb - peak, qa - peak));
-      uint32_t k0 = m.vert(qa, pn, {qa.x, qa.z});
-      m.vert(qb, pn, {qb.x, qb.z});
-      m.vert(peak, pn, {peak.x, peak.z});
-      m.tri(k0, k0 + 1, k0 + 2);
-    }
-
-    if (!farView) {
-      // 3. Fractured concrete floor slabs, tinted masonry chunks & snapped steel I-beams
-      int nSlabs = clampi((int)(span * 1.4f), 12, 24);
-      for (int i = 0; i < nSlabs; i++) {
-        float u = r.r(.14f, .86f), v = r.r(.14f, .86f);
-        vec2 p2{lerp(lo.x, hi.x, u), lerp(lo.y, hi.y, v)};
-        if (!inside(t.p, p2)) continue;
-        float distC = len(p2 - vec2{peak.x, peak.z}) / std::max(3.f, span * .6f);
-        float py = CURB + std::max(.35f, moundH * (1.f - distC * .75f)) + r.r(-.25f, .35f);
-        m.X = mTrans({p2.x, py, p2.y}) * mQuat(qnorm(qaxis(r.dir(), r.r(.2f, 2.9f))));
-        m.st = (i % 3 == 0) ? capW : outW;
-        m.box({0, 0, 0}, {r.r(.45f, 1.35f), r.r(.14f, .36f), r.r(.40f, 1.15f)});
-      }
-      m.X = mat4();
-      m.st = S(0x282624, M_METAL, .65f, 0, .55f);
-      int nBeams = clampi((int)(span * .7f), 6, 12);
-      for (int i = 0; i < nBeams; i++) {
-        vec2 p2 = c + (t.p[i % n] - c) * r.r(.15f, .72f);
-        vec3 s0{p2.x, CURB + moundH * .35f, p2.y};
-        vec3 s1 = s0 + vec3{r.r(-2.2f, 2.2f), r.r(1.8f, 4.8f), r.r(-2.2f, 2.2f)};
-        m.cyl(s0, s1, .09f, .07f, 6, false);
-      }
-      // 4. Low walkable/driveable collision for the ruined stump & central rubble mound
-      solidPoly(t.p, 0, CURB + 1.35f, SF_BRICK, true);
-      Poly inner = insetPoly(t.p, [&](vec2) { return std::min(3.5f, span * .24f); });
-      if (inner.size() >= 3 && fabsf(polyArea(inner)) > 4.f) {
-        solidPoly(inner, CURB + 1.2f, CURB + moundH * .72f, SF_BRICK, true);
-      }
-    }
-  }
-
-  void buildBrokenTierCap(const Lot &l, const Tier &t, int salt) {  // jagged broken roof & snapped steel columns after upper setback collapse
-    Rng r(l.seed * 19 + salt * 11 + 3);
-    const float y = CURB + t.y1;
-    padPoly(t.p, y, S(0x3a3734, M_ROCK, .96f), Finish(), 0);
-    vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f}, c{0, 0};
-    for (vec2 q : t.p) {
-      lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)};
-      hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)};
-      c = c + q * (1.f / t.p.size());
-    }
-    MB m = mb();
-    const Finish outW = wallOf(l, .65f);
-    for (size_t i = 0; i < t.p.size(); i++) {
-      vec2 a = t.p[i], b = t.p[(i + 1) % t.p.size()];
-      float w = len(b - a);
-      if (w < .3f) continue;
-      vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w}, nn = cross(rr, vec3{0, 1, 0});
-      MB fm = facade({a.x, y, a.y}, rr, nn);
-      fm.st = outW;
-      int segs = farView ? 2 : clampi((int)(w / 3.f), 2, 8);
-      for (int s = 0; s < segs; s++) {
-        float x0 = w * s / segs, x1 = w * (s + 1) / segs;
-        float h0 = r.r(.4f, 2.2f), h1 = r.r(.4f, 2.2f);
-        uint32_t k0 = fm.vert({x0, 0, 0}, {0, 0, 1}, {x0, 0});
-        fm.vert({x1, 0, 0}, {0, 0, 1}, {x1, 0});
-        fm.vert({x1, h1, 0}, {0, 0, 1}, {x1, h1});
-        fm.vert({x0, h0, 0}, {0, 0, 1}, {x0, h0});
-        fm.tri(k0, k0 + 1, k0 + 2);
-        fm.tri(k0, k0 + 2, k0 + 3);
-      }
-    }
-    if (!farView) {
-      m.st = S(0x282a2c, M_METAL, .65f, 0, .55f);
-      for (int i = 0; i < 8; i++) {
-        vec2 p2 = c + (t.p[i % t.p.size()] - c) * r.r(.15f, .65f);
-        m.cyl({p2.x, y, p2.y}, {p2.x + r.r(-.9f, .9f), y + r.r(2.0f, 5.2f), p2.y + r.r(-.9f, .9f)}, .11f, .08f, 6, false);
-      }
-      for (int i = 0; i < 10; i++) {
-        vec2 p2{lerp(lo.x, hi.x, r.r(.18f, .82f)), lerp(lo.y, hi.y, r.r(.18f, .82f))};
-        if (!inside(t.p, p2)) continue;
-        m.X = mTrans({p2.x, y + r.r(.2f, 1.1f), p2.y}) * mQuat(qnorm(qaxis(r.dir(), r.r(.2f, 2.8f))));
-        m.st = (i & 1) ? S(0x4c4844, M_STONE, .95f, 0, .5f) : outW;
-        m.box({0, 0, 0}, {r.r(.4f, 1.1f), r.r(.14f, .32f), r.r(.35f, .95f)});
-      }
-      m.X = mat4();
-    }
-  }
-
-  static bool buildCollapseLot(const Block &b, int lotIdx, int startTier, int endTier, std::vector<CollapseChunkBuild> &outChunks, vec3 &outFootCenter,
-                               float &outHeight, float &outRadius, uint32_t &outWallCol, bool &outIsCurtain) {
-    outChunks.clear();
-    auto lots = plan(b);
-    if (lotIdx < 0 || lotIdx >= (int)lots.size()) return false;
-    const Lot &l = lots[lotIdx];
-    const int nTiers = (endTier > 0 && endTier < (int)l.tier.size()) ? endTier : (int)l.tier.size();
-    if (l.tier.empty() || startTier < 0 || startTier >= nTiers) return false;
-
-    const float yLo = CURB + l.tier[startTier].y0;
-    const float yHi = CURB + l.tier[nTiers - 1].y1;
-    outHeight = yHi - yLo;
-    if (outHeight < 2.5f) return false;
-    outWallCol = l.wall;
-    outIsCurtain = (l.mat == M_CURTAIN);
-
-    vec2 c2{0, 0};
-    for (vec2 q : l.tier[startTier].p) c2 = c2 + q * (1.f / l.tier[startTier].p.size());
-    float maxR = 4.f;
-    for (vec2 q : l.tier[startTier].p) maxR = std::max(maxR, len(q - c2));
-    outFootCenter = {c2.x, yLo, c2.y};
-    outRadius = maxR;
-
-    const int nBands = outHeight < 15.f ? 2 : 3;
-    for (int bi = 0; bi < nBands; bi++) {
-      const float by0 = lerp(yLo, yHi, (float)bi / nBands);
-      const float by1 = lerp(yLo, yHi, (float)(bi + 1) / nBands);
-      Kit tmp;
-      tmp.farView = true;  // crisp facade UVs & outline without bloated interior props
-      vec2 bandC{0, 0};
-      int cCount = 0;
-      for (size_t ti = (size_t)startTier; ti < (size_t)nTiers; ti++) {
-        const Tier &t = l.tier[ti];
-        const float ty0 = CURB + t.y0, ty1 = CURB + t.y1;
-        const float cy0 = std::max(ty0, by0), cy1 = std::min(ty1, by1);
-        if (cy1 - cy0 < .15f) continue;
-        vec2 tc{0, 0};
-        for (vec2 q : t.p) tc = tc + q * (1.f / t.p.size());
-        bandC = bandC + tc;
-        cCount++;
-        const size_t n = t.p.size();
-        for (size_t i = 0; i < n; i++) {
-          vec2 a = t.p[i], bp = t.p[(i + 1) % n];
-          float w = len(bp - a);
-          if (w < .06f) continue;
-          vec3 rr{(bp.x - a.x) / w, 0, (bp.y - a.y) / w}, nn = cross(rr, vec3{0, 1, 0});
-          MB m = tmp.facade({a.x, CURB, a.y}, rr, nn);
-          if (t.face[i] == FC_PARTY && ti == 0 && l.floors < 9) {
-            m.st = wallOf(l, .84f);
-            flatWall(m, 0, w, cy0 - CURB, cy1 - CURB);
-          } else {
-            windows(m, l, w, 0, w, cy0 - CURB, cy1 - CURB);
-          }
-        }
-        // Fractured dark concrete floor-slab cap & underside at band shear joints
-        tmp.padPoly(t.p, cy1, bi + 1 == nBands ? S(0x4a4744, M_ROOF, .92f) : S(0x3a3734, M_STONE, .95f, 0, .5f), Finish(), 0);
-        // Underside slab + protruding steel girder stubs visible as tiers separate
-        if (bi > 0) {
-          MB um = tmp.mb();
-          um.st = S(0x2e2c2a, M_STONE, .95f, 0, .5f);
-          for (size_t i = 1; i + 1 < n; i++) {
-            vec3 p0{t.p[0].x, cy0, t.p[0].y}, p1{t.p[i + 1].x, cy0, t.p[i + 1].y}, p2{t.p[i].x, cy0, t.p[i].y};
-            uint32_t k0 = um.vert(p0, {0, -1, 0}, {p0.x, p0.z});
-            um.vert(p1, {0, -1, 0}, {p1.x, p1.z});
-            um.vert(p2, {0, -1, 0}, {p2.x, p2.z});
-            um.tri(k0, k0 + 1, k0 + 2);
-          }
-          um.st = S(0x242628, M_METAL, .65f, 0, .55f);
-          for (size_t i = 0; i < std::min<size_t>(4, n); i++) {
-            vec2 gp = tc + (t.p[i] - tc) * .62f;
-            um.cyl({gp.x, cy0 + .2f, gp.y}, {gp.x, cy0 - 1.35f, gp.y}, .10f, .08f, 5, false);
-          }
-        }
-      }
-      if (tmp.mesh.i.empty()) continue;
-      if (cCount > 0) bandC = bandC * (1.f / cCount);
-      else bandC = c2;
-      vec3 pivot{bandC.x, (by0 + by1) * .5f, bandC.y};
-      for (auto &v : tmp.mesh.v) v.p -= pivot;
-      CollapseChunkBuild cb;
-      cb.mesh = std::move(tmp.mesh);
-      cb.pivot = pivot;
-      cb.y0 = by0;
-      cb.y1 = by1;
-      outChunks.push_back(std::move(cb));
-    }
-    return !outChunks.empty();
-  }
-
-  void raise(const Lot &l, int salt, int blockId = -1, int lotIdx = -1, int maxTiers = -1) {  // one building
-    const size_t nTiers = (maxTiers > 0 && maxTiers < (int)l.tier.size()) ? (size_t)maxTiers : l.tier.size();
-    const bool topSheared = nTiers < l.tier.size();
+  void raise(const Lot &l, int salt, int blockId = -1, int lotIdx = -1) {
+    const size_t nTiers = l.tier.size();
     for (size_t ti = 0; ti < nTiers; ti++) {
       const Tier &t = l.tier[ti];
       size_t n = t.p.size();
@@ -2652,10 +2407,7 @@
           downpipe(m, .3f, 0, t.y1);
         }
       }
-      if (topSheared && ti + 1 == nTiers)
-        buildBrokenTierCap(l, t, salt);
-      else
-        roof(l, t, ti + 1 == nTiers);
+      roof(l, t, ti + 1 == nTiers);
       size_t solBefore = sol.size();
       if (bay >= 0)
         carveBay(t.p, bay, ba, bb, CURB + t.y1);
@@ -2679,7 +2431,6 @@
         if (!farView) plazaFurniture(l, t);
       }
     }
-    if (topSheared) return;
     if (l.use == US_GARAGE && l.H > 14 && !farView) return;
     if ((l.use == US_LOFT || l.use == US_TENEMENT || l.use == US_RETAIL || l.use == US_SHED) && l.main && l.seed % 7 == 0 && l.H < 45)
       for (size_t i = 0; i < l.p.size(); i++)
@@ -4184,25 +3935,19 @@
     else if (l.use == US_SITE)
       site(l);
   }
-  void cityBlock(const Block &b, const LotCollapseMask *mask = nullptr) {
+  void cityBlock(const Block &b) {
     roads(avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
     auto lots = plan(b);
     if (farView)
       for (auto &p : b.pad) pavement(p, {}, 0, false);
     sidewalkLife(b, lots);
     const bool collapsible = (b.special == BK_CITY);
-    const uint32_t colBits = (mask && mask->blockId == b.id) ? mask->collapsedBits : 0u;
-    const uint32_t topBits = (mask && mask->blockId == b.id) ? mask->topBrokenBits : 0u;
     for (size_t li = 0; li < lots.size(); li++) {
       const Lot &l = lots[li];
       if (l.tier.empty())
         openGround(l, b.id);
-      else if (li < 32 && ((colBits >> li) & 1u))
-        buildRuinedStump(l, b.id);
-      else if (li < 32 && ((topBits >> li) & 1u) && l.tier.size() > 1)
-        raise(l, b.id, collapsible ? b.id : -1, (int)li, 1);
       else
-        raise(l, b.id, collapsible ? b.id : -1, (int)li, -1);
+        raise(l, b.id, collapsible ? b.id : -1, (int)li);
     }
     if (!farView) yards(b, lots);
     extVignettesIn(VZ_BLOCK, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n), !farView);
@@ -4237,7 +3982,7 @@
           }
         }
   }
-  void blockNear(const Block &b, const LotCollapseMask *mask = nullptr) {
+  void blockNear(const Block &b) {
     if (b.special == BK_SKATE) {
       skateNear(b);
       return;
@@ -4246,16 +3991,16 @@
       posts(b);
       return;
     }
-    cityBlock(b, mask);
+    cityBlock(b);
   }
-  void blockFar(const Block &b, const LotCollapseMask *mask = nullptr) {
+  void blockFar(const Block &b) {
     farView = true;
     if (b.special == BK_SKATE) {
       skateFar(b);
       return;
     }
     if (specialFar(b)) return;
-    cityBlock(b, mask);
+    cityBlock(b);
   }
 
   // ---- where the map ends: one more row of blocks beyond 33rd and 60th Street, then the skyline ----

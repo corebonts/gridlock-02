@@ -295,7 +295,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uBlastP[24],uBlastI[24]; };
 #define uSun uSunT.xyz
 #define uTime uSunT.w
 #define uSunCol uSunC.rgb
@@ -400,7 +400,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
     n=normalize(vec3(-dx,1.,-dz)); }      // 3D harbor swells (exact match in C++ boating.inl)
   gl_Position=uVP*w;
 #ifdef COLOUR
-  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
+  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if((m==17||aTint.w>1.5)&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
   if(m==19||m==6) gl_Position.z-=gl_Position.w*5e-7;                 // paint and posters win over the surface they lie on, however far away
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
@@ -454,6 +454,32 @@ const bool hi=true;
 #define ENV(d,r) envAt(d,r,vP.y)
 vec4 out_(vec3 c,float a){ c=min(c,vec3(48.)); return vec4(fogged(c.r+c.g+c.b<150.?c:vec3(0.),vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture
 float ns(vec2 p){return texture(uNoise,p).r;}
+// Active blast-damage field shared seamlessly by near and far meshes. Returns vec4(shatter, scorch, heat, crack).
+vec4 blastAt(vec3 p,vec2 cellId){
+  int nb=int(uRainP.y+.5); if(nb<=0) return vec4(0.);
+  float shat=0.,sc=0.,ht=0.,ck=0.,ch=h21(cellId*1.73+3.1);
+  float n1=nsl(p.xz*.37+vec2(p.y*.29,p.y*.17),0.),n2=nsl(p.xz*1.15-vec2(p.y*.83,p.z*.41),0.);
+  for(int i=0;i<24;i++){
+    if(i>=nb) break;
+    vec4 bp=uBlastP[i]; vec3 dv=p-bp.xyz; float r=bp.w,d2=dot(dv,dv),mR=r*2.65;
+    if(d2>mR*mR) continue;
+    vec4 bi=uBlastI[i]; float d=sqrt(d2),jag=(n1-.5)*.42+(n2-.5)*.22,u=d/max(r,.25)+jag;
+    if(bi.y<.5){
+      float wr=1.18+(ch-.5)*.52; shat=max(shat,smoothstep(wr+.12,wr-.28,d/max(r,.25)));
+      float core=1.-smoothstep(.18,1.12,u),dy=max(dv.y,0.);
+      float hd=length(dv.xz)/max(r*(.95+dy/max(r*2.4,1.)),.25);
+      float pl=(1.-smoothstep(.30,1.18,hd+jag*.75))*(1.-smoothstep(0.,r*2.35*bi.w,dy))*step(-.25*r,dv.y);
+      sc=max(sc,max(core*.96,pl*(.64+.32*n1)));
+      ck=max(ck,(1.-smoothstep(.05,.82,u))*(.45+.55*smoothstep(.35,.75,n2)));
+      if(bi.x>.01){ float fl=.68+.32*sin(uTime*8.5+ch*41.+bi.z); ht=max(ht,bi.x*smoothstep(.95,.20,d/max(r,.25))*fl*(.55+.45*n2)); }
+    } else if(bi.y<1.5){
+      shat=max(shat,smoothstep(1.08,.62,u)); sc=max(sc,(1.-smoothstep(.2,.85,u))*.30); ck=max(ck,(1.-smoothstep(.15,.95,u))*.35);
+    } else {
+      float cp=1.-smoothstep(.15,.92,u); sc=max(sc,cp*.55); ck=max(ck,cp*.75);
+    }
+  }
+  return vec4(clamp(shat,0.,1.),clamp(sc,0.,1.),clamp(ht,0.,1.),clamp(ck,0.,1.));
+}
 
 float shadowTap(vec3 t,float c,mat2 R){
   const vec2 K[8]=vec2[8](vec2(-.32,-.94),vec2(.52,-.68),vec2(.96,-.1),vec2(.46,.52),vec2(-.15,.95),vec2(-.72,.45),vec2(-.85,-.32),vec2(.08,-.12));
@@ -633,12 +659,12 @@ void main(){
   float close=1.-smoothstep(.008,.05,fw);
 
 #ifdef P_WALL
-  bool lid=(id==29||id==28)&&abs(N.y)>.7,fac=id==29&&!lid,cur=id==28&&!lid,brick=id==1,stone=id==14; float open=0.,pane=0.,sh=-1.; vec3 glass=vec3(0.);
+  bool lid=(id==29||id==28)&&abs(N.y)>.7,fac=id==29&&!lid,cur=id==28&&!lid,brick=id==1,stone=id==14; float open=0.,pane=0.,sh=-1.; vec3 glass=vec3(0.); vec2 bCell=floor(vP.xz*.5+vP.y*.3);
   if(fac||cur){                                    // a whole wall of windows on one quad
     vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); vec3 d=vec3(dot(-V,R3),-V.y,max(dot(V,N),.05)),sl=vec3(dot(uSun,R3),uSun.y,-dot(uSun,N)); sh=dot(N,uSun)>0.?shadowAt(vP,Ng):0.; float bh=h11(floor(uv.x/64.)*1.7+3.),day=uPal[16].w; int st=int(par*8.+.5);
     if(fac){
       const vec4 WR[8]=vec4[8](vec4(.62,.90,2.75,.15),vec4(.74,.85,2.85,.24),vec4(1.34,.95,2.45,.07),vec4(.72,.72,2.92,.34),vec4(1.34,.62,3.04,.50),vec4(1.46,.98,3.18,.06),vec4(1.30,.72,3.02,.20),vec4(.70,.90,2.80,.20));      // half width, sill, head, depth of the reveal
-      const vec2 P=vec2(3.2,3.4); vec4 w=WR[st]; vec2 id2=floor(uv/P),q=uv-id2*P-vec2(1.6,0.),lo=vec2(-w.x,w.y),up=vec2(w.x,w.z); float r=h21(id2*1.37+7.3),far=smoothstep(.40,1.0,max(f2.x/P.x,f2.y/P.y)),near=1.-smoothstep(.05,.14,fw),mean=(up.x-lo.x)*(up.y-lo.y)/(P.x*P.y);
+      const vec2 P=vec2(3.2,3.4); vec4 w=WR[st]; vec2 id2=floor(uv/P),q=uv-id2*P-vec2(1.6,0.),lo=vec2(-w.x,w.y),up=vec2(w.x,w.z); bCell=id2; float r=h21(id2*1.37+7.3),far=smoothstep(.40,1.0,max(f2.x/P.x,f2.y/P.y)),near=1.-smoothstep(.05,.14,fw),mean=(up.x-lo.x)*(up.y-lo.y)/(P.x*P.y);
       vec2 g=q+d.xy/d.z*w.w*near; open=inside(q,lo,up,f2); pane=open*inside(g,lo,up,f2); open=mix(open,mean,far); pane=mix(pane,mean*.93,far);
       bool off=st>=3&&st<=5; float lv=max(log2(fw*2.2),0.),cs=exp2(floor(lv)); vec2 lc=floor(id2/cs); float share=off?uOffice*mix(.25,1.5,h21(vec2(floor(id2.y),floor(uv.x/64.)*3.1))):uHomes; share=clamp(share,0.,.96); float lit=mix(step(1.-share,h21(lc*2.13+.7)),share,1.-1./(cs*mix(1.,2.,fract(lv))));
       if(pane>.004){
@@ -665,7 +691,7 @@ void main(){
       alb=mix(alb,trim,dress); if(dress>.5) brick=stone=false,alb*=.8+.35*ns(uv*.23);
       if(jam>.01){ vec3 jn=g.x>up.x?-R3:g.x<lo.x?R3:g.y>up.y?vec3(0,-1,0):vec3(0,1,0); alb=mix(alb,(g.y<lo.y?trim:alb*.85),jam/max(1.-pane,.02)); N=normalize(mix(N,jn,jam)); brick=stone=false; }
     } else {                                       // curtain wall: mullions every 1.6 m, a spandrel band at every 3.9 m floor
-      const vec3 TN[6]=vec3[6](vec3(.10,.22,.22),vec3(.20,.13,.07),vec3(.22,.24,.25),vec3(.035,.038,.045),vec3(.07,.20,.13),vec3(.09,.17,.30)); vec3 tn=TN[clamp(st,0,5)]; const vec2 P=vec2(1.6,3.9); vec2 id2=floor(uv/P),q=uv-id2*P; float far=smoothstep(.40,1.0,max(f2.x/P.x,f2.y/P.y)),near=1.-smoothstep(.05,.14,fw),ofw=smoothstep(.35,.9,f2.y/P.y);
+      const vec3 TN[6]=vec3[6](vec3(.10,.22,.22),vec3(.20,.13,.07),vec3(.22,.24,.25),vec3(.035,.038,.045),vec3(.07,.20,.13),vec3(.09,.17,.30)); vec3 tn=TN[clamp(st,0,5)]; const vec2 P=vec2(1.6,3.9); vec2 id2=floor(uv/P),q=uv-id2*P; bCell=id2; float far=smoothstep(.40,1.0,max(f2.x/P.x,f2.y/P.y)),near=1.-smoothstep(.05,.14,fw),ofw=smoothstep(.35,.9,f2.y/P.y);
       float sp=mix(1.-above(.98,q.y,f2.y),.25,ofw),mu=max(pline(uv.x/P.x,.026,f2.x/P.x),max(bar(q.y,.98,.035,f2.y),bar(q.y,.03,.03,f2.y)+bar(q.y,3.9,.03,f2.y))); if(ofw>0.) mu=mix(mu,.08,ofw);
       float fh=h21(vec2(id2.y,floor(uv.x/64.)*7.7)),lv=max(log2(fw*3.4),0.),cs=exp2(floor(lv)); vec2 room=vec2(floor(id2.x/3.),id2.y),lc=floor(room/cs); float share=clamp(uOffice*mix(.15,1.7,fh),0.,.97),lit=mix(step(1.-share,h21(lc*2.13+4.1)),share,1.-1./(cs*mix(1.,2.,fract(lv)))),r=h21(room+bh*31.); vec3 b=mix(vec3(1.,.90,.72),vec3(.84,.96,1.),step(.5,fract(r*7.+bh)));
       vec3 in_=mix(vec3(.030,.034,.040)*day,b*uGain*.40*glint(),lit); if(near>0.&&hi){ vec3 rc=roomAt(vec3(uv.x-room.x*4.8,q.y,0.),d,vec3(4.8,3.25,9.),r,lit,1.); float bl=step(.45,fract(r*17.)),bd=bl*above(3.6-2.2*fract(r*41.),q.y,fw); in_=mix(in_,rc,near); in_=mix(in_,vec3(.55)*(ambient(N,vP.y)*.3+b*lit*uGain*.2),bd*near); }
@@ -687,8 +713,18 @@ void main(){
     vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02)))),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
     vec3 inn=windowCol(vec2(lq.x*1.05,lq.y),vec2(-.72,.9),vec2(.72,2.7),r,vec3(dot(-V,R3),-V.y,max(dot(V,N),.05)),N,V,sh,fw,lit,0.,far);
     float wob=(nsl(uv*vec2(.055,.04),3.)-.5)*.05*(1.-smoothstep(.05,.3,fw)); vec3 n2=normalize(N+vec3(wob,wob*.6,-wob)),R=reflect(-V,n2); float F=.05+.95*pow(1.-clamp(dot(N,V),0.,1.),5.); F=mix(F,1.,.14);
-    vec3 c=inn*.90*(1.-F)+ENV(R,mix(.05,.4,smoothstep(.03,.25,fw)))*F; c=mix(c,vec3(.30,.27,.22)*(ambient(N,vP.y)*.4+uSunCol*sh*.2),ns(uv*vec2(.21,.33))*.025)+uSunCol*pow(max(dot(R,uSun),0.),900.)*sh*6.; vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.25,0.,dl,sl); oC=vec4(fogged(c+dl*.04+sl*.5,vP),0.); return;
+    vec3 c=inn*.90*(1.-F)+ENV(R,mix(.05,.4,smoothstep(.03,.25,fw)))*F; c=mix(c,vec3(.30,.27,.22)*(ambient(N,vP.y)*.4+uSunCol*sh*.2),ns(uv*vec2(.21,.33))*.025)+uSunCol*pow(max(dot(R,uSun),0.),900.)*sh*6.; vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.25,0.,dl,sl);
+    vec4 bd4=blastAt(vP,cid); if(bd4.x>.05){ vec3 voidC=vec3(.012,.011,.010)+vec3(2.8,.70,.12)*bd4.z*(1.+.7*uNight); c=mix(c,voidC,bd4.x*.94); }
+    oC=vec4(fogged(c+dl*.04+sl*.5,vP),0.); return;
   }
+  vec4 bd=blastAt(vP,bCell);
+  if(bd.x>.05&&pane>.004){
+    vec3 voidC=vec3(.012,.011,.010)+vec3(2.8,.72,.12)*bd.z*(1.+.8*uNight);
+    glass=mix(glass,voidC,bd.x*.96);
+  }
+  if(bd.y>.01){ alb*=mix(1.,.15,bd.y*.88); rough=mix(rough,.96,bd.y); metal*=1.-bd.y*.7; }
+  if(bd.w>.02){ alb=mix(alb,vec3(.07,.065,.062),bd.w*.52); if(hi) N=bump(N,-bd.w,.035); }
+  if(bd.z>.05&&pane<.5){ emi+=vec3(1.6,.38,.05)*bd.z*bd.w*.75; }
 #endif
 
 #ifdef P_GROUND
@@ -724,6 +760,8 @@ void main(){
     alb*=(.70+.30*t)*(.66+.42*l+.16*q)*(.84+.32*g)*mix(vec3(1.05,.98,.93),vec3(.95,1.,1.05),mix(.5,h21(z.zw+7.),fd)); alb*=1.-.52*j; alb*=1.-.35*smoothstep(.60,.78,ns(vP.xz*.10+.5)); alb*=1.-.4*texture(uWear,vP.xz/11.).a; wet=puddle(vP.xz); rough=.88; if(hi&&k<.5) N=bump(N,g*.35*close-j,.0045*fd);
     film=pools(vP.xz)*vec3(1.,.55,1.);
   }
+  vec4 bdg=blastAt(vP,floor(vP.xz));
+  if(bdg.y>.01){ alb*=mix(1.,.18,bdg.y*.85); rough=mix(rough,.96,bdg.y); if(hi&&bdg.w>.04) N=bump(N,-bdg.w,.025); if(bdg.z>.05) emi+=vec3(1.4,.32,.04)*bdg.z*bdg.w*.6; }
 #endif
 
 #ifdef P_RICH
@@ -731,7 +769,10 @@ void main(){
     float lit,sh=shadowAt(vP,N); vec3 inn=interior(N,V,uv,dist,fw,sh);
     float wob=(nsl(uv*vec2(.055,.04),3.)-.5)*.05; vec3 n2=normalize(N+vec3(wob,wob*.6,-wob)); vec3 R=reflect(-V,n2); float F=.05+.95*pow(1.-clamp(dot(N,V),0.,1.),5.); F=mix(F,1.,.10);
     vec3 e=ENV(R,.10); float s=pow(max(dot(R,uSun),0.),900.)*sh; float dirt=ns(uv*vec2(.21,.33))*.25+smoothstep(1.0,.55,uv.y)*.5; vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.2,0.,dl,sl);
-    vec3 c=mix(inn*.90*(1.-F)+e*F,vec3(.30,.27,.22)*(ambient(N,vP.y)*.4+uSunCol*sh*.2),dirt*.10)+uSunCol*s*6.+sl*.6+dl*.05; oC=out_(c,0.); return;
+    vec4 bds=blastAt(vP,floor(uv/vec2(2.2,3.)));
+    float shopBlow=clamp(max(bds.x,bds.y*1.35),0.,1.);
+    if(shopBlow>.05){ F*=1.-shopBlow*.94; s*=1.-shopBlow; inn=mix(inn,vec3(.014,.013,.012)+vec3(2.4,.62,.10)*bds.z*(1.+.7*uNight),shopBlow*.95); }
+    vec3 c=mix(inn*.90*(1.-F)+e*F,vec3(.30,.27,.22)*(ambient(N,vP.y)*.4+uSunCol*sh*.2),dirt*.10)+uSunCol*s*6.+sl*.6*(1.-shopBlow*.85)+dl*.05; oC=out_(c,0.); return;
   } else if(id==30){                               // video billboard: LED dots up close
     if(dot(vN.xyz,V)<0.){ oC=out_(vec3(.045,.047,.050)*(.7+.6*ns(vP.xz*.7+vP.y*1.3))*(ambient(N,vP.y)+uSunCol*max(dot(N,uSun),0.)*shadowAt(vP,N)),0.); return; }
     vec3 Px=dFdx(vP),Py=dFdy(vP); vec2 ux=dFdx(uv),uy=dFdy(uv); float det=ux.x*uy.y-uy.x*ux.y; det=abs(det)<1e-12?1e-12:det; float su=length(Px*uy.y-Py*ux.y),sv=length(Py*ux.x-Px*uy.x),a=clamp(su/max(sv,1e-9),.1,10.); a=exp2(floor(log2(a)*4.+.5)*.25); float W=su/abs(det);
@@ -806,6 +847,7 @@ void main(){
   } else if(id==21){ float f=fract(uv.y/.09),k=smoothstep(.045,.012,f2.y); f=sqrt(max(4.*f*(1.-f),0.)); alb*=mix(.92,.52+.48*f,k); if(hi) N=bump(N,f*k,.004); metal=.35; rough=.5;
   } else if(id==23){ rough=.9; alb*=.8+.4*texture(uNoise,uv*2.).b;
   } else if(id==24){ float g=texture(uNoise,uv*9.).b; alb*=.6+.9*g; rough=.95; }
+  if(id!=17&&id!=18&&id!=23&&id!=24){ vec4 bdb=blastAt(vP,floor(vP.xz*.5+vP.y*.3)); if(bdb.y>.01){ alb*=mix(1.,.18,bdb.y*.85); rough=mix(rough,.95,bdb.y); emi*=1.-bdb.y*.7; } }
 #endif
 
   // ---- lighting
@@ -1814,10 +1856,13 @@ struct Light {
   float cone;
 };  // point light when cone is 0, else a spot along d with cos half-angle cone
 struct FrameU {
+  static constexpr int BLAST_MAX = 24;
   mat4 sh[4];
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
+  vec4 blastP[BLAST_MAX];
+  vec4 blastI[BLAST_MAX];
 };  // the shaders' Frame block, std140
 
 struct Renderer {
@@ -1847,6 +1892,8 @@ struct Renderer {
   float exposure = .94f, scale = 1;
   std::vector<Puddle> pud;
   vec4 rip[8];
+  vec4 blastP[FrameU::BLAST_MAX] = {}, blastI[FrameU::BLAST_MAX] = {};
+  int nBlasts = 0;
   const float nearZ = .16f, farZ = 6000;
   FrameU fr;
   std::vector<PartV> parts;
@@ -3086,7 +3133,11 @@ struct Renderer {
     const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
-    fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, 0, 0, 0};
+    fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, (float)nBlasts, 0, 0};
+    for (int i = 0; i < FrameU::BLAST_MAX; i++) {
+      fr.blastP[i] = i < nBlasts ? blastP[i] : vec4{0, 0, 0, 0};
+      fr.blastI[i] = i < nBlasts ? blastI[i] : vec4{0, 0, 0, 0};
+    }
     const float plane = mirrorPlane(v.eye, fwd);
     int rc[4];
     const bool mirror = mirrorRect(VP, v.eye, rc) && !lite;

@@ -39,7 +39,7 @@ struct AirTraffic {
     }
   }
 
-  void impact(vec3 p) {
+  void impact(vec3 p, vec3 normal, int hitSol, bool fromJet) {
     float wy = waterY(p.x, p.z);
     if (p.y <= wy + .05f && wy > terrainY(p.x, p.z) - .05f) {
       fx.splash({p.x, wy, p.z}, 2.2f);
@@ -47,7 +47,9 @@ struct AirTraffic {
       return;
     }
     p.y = std::max(p.y, terrainY(p.x, p.z) + .15f);
-    blasts.detonate(p, 1.4f, -1, DR_PLAYER);
+    const float power = fromJet ? 1.6f : 1.4f;
+    gDestruct.onRocketHit(p, normal, hitSol, power, fromJet);
+    blasts.detonate(p, power, -1, DR_PLAYER, false);
   }
 
   void launch(vec3 p, vec3 d, int owner) {
@@ -74,7 +76,10 @@ struct AirTraffic {
         --r.ticks;
         float step = 310 * DT;
         vec3 p0 = r.p;
-        float d = carsRay(p0, r.d, W.ray(p0, r.d, step, true), nullptr, r.owner);
+        int hitSol = -1;
+        float wd = W.ray(p0, r.d, step, true, &hitSol);
+        float d = carsRay(p0, r.d, wd, nullptr, r.owner);
+        if (d < wd) hitSol = -1;
         for (auto& n : life.npc)
           if (n.on) {
             vec3 delta = n.p + vec3{0, .9f, 0} - p0;
@@ -121,7 +126,7 @@ struct AirTraffic {
         r.p = p0 + r.d * d;
         if (hitHeli) police.heli.hp = 0;
         if (hitGround || d < step) {
-          impact(r.p);
+          impact(r.p, hitGround ? vec3{0, 1, 0} : -r.d, hitGround ? -1 : hitSol, r.owner >= 0);
           r.ticks = 0;
         } else if (r.ticks % 2 == 0) {
           fx.smoke(r.p, {0, .3f, 0}, .49f, .2f, .72f);

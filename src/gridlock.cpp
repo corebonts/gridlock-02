@@ -15,6 +15,7 @@
 #include "entities/characters.h"
 #include "entities/vehicles.inl"
 #include "audio/audio.inl"
+#include "world/destruction.inl"
 #include "gameplay/driving.inl"
 #include "gameplay/ai_drivers.inl"
 #include "gameplay/street_life.inl"

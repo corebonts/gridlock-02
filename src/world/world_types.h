@@ -14,6 +14,9 @@ struct Solid {
   int surf;
   bool thin;
   int prop = -1, np = 0;
+  uint32_t wallCol = 0;  // packed 0xRRGGBB building wall color when > 0
+  float wallG = 0.f;     // ground-floor storefront height (world Y) when > 0
+  uint8_t bldFlags = 0;  // bit 0: building facade solid, bit 1: glass curtain-wall tower
   vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
                // edge in (x, z). prop: index into World::prop, or -1
   float edge(float u, float v,
@@ -262,6 +265,14 @@ enum PropKind {
   PR_CRASHBARREL,
   PR_TIREWALL,
   PR_GASPUMP,
+  PR_WATER_TOWER,
+  PR_ROOF_BOARD_0,
+  PR_ROOF_BOARD_1,
+  PR_ROOF_BOARD_2,
+  PR_ROOF_BOARD_3,
+  PR_ROOF_BOARD_4,
+  PR_ROOF_BOARD_5,
+  PR_ROOF_HVAC,
   PR_COUNT
 };
 struct Prop {
@@ -356,6 +367,14 @@ static const PropDef PROPS[PR_COUNT] = {
     {"CRASH BARREL", 28, .34f, 1.0f, true, {.34f, .5f, .34f}, true, false},
     {"TIRE WALL", 65, 1.65f, .51f, true, {1.65f, .26f, .34f}, true, false},
     {"GAS PUMP", 95, .42f, 1.9f, true, {.42f, .95f, .26f}, true, false},
+    {"WATER TOWER", 380, 1.65f, 7.9f, true, {1.75f, 3.95f, 1.75f}, true, true},
+    {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
+    {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
+    {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
+    {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
+    {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
+    {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
+    {"ROOF HVAC", 180, 1.1f, 1.3f, true, {1.1f, .65f, .85f}, true, true},
 };
 
 // Plain-data structs shared between Kit (world_kit.cpp) and external callers.

@@ -177,6 +177,7 @@ struct Options {
   bool headless = false;
   bool smokeTest = false;
   bool verifyAllExt = false;
+  bool testDestruction = false;
   bool dumpAtlasStats = false;
   bool profileInit = false;
   bool noAudio = false;
@@ -220,6 +221,10 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       opt.noAudio = true;
     } else if (strcmp(a, "--verify-all-ext") == 0) {
       opt.verifyAllExt = true;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--test-destruction") == 0) {
+      opt.testDestruction = true;
       opt.headless = true;
       opt.noAudio = true;
     } else if (strcmp(a, "--dump-atlas-stats") == 0) {
@@ -1164,6 +1169,187 @@ static void ensureDir(const std::string &dir) {
   mkdir(dir.c_str(), 0755);
 }
 
+static int auditDestruction(const std::string &outDir, int pw, int ph, float scale) {
+  int rc = 0;
+  ensureDir(outDir);
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== DESTRUCTION VERIFICATION START (%dx%d) ===", pw, ph);
+
+  auto renderShot = [&](const std::string &name, vec3 eye, vec3 at, float hour) {
+    gEnv.hour = hour;
+    gEnv.rain = gEnv.wet = gEnv.fog = 0.0f;
+    View v;
+    v.eye = eye;
+    v.at = at;
+    v.fov = 0.92f;
+    R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
+    R.insts.clear();
+    R.lights.clear();
+    vec3 fwd = norm(v.at - v.eye);
+    gDestruct.updateOffscreen(v.eye, fwd);
+    gDestruct.syncRenderer();
+    W.draw(v.eye, fwd);
+    gDestruct.draw(v);
+    lanternLights(v.eye);
+    static Mesh m;
+    m.clear();
+    MB b(&m);
+    Kit::westLive(b, v.eye);
+    cars.draw(game.cur, v);
+    traffic.drawSignals(b, v.eye);
+    harbor.draw(b, v);
+    R.dyn.upload(m, true);
+    fx.emitQuads(v);
+    R.render(v, at, 0, pw, ph);
+    glFinish();
+    writePpmScreenshot(outDir + "/" + name, pw, ph);
+  };
+
+  // Focus on 6th Ave & 46th St (dense Midtown curtain-wall & office towers + storefronts)
+  const vec3 midCenter{avX(A6), 2.f, stZ(46)};
+  gDestruct.clear();
+  W.stream(midCenter, {0, 0, 0}, true);
+
+  // Locate a building wall east of 6th Ave for ground & upper-floor strikes
+  vec3 wallGround{}, wallHigh{};
+  int solGround = -1, solHigh = -1;
+  float bestG = 80.f, bestH = 80.f;
+  for (float dz = -35.f; dz <= 35.f; dz += 5.f) {
+    vec3 oG{avX(A6), 2.2f, stZ(46) + dz};
+    int sG = -1;
+    float dG = W.ray(oG, {1, 0, 0}, 60.f, true, &sG);
+    if (dG < bestG && sG >= 0 && (W.sol[sG].bldFlags & 1)) {
+      bestG = dG;
+      solGround = sG;
+      wallGround = oG + vec3{dG, 0, 0};
+    }
+    vec3 oH{avX(A6), 36.f, stZ(46) + dz};
+    int sH = -1;
+    float dH = W.ray(oH, {1, 0, 0}, 60.f, true, &sH);
+    if (dH < bestH && sH >= 0 && (W.sol[sH].bldFlags & 1)) {
+      bestH = dH;
+      solHigh = sH;
+      wallHigh = oH + vec3{dH, 0, 0};
+    }
+  }
+  if (solGround < 0 || solHigh < 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: could not locate Midtown building solids (solG=%d solH=%d)", solGround, solHigh);
+    return 1;
+  }
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Found Midtown targets: ground=(%.1f,%.1f,%.1f col=0x%x) high=(%.1f,%.1f,%.1f col=0x%x curtain=%d)",
+                      wallGround.x, wallGround.y, wallGround.z, W.sol[solGround].wallCol,
+                      wallHigh.x, wallHigh.y, wallHigh.z, W.sol[solHigh].wallCol, (W.sol[solHigh].bldFlags >> 1) & 1);
+
+  // 1. Before shot (clean street & towers)
+  renderShot("01_before.ppm", wallGround + vec3{-24.f, 7.f, 22.f}, wallGround + vec3{0, 12.f, 0}, 15.8f);
+
+  // 2. Street-level storefront gunfire + heavy car wall slam + street blast
+  for (int i = 0; i < 6; i++) {
+    gDestruct.onBullet(wallGround + vec3{0, 0.2f * (i % 3), (i - 2.5f) * 1.1f}, {1, 0, 0}, solGround, 0.35f, DR_PLAYER);
+  }
+  gDestruct.onVehicleWallHit(wallGround + vec3{0, 0, -4.5f}, {-1, 0, 0}, 18.f, 1800.f, DR_PLAYER);
+  gDestruct.onRocketHit(wallGround + vec3{0, 1.5f, 3.5f}, {-1, 0, 0}, solGround, 1.45f, false);
+  blasts.detonate(wallGround + vec3{-0.5f, 1.5f, 3.5f}, 1.45f, -1, DR_PLAYER, false);
+
+  for (int i = 0; i < 180; i++) {
+    gTime += DT;
+    blasts.step(DT);
+    gDestruct.step(DT);
+    fx.step(game.cur, DT);
+  }
+  renderShot("02_street_blast.ppm", {avX(A6) - 4.f, 3.6f, wallGround.z + 15.f}, wallGround + vec3{0, 2.6f, 1.f}, 15.8f);
+
+  // 3. Fighter jet (Viper) diagonal rocket strafe across the tall skyscraper + rooftop prop blast
+  const vec3 jetPos{avX(A6) - 2.f, wallHigh.y + 10.f, wallHigh.z + 28.f};
+  int jetId = cars.spawn(VK_VIPER, jetPos, -0.78f, VM_SIM);
+  if (jetId >= 0) {
+    Vehicle &jet = cars.v[jetId];
+    jet.airborne = true;
+    jet.q = qmul(qaxis({0, 1, 0}, 0.78f), qmul(qaxis({0, 0, 1}, -0.10f), qaxis({1, 0, 0}, 0.42f)));
+    cars.write(game.cur);
+  }
+  for (int k = 0; k < 3; k++) {
+    vec3 hitP = wallHigh + vec3{0, (k - 1) * 9.5f, (k - 1) * 7.5f};
+    gDestruct.onRocketHit(hitP, {-1, 0, 0}, solHigh, 1.65f, true);
+    fx.explode(hitP + vec3{-0.8f, 0, 0}, 1.55f);
+  }
+  // Also find and burst a nearby rooftop water tower if present
+  int burstTowers = 0;
+  for (auto &t : W.tile) {
+    if (t->state != Tile::LIVE) continue;
+    for (int j = t->prop0; j < t->prop0 + t->nprop; j++) {
+      if (!W.props[j].broken && W.props[j].kind == PR_WATER_TOWER && len(flat(W.props[j].p - wallHigh)) < 110.f) {
+        topple(j, W.props[j].p + vec3{0, 4.f, 0}, {-1, 0, 0}, 20.f, {10.f, 5.f, 0}, DR_PLAYER);
+        burstTowers++;
+        if (burstTowers >= 2) break;
+      }
+    }
+    if (burstTowers >= 2) break;
+  }
+  for (int i = 0; i < 85; i++) {
+    gTime += DT;
+    blasts.step(DT);
+    gDestruct.step(DT);
+    fx.step(game.cur, DT);
+  }
+  // Clear camera down 6th Ave canyon behind the banking Viper jet
+  renderShot("03_jet_closeup.ppm", {avX(A6) - 6.f, wallHigh.y + 18.f, wallHigh.z + 58.f}, wallHigh + vec3{0, 2.f, 0}, 16.4f);
+
+  // 4. Advance 2.5s more (post-fireball aftermath!) and view down 6th Ave canyon from 235m away at golden dusk
+  for (int i = 0; i < 300; i++) {
+    gTime += DT;
+    blasts.step(DT);
+    gDestruct.step(DT);
+    fx.step(game.cur, DT);
+  }
+  const vec3 farEye{avX(A6) - 6.f, wallHigh.y + 28.f, wallHigh.z + 235.f};
+  W.stream(farEye, {0, 0, 0}, true);
+  renderShot("04_jet_dusk_far.ppm", farEye, wallHigh + vec3{0, 6.f, 0}, 18.8f);
+
+  // Assert active damage persisted at 235m + finite physics
+  int activeBlasts = 0, activeRubble = 0, activeMounds = 0, activeVents = 0, pinnedCount = 0;
+  for (auto &b : gDestruct.blasts) if (b.on) activeBlasts++;
+  for (auto &o : gDestruct.rubble) {
+    if (o.on) {
+      activeRubble++;
+      if (!isVecFinite(o.c) || !isVecFinite(o.v)) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: non-finite rubble position/velocity");
+        rc = 1;
+      }
+    }
+  }
+  for (auto &m : gDestruct.mounds) if (m.on) activeMounds++;
+  for (auto &v : gDestruct.vents) if (v.on) activeVents++;
+  for (auto &t : W.tile) if (t->pinned) pinnedCount++;
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
+                      "Mid-rampage state at 235m: blasts=%d rubble=%d mounds=%d vents=%d waterTowersBurst=%d pinnedTiles=%d",
+                      activeBlasts, activeRubble, activeMounds, activeVents, burstTowers, pinnedCount);
+  if (activeBlasts == 0 || activeRubble == 0 || activeMounds == 0 || activeVents == 0 || pinnedCount == 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: expected non-zero destruction state while within 420m");
+    rc = 1;
+  }
+
+  // 5. Verify seamless offscreen eviction: move 520m away facing strictly away + advance 50s
+  gTime += 52.f;
+  const vec3 awayCam = wallHigh + vec3{-520.f, 30.f, 0.f};
+  gDestruct.updateOffscreen(awayCam, {-1, 0, 0});
+  gDestruct.syncRenderer();
+  int postBlasts = 0, postMounds = 0, postPinned = 0;
+  for (auto &b : gDestruct.blasts) if (b.on) postBlasts++;
+  for (auto &m : gDestruct.mounds) if (m.on) postMounds++;
+  for (auto &t : W.tile) if (t->pinned) postPinned++;
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
+                      "Post offscreen reset (>420m behind cam, +52s): blasts=%d mounds=%d pinnedTiles=%d R.nBlasts=%d",
+                      postBlasts, postMounds, postPinned, R.nBlasts);
+  if (postBlasts != 0 || postMounds != 0 || postPinned != 0 || R.nBlasts != 0) {
+    __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: offscreen reset did not cleanly evict all destruction state");
+    rc = 1;
+  }
+  if (jetId >= 0) cars.remove(jetId);
+  if (drainGlErrors("test-destruction") != 0) rc = 1;
+  __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== DESTRUCTION VERIFICATION %s ===", rc == 0 ? "PASSED" : "FAILED");
+  return rc;
+}
+
 static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float hour, int pw, int ph, float scale, bool includeHero = false) {
   gEnv.hour = hour;
   gEnv.rain = gEnv.wet = gEnv.fog = 0.0f;
@@ -1516,7 +1702,12 @@ static int runHeadless(const Options &opt) {
     if (!renderInspectShot(path, opt.inspectEye, opt.inspectLook, opt.inspectHour, pw, ph, baseScale)) rc = 1;
   }
 
-  const bool didInspect = opt.verifyAllExt || opt.dumpAtlasStats || !opt.inspectLandmark.empty() || !opt.inspectVehicle.empty() ||
+  if (opt.testDestruction) {
+    const std::string dir = opt.outDir.empty() ? "/tmp/gridlock-inspect/destruction" : opt.outDir;
+    if (auditDestruction(dir, pw, ph, baseScale) != 0) rc = 1;
+  }
+
+  const bool didInspect = opt.verifyAllExt || opt.testDestruction || opt.dumpAtlasStats || !opt.inspectLandmark.empty() || !opt.inspectVehicle.empty() ||
                           !opt.inspectVignette.empty() || opt.hasInspectPoint;
 
   if (opt.smokeTest) {

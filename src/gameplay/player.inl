@@ -1221,7 +1221,10 @@ struct Player {
       noiseAt(SX_RICO, at, .26f, r.r(.9f, 1.3f));
       if (sol >= 0 && W.sol[sol].prop >= 0) {
         int pi = W.sol[sol].prop;
-        if (!W.props[pi].broken && W.props[pi].kind == PR_GASPUMP) topple(pi, at, -d, 18.f, d * 6.f, by);
+        if (!W.props[pi].broken && (W.props[pi].kind == PR_GASPUMP || W.props[pi].kind == PR_WATER_TOWER))
+          topple(pi, at, -d, 18.f, d * 6.f, by);
+      } else if (sol >= 0) {
+        gDestruct.onBullet(at, d, sol, dmg, by);
       }
     }
     return t;

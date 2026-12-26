@@ -2259,14 +2259,20 @@
         if (farView)
           waterTankFar(p, s);
         else
-          waterTower(p, s);
+          prop(PR_WATER_TOWER, p, r.r(0, TAU));
       }
     }
     int nu = farView ? (high ? 2 : sx * sz > 350 ? 3 : 0) : clampi((int)(sx * sz / 90), 1, 7);
+    int hvacProps = 0;
     for (int i = 0; i < nu; i++) {
       vec2 q{r.r(lo.x + 2, hi.x - 2), r.r(lo.y + 2, hi.y - 2)};
       float hx = r.r(.6f, high ? 2.6f : 1.2f), hz = r.r(.6f, 1.5f), h = r.r(.7f, high ? 2.6f : 1.4f);
       if (!on(q, std::max(hx, hz)) || (fabsf(q.x - bp.x) < bx + hx + .3f && fabsf(q.y - bp.y) < bz + hz + .3f)) continue;
+      if (!farView && hvacProps < 2 && hx < 1.35f && hz < 1.15f) {
+        prop(PR_ROOF_HVAC, {q.x, y, q.y}, r.chance(.5f) ? 0.f : PI * .5f);
+        hvacProps++;
+        continue;
+      }
       box(q, hx, hz, h, S(rgb(0x8c8f90) * r.r(.8f, 1.1f), M_METAL, .6f, 0, .3f));
       if (!farView && hx > .8f) {
         m.st = S(0x2a2c2e, M_METAL, .6f);
@@ -2401,10 +2407,21 @@
         }
       }
       roof(l, t, ti + 1 == l.tier.size());
+      size_t solBefore = sol.size();
       if (bay >= 0)
         carveBay(t.p, bay, ba, bb, CURB + t.y1);
       else if (!farView)
         solidPoly(t.p, by - (ground0 ? CURB : 0), CURB + t.y1, SF_BRICK);
+      if (!farView) {
+        const uint8_t bf = (uint8_t)(1 | (l.mat == M_CURTAIN ? 2 : 0));
+        for (size_t si = solBefore; si < sol.size(); si++) {
+          if (sol[si].surf == SF_BRICK) {
+            sol[si].wallCol = l.wall;
+            sol[si].wallG = CURB + l.G;
+            sol[si].bldFlags = bf;
+          }
+        }
+      }
       if (set) {
         padPoly(l.p, CURB + .012f, S(0x9a9288, M_PAVER, .8f), Finish(), 0);
         if (!farView) plazaFurniture(l, t);
@@ -2415,10 +2432,47 @@
       for (size_t i = 0; i < l.p.size(); i++)
         if (l.face[i] == FC_AVENUE && len(l.p[(i + 1) % l.p.size()] - l.p[i]) > 7.5f) {
           vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()];
-          float w = std::min(len(b - a) - 1, 13.f);
-          hoarding(a, b, CURB + l.H + .2f, w, l.seed % 6);
+          float L = len(b - a);
+          if (farView) {
+            float w = std::min(L - 1, 13.f);
+            hoarding(a, b, CURB + l.H + .2f, w, l.seed % 6);
+          } else {
+            vec3 r{(b.x - a.x) / L, 0, (b.y - a.y) / L}, n = cross(r, vec3{0, 1, 0});
+            vec2 mid = (a + b) * .5f;
+            prop(PR_ROOF_BOARD_0 + (l.seed % 6), vec3{mid.x, CURB + l.H + .2f, mid.y} - n * 1.2f, atan2f(r.z, r.x));
+          }
           break;
         }
+  }
+  void hoardingProp(int k) {  // destructible rooftop billboard centered at origin, front facing +z
+    MB m = mb();
+    const float w = 9.2f, h = w * .4545f, leg = 2.0f, x0 = -w * .5f, x1 = w * .5f;
+    decal(m, {x0, leg, .02f}, {w, 0, 0}, {0, h, 0}, tBoards[k % 6], .05f);
+    m.st = S(0x2b3032, M_METAL, .6f);
+    m.quad({x1, leg, -.06f}, {x0, leg, -.06f}, {x0, leg + h, -.06f}, {x1, leg + h, -.06f});
+    m.bbox({x0 - .12f, leg - .12f, -.05f}, {x1 + .12f, leg, .06f});
+    m.bbox({x0 - .12f, leg + h, -.05f}, {x1 + .12f, leg + h + .12f, .06f});
+    for (float q : {x0 - .12f, x1}) m.bbox({q, leg, -.05f}, {q + .12f, leg + h, .06f});
+    for (int i = 0; i < 4; i++) {
+      float q = lerp(x0 + .5f, x1 - .5f, i / 3.f);
+      m.cyl({q, 0, -.12f}, {q, leg + h, -.12f}, .07f, .07f, 5, false);
+      m.cyl({q, 0, -2.0f}, {q, leg + h * .7f, -.12f}, .05f, .05f, 4, false);
+      m.st = S(0xffe2b0, M_GLOW, .5f, .2f);
+      m.box({q, leg - .3f, .95f}, {.16f, .04f, .06f});
+      m.st = S(0x2b3032, M_METAL, .6f);
+      m.cyl({q, leg - .1f, 0}, {q, leg - .35f, .95f}, .018f, .018f, 4, false);
+    }
+    solid(SOL_BOX, {0, 0, 0}, {w * .5f, 0, .45f}, 0, 0, leg + h + .1f, leg + h + .1f, SF_METAL, false);
+  }
+  void roofHvacProp() {
+    MB m = mb();
+    m.st = S(0x8a8f92, M_METAL, .55f, 0, .35f);
+    m.bbox({-1.05f, 0, -.80f}, {1.05f, 1.18f, .80f}, 4);
+    m.st = S(0x26292c, M_METAL, .6f, 0, .5f);
+    m.cyl({-.42f, 1.18f, 0}, {-.42f, 1.32f, 0}, .46f, .46f, 10);
+    m.cyl({.42f, 1.18f, 0}, {.42f, 1.32f, 0}, .46f, .46f, 10);
+    m.bbox({-1.07f, .25f, -.55f}, {-1.04f, .95f, .55f});
+    solid(SOL_BOX, {0, 0, 0}, {1.08f, 0, .82f}, 0, 0, 1.32f, 1.32f, SF_METAL, false);
   }
   void hoarding(vec2 a, vec2 b, float y, float w, int k) {  // rooftop billboard over the front of a building
     float L = len(b - a);
@@ -3806,6 +3860,21 @@
         break;
       case PR_GASPUMP:
         gasPumpProp();
+        break;
+      case PR_WATER_TOWER:
+        waterTower({0, 0, 0}, 1.0f);
+        solid(SOL_CYL, {0, 0, 0}, {1.65f, 0, 1.65f}, 0, 0, 7.9f, 7.9f, SF_WOOD, false);
+        break;
+      case PR_ROOF_BOARD_0:
+      case PR_ROOF_BOARD_1:
+      case PR_ROOF_BOARD_2:
+      case PR_ROOF_BOARD_3:
+      case PR_ROOF_BOARD_4:
+      case PR_ROOF_BOARD_5:
+        hoardingProp(k - PR_ROOF_BOARD_0);
+        break;
+      case PR_ROOF_HVAC:
+        roofHvacProp();
         break;
       default:
         break;

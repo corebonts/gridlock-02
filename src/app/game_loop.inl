@@ -88,6 +88,7 @@ struct Game {
     logStage("upload tex+atlas");
 
     W.initGeometry(stepShow, pump);
+    gDestruct.init();
     logStage("world proto+far");
 
     chart.init();
@@ -273,6 +274,7 @@ struct Game {
     marinas.step();
     harbor.step();
     cars.step(DT);
+    gDestruct.step(DT);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));
@@ -493,7 +495,10 @@ struct Game {
     W.projectileFocus.clear();
     if (mode == PLAY)
       for (auto &r : aviation.rounds)
-        if (r.ticks > 0) W.projectileFocus.push_back(r.p + r.d * 64);
+        if (r.ticks > 0) {
+          W.projectileFocus.push_back(r.p + r.d * 64);
+          W.projectileFocus.push_back(r.p + r.d * 135);
+        }
     if (mode == PLAY || (mode == TITLE && front.page != Front::CHART)) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     return v;
   }
@@ -526,7 +531,11 @@ struct Game {
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
-    W.draw(v.eye, norm(v.at - v.eye));
+    const vec3 camFwd = norm(v.at - v.eye);
+    gDestruct.updateOffscreen(v.eye, camFwd);
+    gDestruct.syncRenderer();
+    W.draw(v.eye, camFwd);
+    gDestruct.draw(v);
     lanternLights(v.eye);
     static Mesh m;
     m.clear();

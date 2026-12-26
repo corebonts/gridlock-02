@@ -1041,6 +1041,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
       1.8f, 2.2f, 2.6f, 3.2f, 1.2f, 2.2f, 2.8f, 2.8f, 3.4f, 3.2f, 3.0f, 3.0f, 2.6f, 2.0f,              // 32..45 (Tier 1 fences/railings/barriers)
       3.8f, 5.0f, 3.5f, 4.2f, 5.0f, 3.5f, 1.8f, 1.0f, 1.8f, 2.8f, 3.0f, 4.8f, 5.2f, 2.4f, .8f,  1.2f,  // 46..61
       .3f,  1.4f, 2.0f, 1.0f, 2.2f, .4f,  4.5f, 3.5f, 5.2f, 2.4f, 1.4f, 2.2f, 3.6f,                    // 62..74
+      7.5f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 5.5f,                                                   // 75..82 (rooftop water tower, billboards, HVAC)
   };
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
@@ -1093,23 +1094,24 @@ struct BlastSys {
       queue(pumpBurstP + vec3{0, 1.5f, 0}, 1.9f, .45f, by);
     }
   }
-  void detonate(vec3 p, float power, int skip, int by) {
+  void detonate(vec3 p, float power, int skip, int by, bool destruct = true) {
     fx.explode(p, power);
     noiseAt(SX_BOOM, p, clampf(.85f + power * .28f, .9f, 1.55f), clampf(1.12f - power * .12f, .72f, 1.15f));
     gEvents.push(EV_EXPLODE, p, power, skip, by);
-    cars.blast(p, skip, by, power);
+    cars.blast(p, skip, by, power, destruct);
   }
   void blastProps(vec3 at, float radius, float power, int by) {
+    const float propR = radius * (power >= 1.2f ? 1.18f : 1.f);
     for (auto &t : W.tile)
-      if (t->state == Tile::LIVE && t->dist(at) < radius + 6.f)
+      if (t->state == Tile::LIVE && t->dist(at) < propR + 8.f)
         for (int j = t->prop0; j < t->prop0 + t->nprop; j++) {
           auto &pr = W.props[j];
           if (pr.broken || PROPS[pr.kind].mass <= 0) continue;
-          float d = len(pr.p - at);
-          if (d > radius) continue;
-          float k = 1.f - d / std::max(1.f, radius);
+          float d = len(pr.p + vec3{0, PROPS[pr.kind].h * .45f, 0} - at);
+          if (d > propR) continue;
+          float k = 1.f - d / std::max(1.f, propR);
           vec3 n = norm(pr.p - at + vec3{0, .4f, 0});
-          topple(j, pr.p, -n, 14.f + 7.f * power * (.4f + .6f * k), n * (7.f + 4.5f * power * (.4f + .6f * k)), by);
+          topple(j, pr.p + vec3{0, PROPS[pr.kind].h * .4f, 0}, -n, 14.f + 7.f * power * (.4f + .6f * k), n * (7.f + 4.5f * power * (.4f + .6f * k)), by);
         }
   }
   void checkFuelFarms(vec3 at, float radius, int by) {
@@ -1165,7 +1167,8 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const PropDef &d = PROPS[q.kind];
   const bool heavy = d.mass > 50;
   W.breakProp(pi);
-  debris.prop(pi, vc * .85f + n * (-v * .35f) + vec3{0, clampf(v * .16f, .5f, 3.2f), 0}, at);
+  if (q.kind != PR_WATER_TOWER)
+    debris.prop(pi, vc * .85f + n * (-v * .35f) + vec3{0, clampf(v * .16f, .5f, 3.2f), 0}, at);
   gEvents.push(EV_PROP, at, v, pi, by);
   noiseAt(heavy ? SX_CRASH : SX_THUD, at, sat(v / 16) * (heavy ? .8f : .6f), heavy ? 1.25f : 1.15f);
   if (v > 5 && d.mass > 25) fx.sparks(at, vc * .5f, 10);
@@ -1190,6 +1193,18 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   }
   if (q.kind == PR_STEAMSTACK) {
     fx.burst(q.p + vec3{0, .8f, 0}, {0, 7.5f, 0}, 28, 2.2f, {.92f, .94f, .96f}, .75f, .35f, Fx::VAPOUR, -.45f, 2.2f);
+  }
+  if (q.kind == PR_WATER_TOWER) {
+    gDestruct.spawnWaterTowerBurst(q.p, vc);
+  }
+  if (q.kind >= PR_ROOF_BOARD_0 && q.kind <= PR_ROOF_BOARD_5) {
+    gDestruct.spawnBillboardBurst(q.p, vc);
+    gDestruct.pinNear(q.p);
+  }
+  if (q.kind == PR_ROOF_HVAC) {
+    fx.sparks(q.p + vec3{0, .8f, 0}, vc * .4f + vec3{0, 2.f, 0}, 18);
+    fx.smoke(q.p + vec3{0, 1.f, 0}, {0, 2.5f, 0}, 2.2f, .75f, 2.6f);
+    gDestruct.pinNear(q.p);
   }
 }
 // Feet, boards and bicycle wheels kick traffic cones over.
@@ -1627,6 +1642,7 @@ static void suffer(Shell &s, int by) {
         if (s.bang > 5.5f && c.s().cls == VC_CAR) scatter(c, at, v * .5f + q, s.bang * .8f);
       }
       if (c.kind == VK_BUS && s.bang > 13 && flank) tearOff(c, dot(s.away, s.Z) > 0 ? VP_GLASS_L : VP_GLASS_RT, s.away * -1.f);
+      if (s.foe < 0 && s.bang > 7.5f) gDestruct.onVehicleWallHit(s.at, s.away, s.bang, c.s().mass, by);
     }
     if (s.bang > 2.4f || c.hitT > .3f) c.hitV = c.hitT > .3f ? s.bang : std::max(c.hitV, s.bang);
     c.hitT = 0;
@@ -1789,7 +1805,7 @@ inline void Garage::explode(int i, int by) {
   }
   blast(at, i, by, power);
 }
-inline void Garage::blast(vec3 at, int i, int by, float power) {
+inline void Garage::blast(vec3 at, int i, int by, float power, bool destruct) {
   Rng &q = debris.r;
   const float pwr = clampf(power, .75f, 2.4f);
   const float R = 11.f * pwr;
@@ -1833,6 +1849,7 @@ inline void Garage::blast(vec3 at, int i, int by, float power) {
     }
   blasts.blastProps(at, R * .85f, pwr, by);
   blasts.checkFuelFarms(at, R, by);
+  if (destruct) gDestruct.onBlast(at, pwr, by);
 }
 
 // ---- one tick of every vehicle -----------------------------------------------

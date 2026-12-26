@@ -74,7 +74,7 @@ struct Garage {
   void write(Snap &s) const;
   void solve(float dt);
   void people(float dt);
-  void blast(vec3 at, int i, int by, float power = 1.f);
+  void blast(vec3 at, int i, int by, float power = 1.f, bool destruct = true);
   void explode(int i, int by = -1);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
   void draw(const Snap &s, const View &v);  // below, once Snap is known
@@ -954,10 +954,13 @@ struct Fx {
     streams(v, f);
     for (const Particle &p : ps) {
       float d = dot(p.p - v.eye, f);
-      if (d < .15f || d > 120) continue;
       float t = 1 - p.life / p.max, s = lerp(p.s0, p.s1, sqrtf(t));
+      const bool bigPlume = (p.kind == VAPOUR && s > 1.1f) || (p.kind == FLAME && s > .55f);
+      const float maxD = bigPlume ? 460.f : 120.f;
+      if (d < .15f || d > maxD) continue;
       vec3 a, b;
       float al = p.a * (p.kind == VAPOUR ? smooth(0, .12f, t) * (1 - t) * sat(d * .45f - .4f) : p.kind == LEAF ? sat(p.life) : 1 - t * t);
+      if (bigPlume && d > 360.f) al *= smooth(460.f, 360.f, d);
       if (p.kind == DROP || p.kind == SPARK) {  // stretched along its motion on screen, never thinner than about a pixel
         float mn = d * (p.kind == SPARK ? .0011f : .0008f);
         if (s < mn) {

@@ -54,16 +54,20 @@ static void fly(Vehicle& c, float dt) {
   float step = speed * dt;
   for (float a : {-1.f, 0.f, 1.f}) {
     vec3 p = c.at({a == 0 ? c.s().half.x - .3f : 0, c.s().cy, a * c.s().half.z * .92f});
-    float wt = W.ray(p, f, step, true);
+    int hitSol = -1;
+    float wt = W.ray(p, f, step, true, &hitSol);
     bool hitWall = false;
+    vec3 h = p + f * wt;
     if (wt < step) {
-      vec3 h = p + f * wt;
       float hg = W.ground(h.x, h.z, p.y + .5f).y;
       bool floorTouch = f.y < 0 && h.y <= hg + .15f && c.p.y >= hg - .2f && c.v.y >= -12 && fabsf(c.bank) <= .65f;
       hitWall = !floorTouch;
     }
     if (hitWall || carsRay(p, f, step, nullptr, c.id) < step) {
-      if (speed > 9) cars.explode(c.id, c.driver);
+      if (speed > 9) {
+        if (hitWall) gDestruct.onRocketHit(h, -f, hitSol, 2.3f, true);
+        cars.explode(c.id, c.driver);
+      }
       c.v = {};
       return;
     }

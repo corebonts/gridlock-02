@@ -19,6 +19,7 @@ struct Tile {
   vec4 fountain{0, 0, 0, 0};
   float d = 0, swap = -9;
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
+  bool pinned = false; // held live up to DROP_R_DAMAGED while active destruction/broken rooftop props remain in view
   float dist(vec3 p) const {
     // The eastern Jersey cells also build the export yard beyond their terrain grid.
     const float east = kind == TK_JERSEY && a == 3 && z0 < YARD_Z1 && z1 > YARD_Z0 ? YARD_X : x1;
@@ -64,7 +65,7 @@ struct Slots {
 };
 
 struct World {
-  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, SWAP = .7f;
+  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, DROP_R_DAMAGED = 420, SWAP = .7f;
   static const int GX = 512 + NJ_EXTENSION / 8, GZ = 340;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
                                         // one look melts into the other
   std::vector<Solid> sol;
@@ -685,12 +686,16 @@ struct World {
         int s = t->state;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::LIVE) {
-          const bool out = t->d > DROP_R && !hold;
+          const float dropR = t->pinned ? DROP_R_DAMAGED : DROP_R;
+          const bool out = t->d > dropR && !hold;
           if (out != t->going) {
             t->going = out;
             t->swap = gTime - std::max(0.f, SWAP - (gTime - t->swap));
           }
-          if (out && (block || gTime - t->swap >= SWAP)) drop(*t);
+          if (out && (block || gTime - t->swap >= SWAP)) {
+            t->pinned = false;
+            drop(*t);
+          }
         }
         if (s == Tile::EMPTY && t->d < NEAR_R) want.push_back(t.get());
         if (s == Tile::BUILT || (s == Tile::QUEUED && t->d < 1)) {
@@ -751,7 +756,8 @@ struct World {
         if (q.broken && gTime >= q.brokenAt) continue;
         vec3 d = q.p - eye;
         float L = len(d);
-        if (L > 210 || (!PROPS[q.kind].farDraw && PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30)) continue;
+        const float maxD = (PROPS[q.kind].farDraw && PROPS[q.kind].h > 4.5f) ? 340.f : 210.f;
+        if (L > maxD || (!PROPS[q.kind].farDraw && PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30)) continue;
         mat4 X = mAt(q.p, q.yaw);
         if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X);
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);

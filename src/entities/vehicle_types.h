@@ -139,9 +139,9 @@ struct VehCtl {
 };  // thr -1..1 (negative reverses), steer -1..1 (positive turns right), lean -1..1 forward/back on two wheels
 enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
 struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits them, and a driverless SIM car that has come to rest goes back to PARKED
-  float pitch = 0, bank = 0, cooldown = 0;
+  float pitch = 0, bank = 0, cooldown = 0, abandonT = 0;
   int stand = -1;
-  bool airborne = false, port = false;
+  bool airborne = false, port = false, abandoned = false;
   bool on = false;
   int kind = 0, id = 0;
   VehMode mode = VM_PARKED;

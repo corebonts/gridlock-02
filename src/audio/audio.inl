@@ -468,8 +468,10 @@ struct Ears {
       o.grindMetal = s.flags & SNF_METAL ? 1.f : 0.f;
       o.air = !(s.flags & (SNF_GROUND | SNF_GRIND | SNF_BAIL)) ? sat(sp / 8) : 0;
     }
-    // wind in the ears: falling, flying off a ramp, or a motorcycle at speed
-    dive = damp(dive, s.mode == PM_FOOT || s.mode == PM_RAGDOLL || (own && s.mode == PM_BIKE) ? sat((-s.vel.y - 5) / 22) : 0, 6, dt);
+    // wind in the ears: falling, paragliding, flying off a ramp, or a motorcycle at speed
+    const float glideWind = s.mode == PM_GLIDE ? (.22f + .45f * sat((sp - 8.f) / 16.f) + .25f * sat((-s.vel.y - 2.f) / 8.f)) : 0.f;
+    dive = damp(dive, s.mode == PM_GLIDE ? glideWind : (s.mode == PM_FOOT || s.mode == PM_RAGDOLL || (own && s.mode == PM_BIKE) ? sat((-s.vel.y - 5) / 22) : 0),
+                6, dt);
     o.fall = (dive + (own && s.mode == PM_BIKE ? .35f * sat((sp - 9) / 40) * sat((sp - 9) / 40) : 0)) * cold;
     if (s.mode == PM_SWIM && !paused) {
       strokeT -= dt * (.55f + sp * .5f);

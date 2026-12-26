@@ -60,7 +60,9 @@ struct Player {
   bool lockHeli = false;
   vec3 aimDir{1, 0, 0}, aimAt, camEye;
   bool aiming = false, lookBack = false;
-  GpuMesh gun[WP_N];
+  GpuMesh gun[WP_N], glideWing;
+  float glideT = 0, glideOpen = 0, glideBank = 0, glidePitch = 0, glideSpeed = 0;
+  bool glidePopped = false;
   float turn = 0,
         mouseT = 0;  // aimAt: the point being aimed at; camEye: written by the camera; turn: aiming with the keys alone, left and right turn the camera
 
@@ -156,6 +158,8 @@ struct Player {
   void takeWheel() {
     Vehicle &c = cars.v[target];
     c.stolen = true;
+    c.abandoned = false;
+    c.abandonT = 0;
     c.driver = DR_PLAYER;
     c.mode = VM_SIM;
     c.lane = -1;
@@ -1269,6 +1273,7 @@ struct Player {
     float bd = 1e9f;
     for (auto &c : cars.v) {
       const bool boat = c.s().cls == VC_BOAT;
+      if (c.s().cls == VC_AIRCRAFT && (c.airborne || c.abandoned)) continue;
       if (!carNear(c, hero.p, boat ? 6.f : 4.f)) continue;
       if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
@@ -1739,13 +1744,36 @@ struct Player {
       return;
     }
     if (c.s().cls == VC_AIRCRAFT) {
-      if (in.hit[K_ENTER] && sinceMode > .3f && !c.airborne && len(c.v) < 1) {
+      if (in.hit[K_ENTER] && sinceMode > .3f) {
+        const float gy = W.ground(c.p.x, c.p.z, c.p.y + 1.f).y;
+        const bool midAir = c.airborne || c.p.y - gy > 2.2f;
+        if (midAir) {
+          bailAircraft(hero.veh);
+          return;
+        }
+        if (len(c.v) < 4.5f) {
+          c.driver = DR_NONE;
+          c.engine = false;
+          c.in = {};
+          c.v = {};
+          c.mode = VM_PARKED;
+          gEvents.push(EV_EXIT, c.p, 0, hero.veh, 0);
+          toFoot(freeNear(c.at(c.s().door), c.p.y + 1), c.yaw());
+          return;
+        }
+        // Fast taxi/takeoff roll: bail out onto the tarmac clear of the wing while the plane brakes.
+        const int idx = hero.veh;
+        const vec3 out = -c.right();
+        vec3 ejectP = c.at({0, 1.0f, -(c.s().half.z + .9f)});
         c.driver = DR_NONE;
-        c.engine = false;
+        c.blame = DR_PLAYER;
         c.in = {};
-        c.v = {};
-        c.mode = VM_PARKED;
-        toFoot(freeNear(c.at(c.s().door), c.p.y + 1), c.yaw());
+        c.in.hand = true;
+        hero.p = ejectP;
+        sk = moved(solveBody(moveBody({0, 0, 0}, 0, Move(), look, clock)), {0, 0, 0}, 0, ejectP, c.yaw());
+        hero.hurt(std::max(0.f, len(c.v) - 9.f) * .007f);
+        gEvents.push(EV_EXIT, c.p, len(c.v), idx, 0);
+        thrown(c.v * .85f + out * 3.5f + vec3{0, 1.4f, 0}, cross(vec3{0, 1, 0}, norm(flat(c.v))) * std::min(6.f, len(c.v) * .4f), idx);
         return;
       }
       c.in.thr = std::max(in.rt, in.down[K_UP] ? 1.f : 0.f);
@@ -1898,6 +1926,160 @@ struct Player {
       ignoreCar = i;
       ignoreT = 3;
     }
+  }
+
+  // ---- mid-air bailout and paragliding ----
+  void bailAircraft(int idx) {
+    Vehicle &c = cars.v[idx];
+    c.driver = DR_NONE;
+    c.blame = DR_PLAYER;
+    c.abandoned = true;
+    c.abandonT = 0;
+    c.in = VehCtl();
+    c.mode = VM_SIM;
+    hero.veh = -1;
+    ignoreCar = idx;
+    ignoreT = 2.0f;
+    vec3 spawnP = c.at({c.s().seat.x - .8f, c.s().cy + 1.8f, 0}) + vec3{0, .8f, 0};
+    vec3 n;
+    W.collide(spawnP, .45f, .4f, 2.0f, n);
+    float gy = floorAt(spawnP, spawnP.y + .5f);
+    if (spawnP.y < gy + 1.5f) spawnP.y = gy + 1.5f;
+    hero.p = spawnP;
+    hero.yaw = c.yaw();
+    float sp = clampf(len(flat(c.v)) * .45f, 9.f, 22.f);
+    glideSpeed = sp;
+    vy = clampf(c.v.y * .35f + 3.5f, -2.f, 6.5f);
+    hv = yawDir(hero.yaw) * sp;
+    hero.v = {hv.x, vy, hv.z};
+    glideT = 0;
+    glideOpen = 0;
+    glidePopped = false;
+    glideBank = clampf(c.bank * .35f, -.3f, .3f);
+    glidePitch = 0;
+    ground = false;
+    plat = -1;
+    aiming = false;
+    aimW = 0;
+    board = true;
+    slide = {0, 0, 0};
+    visY = 0;
+    mode(PM_GLIDE);
+    act = A_MOVE;
+    actT = 0;
+    clip = nullptr;
+    loc = moved(sized(solveBody(glider()), hero.p, look.scale), hero.p, hero.yaw, {0, 0, 0}, 0);
+    sk = world(loc);
+    gEvents.push(EV_EXIT, c.p, len(c.v), idx, 0);
+    snd.play(SX_WHOOSH, .85f, 0, .95f);
+  }
+  void gliding(const Input &in, float dt) {
+    glideT += dt;
+    glideOpen = smooth(0.f, .45f, glideT);
+    if (!glidePopped && glideT >= .12f) {
+      glidePopped = true;
+      snd.play(SX_FLUTTER, .75f, 0, .92f);
+      snd.play(SX_POP, .45f, 0, .75f);
+    }
+    if (in.hit[K_ENTER] && glideT > .8f) {
+      vec3 curV = hero.v;
+      mode(PM_FOOT);
+      ground = false;
+      plat = -1;
+      hv = flat(curV);
+      vy = curV.y;
+      airT = 0;
+      airTop = hero.p.y;
+      go(A_AIR, 0, .18f);
+      snd.play(SX_WHOOSH, .65f, 0, 1.15f);
+      return;
+    }
+    float steer = axis(in, K_RIGHT, K_LEFT);
+    float pitchIn = axis(in, K_UP, K_DOWN);
+    bool flare = in.down[K_OLLIE];
+    float trim = clampf(flare ? 1.f : -pitchIn, -1.f, 1.f);
+    glideBank = damp(glideBank, steer * .52f, 5.5f, dt);
+    glidePitch = damp(glidePitch, trim * .24f, 6.f, dt);
+    hero.yaw = wrapPi(hero.yaw + glideBank * 2.15f * dt);
+
+    float wantSp = trim < 0 ? lerp(13.5f, 21.0f, -trim) : lerp(13.5f, 5.5f, trim);
+    float wantSink = -(trim < 0 ? lerp(2.6f, 6.2f, -trim) : lerp(2.6f, 1.7f, trim)) - .9f * fabsf(glideBank);
+    glideSpeed = damp(glideSpeed, wantSp, 2.6f + 2.4f * glideOpen, dt);
+    float freeVy = vy - 11.6f * dt;
+    vy = lerp(freeVy, damp(vy, wantSink, 4.8f, dt), glideOpen);
+
+    hv = yawDir(hero.yaw) * glideSpeed;
+    vec3 p0 = hero.p, p = p0 + vec3{hv.x, vy, hv.z} * dt, n;
+    if (p.x < MAP_X0 + 6 || p.x > MAP_X1 - 6 || p.z < MAP_Z0 + 6 || p.z > MAP_Z1 - 6) {
+      p.x = clampf(p.x, MAP_X0 + 6, MAP_X1 - 6);
+      p.z = clampf(p.z, MAP_Z0 + 6, MAP_Z1 - 6);
+      float toCenter = atan2f(-p.z, -p.x);
+      hero.yaw = lerpAng(hero.yaw, toCenter, 1.f - expf(-3.f * dt));
+    }
+    if (W.collide(p, .45f, .4f, 2.0f, n)) {
+      float into = -dot(vec3{hv.x, vy, hv.z}, n);
+      if (into > 10.f) {
+        hero.p = p;
+        hero.hurt(sat((into - 9.f) / 14.f) * .35f);
+        snd.play(SX_THUD, .8f);
+        thrown(vec3{hv.x, vy, hv.z} * .35f + n * 3.5f + vec3{0, 1.f, 0}, r.dir() * 3.f);
+        return;
+      }
+      float vn = dot(hv, n);
+      if (vn < 0) hv -= n * vn;
+      if (len(hv) > 1.f) {
+        hero.yaw = lerpAng(hero.yaw, atan2f(hv.z, hv.x), 1.f - expf(-8.f * dt));
+        glideSpeed = std::max(5.f, len(hv));
+      }
+    }
+    float wy = waterY(p.x, p.z);
+    if (p.y <= wy + .25f && wy > terrainY(p.x, p.z) - .05f) {
+      hero.p = {p.x, wy - .4f, p.z};
+      hero.v = {hv.x, vy, hv.z};
+      swim0();
+      return;
+    }
+    int who = -1;
+    float cg = carsGround(p, hero.p.y + .5f, &who);
+    Ground g = W.ground(p.x, p.z, hero.p.y + .5f);
+    float gy = cg > g.y ? cg : g.y;
+    if (p.y <= gy + .08f && vy <= .5f) {
+      float imp = -vy;
+      float horiz = len(hv);
+      vec3 landV = hv;
+      hero.p = {p.x, gy, p.z};
+      hero.v = {hv.x, vy, hv.z};
+      mode(PM_FOOT);
+      slide = {0, 0, 0};
+      visY = 0;
+      ground = true;
+      vy = 0;
+      hv = yawDir(hero.yaw) * std::min(horiz * .45f, 4.8f);
+      if (who >= 0) {
+        platP = cars.v[who].local(hero.p);
+        plat = who;
+        platGen = cars.v[who].gen;
+        hv -= flat(cars.v[who].v);
+      } else {
+        plat = -1;
+      }
+      snd.play(SX_FLUTTER, .4f, 0, .85f);
+      if (glideOpen < .5f && imp > 9.5f) {
+        hv = landV;
+        landed(imp);
+        return;
+      }
+      snd.play(SX_LAND, .45f, 0, .9f);
+      if (horiz > 14.f || imp > 4.2f) {
+        go(A_ROLL, CL_ROLL.len(), .10f);
+      } else {
+        dip = .65f;
+        go(A_MOVE, 0, .14f);
+      }
+      return;
+    }
+    hero.p = p;
+    hero.v = {hv.x, vy, hv.z};
   }
 
   // ---- knocked about ----
@@ -2198,6 +2380,8 @@ struct Player {
       onFoot(k, dt);
     else if (hero.mode == PM_SWIM)
       swimming(k, dt);
+    else if (hero.mode == PM_GLIDE)
+      gliding(k, dt);
     else if (hero.mode == PM_ENTER)
       entering(k, dt);
     else if (hero.riding())
@@ -2371,6 +2555,38 @@ struct Player {
     arm(KP_BX, a + PI);
     return poseBody(b, hero.yaw, k, look);
   }
+  BodyIn glider() const {  // seated slightly reclined in the harness, hands raised on the brake toggles
+    const vec3 b = base();
+    PoseKey k = {};
+    float *q = k.v;
+    float sway = sinf(clock * 2.3f) * .03f;
+    float flareK = sat(glidePitch / .24f);
+    float pullL = sat(flareK + std::max(0.f, -glideBank / .52f) * .85f);
+    float pullR = sat(flareK + std::max(0.f, glideBank / .52f) * .85f);
+    q[KP_X] = -.04f;
+    q[KP_Y] = .86f;
+    q[KP_TILT] = -.18f + glidePitch * .35f;
+    q[KP_BEND] = .08f;
+    q[KP_SIDE] = glideBank * .35f + sway;
+    q[KP_HTW] = -glideBank * .18f;
+    q[KP_STW] = -glideBank * .22f;
+    q[KP_LX] = .24f - glidePitch * .25f + sway;
+    q[KP_LY] = .18f + .03f * sinf(clock * 2.1f);
+    q[KP_LZ] = .15f;
+    q[KP_LP] = -.38f;
+    q[KP_RX] = .16f - glidePitch * .25f - sway;
+    q[KP_RY] = .14f - .03f * sinf(clock * 2.1f);
+    q[KP_RZ] = .15f;
+    q[KP_RP] = -.44f;
+    q[KP_AX] = .14f;
+    q[KP_AY] = .36f - pullL * .24f;
+    q[KP_AZ] = .22f;
+    q[KP_BX] = .14f;
+    q[KP_BY] = .36f - pullR * .24f;
+    q[KP_BZ] = .22f;
+    q[KP_LOOK] = -.18f;
+    return poseBody(b, hero.yaw, k, look, 1.f);
+  }
   void pose(float dt) {
     const bool busy =
         hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || twoHandGun() || hero.busted || aimW > .2f;
@@ -2392,6 +2608,8 @@ struct Player {
     Skel t;
     if (hero.mode == PM_ENTER && target >= 0 && stage != S_WALK)
       t = doorway(cars.v[target]);
+    else if (hero.mode == PM_GLIDE)
+      t = sized(solveBody(glider()), base(), look.scale);
     else if (hero.mode == PM_SWIM && act != A_CLIMB && act != A_FENCE)
       t = sized(solveBody(swimmer()), base(), look.scale);
     else {
@@ -2454,7 +2672,7 @@ struct Player {
       put = true;
     else if (hero.mode != PM_RAGDOLL)
       put = false;
-    if (!board || put || hero.mode == PM_BOARD || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
+    if (!board || put || hero.mode == PM_BOARD || hero.mode == PM_GLIDE || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
     vec3 a = norm(f + up * .12f), lie = cross(norm(j[J_ELL] - j[J_HAL]), a), n = norm(projPlane((dot(lie, rt) < 0 ? lie : -lie) - rt * .30f - up * .03f, a)),
@@ -2570,13 +2788,106 @@ struct Player {
       R.light(m, vec3{1, .72f, .35f} * 4.f, 3.6f);
     }
   }
+  void makeGlideWing() {
+    Mesh m;
+    MB b(&m);
+    const int NS = 10;
+    const float halfSpan = 3.2f;
+    const float cU[4] = {0.f, .28f, .68f, 1.f};
+    const float camTop[4] = {.03f, 1.0f, .58f, 0.f};
+    const float camBot[4] = {-.04f, .10f, .05f, 0.f};
+    auto pt = [&](int is, int ic, bool top) {
+      float u = (float)is / NS * 2.f - 1.f;
+      float z = u * halfSpan;
+      float arch = -.78f * u * u;
+      float chord = lerp(2.15f, 1.15f, u * u);
+      float xMid = -.38f * u * u;
+      float x = xMid + (.5f - cU[ic]) * chord;
+      float thick = lerp(.28f, .12f, u * u);
+      float y = arch + thick * (top ? camTop[ic] : camBot[ic]);
+      return vec3{x, y, z};
+    };
+    const unsigned cellCol[NS] = {0x8f2420, 0x8f2420, 0xd99a1e, 0xd99a1e, 0xeae4d3, 0xeae4d3, 0xd99a1e, 0xd99a1e, 0x8f2420, 0x8f2420};
+    for (int i = 0; i < NS; i++) {
+      b.st = S(cellCol[i], M_CLOTH, .82f);
+      for (int c = 0; c < 3; c++) {
+        vec3 t00 = pt(i, c, true), t01 = pt(i, c + 1, true), t10 = pt(i + 1, c, true), t11 = pt(i + 1, c + 1, true);
+        b.quad(t00, t10, t11, t01);
+        vec3 b00 = pt(i, c, false), b01 = pt(i, c + 1, false), b10 = pt(i + 1, c, false), b11 = pt(i + 1, c + 1, false);
+        b.quad(b00, b01, b11, b10);
+      }
+      // Dark open ram-air cell intake mouth along the leading edge.
+      b.st = S(0x1b1d22, M_CLOTH, .90f);
+      vec3 lt0 = pt(i, 0, true), lt1 = pt(i + 1, 0, true), lb0 = pt(i, 0, false), lb1 = pt(i + 1, 0, false);
+      b.quad(lt0, lb0, lb1, lt1);
+      // Subtle cell rib wall between adjacent cells.
+      if (i > 0) {
+        b.st = S(0x26282e, M_CLOTH, .88f);
+        for (int c = 0; c < 3; c++) {
+          vec3 rt0 = pt(i, c, true), rt1 = pt(i, c + 1, true), rb0 = pt(i, c, false), rb1 = pt(i, c + 1, false);
+          b.quad(rt0, rt1, rb1, rb0);
+        }
+      }
+    }
+    glideWing.upload(m);
+  }
+  void drawGlide(MB &b, const Snap &s) {
+    float open = sat(s.glide.x);
+    if (open < .02f) return;
+    if (!glideWing.n) makeGlideWing();
+    const vec3 *j = s.sk.j;
+    vec3 chest = j[J_CHEST], pelv = j[J_PELVIS];
+    vec3 fwd = yawDir(s.heading), up{0, 1, 0}, rt = cross(fwd, up);
+    quat wq = qmul(qaxis({0, 1, 0}, -s.heading), qmul(qaxis({0, 0, 1}, s.glide.z), qaxis({1, 0, 0}, s.glide.y)));
+    vec3 top = chest + up * lerp(1.55f, 3.25f, open) - fwd * .15f;
+    float sx = lerp(.32f, 1.f, open), sy = lerp(.45f, 1.f, open), sz = lerp(.18f, 1.f, open);
+    mat4 wingSc;
+    wingSc.m[0] = sx;
+    wingSc.m[5] = sy;
+    wingSc.m[10] = sz;
+    mat4 wingX = mTrans(top) * mQuat(wq) * wingSc;
+    R.inst(&glideWing, wingX);
+
+    // Harness backpack & chest webbing
+    vec3 bUp = norm(chest - pelv), bRt = norm(j[J_SHR] - j[J_SHL]), bF = norm(cross(bUp, bRt));
+    b.X = frame(bF, bUp, bRt, lerp(pelv, chest, .45f) - bF * .15f);
+    b.st = S(0x23262c, M_CLOTH, .86f);
+    b.roundBox({0, 0, 0}, {.10f, .24f, .17f}, .03f);
+    b.X = mat4();
+
+    // Risers, shroud lines & brake toggles
+    b.st = S(0x1f2126, M_PLAIN, .75f);
+    for (int side_ = 0; side_ < 2; side_++) {
+      float sg = side_ ? 1.f : -1.f;
+      vec3 sh = j[side_ ? J_SHR : J_SHL];
+      vec3 hand = j[side_ ? J_HAR : J_HAL];
+      vec3 ris = sh + qrot(wq, {0, lerp(.55f, .92f, open), sg * .10f});
+      b.cyl(sh, ris, .014f, .012f, 5);
+      b.cyl(pelv + bRt * (sg * .13f), sh, .013f, .013f, 4);
+      // 4 shroud lines fanning from riser to canopy underside ribs
+      const float anchorZ[4] = {.55f, 1.35f, 2.15f, 2.85f};
+      const float anchorX[4] = {.55f, .10f, -.15f, -.35f};
+      for (int k = 0; k < 4; k++) {
+        float u = (anchorZ[k] / 3.2f);
+        vec3 wp = xform(wingX, {anchorX[k], -.78f * u * u + .02f, sg * anchorZ[k]});
+        b.cyl(ris, wp, .0065f, .0055f, 4);
+      }
+      // Brake line from trailing edge down to the player's hand + toggle handle
+      vec3 brkTop = xform(wingX, {-.95f, -.78f * .48f * .48f, sg * 1.55f});
+      b.cyl(hand, brkTop, .0055f, .0055f, 4);
+      b.st = S(0xd99a1e, M_CLOTH, .75f);
+      b.cyl(hand - bRt * .045f, hand + bRt * .045f, .014f, .014f, 5);
+      b.st = S(0x1f2126, M_PLAIN, .75f);
+    }
+  }
   void draw(MB &b, const Snap &s, const View &v) {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
-    if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fx.feet(s.sk, len(s.pos - v.eye));
+    if (s.mode == PM_GLIDE) drawGlide(b, s);
+    if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_GLIDE) fx.feet(s.sk, len(s.pos - v.eye));
   }
   // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
   void sight(const View &v, float a = 1) const {
@@ -2621,6 +2932,7 @@ struct Player {
     if (hero.mode == PM_RAGDOLL && rag.upT < 0) s.flags |= SNF_BAIL;
     s.item = hero.mode == PM_FOOT && act != A_CLIMB && act != A_VAULT && act != A_FENCE ? hero.weapon | (flashT > 0 ? 16 : 0) : 0;
     s.aim = hero.mode == PM_FOOT && gunOut() ? aimDir * aimW : vec3{0, 0, 0};
+    s.glide = hero.mode == PM_GLIDE ? vec3{glideOpen, glideBank, glidePitch} : vec3{0, 0, 0};
     s.boardP = hero.p;
     if (carried(s.boardP, s.boardQ)) s.flags |= SNF_BOARD;
     if (hero.mode == PM_CAR && hero.veh >= 0) s.sk = seated(cars.v[hero.veh], look);

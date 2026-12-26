@@ -105,8 +105,9 @@ enum PMode {
   PM_BIKE,
   PM_RAGDOLL,
   PM_SWIM,
-  PM_ENTER
-};  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers
+  PM_ENTER,
+  PM_GLIDE
+};  // PM_BIKE: motorcycles and bicycles. PM_ENTER: climbing in or out, nobody steers. PM_GLIDE: paragliding after bailing from an aircraft
 struct NpcS {
   vec3 p;
   float yaw = 0, phase = 0, speed = 0, react = 0, cheer = 0, phone = 0, talk = 0, clap = 0, gaze = 0;
@@ -166,7 +167,7 @@ struct Snap {
   vec3 pos, vel, up{0, 1, 0};
   float heading = 0, shake = 0;
   int flags = 0, mode = PM_BOARD, veh = -1, item = 0;
-  vec3 aim;  // item: what is in the player's hand (a Weapon), + 16 while the muzzle flashes; aim: where he points a gun, 0 when he does not
+  vec3 aim, glide;  // item: what is in the player's hand (a Weapon), + 16 while the muzzle flashes; aim: where he points a gun, 0 when he does not; glide: {open, bank, pitch}
   NpcS npc[NPC_ALL];
   BirdS bird[BIRD_N];
   VehS veh_[VEH_MAX];
@@ -194,6 +195,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   o.veh = n.veh;
   o.item = n.item;
   o.aim = lerp(a.aim, b.aim, t);
+  o.glide = lerp(a.glide, b.glide, t);
   for (int i = 0; i < NPC_ALL; i++) {
     const NpcS &x = a.npc[i], &y = b.npc[i];
     NpcS &z = o.npc[i];

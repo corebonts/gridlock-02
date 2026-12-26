@@ -7,7 +7,7 @@
 // ============================================================================
 
 // ---- what every key does, by what the player is doing ----
-enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_SWIM, GU_TAPE, GU_N };
+enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_SWIM, GU_TAPE, GU_GLIDE, GU_N };
 struct KeyRow {
   const char *k, *d;
 };
@@ -251,17 +251,30 @@ static const KeySheet &keySheet(int g) {
        IC_TAPE,
        {{"Z", "New angles"}, {"A D", "Clips"}, {"R", "Rewatch"}, {"SHIFT", "Slow"}, {"SPACE", "Back"}},
        {{"TAPE", {{"Z C", "New camera angles"}, {"A D", "Previous / next clip"}, {"R", "Rewatch same cut"}, {"SHIFT", "Hold: extra slow-mo"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
+  if (g == GU_GLIDE) {
+    static const KeySheet glide = {
+      "PARAGLIDE", IC_WALK,
+      {{"A D", "Steer"}, {"W", "Dive / Speed"}, {"S / SPACE", "Flare / Slow"}, {"F", "Detach"}, {"C", "Camera"}, {"M", "Map"}},
+      {{"PARAGLIDE", {{"A D", "Bank and turn"}, {"W", "Speed bar / dive faster"}, {"S / SPACE", "Pull brakes / flare to land"}, {"F", "Cut away mid-air"}, {"MOUSE", "Look around"}}},
+       GAME}};
+    static const KeySheet padGlide = {
+      "PARAGLIDE", IC_WALK,
+      {{"LS", "Steer, pitch"}, {"A", "Flare / Slow"}, {"Y", "Detach"}, {"RS", "Look"}, {"D-DOWN", "Camera"}},
+      {{"PARAGLIDE", {{"LS", "Bank, dive forward, flare back"}, {"A", "Hold: brake / flare to land"}, {"Y", "Cut away mid-air"}, {"RS", "Look around"}}},
+       GP_GAME}};
+    return gGamepadActive ? padGlide : glide;
+  }
   if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT) {
     static const KeySheet flight = {
       "AIRCRAFT", IC_CAR,
-      {{"W S","Speed"},{"A D","Turn"},{"DOWN","Climb"},{"UP","Dive"},{"SPACE","Brake"},{"F","Exit"}},
+      {{"W S","Speed"},{"A D","Turn"},{"DOWN","Climb"},{"UP","Dive"},{"SPACE","Brake"},{"F","Exit / Bail"}},
       {{"FLIGHT", {{"W S","Accelerate, slow down"},{"A D","Bank and turn"},{"DOWN","Climb"},{"UP","Dive"},{"MOUSE","Look around"}}},
-       {"AIRCRAFT", {{"LMB","Fire rockets (Viper)"},{"SPACE","Brake"},{"F","Exit when stopped"}}}, DIAL}};
+       {"AIRCRAFT", {{"LMB","Fire rockets (Viper)"},{"SPACE","Brake"},{"F","Exit on ground or bail out mid-air"}}}, DIAL}};
     static const KeySheet padFlight = {
       "AIRCRAFT", IC_CAR,
-      {{"RT","Accelerate"},{"LT","Slow"},{"LS","Turn, pitch"},{"A","Brake"},{"Y","Exit"}},
+      {{"RT","Accelerate"},{"LT","Slow"},{"LS","Turn, pitch"},{"A","Brake"},{"Y","Exit / Bail"}},
       {{"FLIGHT", {{"RT","Accelerate"},{"LT","Slow down"},{"LS","Turn, pull back to climb"},{"RS","Look around"}}},
-       {"AIRCRAFT", {{"RB","Fire rockets (Viper)"},{"A","Brake"},{"Y","Exit when stopped"}}}, GP_DIAL}};
+       {"AIRCRAFT", {{"RB","Fire rockets (Viper)"},{"A","Brake"},{"Y","Exit on ground or bail out mid-air"}}}, GP_DIAL}};
     return gGamepadActive ? padFlight : flight;
   }
   if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_BOAT) {
@@ -312,6 +325,7 @@ struct Hud {
     return mode == PM_BOARD  ? GU_BOARD
            : mode == PM_CAR  ? GU_CAR
            : mode == PM_SWIM ? GU_SWIM
+           : mode == PM_GLIDE ? GU_GLIDE
            : mode == PM_BIKE ? (veh >= 0 && cars.v[veh].s().cls == VC_BICYCLE ? GU_BMX : GU_MOTO)
                              : GU_FOOT;
   }
@@ -394,7 +408,7 @@ struct Hud {
   }
   static std::string gpKey(const std::string &k) {
     if (!gGamepadActive) return k;
-    const bool foot = hero.mode == PM_FOOT || hero.mode == PM_SWIM;
+    const bool foot = hero.mode == PM_FOOT || hero.mode == PM_SWIM || hero.mode == PM_GLIDE;
     const bool board = hero.mode == PM_BOARD;
     const bool bikeAir = hero.mode == PM_BIKE && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL;
     if (k == "SPACE") return "A";
@@ -1206,6 +1220,16 @@ struct Hud {
         }
         y += 46;
       }
+    }
+    if (s.mode == PM_GLIDE) {
+      const float agl = std::max(0.f, s.pos.y - std::max(W.ground(s.pos.x, s.pos.z, s.pos.y + .5f).y, waterY(s.pos.x, s.pos.z)));
+      const bool flaring = s.glide.z > .12f;
+      ink.plate(ink.W * .5f - 190, y, 380, 38, .78f, 7);
+      ink.text(FN_CAPS, 16, ink.W * .5f - 178, y + 19, C(Ink::CAB),
+               fmt("%d KM/H   ALT %d M   HDG %03d   %s", int(len(flat(s.vel)) * 3.6f + .5f), int(agl + .5f),
+                   int(s.heading * 180 / PI + 450) % 360, flaring ? "FLARE" : "PARAGLIDE"));
+      take(X - 190, y, 380, 38);
+      y += 46;
     }
     if (s.veh >= 0 && s.mode == PM_CAR && s.veh_[s.veh].kind >= 0 && VEH[s.veh_[s.veh].kind].cls == VC_AIRCRAFT) {
       auto &o = s.veh_[s.veh];

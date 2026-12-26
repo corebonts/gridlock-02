@@ -14,7 +14,8 @@ struct AirTraffic {
     bool used[12] = {};
     for (auto& c : cars.v)
       if (c.on && c.stand >= 0 && c.stand < 12) {
-        if (c.driver < 0 && len(flat(c.p - hero.p)) > 260)
+        const bool keepFalling = c.abandoned && !c.wrecked && c.abandonT < 45.f && len(flat(c.p - hero.p)) < 950.f;
+        if (c.driver < 0 && !keepFalling && len(flat(c.p - hero.p)) > 260)
           cars.remove(c.id);
         else
           used[c.stand] = true;

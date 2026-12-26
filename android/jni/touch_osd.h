@@ -105,6 +105,7 @@ struct TouchOsd {
     const bool onBoard = (heroMode == PM_BOARD);
     const bool inCar = (heroMode == PM_CAR);
     const bool onBike = (heroMode == PM_BIKE);
+    const bool gliding = (heroMode == PM_GLIDE);
     const bool isBmx = onBike && vehIdx >= 0 && cars.v[vehIdx].on && cars.v[vehIdx].s().cls == VC_BICYCLE;
     const bool plane = inCar && vehIdx >= 0 && cars.v[vehIdx].s().cls == VC_AIRCRAFT;
     const bool riding = inCar || onBike;
@@ -116,6 +117,12 @@ struct TouchOsd {
     btns.push_back({OSD_CAM, midX - 44.f, 34.f, 36.f, 18.f, false, "CAM", Ink::PAPER});
     btns.push_back({OSD_REPLAY, midX + 44.f, 34.f, 36.f, 18.f, false, "REC", Ink::PAPER});
     btns.push_back({OSD_PAUSE, midX + 132.f, 34.f, 38.f, 18.f, false, "PAUSE", Ink::CAB});
+
+    if (gliding) {
+      btns.push_back({OSD_A, W - 94.f, H - 114.f, 54.f, 54.f, true, "FLARE", Ink::GO});
+      btns.push_back({OSD_Y, W - 98.f, H - 236.f, 40.f, 40.f, true, "DROP", Ink::STOP});
+      return;
+    }
 
     // Left shoulder buttons (above bottom-left minimap)
     const char *ltLbl = riding ? "BRK" : onBoard ? "BRK" : "AIM";

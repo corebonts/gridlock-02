@@ -762,6 +762,8 @@ struct Engine {
               if (oOn(OSD_X)) nextDown[K_ACT] = true;
             }
           }
+        } else if (hero.mode == PM_GLIDE) {
+          if (oOn(OSD_Y)) nextDown[K_ENTER] = true;  // Detach paraglider
         } else {
           // On Foot / Swim
           if (oOn(OSD_Y)) nextDown[K_ENTER] = true;

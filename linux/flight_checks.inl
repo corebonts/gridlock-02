@@ -285,6 +285,207 @@ static int auditAirfields(int pw, int ph, float scale) {
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "CARRIER bay %d x=%.1f y=%.1f wrecked=%d failures=%d", j, c.p.x, c.p.y, c.wrecked, failures);
     cars.remove(jets[j]);
   }
+
+  // Mid-air aircraft bailout, unmanned deceleration/stall/crash, and paragliding audit.
+  {
+    const Hero savedHero = hero;
+    const auto savedMode = game.mode;
+    const Input savedIn = game.in;
+    game.mode = Game::PLAY;
+    game.in = {};
+
+    std::string gdir = "/tmp/gridlock-inspect/paraglide";
+    ensureDir("/tmp/gridlock-inspect");
+    ensureDir(gdir);
+
+    const vec3 startBase{60.f, 130.f, 220.f};
+    W.stream(startBase, {0, 0, -50}, true);
+
+    for (int k : {VK_HUDSON, VK_FALCON, VK_VIPER}) {
+      const float initSp = k == VK_VIPER ? 88.f : k == VK_FALCON ? 52.f : 36.f;
+      int id = cars.spawn(k, startBase, -PI * .5f, VM_SIM);
+      if (id < 0) {
+        ++failures;
+        continue;
+      }
+      Vehicle &c = cars.v[id];
+      c.stand = 0;
+      c.driver = DR_PLAYER;
+      c.engine = true;
+      c.airborne = true;
+      c.pitch = 0.f;
+      c.bank = 0.f;
+      c.q = qaxis({0, 1, 0}, PI * .5f);
+      c.v = c.fwd() * initSp;
+
+      hero = Hero{};
+      hero.mode = PM_CAR;
+      hero.veh = id;
+      hero.p = c.p;
+      hero.v = c.v;
+      hero.yaw = c.yaw();
+      player.sinceMode = 1.0f;
+
+      Input bailIn;
+      bailIn.hit[K_ENTER] = true;
+      player.step(bailIn, DT);
+      if (hero.mode != PM_GLIDE || hero.veh != -1 || c.driver != DR_NONE || !c.abandoned || c.blame != DR_PLAYER ||
+          !isVecFinite(hero.p) || !isVecFinite(hero.v)) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "BAILOUT FAIL kind=%d mode=%d veh=%d ab=%d", k, (int)hero.mode, hero.veh, (int)c.abandoned);
+        ++failures;
+      }
+
+      bool sawSlowdown = false, sawNoseDown = false, shotGlide = false;
+      for (int tick = 0; tick < 2400 && c.on && !c.wrecked; ++tick) {
+        Input glideIn;
+        if (tick > 60 && tick < 130) glideIn.down[K_RIGHT] = true;
+        player.step(glideIn, DT);
+        aviation.stands();
+        fly(c, DT);
+        upkeep(c, DT);
+        blasts.step(DT);
+        if (len(c.v) < initSp * .85f) sawSlowdown = true;
+        if (c.pitch < -.15f) sawNoseDown = true;
+        if (k == VK_VIPER && !shotGlide && player.glideOpen >= .99f && tick >= 95) {
+          shotGlide = true;
+          player.write(game.shown);
+          cars.write(game.shown);
+          vec3 back = yawDir(hero.yaw);
+          renderInspectShot(gdir + "/glide_midtown.ppm", hero.p - back * 7.2f + vec3{1.5f, 3.6f, 0}, hero.p + vec3{0, 2.0f, 0}, 15.5f, pw, ph, scale, true);
+        }
+      }
+      if (!c.on || !c.wrecked || !sawSlowdown || !sawNoseDown) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "UNMANNED CRASH FAIL kind=%d on=%d wrecked=%d slow=%d nose=%d y=%.1f sp=%.1f",
+                            k, (int)c.on, (int)c.wrecked, (int)sawSlowdown, (int)sawNoseDown, c.p.y, len(c.v));
+        ++failures;
+      } else if (k == VK_VIPER) {
+        // Let any mid-air wreckage fall to rest, then capture crash shot.
+        for (int tick = 0; tick < 600 && c.airborne; ++tick) {
+          fly(c, DT);
+          upkeep(c, DT);
+        }
+        if (c.airborne) ++failures;
+        W.stream(c.p, {}, true);
+        cars.write(game.shown);
+        renderInspectShot(gdir + "/plane_crash.ppm", c.p + vec3{16.f, 10.f, 16.f}, c.p + vec3{0, 1.5f, 0}, 15.5f, pw, ph, scale);
+      }
+      if (c.on) cars.remove(id);
+    }
+
+    // Paraglider controls: steering, dive vs flare, ground landing, water landing, and mid-air cutaway.
+    W.stream(AIRFIELD[0], {}, true);
+    hero = Hero{};
+    hero.mode = PM_GLIDE;
+    hero.p = AIRFIELD[0] + vec3{0, 50.f, 0};
+    hero.yaw = 0.f;
+    hero.v = {13.5f, -2.6f, 0};
+    player.glideT = 1.0f;
+    player.glideOpen = 1.0f;
+    player.glidePopped = true;
+    player.glideBank = 0.f;
+    player.glidePitch = 0.f;
+    player.glideSpeed = 13.5f;
+    player.hv = {13.5f, 0, 0};
+    player.vy = -2.6f;
+
+    float yaw0 = hero.yaw;
+    for (int tick = 0; tick < 72; ++tick) {
+      Input in;
+      in.down[K_RIGHT] = true;
+      player.step(in, DT);
+    }
+    if (player.glideBank < .25f || wrapPi(hero.yaw - yaw0) < .15f) ++failures;
+
+    for (int tick = 0; tick < 90; ++tick) {
+      Input in;
+      in.down[K_UP] = true;
+      player.step(in, DT);
+    }
+    const float diveSp = len(flat(hero.v)), diveVy = hero.v.y;
+
+    for (int tick = 0; tick < 110; ++tick) {
+      Input in;
+      in.down[K_DOWN] = true;
+      player.step(in, DT);
+    }
+    const float flareSp = len(flat(hero.v)), flareVy = hero.v.y;
+    if (!(flareSp < diveSp - 4.f && flareVy > diveVy + 1.5f)) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE TRIM FAIL diveSp=%.1f flareSp=%.1f diveVy=%.1f flareVy=%.1f",
+                          diveSp, flareSp, diveVy, flareVy);
+      ++failures;
+    }
+
+    // Soft runway landing -> PM_FOOT without death or damage.
+    hero.p = AIRFIELD[0] + vec3{0, 10.f, 0};
+    hero.hp = 1.f;
+    for (int tick = 0; tick < 800 && hero.mode == PM_GLIDE; ++tick) {
+      Input in;
+      in.down[K_OLLIE] = true;
+      player.step(in, DT);
+    }
+    if (hero.mode != PM_FOOT || hero.dead || hero.hp < .99f) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE LAND FAIL mode=%d dead=%d hp=%.2f", (int)hero.mode, (int)hero.dead, hero.hp);
+      ++failures;
+    }
+
+    // Water touchdown -> PM_SWIM.
+    hero.mode = PM_GLIDE;
+    hero.p = {-600.f, 8.f, 0.f};
+    hero.v = {10.f, -2.5f, 0.f};
+    player.glideT = 1.0f;
+    player.glideOpen = 1.0f;
+    player.glideSpeed = 10.f;
+    player.vy = -2.5f;
+    for (int tick = 0; tick < 600 && hero.mode == PM_GLIDE; ++tick) {
+      Input in;
+      player.step(in, DT);
+    }
+    if (hero.mode != PM_SWIM) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE WATER FAIL mode=%d", (int)hero.mode);
+      ++failures;
+    }
+
+    // Mid-air cutaway -> PM_FOOT in A_AIR.
+    hero.mode = PM_GLIDE;
+    hero.p = AIRFIELD[0] + vec3{0, 45.f, 0};
+    hero.v = {12.f, -2.5f, 0};
+    player.glideT = 1.2f;
+    player.glideOpen = 1.0f;
+    Input cutIn;
+    cutIn.hit[K_ENTER] = true;
+    player.step(cutIn, DT);
+    if (hero.mode != PM_FOOT || player.act != Player::A_AIR) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "GLIDE CUTAWAY FAIL mode=%d act=%d", (int)hero.mode, (int)player.act);
+      ++failures;
+    }
+
+    // Wrecked airborne aircraft must fall to ground (never float mid-air).
+    int wrk = cars.spawn(VK_FALCON, AIRFIELD[0] + vec3{0, 60.f, 0}, 0, VM_SIM);
+    if (wrk >= 0) {
+      Vehicle &wc = cars.v[wrk];
+      wc.wrecked = true;
+      wc.airborne = true;
+      wc.v = {6.f, -2.f, 0};
+      wc.w = {1.f, .5f, 1.f};
+      for (int tick = 0; tick < 600 && wc.airborne; ++tick) fly(wc, DT);
+      float gnd = W.ground(wc.p.x, wc.p.z, wc.p.y + 2.f).y;
+      if (wc.airborne || fabsf(wc.p.y - gnd) > .25f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "WRECK FALL FAIL air=%d y=%.2f gnd=%.2f", (int)wc.airborne, wc.p.y, gnd);
+        ++failures;
+      }
+      cars.remove(wrk);
+    }
+
+    gDestruct.clear();
+    blasts.clear();
+    gEvents.flip();
+    gEvents.flip();
+    player.toFoot(savedHero.p, savedHero.yaw);
+    hero = savedHero;
+    game.mode = savedMode;
+    game.in = savedIn;
+    __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "BAILOUT+PARAGLIDE AUDIT cumulative failures=%d", failures);
+  }
   return failures;
 }
 

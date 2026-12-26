@@ -577,12 +577,18 @@ struct Game {
     in.any = false;
     in.mx = in.my = 0;
     W.projectileFocus.clear();
-    if (mode == PLAY)
+    if (mode == PLAY) {
       for (auto &r : aviation.rounds)
         if (r.ticks > 0) {
           W.projectileFocus.push_back(r.p + r.d * 64);
           W.projectileFocus.push_back(r.p + r.d * 135);
         }
+      for (const auto &c : cars.v)
+        if (c.on && c.s().cls == VC_AIRCRAFT && c.abandoned && !c.wrecked) {
+          W.projectileFocus.push_back(c.p);
+          W.projectileFocus.push_back(c.p + c.fwd() * 75.f);
+        }
+    }
     if (mode == PLAY || (mode == TITLE && front.page != Front::CHART)) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     return v;
   }

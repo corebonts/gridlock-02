@@ -246,8 +246,8 @@ static Body bodyAt(const Star &w, long i) {
   }
   if (w.veh >= 0) return {w.at, {0, 0, 0}, 2.2f, .8f, -1};
   bool rides = s.mode == PM_BOARD && !(s.flags & SNF_BAIL);
-  return {rides ? (s.sk.j[J_HEAD] + vec3{0, .1f, 0} + s.boardP) * .5f : s.sk.j[J_PELVIS] + vec3{0, .1f, 0}, s.flags & SNF_BAIL ? s.vel * .05f : s.vel, 1, .9f,
-          -1};
+  return {rides ? (s.sk.j[J_HEAD] + vec3{0, .1f, 0} + s.boardP) * .5f : s.sk.j[J_PELVIS] + vec3{0, .1f, 0}, s.flags & SNF_BAIL ? s.vel * .05f : s.vel,
+          s.mode == PM_GLIDE ? 2.6f : 1.f, s.mode == PM_GLIDE ? 1.8f : .9f, -1};
 }
 // Somebody's recorded path, smoothed: middle of the body, direction of travel, ground below and size.
 struct Motion {
@@ -1608,7 +1608,9 @@ struct ModeCam {
     if (mx == 0 && my == 0) return;
     float k = player.aimW > .5f ? .6f : 1;
     yaw = wrapPi(yaw + mx * .0032f * k);
-    pitch = clampf(pitch + my * .0028f * k, hero.mode == PM_FOOT && player.gunOut() ? skyLimit : std::min(-.75f, pitch), 1.25f);
+    pitch = clampf(pitch + my * .0028f * k,
+                   hero.mode == PM_FOOT && player.gunOut() ? skyLimit : hero.mode == PM_GLIDE ? -.95f : std::min(-.75f, pitch),
+                   hero.mode == PM_GLIDE ? 1.30f : 1.25f);
     freeT = 1.6f;
   }
   // How far the camera may stand from o towards d: feelers to the four sides keep the near plane out of walls, and samples along the way out of quays.
@@ -1677,6 +1679,7 @@ struct ModeCam {
     const bool boat = vs && VEH[vs->kind].cls == VC_BOAT;
     vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (bike ? .55f : boat ? .65f : .25f), 0}
              : s.mode == PM_RAGDOLL ? lerp(s.sk.j[J_PELVIS] + vec3{0, .55f, 0}, s.sk.j[J_HEAD] + vec3{0, .1f, 0}, .5f)
+             : s.mode == PM_GLIDE   ? s.pos + vec3{0, 2.2f, 0}
              : s.mode == PM_SWIM    ? s.pos + vec3{0, 1.75f, 0}
                                     : s.pos + vec3{0, 1.52f, 0};
     const int kind = (vs ? 1 + mode : s.mode == PM_ENTER ? 0 : 10 + mode) + (ended ? 100 : 0);
@@ -1761,6 +1764,17 @@ struct ModeCam {
         D += .6f;
         if (freeT < 0 && !ended) pitch = damp(pitch, .30f, 1.5f, dt);
       }
+      if (s.mode == PM_GLIDE) {
+        D = mode == 1 ? 8.5f : mode == 2 ? 4.8f : 6.4f;
+        wantSide = 0;
+        wantFov = 1.08f + .08f * smooth(12.f, 22.f, sp);
+        wantRoll = -s.glide.y * .18f;
+        if (freeT < 0 && !ended) {
+          float d = wrapPi(s.heading - yaw);
+          yaw = wrapPi(yaw + clampf(d * (1.f - expf(-2.6f * dt)), -2.8f * dt, 2.8f * dt));
+          pitch = damp(pitch, .16f, 1.8f, dt);
+        }
+      }
       if (s.mode == PM_RAGDOLL) {
         D = std::max(D, 4.2f);
         wantSide = 0;
@@ -1786,7 +1800,7 @@ struct ModeCam {
           pitch = damp(pitch, clampf(.10f - d.y / std::max(1.f, len(flat(d))), -.5f, .7f), 6, dt);
           freeT = -1;
         }
-      } else if (freeT < 0 && !ended && sp > .5f && s.mode != PM_RAGDOLL) {
+      } else if (freeT < 0 && !ended && sp > .5f && s.mode != PM_RAGDOLL && s.mode != PM_GLIDE) {
         float d = wrapPi(atan2f(s.vel.z, s.vel.x) - yaw);
         yaw = wrapPi(yaw + sinf(d) * smooth(-.97f, -.3f, cosf(d)) * 1.45f * sat(sp / 3.5f) * dt);
         pitch = damp(pitch, .15f, .8f, dt);
@@ -2442,6 +2456,7 @@ struct Moments {
           continue;
         }
         std::string title = e.who == me  ? "BLOWN UP"
+                            : isAircraft ? "PLANE CRASH"
                             : isTanker   ? (fromAir ? "AIR STRIKE: FUEL TANKER" : "FUEL TANKER BLAST")
                             : isCop      ? "TAKEDOWN"
                             : fromAir    ? (hitBld ? "AIR STRIKE" : "ROCKET STRIKE")

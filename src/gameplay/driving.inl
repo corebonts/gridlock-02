@@ -1687,7 +1687,7 @@ static void upkeep(Vehicle &c, float dt) {
     c.lights = (c.lights & ~VL_HORN) | (c.stuck > 0 ? VL_HORN : 0);
   }
   if (c.health > .4f && !c.wrecked && c.fireT <= 0 && c.boil <= 0) return;
-  bool nearby = len(c.p - hero.p) < 170;
+  bool nearby = len(c.p - hero.p) < (c.s().cls == VC_AIRCRAFT ? 420.f : 170.f);
   const VehSpec &s = c.s();
   bool rear = c.kind == VK_BUS;
   vec3 e = {s.half.x * (rear ? -.85f : .68f), s.cy + s.half.y * (rear ? .2f : s.cls == VC_CAR ? .2f : 0), 0};
@@ -4276,11 +4276,15 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                                               : 0;
     if (sp.cls == VC_AIRCRAFT) {
       R.thin = 0;
+      const bool burnt = o.burn > .85f && A.husk[k].body.n;
       const auto &g = A.lod[k][0];
       mat4 model = mTrans(o.p) * mQuat(o.q);
-      R.inst(&g.body, model);
-      if (k != VK_VIPER || o.ex[0] < .5f) R.inst(&g.part[VP_BUMP_R], model);
-      if (k != VK_VIPER) R.inst(&g.part[VP_BUMP_F], model * mTrans({sp.half.x + .04f, sp.cy, 0}) * mQuat(qaxis({1, 0, 0}, o.spinF)));
+      R.inst(burnt ? &A.husk[k].body : &g.body, model);
+      if (k != VK_VIPER || o.ex[0] < .5f)
+        R.inst(burnt && A.husk[k].part[VP_BUMP_R].n ? &A.husk[k].part[VP_BUMP_R] : &g.part[VP_BUMP_R], model);
+      if (k != VK_VIPER)
+        R.inst(burnt && A.husk[k].part[VP_BUMP_F].n ? &A.husk[k].part[VP_BUMP_F] : &g.part[VP_BUMP_F],
+               model * mTrans({sp.half.x + .04f, sp.cy, 0}) * mQuat(qaxis({1, 0, 0}, o.spinF)));
       continue;
     }
     if (sp.cls == VC_BOAT) {

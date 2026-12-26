@@ -3435,6 +3435,10 @@
     m.bbox({c.x + 3.7f, y + 22.4f, c.z + 8.7f}, {c.x + 11.3f, y + 23.2f, c.z + 16.3f});
     m.st = S(0x4f8a72, M_ROOF, .8f);
     lathe(m, {c.x + 7.5f, y + 23.2f, c.z + 12.5f}, {0, 1, 0}, {{4.6f, 0}, {.08f, 17}}, 8);
+    if (fine) {
+      solidBox({c.x + 5.2f, y + 23, c.z + 10.2f}, {c.x + 9.8f, y + 33, c.z + 14.8f}, SF_METAL);
+      solidBox({c.x + 6.4f, y + 33, c.z + 11.4f}, {c.x + 8.6f, y + 40.5f, c.z + 13.6f}, SF_METAL);
+    }
     m.st = S(0xd8b04a, M_METAL, .3f, 0, .9f);
     m.box({c.x + 7.5f, y + 41.2f, c.z + 12.5f}, {.07f, 1.2f, .07f});
     m.box({c.x + 7.5f, y + 41.6f, c.z + 12.5f}, {.07f, .07f, .55f});
@@ -3521,7 +3525,10 @@
     }
     m.st = S(0xff3020, M_GLOW, .5f, .8f);
     m.ball({c.x, c.y + h + 13.1f, c.z}, {.3f, .3f, .3f}, 8, 6);
-    if (fine) solid(SOL_CYL, c, {.85f, 0, .85f}, 0, c.y, c.y + h, c.y + h, SF_METAL);
+    if (fine) {
+      solid(SOL_CYL, c, {.85f, 0, .85f}, 0, c.y, c.y + h, c.y + h, SF_METAL);
+      solid(SOL_CYL, c, {R0, 0, R0}, 0, c.y + h - 3.5f, c.y + h + 11.5f, c.y + h + 11.5f, SF_METAL);
+    }
   }
   void clinicBuilding(const Rect &t, vec3 c, bool fine) {
     if (!t.has(c.x, c.z)) return;

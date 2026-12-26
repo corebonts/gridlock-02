@@ -59,6 +59,10 @@ void lm_east_clock_build(const Block &b, bool nr) {
   m.cyl({x,126,z},{x,137,z},10,3,8);
   m.st = S(0xc89b54,M_METAL,.24f,0,.8f);
   m.cyl({x,137,z},{x,145,z},1.6f,.12f,8);
+  if (nr) {
+    solidBox({x-6,126,z-6},{x+6,137,z+6},SF_METAL);
+    solidBox({x-1.2f,137,z-1.2f},{x+1.2f,145,z+1.2f},SF_METAL);
+  }
 
   // Drum, colonnade, and concentric granite steps.
   auto drum = [&](float y, float top, float r, Finish f) {
@@ -90,6 +94,10 @@ void lm_east_clock_build(const Block &b, bool nr) {
   for (int i = 0; i < 6; ++i) {
     float a = i*.22f;
     m.cyl({x,16+9*sinf(a),hall},{x,16+9*sinf(a+.22f),hall},13*cosf(a),13*cosf(a+.22f),32);
+  }
+  if (nr) {
+    solid(SOL_CYL,{x,0,hall},{11,0,11},0,16,21.5f,21.5f,SF_METAL);
+    solid(SOL_CYL,{x,0,hall},{7,0,7},0,21.5f,24.6f,24.6f,SF_METAL);
   }
   drum(24.6f,27,3.3f,stone);
   m.st = copper;

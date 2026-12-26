@@ -16,12 +16,11 @@ static void tag(const Tile &t, Kit &k) {
     }
     // Only above-grade architectural prisms. Exclude road decks, retaining
     // walls, vehicle ramps, piers, platforms, planters and terrain skirts.
-    if ((s.t != SOL_BOX && s.t != SOL_POLY) || s.thin || s.surf == SF_ASPHALT || s.surf == SF_DIRT || s.surf == SF_GRASS || s.surf == SF_WATER) continue;
+    if ((s.t != SOL_BOX && s.t != SOL_POLY && s.t != SOL_CYL) || s.thin || s.surf == SF_ASPHALT || s.surf == SF_DIRT || s.surf == SF_GRASS || s.surf == SF_WATER) continue;
     float grade = terrainY(s.cx, s.cz);
     if (s.y0 < grade - 2 || s.yb < WATER_Y + 2.35f || s.yb - std::max(s.y0, grade) < (t.kind == TK_AIRFIELD ? .6f : 2.3f) || s.yb < grade + 2.35f ||
         s.hx * s.hz < 2 || std::min(s.hx, s.hz) < .18f)
       continue;
-    if (t.kind == TK_BLOCK && gMap.block[t.a].special == BK_CITY) continue;
     s.structure = 10000 + i;
     s.bldFlags |= 1;
     if (!s.wallCol) s.wallCol = s.surf == SF_BRICK ? 0x904839 : s.surf == SF_METAL ? 0x606a6c : 0xb6ab99;
@@ -184,6 +183,11 @@ static Poly outline(const Solid &s) {
   Poly p;
   if (s.t == SOL_POLY) {
     for (int i = 0; i < s.np; i++) p.push_back(s.pt[i] + vec2{s.cx, s.cz});
+  } else if (s.t == SOL_CYL) {
+    for (int i = 0; i < 6; i++) {
+      float a = TAU * i / 6;
+      p.push_back({s.cx + cosf(a) * s.hx, s.cz + sinf(a) * s.hx});
+    }
   } else {
     vec2 c{s.cx, s.cz}, x{s.cs * s.hx, s.sn * s.hx}, z{-s.sn * s.hz, s.cs * s.hz};
     p = {c - x - z, c + x - z, c + x + z, c - x + z};

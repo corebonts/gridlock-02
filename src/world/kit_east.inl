@@ -1622,6 +1622,11 @@
           m.st = marble();
         m.box({cx, 100.6f, c}, {.14f, 1.5f, .14f});
         m.box({cx, 101.2f, c}, {.14f, .14f, .7f});
+        if (nr) {
+          k.solidBox({cx - 4.0f, 50, c - 4.0f}, {cx + 4.0f, 62, c + 4.0f}, SF_CONCRETE);
+          k.solidBox({cx - 2.6f, 62, c - 2.6f}, {cx + 2.6f, 80, c + 2.6f}, SF_CONCRETE);
+          k.solidBox({cx - 1.2f, 80, c - 1.2f}, {cx + 1.2f, 100, c + 1.2f}, SF_CONCRETE);
+        }
       }
       // nave, aisles, buttresses
       const float xa = 826.5f, xb = 928;
@@ -2395,6 +2400,12 @@
         m.st = gold();
         m.ball({cx, 181.2f, 114}, {3.7f, 4.4f, 3.7f}, nr ? 16 : 8, nr ? 9 : 5);
         m.cyl({cx, 185, 114}, {cx, 194, 114}, .5f, .04f, 8);
+        if (nr) {
+          k.solidBox({cx - 19, 150, 99}, {cx + 19, 162, 129}, SF_METAL);
+          k.solidBox({cx - 12, 162, 105}, {cx + 12, 172, 123}, SF_METAL);
+          k.solidBox({cx - 4.2f, 172, 109.8f}, {cx + 4.2f, 185.6f, 118.2f}, SF_METAL);
+          k.solid(SOL_CYL, {cx, 0, 114}, {.5f, 0, .5f}, 0, 185.6f, 194, 194, SF_METAL);
+        }
         for (float e : {-1.f, 1.f}) {
           MB w = e > 0 ? fr({cx - 6, z1}, {cx + 6, z1}, 11) : fr({cx + 6, z0}, {cx - 6, z0}, 11);
           w.st = st;
@@ -2528,6 +2539,13 @@
       m.st = sl;
       m.cyl({cx, 279, cz}, {cx, 290, cz}, 2.1f, 1.0f, 8, false);
       m.cyl({cx, 290, cz}, {cx, 319, cz}, 1.0f, .05f, 8, false);
+      if (nr) {
+        k.solidBox({cx - 14.5f, 205, cz - 14.5f}, {cx + 14.5f, 235, cz + 14.5f}, SF_METAL);
+        k.solidBox({cx - 10.5f, 235, cz - 10.5f}, {cx + 10.5f, 258, cz + 10.5f}, SF_METAL);
+        k.solidBox({cx - 6.5f, 258, cz - 6.5f}, {cx + 6.5f, 275, cz + 6.5f}, SF_METAL);
+        k.solidBox({cx - 3.5f, 275, cz - 3.5f}, {cx + 3.5f, 285, cz + 3.5f}, SF_METAL);
+        k.solid(SOL_CYL, {cx, 0, cz}, {1.0f, 0, 1.0f}, 0, 285, 319, 319, SF_METAL);
+      }
       plain(1395, 1439, 315.5f, 365.5f, 132, 0x9a8a74, 1, 0xc8bca2, 101, 5);
       plain(1441, 1483, 315.5f, 365.5f, 98, 0x7a4636, 7, 0xc8bca2, 103, 7);
     }

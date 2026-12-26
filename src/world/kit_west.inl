@@ -1430,7 +1430,8 @@
       wMass(p, 0, 44, st, seed, nr, WM_CORNICE | WM_PIERS, 0xb0a894, f.n);
       float hw[] = {21, 17.5f, 14, 10.5f, 7.5f, 5}, y[] = {44, 60, 72, 82, 91, 99, 106};
       for (int i = 0; i < 6; i++)
-        wMass(wRect(c.x - hw[i], c.x + hw[i], c.y - hw[i], c.y + hw[i]), y[i], y[i + 1], st, seed + i, nr, WM_NOSOLID | (i < 5 ? WM_CORNICE : 0));
+        wMass(wRect(c.x - hw[i], c.x + hw[i], c.y - hw[i], c.y + hw[i]), y[i], y[i + 1], st, seed + i, nr, i < 5 ? WM_CORNICE : 0);
+      if (nr) solidBox({c.x - 3, CURB + 106, c.y - 3}, {c.x + 3, CURB + 116, c.y + 3}, SF_METAL);
       MB m = mb();
       for (vec2 d : {vec2{1, 0}, vec2{-1, 0}, vec2{0, 1}, vec2{0, -1}}) {
         vec3 n{d.x, 0, d.y}, r = cross(vec3{0, 1, 0}, n), o = vec3{c.x, CURB + 91.6f, c.y} + n * 7.8f;
@@ -1940,7 +1941,13 @@
       m.X = mTrans({x, CURB, z});
       wCrown(m, false);
     }
-    if (nr) solidBox({x - 25, 200, z - 14.5f}, {x + 25, CURB + 317, z + 14.5f}, SF_CONCRETE);
+    if (nr) {
+      solidBox({x - 25, 200, z - 14.5f}, {x + 25, CURB + 317, z + 14.5f}, SF_CONCRETE);
+      solidBox({x - 9, CURB + 317, z - 9}, {x + 9, CURB + 329, z + 9}, SF_CONCRETE);
+      solidBox({x - 5.3f, CURB + 329, z - 5.3f}, {x + 5.3f, CURB + 366, z + 5.3f}, SF_METAL);
+      solidBox({x - 4.2f, CURB + 366, z - 4.2f}, {x + 4.2f, CURB + 381, z + 4.2f}, SF_METAL);
+      solid(SOL_CYL, {x, 0, z}, {1.2f, 0, 1.2f}, 0, CURB + 381, CURB + 443, CURB + 443, SF_METAL);
+    }
     // the base: tall granite entrance on Fifth, shops in chrome and black glass along the rest
     Poly base = wRect(x - 61, x + 61, z - 25, z + 25);
     for (auto &w : wWalls(base)) {
@@ -2562,8 +2569,8 @@
       m.quad({x0, CURB + L2 - .4f, 444.5f}, {x1, CURB + L2 - .4f, 444.5f}, {x1, CURB + L2 - .4f, zN1}, {x0, CURB + L2 - .4f, zN1});
       padPoly(up, CURB + RN + .01f, deck, Finish(), 0);
       if (nr) {
-        solidPoly(lo, 0, CURB + RN, SF_ASPHALT);
-        solidBox({x0, CURB + L2 - .4f, 444}, {x1, CURB + RN, zN1}, SF_ASPHALT);
+        solidPoly(lo, 0, CURB + RN, SF_CONCRETE);
+        solidBox({x0, CURB + L2 - .4f, 444}, {x1, CURB + RN, zN1}, SF_CONCRETE);
       }
       for (auto &w : wWalls(lo)) {
         MB q = wAt(w);

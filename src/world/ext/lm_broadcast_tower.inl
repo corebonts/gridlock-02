@@ -81,6 +81,9 @@ void lm_broadcast_tower_build(const Block &b, bool nr) {
     }
   }
   ring(320,352,7,4,steel);
+  collision(320,352,8);
+  collision(352,412,3);
+  collision(412,472,1.5f);
   for (float y : {324.f,335.f,346.f}) {
     ring(y,y+2,11,11,white);
     ring(y+2,y+3,11,11,red);

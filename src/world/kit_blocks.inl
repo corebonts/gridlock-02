@@ -2820,7 +2820,10 @@
     Finish yel = yelRail();
     m.st = yel;
     const float s = .85f;
-    if (!farView) solidBox({c.x - s, 0, c.y - s}, {c.x + s, H, c.y + s}, SF_METAL);
+    if (!farView) {
+      solidBox({c.x - s, 0, c.y - s}, {c.x + s, H + 6.5f, c.y + s}, SF_METAL);
+      solid(SOL_BOX, {c.x + cosf(yaw) * 12.5f, 0, c.y + sinf(yaw) * 12.5f}, {25.5f, 0, .7f}, yaw, H + .5f, H + 2.3f, H + 2.3f, SF_METAL);
+    }
     for (float x : {-s, s})
       for (float z : {-s, s}) m.bbox({x - .09f, 0, z - .09f}, {x + .09f, H, z + .09f}, 12);
     float st = farView ? 12.f : 2.4f;
@@ -4078,8 +4081,8 @@
       m.bbox({x, 0, zb}, {x + bw, h, zb + 22}, 48 | 4 | 8);
       m.st = S(0x5e5850, M_ROOF, .95f);
       m.quad({x, h, zb + 22}, {x + bw, h, zb + 22}, {x + bw, h, zb}, {x, h, zb});
+      if (!farView) solidBox({x, 0, zb}, {x + bw, h, zb + 22}, SF_CONCRETE);
     }
-    if (!farView) solidBox({x0, 0, north ? z0 : z1 - 22}, {x1, 60, north ? z0 + 22 : z1}, SF_CONCRETE);
   }
   void edgeNear(bool north, int i, float x0, float x1, float z0, float z1) { edge(north, i, x0, x1, z0, z1); }
   void edgeFar(bool north, int i, float x0, float x1, float z0, float z1) {

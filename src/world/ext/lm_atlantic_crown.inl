@@ -72,6 +72,10 @@ void lm_atlantic_crown_build(const Block &b, bool nr) {
   m.cyl({x,359,z},{x,384,z},1.8f,.2f,10);
   m.st = gold;
   m.cyl({x,384,z},{x,385,z},.31f,.31f,8);
+  if (nr) {
+    solidBox({x-3.8f,348,z-3.8f},{x+3.8f,359,z+3.8f},SF_METAL);
+    solidBox({x-1.2f,359,z-1.2f},{x+1.2f,385,z+1.2f},SF_METAL);
+  }
 
   extPlaza(pad.x0,pad.x1,front,pad.z1,CURB+.02f,0x928e85,nr);
   for (int s : {-1,1}) {

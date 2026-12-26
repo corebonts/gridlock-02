@@ -126,10 +126,12 @@ struct DestructionMgr {
   std::vector<ChargeDet> pendingDets;
   std::vector<PinnedTile> pinnedTiles;
 
-  // Rolling Fall 2002 NYC property-damage mayhem tally (ephemeral per spree, zero save.txt changes)
+  // Rolling Fall 2002 NYC property-damage mayhem tally (ephemeral per spree) + pending deltas drained into Tally
   long mayhemCash = 0;
   int mayhemBuildings = 0;
   float mayhemT = 0.f;
+  long pendingDamage = 0;
+  int pendingBuildings = 0;
   std::string bannerTitle, bannerSub;
   float bannerT = 0.f;
 
@@ -317,6 +319,8 @@ struct DestructionMgr {
     mayhemCash = 0;
     mayhemBuildings = 0;
     mayhemT = 0.f;
+    pendingDamage = 0;
+    pendingBuildings = 0;
     bannerT = 0.f;
     pinnedTiles.clear();
     for (auto &t : W.tile) {
@@ -577,8 +581,10 @@ struct DestructionMgr {
     }
     mayhemCash += dollars;
     mayhemT = 18.f;
+    pendingDamage += dollars;
     if (building) {
       mayhemBuildings++;
+      pendingBuildings++;
       bannerTitle = mayhemBuildings >= 3 ? "MIDTOWN MAYHEM!" : mayhemBuildings == 2 ? "SKYLINE ALTERED!" : "DEMOLITION!";
       bannerSub = "Building brought down";
       bannerT = 3.2f;

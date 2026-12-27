@@ -83,6 +83,24 @@ void vig_meadow_scrap_build(bool nr) {
     wrecks({x + 38, y, z - 20 + i * 4.f}, 2 + i % 4, i);
     for (float dx : {-40.f, 10.f}) wrecks({x + dx + i * 6, y, z + 20}, 3 + i % 3, i + (dx > 0));
   }
+  // Incoming wrecks, staged by the tow entrance north of the press.
+  for (int i = 0; i < 9; ++i) {
+    wrecks({-2416.f + i * 7, y, 663}, 2 + i % 3, i);
+    wrecks({-2416.f + i * 7, y, 676}, 2 + (i * 3) % 4, i + 1);
+  }
+  // Parts counter and garage bays on Foundry Boulevard.
+  extFacadeBox(-2229, -2190, 717, 739, y, y + 8.6f, 0x916145, M_FACADE, 2, 0xb7af97, 87, nr, 1.1f);
+  sign({-2226, y + 3.4f, 739.14f}, {32, 0, 0}, {0, 4.7f, 0}, vig_meadow_scrap_tSign, .2f);
+  extCanopy(-2209, 741, y + 3, 18, 2, 0x82402b, nr);
+  shed(-2254, -2230, 713, 735, y, 6, 0x836953, 0x53463c, nr);
+  if (nr) {
+    docks({-2254, y, 735.2f}, {1, 0, 0}, {0, 0, 1}, 24, 3, 4, 4);
+    for (int i = 0; i <= 10; ++i) line(-2226 + i * 3.4f, 745, -2226 + i * 3.4f, 751, .12f, 0xd4cac0, y + .012f);
+    prop(PR_TIREWALL, {-2227, y, 741});
+    prop(PR_PHONE, {-2193, y, 741});
+    extWarmLight({-2212, y + 2.8f, 741}, 14);
+    fence({-2420, y, 655}, {-2346, y, 655}, 2.4f);
+  }
   if (nr) {
     fence({x - 47, y, z + 24}, {x - 5, y, z + 24}, 2.4f);
     fence({x + 7, y, z + 24}, {x + 46, y, z + 24}, 2.4f);

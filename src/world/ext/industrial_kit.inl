@@ -165,16 +165,48 @@ void indDriveThruWarehouse(vec3 o, float w, float d, float h, bool driveAlongX, 
   const float roofY = std::max(h, clearH + 1.8f);
   const Finish wall = S(wallCol, M_CORRUGATE, .68f);
   const Finish base = S(0x7e7a72, M_STONE, .88f, 0, .7f);
-  const Finish roof = S(0x464b4e, M_METAL, .58f, 0, .35f);
+  const int type = (int(fabsf(o.z)) / 20) % 3;
+  const Finish roof = S(type == 0 ? 0x585652 : type == 1 ? 0x686762 : 0x41494b, M_ROOF, .94f);
   const Finish steel = S(0x2c343a, M_METAL, .50f, 0, .45f);
 
-  // Interior concrete floor pad
-  m.st = S(0x6e6c68, M_STONE, .92f, 0, .6f);
-  m.quad({o.x - hw, y + .02f, o.z + hd}, {o.x + hw, y + .02f, o.z + hd}, {o.x + hw, y + .02f, o.z - hd}, {o.x - hw, y + .02f, o.z - hd});
+  // Outer bays and roof plant distinguish the freight sheds from the air.
+  // Leave the through aisle clear from end to end.
+  const float span = driveAlongX ? w : d, depth = driveAlongX ? hd : hw;
+  const vec3 along = driveAlongX ? vec3{1, 0, 0} : vec3{0, 0, -1};
+  const vec3 across = driveAlongX ? vec3{0, 0, 1} : vec3{1, 0, 0};
+  const int bays = std::max(2, int(span / 8));
+  for (float s : {-1.f, 1.f}) {
+    vec3 n = across * s, r = along * s;
+    vec3 corner = o + n * depth - r * (span * .5f);
+    if (fine) {
+      if (s > 0) docks(corner + n * .1f, r, n, span, bays, 4, 4.1f, 2);
+      else panes(corner, r, n, span, bays, 1, 5, 1.8f, 2.45f, 3, 11);
+      m.st = steel;
+      for (int i = 0; i <= bays; ++i)
+        m.box(corner + r * (span * i / bays) + vec3{0, clearH * .5f, 0}, {.17f, clearH * .5f, .17f}, 12);
+    }
+    vec3 sill = corner + n * .45f + vec3{0, clearH + .35f, 0};
+    panes(sill, r, n, span, bays, 1, span / bays - .85f, roofY - clearH - .8f, 0, 3, 36);
+    int count = type == 2 ? 2 : bays / 2;
+    for (int i = 0; i < count; ++i) {
+      vec3 a = o + along * (span * ((i + .5f) / count - .5f)) + n * (depth * .55f) + vec3{0, roofY + .45f, 0};
+      if (type == 1 && s < 0) continue;
+      vec3 h = driveAlongX ? vec3{3.4f, 0, 1.6f} : vec3{1.6f, 0, 3.4f};
+      float rise = type == 0 ? .55f : 1.48f;
+      extBox(a - h, a + h + vec3{0, rise, 0}, S(0x858d87, M_CORRUGATE, .74f), SF_METAL, fine);
+      m.st = type == 0 ? S(0x74909a, M_PANE, .21f) : steel;
+      m.box(a + vec3{0, rise + .07f, 0}, h * .93f + vec3{0, .07f, 0}, 4);
+      if (fine && type != 0)
+        for (float dx : {-1.65f, 1.65f}) {
+          vec3 fan = a + along * dx + vec3{0, rise + .14f, 0};
+          m.st = S(0x272d2e, M_METAL, .5f);
+          m.cyl(fan, fan + vec3{0, .17f, 0}, 1.1f, 1.1f, 12);
+        }
+    }
+  }
 
   // Two flanking solid warehouse wings + full-span bridging roof slab
   if (driveAlongX) {
-    const float wingD = std::max(3.5f, hd - laneHW);
     for (float s : {-1.f, 1.f}) {
       float z0 = s < 0 ? o.z - hd : o.z + laneHW;
       float z1 = s < 0 ? o.z - laneHW : o.z + hd;
@@ -182,7 +214,7 @@ void indDriveThruWarehouse(vec3 o, float w, float d, float h, bool driveAlongX, 
       m.st = base;
       m.bbox({o.x - hw, y, z0}, {o.x + hw, y + 1.15f, z1}, 4);
       m.st = wall;
-      m.bbox({o.x - hw, y + 1.15f, z0}, {o.x + hw, y + roofY, z1}, 4);
+      m.bbox({o.x - hw, y + 1.15f, z0}, {o.x + hw, y + clearH, z1}, 12);
       if (fine) {
         // Wing solid ends flush at y + clearH so Fracture::tag joins both wings and bridging roof into one unified load-bearing structure!
         solidBox({o.x - hw, y, z0}, {o.x + hw, y + clearH, z1}, SF_METAL);
@@ -192,7 +224,6 @@ void indDriveThruWarehouse(vec3 o, float w, float d, float h, bool driveAlongX, 
         extGrindLedge({o.x - hw + 1.f, y, lz0}, {o.x + hw - 1.f, y + .78f, lz1}, 0x868076, 0xd8a224, "Cargo Dock", true);
         docks({o.x - hw + 3.f, y + .78f, s < 0 ? z1 + .04f : z0 - .04f}, {1, 0, 0}, {0, 0, -s}, w - 6.f, std::max(2, (int)(w / 11.f)), 3.8f, 3.6f, 2);
       }
-      (void)wingD;
     }
     // Bridging roof & front/back steel fascia over drive-through portal
     m.st = roof;
@@ -222,7 +253,7 @@ void indDriveThruWarehouse(vec3 o, float w, float d, float h, bool driveAlongX, 
       m.st = base;
       m.bbox({x0, y, o.z - hd}, {x1, y + 1.15f, o.z + hd}, 4);
       m.st = wall;
-      m.bbox({x0, y + 1.15f, o.z - hd}, {x1, y + roofY, o.z + hd}, 4);
+      m.bbox({x0, y + 1.15f, o.z - hd}, {x1, y + clearH, o.z + hd}, 12);
       if (fine) {
         // Wing solid ends flush at y + clearH so Fracture::tag joins both wings and bridging roof into one unified load-bearing structure!
         solidBox({x0, y, o.z - hd}, {x1, y + clearH, o.z + hd}, SF_METAL);
@@ -252,7 +283,6 @@ void indDriveThruWarehouse(vec3 o, float w, float d, float h, bool driveAlongX, 
       sign({o.x + 5.5f, y + clearH + .2f, o.z - hd - .44f}, {-11.f, 0, 0}, {0, 1.8f, 0}, *signUv, .28f);
     }
   }
-  (void)steel;
 }
 
 // 3. Contained concrete berm tank farm (vertical or horizontal industrial storage tanks).
@@ -354,8 +384,8 @@ void indPipeBridge(vec3 a, vec3 b, float clearY, int pipes, bool fine) {
       }
     }
     m.st = iron;
-    strut(m, end - s * hw + vec3{0, yt, 0}, end + s * hw + vec3{0, yt, 0}, .35f, .4f, true);
-    strut(m, end - s * hw + vec3{0, yt + 1.5f, 0}, end + s * hw + vec3{0, yt + 1.5f, 0}, .28f, .3f, true);
+    strut(m, end - s * hw + vec3{0, clearY, 0}, end + s * hw + vec3{0, clearY, 0}, .35f, .4f, true);
+    strut(m, end - s * hw + vec3{0, clearY + 1.5f, 0}, end + s * hw + vec3{0, clearY + 1.5f, 0}, .28f, .3f, true);
   }
   // Longitudinal steel truss chords
   m.st = iron;
@@ -753,4 +783,134 @@ void indCoastalTanker(vec3 p, float yaw, float L, float B, bool fine, bool selfP
       solid(SOL_BOX, {cp.x, 0, cp.z}, {L * .08f, 0, B * .4f}, yaw, deckY, deckY + 8.8f, deckY + 8.8f, SF_METAL);
     }
   }
+}
+
+// Surface changes follow the work areas. Cut pads out of the asphalt so
+// aprons, ballast and dirt never compete with it at flight distances.
+void indPaving(const Rect &t, Rect bed, float y, Finish asphalt, bool fine) {
+  Rect clip{std::max(t.x0, bed.x0), std::min(t.x1, bed.x1), std::max(t.z0, bed.z0), std::min(t.z1, bed.z1)};
+  if (clip.x1 <= clip.x0 || clip.z1 <= clip.z0) return;
+  std::vector<Rect> rest{clip};
+  const Finish concrete = S(0x87847a, M_STONE, .93f, 0, .6f);
+  const Finish ballast = S(0x756957, M_ROOF, .98f);
+  const Finish worn = S(0x62615e, M_ASPHALT, .97f);
+  auto pad = [&](Rect r, Finish f) {
+    if (!clip.meets(r.x0, r.x1, r.z0, r.z1)) return;
+    cutGround(rest, r);
+    floor_(clip, r, y, f);
+  };
+  auto verge = [&](Rect r) {
+    if (!clip.meets(r.x0, r.x1, r.z0, r.z1)) return;
+    pad(r, S(0x757447, M_GRASS, .95f));
+    woods(clip, r.x0 + 1, r.x1 - 1, r.z0 + 1, r.z1 - 1, y, 7, fine);
+  };
+  if (bed.x1 < AIRPORT_RD) {
+    verge({-2447, -2436, 66, 131});
+    verge({-2447, -2436, 237, 356});
+    verge({-2294, -2165, 414, 430});
+    verge({-2446, -2429, 625, 775});
+    verge({-2316, -2173, 770, 786});
+    verge({-2172, -2160, 479, 540});
+    verge({-2172, -2160, 589, 686});
+    pad({-2435, -2256, 64, 130}, worn);
+    pad({-2435, -2260, 139, 151}, ballast);
+    pad({-2424, -2274, 154, 209}, concrete);
+    pad({-2435, -2260, 216, 228}, ballast);
+    pad({-2434, -2295, 245, 354}, worn);
+    pad({-2251, -2167, 174, 261}, concrete);
+    pad({-2275, -2168, 288, 377}, worn);
+    pad({-2436, -2284, 434, 582}, ballast);
+    pad({-2423, -2297, 590, 649}, worn);
+    pad({-2268, -2190, 482, 615}, concrete);
+    pad({-2428, -2329, 718, 774}, ballast);
+    pad({-2327, -2263, 666, 724}, worn);
+    pad({-2260, -2180, 706, 766}, ballast);
+  } else {
+    verge({-2124, -1983, -1075, -1052});
+    verge({-2127, -2116, -726, -652});
+    verge({-2125, -2103, -565, -498});
+    verge({-2124, -2113, -118, -96});
+    verge({-2110, -1985, 425, 446});
+    verge({-2125, -2107, 492, 531});
+    verge({-2125, -2105, 608, 642});
+    pad({-2114, -1988, -1048, -924}, concrete);
+    pad({-2092, -2008, -900, -820}, worn);
+    pad({-2115, -1980, -726, -657}, ballast);
+    pad({-2119, -1986, -621, -578}, worn);
+    pad({-2099, -1991, -539, -478}, concrete);
+    pad({-2090, -1997, -392, -210}, worn);
+    pad({-2100, -1988, -203, -162}, concrete);
+    pad({-2092, -2000, -89, 84}, worn);
+    pad({-1996, -1988, -118, 170}, ballast);
+    pad({-2074, -1999, 90, 169}, concrete);
+    pad({-2098, -1982, 222, 279}, worn);
+    pad({-2098, -1982, 322, 380}, worn);
+    pad({-2092, -1987, 466, 542}, concrete);
+    pad({-2096, -1981, 573, 637}, worn);
+    pad({-2098, -1980, 648, 777}, ballast);
+    // Scrubby strip against the residential edge, broken at access lanes.
+    for (auto span : {std::pair<int, int>{-1068,-932}, {-910,-790}, {-733,-636}, {-573,-485}, {-434,-388}, {-353,-253},
+                      {-208,-162}, {-117,172}, {220,280}, {325,377}, {425,540}, {582,774}}) {
+      pad({-1979, -1970, float(span.first), float(span.second)}, S(0x71713e, M_GRASS, .95f));
+      for (int z = span.first + 8; z < span.second - 5; z += 17) {
+        float x = -1975.f + z % 3;
+        if (!clip.has(x, z)) continue;
+        Rng r(1800 + z);
+        float h = r.r(5.f, 9.f);
+        grove(x, y, z, h, fall(r), 1800 + z, fine);
+      }
+    }
+  }
+  for (Rect r : rest) floor_(t, r, y, asphalt);
+}
+
+// Dropped 45-foot van trailers. The rear doors sit against the loading
+// platform, with the landing gear and kingpin facing the tractor aisle.
+void indTrailers(vec3 start, int bays, float pitch, float facing, int seed, bool fine) {
+  static const unsigned liveries[] = {0xd4d0bf, 0x918b7a, 0xc3c6c1, 0xdcd9ca, 0x69787b};
+  for (int i = 0; i <= bays; ++i) {
+    vec3 a = start + vec3{pitch * i, 0, 0};
+    if (fine) line(a.x, a.z, a.x, a.z + facing * 17, .14f, 0xc8b780, a.y + .012f);
+    if (i == bays || (i * 3 + seed) % 7 < 2) continue;
+    vec3 p = a + vec3{pitch * .5f, 0, facing * 7.3f};
+    MB m = mb();
+    m.X = mAt(p);
+    m.st = S(liveries[(i + seed) % 5], M_CORRUGATE, .74f);
+    m.box({0, 2.64f, 0}, {1.28f, 1.44f, 6.85f});
+    m.st = S(0x2d3031, M_METAL, .55f);
+    m.box({0, 1.09f, 0}, {1.19f, .11f, 6.88f});
+    if (!fine) m.box({0, .5f, -facing * 4.7f}, {1.2f, .5f, 1.15f});
+    if (!fine) continue;
+    solidBox(p - vec3{1.28f, 0, 6.85f}, p + vec3{1.28f, 4.08f, 6.85f}, SF_METAL);
+    for (float s : {-1.f, 1.f}) {
+      m.st = S(0x373a38, M_METAL, .52f);
+      m.box({s * .91f, .5f, facing * 4}, {.09f, .5f, .12f});
+      m.box({s * .55f, 2.6f, -facing * 6.89f}, {.035f, 1.29f, .04f});
+      decal(m, {s * 1.3f, 2.18f, s * 3.2f}, {0, 0, -s * 6.4f}, {0, 1.28f, 0}, tSay[32 + (i + seed) % 6]);
+      for (float dz : {4.f, 5.4f}) {
+        m.st = S(0x19191b, M_RUBBER, .92f);
+        m.cyl({s * .68f, .51f, -facing * dz}, {s * 1.24f, .51f, -facing * dz}, .51f, .51f, 10);
+        m.st = S(0x91908a, M_METAL, .5f);
+        m.cyl({s * 1.24f, .51f, -facing * dz}, {s * 1.26f, .51f, -facing * dz}, .27f, .27f, 8);
+      }
+    }
+  }
+}
+
+// Staggered container blocks with gaps for a lift truck.
+void indStacks(vec3 origin, int bays, int rows, int tiers, int seed, bool fine) {
+  MB m = mb();
+  static const unsigned paint[] = {0x344c65, 0x903d2b, 0x356258, 0xa97737, 0x889192, 0x762922};
+  Rng r(seed);
+  for (int j = 0; j < rows; ++j)
+    for (int i = 0; i < bays; ++i) {
+      vec3 a = origin + vec3{13.f * i, 0, 3.3f * j};
+      int count = 1 + r.i(tiers);
+      if (r.chance(.16f)) continue;
+      for (int k = 0; k < count; ++k) {
+        int id = r.i(6);
+        container(m, a + vec3{0, k * 2.6f, 0}, true, paint[id], fine ? id * 2 + (j > 0) : -1);
+      }
+      if (fine) solidBox(a, a + vec3{12.2f, count * 2.6f, 2.44f}, SF_METAL);
+    }
 }

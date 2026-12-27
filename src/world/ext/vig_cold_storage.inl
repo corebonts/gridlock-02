@@ -43,14 +43,12 @@ void vig_cold_storage_build(bool nr) {
         m.box({cx + dx, y + 16.04f, z - 6.5f + k * .5f}, {1.5f, .045f, .05f});
     }
   }
+  indTrailers({x - 29, y, z + 14}, 10, 7, 1, 3, nr);
   if (!nr) return;
   docks({x - 29, y + .95f, z + 11.04f}, {1, 0, 0}, {0, 0, 1}, 70, 10, 4, 3.8f);
   docks({x - 42, y, z + 6.04f}, {1, 0, 0}, {0, 0, 1}, 7, 1, 3, 3);
   for (int i = 0; i <= 10; ++i) {
     float cx = x - 29 + i * 7;
-    m.st = S(0xd7b559, M_PAINT, .78f);
-    m.quad({cx - .08f, y + .025f, z + 30}, {cx + .08f, y + .025f, z + 30},
-           {cx + .08f, y + .025f, z + 14}, {cx - .08f, y + .025f, z + 14});
     m.st = navy;
     strut(m, {cx, y + 5.5f, z + 15.8f}, {cx, y + 4.1f, z + 11}, .12f, .12f);
     if (i % 2) {

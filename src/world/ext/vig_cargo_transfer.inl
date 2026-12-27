@@ -23,6 +23,13 @@ void vig_cargo_transfer_build(bool nr) {
   }
   indYardCrane({x + 14, y, z}, 30, 14, true, 0x427679, nr);
   for (float dx : {-43.f, 42.f}) indHighMastLight({x + dx, y, z + (dx < 0 ? 29 : -29)}, 17, nr);
+  // Outbound trailers back up to the southern cross-dock. Incoming pallets
+  // wait alongside the north shed, outside the Foundry Banks skate park.
+  indTrailers({-2080, y, -214}, 8, 8.5f, 1, 2, nr);
+  indStacks({-2056, y, -433}, 5, 3, 2, 6, nr);
+  indStacks({-2056, y, -411}, 4, 2, 2, 21, nr);
+  extFacadeBox(-2091, -2061, -191, -169, y, y + 9, 0x9a6547, M_FACADE, 2, 0xaaa18f, 19, nr, 1);
+  sign({-2091.2f, y + 3, -190}, {0, 0, 20}, {0, 4, 0}, tIndAirCargo, .2f);
   if (!nr) return;
   for (float dz : {-25.f, -19.f, 16.f, 22.f}) prop(PR_CRATES, {x - 46, y, z + dz});
   for (float dx : {-43.f, 42.f})

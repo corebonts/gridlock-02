@@ -2228,6 +2228,21 @@
     bool has(float x, float z) const { return x >= x0 && x < x1 && z >= z0 && z < z1; }
     bool meets(float a, float b, float c, float d) const { return a < x1 && b > x0 && c < z1 && d > z0; }
   };
+  // Keep the remaining ground disjoint. A small vertical bias still flickers
+  // from an aircraft, even when two surfaces look fine at street level.
+  static void cutGround(std::vector<Rect> &ground, Rect cut) {
+    for (size_t i = ground.size(); i-- > 0;) {
+      Rect r = ground[i];
+      if (!r.meets(cut.x0, cut.x1, cut.z0, cut.z1)) continue;
+      ground[i] = ground.back();
+      ground.pop_back();
+      if (r.x0 < cut.x0) ground.push_back({r.x0, cut.x0, r.z0, r.z1});
+      if (r.x1 > cut.x1) ground.push_back({cut.x1, r.x1, r.z0, r.z1});
+      const float a = std::max(r.x0, cut.x0), b = std::min(r.x1, cut.x1);
+      if (r.z0 < cut.z0) ground.push_back({a, b, r.z0, cut.z0});
+      if (r.z1 > cut.z1) ground.push_back({a, b, cut.z1, r.z1});
+    }
+  }
   // Smooth-shaded patch of the land itself. nx, nz: cells. skip leaves cells out; tint picks the finish from height and slope.
   void ground_mesh(float x0, float x1, float z0, float z1, int nx, int nz, const std::function<float(float, float)> &h,
                    const std::function<Finish(vec3, vec3)> &tint, const std::function<bool(float, float)> &skip = nullptr) {
@@ -2299,14 +2314,16 @@
     m.quad(a + r, a + r - n, a + r + u - n, a + r + u);
   }
   // The part of a rectangle inside the tile, as a pavement slab with solid and kerb. bed: an inner rectangle with a ground of its own.
-  void slabIn(const Rect &t, float x0, float x1, float z0, float z1, float y, Finish top, bool fine, const Rect *bed = nullptr, Finish soil = Finish()) {
+  void slabIn(const Rect &t, float x0, float x1, float z0, float z1, float y, Finish top, bool fine, const Rect *bed = nullptr, Finish soil = Finish(),
+              bool industrial = false) {
     float a = std::max(x0, t.x0), b = std::min(x1, t.x1), c = std::max(z0, t.z0), d = std::min(z1, t.z1);
     if (b - a < .01f || d - c < .01f) return;
     MB m = mb();
     float lo = y - .1f, hi = y + CURB;
     if (bed) {
       const Rect &q = *bed;
-      floor_(t, q, hi, soil);
+      if (industrial) indPaving(t, q, hi, soil, fine);
+      else floor_(t, q, hi, soil);
       floor_(t, {x0, x1, z0, q.z0}, hi, top);
       floor_(t, {x0, x1, q.z1, z1}, hi, top);
       floor_(t, {x0, q.x0, q.z0, q.z1}, hi, top);
@@ -2321,18 +2338,16 @@
     if (fine) solidBox({a, y - .5f, c}, {b, hi, d}, SF_CONCRETE);
   }
   // Asphalt with paint. A straight road along x or z on level ground, cut to the tile. gaps: junctions along it, where no lines are drawn.
-  void street_(const Rect &t, vec3 a, vec3 b, float hw, const std::vector<float> &gaps, bool fine) {
+  void street_(const Rect &t, vec3 a, vec3 b, float hw, const std::vector<float> &gaps, bool fine,
+               std::vector<Rect> *ground = nullptr) {
     bool ew = fabsf(b.x - a.x) > fabsf(b.z - a.z);
     float lo = ew ? std::min(a.x, b.x) : std::min(a.z, b.z), hi = ew ? std::max(a.x, b.x) : std::max(a.z, b.z), c = ew ? a.z : a.x, y = a.y,
           t0 = std::max(lo, ew ? t.x0 : t.z0), t1 = std::min(hi, ew ? t.x1 : t.z1), s0 = std::max(c - hw, ew ? t.z0 : t.x0),
           s1 = std::min(c + hw, ew ? t.z1 : t.x1);
     if (t1 - t0 < .01f || s1 - s0 < .01f) return;
-    MB m = mb();
-    m.st = S(0x434345, M_ASPHALT, .9f);
-    if (ew)
-      m.quad({t0, y, s1}, {t1, y, s1}, {t1, y, s0}, {t0, y, s0});
-    else
-      m.quad({s0, y, t1}, {s1, y, t1}, {s1, y, t0}, {s0, y, t0});
+    Rect road = ew ? Rect{t0, t1, s0, s1} : Rect{s0, s1, t0, t1};
+    if (ground) cutGround(*ground, road);
+    floor_(t, road, y, S(0x434345, M_ASPHALT, .9f));
     if (!fine || c < (ew ? t.z0 : t.x0) || c >= (ew ? t.z1 : t.x1)) return;
     auto ln = [&](float o, float q0, float q1, float w, unsigned col) {
       if (q1 - q0 < .05f) return;
@@ -4083,16 +4098,24 @@
     if (t.x1 <= NJ_OLD_EDGE) {
       // Western NJ Plateau: Palisade Airfield + Palisade Airpark Industrial District + Northern Reservoir Turnaround.
       noiseWall(t, fine);
-      grass(t.x0, t.x1, t.z0, t.z1, Y - .035f);
+      std::vector<Rect> ground{t};
+      const vec3 field = AIRFIELD[1];
+      cutGround(ground, {field.x - 42, field.x + 42, field.z - 180, field.z + 180});
+      cutGround(ground, {field.x - 96, field.x - 42, field.z - 165, field.z + 165});
+      cutGround(ground, {field.x + 42, AIRPORT_RD - HW, field.z - 6, field.z + 6});
+      cutGround(ground, {AIRPORT_RD - 22, AIRPORT_RD + 22, -1312, -1264});
       const Finish asph = S(0x4a4b4f, M_ASPHALT, .94f), conc = S(0x88847a, M_SIDEWALK, .92f);
-      // Connected Industrial & Airport Road Network (complete perimeter ring around Palisade Airfield!)
-      street_(t, {MAP_X0 - 6, Y, BR_Z}, {NJ_OLD_EDGE, Y, BR_Z}, 8, {AIRPORT_RD, IND_WEST_X}, fine);
-      street_(t, {AIRPORT_RD, Y, -1270.f}, {AIRPORT_RD, Y, IND_ST_S + HW}, HW, {BR_Z, AIRFIELD[1].z, IND_ST_M, NJ_ST[8], NJ_ST[9], IND_ST_S}, fine);
-      street_(t, {IND_WEST_X, Y, BR_Z - 8}, {IND_WEST_X, Y, IND_ST_S + HW}, HW, {BR_Z, IND_ST_M, NJ_ST[9], IND_ST_S}, fine);
-      street_(t, {IND_WEST_X + HW, Y, IND_ST_M}, {AIRPORT_RD - HW, Y, IND_ST_M}, HW, {IND_WEST_X, AIRPORT_RD}, fine);
-      street_(t, {AIRPORT_RD + HW, Y, NJ_ST[8]}, {NJ_OLD_EDGE, Y, NJ_ST[8]}, HW, {AIRPORT_RD}, fine);
-      street_(t, {IND_WEST_X + HW, Y, NJ_ST[9]}, {NJ_OLD_EDGE, Y, NJ_ST[9]}, HW, {IND_WEST_X, AIRPORT_RD}, fine);
-      street_(t, {IND_WEST_X + HW, Y, IND_ST_S}, {NJ_OLD_EDGE, Y, IND_ST_S}, HW, {IND_WEST_X, AIRPORT_RD}, fine);
+      // Each junction belongs to one road only.
+      for (auto span : {std::pair<float, float>{MAP_X0 - 6, IND_WEST_X - HW},
+                        {IND_WEST_X + HW, AIRPORT_RD - HW}, {AIRPORT_RD + HW, NJ_OLD_EDGE}})
+        street_(t, {span.first, Y, BR_Z}, {span.second, Y, BR_Z}, 8, {AIRPORT_RD, IND_WEST_X}, fine, &ground);
+      street_(t, {AIRPORT_RD, Y, -1264}, {AIRPORT_RD, Y, IND_ST_S + HW}, HW,
+              {BR_Z, AIRFIELD[1].z, IND_ST_M, NJ_ST[8], NJ_ST[9], IND_ST_S}, fine, &ground);
+      street_(t, {IND_WEST_X, Y, BR_Z - 8}, {IND_WEST_X, Y, IND_ST_S + HW}, HW, {BR_Z, IND_ST_M, NJ_ST[9], IND_ST_S}, fine, &ground);
+      for (float z : {IND_ST_M, NJ_ST[9], IND_ST_S})
+        street_(t, {IND_WEST_X + HW, Y, z}, {AIRPORT_RD - HW, Y, z}, HW, {IND_WEST_X, AIRPORT_RD}, fine, &ground);
+      for (float z : {NJ_ST[8], NJ_ST[9], IND_ST_S})
+        street_(t, {AIRPORT_RD + HW, Y, z}, {NJ_OLD_EDGE, Y, z}, HW, {AIRPORT_RD}, fine, &ground);
       // Wooded buffers along the outer perimeter & northern hills (strictly clear of industrial lots & roads)
       woods(t, MAP_X0 + 12, AIRPORT_RD - 30, -1390, BR_Z - 48, Y, 25, fine);
       woods(t, AIRPORT_RD + 30, NJ_OLD_EDGE - 10, -1390, -1120, Y, 25, fine);
@@ -4101,8 +4124,10 @@
 
       // Paved industrial lots (clipped cleanly per tile via slabIn)
       auto indLot = [&](float x0, float x1, float z0, float z1) {
+        if (!t.meets(x0, x1, z0, z1)) return;
+        cutGround(ground, {x0, x1, z0, z1});
         Rect bed{x0 + 3.2f, x1 - 3.2f, z0 + 3.2f, z1 - 3.2f};
-        slabIn(t, x0, x1, z0, z1, Y, conc, fine, &bed, asph);
+        slabIn(t, x0, x1, z0, z1, Y, conc, fine, &bed, asph, true);
       };
       // Zone A3: North Turnpike Logistics (east of Airport Rd, north of BR_Z)
       indLot(AIRPORT_RD + HW + 2, NJ_OLD_EDGE - 6, -1085, BR_Z - 14);
@@ -4117,6 +4142,7 @@
       indLot(IND_WEST_X + HW + 2, AIRPORT_RD - HW - 2, NJ_ST[9] + HW + 2, IND_ST_S - HW - 2);
 
       const float y = Y + CURB;
+      for (Rect r : ground) grass(r.x0, r.x1, r.z0, r.z1, Y);
       // Zone A3 buildings
       if (t.has(-2050, -860)) indDriveThruWarehouse({-2050, y, -860}, 62, 34, 9.5f, false, 0x6c7478, fine, &tIndAirCargo);
       if (t.has(-2050, -1000)) indTankFarm({-2050, y, -1000}, 2, 2, 7.5f, 10.f, false, 0xdcdad2, 0xb83624, fine, &tIndRefinery);
@@ -4257,7 +4283,7 @@
       if (t.has(AIRPORT_RD, -1285.f)) {
         MB m = mb();
         m.st = S(0x4a4a4e, M_ASPHALT, .92f);
-        m.quad({AIRPORT_RD - 22, Y + .01f, -1264}, {AIRPORT_RD + 22, Y + .01f, -1264}, {AIRPORT_RD + 22, Y + .01f, -1312}, {AIRPORT_RD - 22, Y + .01f, -1312});
+        m.quad({AIRPORT_RD - 22, Y, -1264}, {AIRPORT_RD + 22, Y, -1264}, {AIRPORT_RD + 22, Y, -1312}, {AIRPORT_RD - 22, Y, -1312});
         // Steel municipal water tank on braced legs
         vec3 wt{AIRPORT_RD, Y, -1332.f};
         m.st = S(0x8a989c, M_METAL, .52f, 0, .5f);
@@ -4292,14 +4318,15 @@
     const float ZN_EXT = NJ_ST_N[1] - HW;  // -1356.5: north edge of playable Palisade North streets
     MB m = mb();
     const Finish pave = S(0xb0a99c, M_SIDEWALK, .92f);
-    // open country north and south of the town, and round the quarry
-    auto land = [&](float a, float b, float c, float d) { grass(std::max(a, t.x0), std::min(b, px1), std::max(c, t.z0), std::min(d, t.z1), Y); };
-    land(-1960, xe, -1500, ZN_EXT);
+    grass(t.x0, px1, t.z0, std::min(t.z1, ZN_EXT), Y);
     if (t.z1 > ZS) {
-      land(-1960, xe, ZS, PIT_Z0);
-      land(-1960, PIT_X0, PIT_Z0, PIT_Z1);
-      land(PIT_X1, xe, PIT_Z0, PIT_Z1);
-      land(-1960, xe, PIT_Z1, 1200);
+      std::vector<Rect> ground{{t.x0, px1, std::max(t.z0, ZS), t.z1}};
+      cutGround(ground, {PIT_X0, PIT_X1, PIT_Z0, PIT_Z1});
+      cutGround(ground, {-1568, -1430, 488, 780});
+      street_(t, {NJ_OLD_EDGE, Y, IND_ST_S}, {NJ_AV[0] - HW, Y, IND_ST_S}, HW, {NJ_AV[2], NJ_AV[0]}, fine, &ground);
+      street_(t, {NJ_AV[0], Y, ZS}, {NJ_AV[0], Y, 820 + HW}, HW, {NJ_ST[9], IND_ST_S, 820}, fine, &ground);
+      street_(t, {NJ_AV[0] + HW, Y, 820}, {xe, Y, 820}, HW, {}, false, &ground);
+      for (Rect r : ground) grass(r.x0, r.x1, r.z0, r.z1, Y);
       quarry(t, fine);
       m.st = S(0x9a7448, M_ROOF, .95f);
       if (t.has(-1790, 425)) {
@@ -4463,9 +4490,6 @@
     street_(t, {-1960, Y, BR_Z}, {NJ_AV[2] - HW, Y, BR_Z}, 8, {NJ_AV[2]}, fine);
     street_(t, {-1960, Y, NJ_ST[8]}, {NJ_AV[2] - HW, Y, NJ_ST[8]}, HW, {NJ_AV[2]}, fine);
     street_(t, {-1960, Y, NJ_ST[9]}, {NJ_AV[2] - HW, Y, NJ_ST[9]}, HW, {NJ_AV[2]}, fine);
-    street_(t, {-1960, Y, IND_ST_S}, {NJ_AV[0] + HW, Y, IND_ST_S}, HW, {NJ_AV[2], NJ_AV[0]}, fine);
-    street_(t, {NJ_AV[0], Y, ZS}, {NJ_AV[0], Y, 820 + HW}, HW, {NJ_ST[9], IND_ST_S, 820}, fine);
-    street_(t, {NJ_AV[0] + HW, Y, 820}, {xe, Y, 820}, HW, {}, false);
     street_(t, {NJ_AV[0] + HW, Y, BR_Z}, {BR_X2 + 1, Y, BR_Z}, BR_HW, {}, false);
     street_(t, {NJ_AV[0] + HW, Y, NJ_ST[8]}, {xe, Y, NJ_ST[8]}, HW, {}, false);
     street_(t, {NJ_AV[0] + HW, Y, NJ_ST[4]}, {xe, Y, NJ_ST[4]}, 5, {}, false);

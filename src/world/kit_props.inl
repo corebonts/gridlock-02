@@ -86,7 +86,7 @@
     std::vector<Prop> keep;
     for (Prop &q : props) {
       const float h = PROPS[q.kind].h;
-      const bool tree = q.kind >= PR_TREE_A && q.kind <= PR_TREE_C, tall = tree || q.kind == PR_LAMP;
+      const bool tree = streetTree(q.kind) != nullptr, tall = tree || q.kind == PR_LAMP;
       bool bad = false;
       float u, v, y = (inUnderRiverTunnel(q.p) || inTunnelOpenCut(q.p.x, q.p.z)) ? -1e9f : terrainY(q.p.x, q.p.z);
       if (!PROPS[q.kind].noSettle) {
@@ -1066,7 +1066,7 @@
     rail({c - r * .36f - f, c - r * .36f + f}, SF_WOOD, "Picnic Table");
     rail({c + r * .36f - f, c + r * .36f + f}, SF_WOOD, "Picnic Table");
   }
-  void tree(float x, float z, float h, unsigned leaf, int seed, bool pit = true, int leaves = 620) {
+  void tree(float x, float z, float h, unsigned leaf, int seed, bool pit = true, int leaves = 620, float spread = 1.f) {
     Rng r(seed);
     float by = ground(x, z, 3).y;
     MB m = mb();
@@ -1098,7 +1098,7 @@
       vec3 q = p - vec3{0, r.r(0, h * .12f), 0}, e = norm(vec3{cosf(a), r.r(.5f, 1.4f), sinf(a)});
       float R0 = rad * .55f;
       for (int i = 0; i < 3; i++) {
-        vec3 n = q + e * (h * r.r(.08f, .12f));
+        vec3 n = q + vec3{e.x * spread, e.y, e.z * spread} * (h * r.r(.08f, .12f));
         m.cyl(q, n, R0, R0 * .65f, 6, false);
         R0 *= .65f;
         q = n;
@@ -1791,6 +1791,7 @@
     vec3 n = norm(cross(r, vec3{0, 1, 0}));
     for (float s : {1.f, -1.f}) {
       m.st = S({1, 1, 1}, M_SIGN, .6f, .02f);
+      size_t base = m.out->v.size();
       patch(
           m, 24, 2,
           [&](float u, float v) {
@@ -1798,6 +1799,9 @@
             return a + r * k + vec3{0, h * v, 0} + n * (.07f * sinf(k * 17) * (1 - v * .6f) + s * .006f);
           },
           uv);
+      for (int j = 0; j < 3; j++)
+        for (int i = 1; i < 24; i++)
+          m.out->v[base + 25*j + i].c[3] = MB::b8(1 - .55f * sinf(PI*i/24) * (1 - j*.5f));
     }
   }
   void sneakers(vec3 p, unsigned c, int seed) {
@@ -1833,6 +1837,51 @@
     m.cyl({-.055f, 1.32f, 0}, {.055f, 1.32f, 0}, .086f, .086f, 14);
     for (float s : {-1.f, 1.f}) decal(m, {.058f * s, 1.29f, .05f * s}, {0, 0, -.10f * s}, {0, .09f, 0}, tMeter);
     solid(SOL_CYL, {x, 0, z}, {.045f, 0, .045f}, 0, 0, CURB + 1.4f, CURB + 1.4f, SF_METAL, true);
+  }
+  // Use the same curb slot, breakaway mass and low collision box as a pile of bags.
+  void curbDelivery(int kind) {
+    MB m = mb();
+    solid(SOL_BOX, {}, {.55f * 1.35f + .12f, 0, .55f * .55f + .18f}, 0, 0, .42f, .42f, SF_CONCRETE, true);
+    if (kind == PR_GARMENT_RACK) {
+      Finish steel = S(0x999993, M_METAL, .34f, 0, .75f);
+      m.st = steel;
+      m.box({0, 1.54f, 0}, {.74f, .018f, .018f});
+      m.box({0, .15f, 0}, {.67f, .014f, .014f});
+      for (float x : {-.67f, .67f}) {
+        m.st = steel;
+        m.box({x, .83f, 0}, {.018f, .71f, .018f});
+        m.box({x, .11f, 0}, {.03f, .025f, .32f});
+        m.st = S(0x232429, M_RUBBER);
+        for (float z : {-.26f, .26f}) m.cyl({x-.025f,.055f,z}, {x+.025f,.055f,z}, .055f, .055f, 6);
+      }
+      static constexpr unsigned coats[] = {0x343338, 0x262a3b, 0x925745, 0xb19c7a, 0x5d5654};
+      for (int i = 0; i < 13; i++) {
+        float x = -.56f + i * .092f, y = .4f + .065f * (i % 3);
+        m.st = steel;
+        m.box({x, 1.48f, 0}, {.008f,.07f,.008f});
+        m.st = S(coats[i / 3], M_CLOTH, .92f);
+        m.bbox({x-.043f, y, -.21f}, {x+.043f, 1.41f, .21f});
+        for (float s : {-1.f,1.f}) m.box({x, 1.03f, s*.227f}, {.035f,.31f,.04f});
+      }
+    } else {
+      bool papers = kind == PR_NEWS_BUNDLES;
+      for (int i = 0; i < 3; i++) {
+        float h = papers ? .14f : .30f;
+        for (int j = 0; j < (i == 1 ? 2 : 1); j++) {
+          m.X = mAt({(i-1)*.52f, h*(j+.5f), i == 1 ? .07f : -.06f}, .09f*(i-j));
+          m.st = S(papers ? 0xbfb9ab : 0x9b7855, M_PLAIN, .95f);
+          m.box({}, {.24f,h*.5f,.19f});
+          if (papers) {
+            decal(m, {-.23f,h*.5f+.002f,.18f}, {.46f,0,0}, {0,0,-.36f}, tMags);
+          } else {
+            m.st = S(0xe4ddbb);
+            m.box({.11f,0,.191f}, {.075f,.045f,.002f});
+          }
+          m.st = S(papers ? 0x494941 : 0xc3a372);
+          for (float x : {-.14f,.14f}) m.box({x,0,0}, {.009f,h*.5f+.004f,.194f});
+        }
+      }
+    }
   }
   void garbage(float x, float z, int n, int seed, float r0 = .55f) {  // black bags heaped at the kerb, plus a broken-down box
     MB m = mb();
@@ -2994,16 +3043,22 @@
     return pool[(unsigned)seed % pool.size()];
   }
   static int shopArt(int k) {
-    if (k >= 23) k %= 23;
+    if (k >= 23) return shops()[k].display;
     return k == 21 ? 15 : k == 22 ? 21 : k;
+  }
+  static char roomKind(int si) {
+    return si < 23 ? "sscnsscwcsssbcscssbsbcs"[si] : shops()[si].interior;
   }
   void paintShops() { pack(&Kit::shops_); }
   void shops_(Sheet &A) {
     tShop.clear();
     tNeon.clear();
-    for (auto &s : shops())
-      tShop.push_back(A.add(672, 87, [&](Paint &p) {
-        CGContextScaleCTM(p.g, .84f, .84f);
+    // Four extension signs or eight neon signs fit a 2040 px shelf with 8 px gutters.
+    for (auto &s : shops()) {
+      bool compact = tShop.size() >= 23;
+      tShop.push_back(A.add(compact ? 504 : 672, compact ? 66 : 87, [&](Paint &p) {
+        float scale = compact ? .63f : .84f;
+        CGContextScaleCTM(p.g, scale, scale);
         p.w = 800;
         p.h = 104;
         p.all(s.bg);
@@ -3012,10 +3067,11 @@
         p.text(s.name, s.font, 83, 400, 61, s.fg, 752, 0, s.trim, 4);
         p.text(s.sub, F_HELV, 22, 400, 20, s.fg, 720);
       }));
+    }
     for (auto &s : shops())
-      tNeon.push_back(A.add(260, 100, [&](Paint &p) {
-        p.text(s.neon, F_MARK, 74, 130, 50, s.neonCol, 236, 0, 0x141414, 14);
-        p.text(s.neon, F_MARK, 74, 130, 50, s.neonCol, 236);
+      tNeon.push_back(A.add(248, 100, [&](Paint &p) {
+        p.text(s.neon, F_MARK, 74, 124, 50, s.neonCol, 224, 0, 0x141414, 14);
+        p.text(s.neon, F_MARK, 74, 124, 50, s.neonCol, 224);
       }));
   }
   // What each shop puts in its window: goods on a shelf, painted once and hung just inside the glass.
@@ -3699,7 +3755,7 @@
   // A shallow furnished shop behind the glass, between inner walls a and b.
   static void shopRoom(MB &m, float a, float b, int si, Rng &r, int open) {
     const Shop &s = shops()[si];
-    const char kind = si < 23 ? "sscnsscwcsssbcscssbsbcs"[si] : s.interior;
+    const char kind = roomKind(si);
     const float z0 = -.35f, z1 = -3.5f, H = 2.95f, w = b - a, y = .035f;
     const vec3 X{1, 0, 0}, Z{0, 0, 1};
     vec3 wall = lerp(rgb(s.bg), rgb(0xe8dcc4), .72f);
@@ -3868,11 +3924,12 @@
       if (q - p < .3f) return;
       pane.quad({p, bh, -.05f}, {q, bh, -.05f}, {q, gt, -.05f}, {p, gt, -.05f});
       int na = std::max(1, (int)((q - p) / 2.9f));
-      if (q - p > 1.6f)
+      int art = shopArt(si);
+      if (q - p > 1.6f && art >= 0 && art < WIN_N)
         for (int i = 0; i < na; i++) {
           float c0 = lerp(p, q, (float)i / na) + .06f, c1 = lerp(p, q, (i + 1.f) / na) - .06f, aw = std::min(c1 - c0, 3.1f), ah = std::min(1.42f, aw * .46f),
                 c = (c0 + c1 - aw) * .5f;
-          decal(m, {c, bh + .05f, -.12f}, {aw, 0, 0}, {0, ah, 0}, tWin[shopArt(si)], .05f);
+          decal(m, {c, bh + .05f, -.12f}, {aw, 0, 0}, {0, ah, 0}, tWin[art], .05f);
         }
       m.st = S(0xb0b4b6, M_METAL, .35f, 0, .85f);
       int n = std::max(1, (int)((q - p) / 1.8f));
@@ -3924,7 +3981,7 @@
     }
     if (s.awning) {
       int n = std::max(6, (int)(w / .4f));
-      auto col = [&](int i) { return S(s.awning == 1 ? (i & 1 ? s.bg : 0xd2ccbc) : s.trim, M_CLOTH, .9f); };
+      auto col = [&](int i) { return awningCloth(s.awning == 1 ? (i & 1 ? s.bg : 0xd2ccbc) : s.trim, i, si); };
       for (int i = 0; i < n; i++) {
         float p = lerp(a, b, (float)i / n), q = lerp(a, b, (float)(i + 1) / n);
         m.st = col(i);
@@ -3935,6 +3992,8 @@
         m.vert({c, 2.30f, 1.257f}, {0, 0, 1}, {0, 0});
         m.vert({q, 2.38f, 1.255f}, {0, 0, 1}, {0, 0});
         m.tri(t, t + 1, t + 2);
+        m.out->v[t - 4].c[3] = m.out->v[t - 3].c[3] = m.out->v[t].c[3] = m.out->v[t + 2].c[3] = 220;
+        m.out->v[t + 1].c[3] = 191;
       }
       for (float c : {a, b}) {
         m.st = col(c == a ? 0 : n - 1);

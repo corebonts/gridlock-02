@@ -191,6 +191,7 @@ struct Shop {
   unsigned neonCol;
   char interior = 's';
   int district = -1; // -1 for citywide shops
+  int display = -1;  // existing window illustration, or -1 to show the furnished room
 };
 
 // Street furniture that repeats is drawn as instances and can be knocked flying. The prototypes are built at the origin, facing +x, once at start-up.
@@ -278,8 +279,27 @@ enum PropKind {
   PR_ROOF_BOARD_4,
   PR_ROOF_BOARD_5,
   PR_ROOF_HVAC,
+  PR_TREE_OLIVE,
+  PR_TREE_RUSSET,
+  PR_TREE_LATE,
+  PR_GARMENT_RACK,
+  PR_SHIPMENT,
+  PR_NEWS_BUNDLES,
   PR_COUNT
 };
+struct StreetTree {
+  unsigned color;
+  float height, spread;
+  int seed, cards;
+};
+static inline const StreetTree *streetTree(int kind) {
+  static constexpr StreetTree trees[] = {
+      {0xb7a52a, 7.5f, 1.f, 31, 430}, {0xd99a1e, 7.f, 1.f, 32, 430}, {0xc8761c, 8.2f, 1.f, 33, 430},
+      {0x898236, 7.8f, .84f, 61, 410}, {0xaa5024, 6.9f, 1.17f, 62, 420}, {0xb17a32, 8.1f, 1.04f, 63, 180}};
+  if (kind >= PR_TREE_A && kind <= PR_TREE_C) return &trees[kind - PR_TREE_A];
+  if (kind >= PR_TREE_OLIVE && kind <= PR_TREE_LATE) return &trees[3 + kind - PR_TREE_OLIVE];
+  return nullptr;
+}
 struct Prop {
   int kind;
   vec3 p;
@@ -380,6 +400,12 @@ static const PropDef PROPS[PR_COUNT] = {
     {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
     {"BILLBOARD", 320, 4.6f, 6.2f, true, {4.6f, 2.3f, .45f}, true, true},
     {"ROOF HVAC", 180, 1.1f, 1.3f, true, {1.1f, .65f, .85f}, true, true},
+    {"TREE", 0, .2f, 7, true},
+    {"TREE", 0, .2f, 7, true},
+    {"TREE", 0, .2f, 7, true},
+    {"GARMENT RACK", 20, .6f, .6f, false},
+    {"SHIPMENT", 20, .6f, .6f, false},
+    {"NEWSPAPERS", 20, .6f, .6f, false},
 };
 
 // Plain-data structs shared between Kit (world_kit.cpp) and external callers.

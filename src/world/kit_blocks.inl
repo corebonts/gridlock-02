@@ -450,14 +450,23 @@
         p.text(big[k][2], F_MARK, 26, k == 2 ? 160 : 210, k == 2 ? 28 : 74, a, 360);
       });
   }
-  // Shops that suit a trade list, dealt without repeats: the same order for a block every time, different next door.
-  static int dealShop(const char *trades, int &hand, int salt) {
+  // Only a local scratch list during mesh generation. Never depend on which neighboring tile loaded first.
+  struct Tenant { vec2 p; int art; };
+  using Tenants = std::vector<Tenant>;
+  static bool repeats(const Tenants *tenants, vec2 p, int art) {
+    if (tenants)
+      for (const auto &t : *tenants)
+        if (art == t.art && dot(p - t.p, p - t.p) < 32 * 32) return true;
+    return false;
+  }
+  static int dealShop(const char *trades, int &hand, int salt, int side, vec2 p, const Tenants *tenants) {
     const auto &f = fascias();
     int n = (int)f.size();
     for (int k = 0; k < n * 2; k++) {
       int i = (hand + salt * 29) % n;
       hand += 37;
-      if (strchr(trades, f[i].trade)) return i;
+      if (k < n && (i & 1) != side) continue;
+      if (strchr(trades, f[i].trade) && !repeats(tenants, p, i)) return i;
     }
     return 0;  // 37 shares no factor with the list length
   }
@@ -1290,7 +1299,7 @@
     if (av >= A2) return "bbrrdnlyxmp";
     return ave ? "ydoxrnjhec" : "rrybl";
   }
-  static std::vector<Module> modules(const Lot &l, size_t e, int salt) {
+  static std::vector<Module> modules(const Lot &l, size_t e, int salt, Tenants *tenants = nullptr) {
     std::vector<Module> o;
     vec2 a = l.p[e], c = l.p[(e + 1) % l.p.size()];
     const float w = len(c - a);
@@ -1298,10 +1307,17 @@
     Rng r(l.seed * 131 + salt * 7 + (int)e * 17 + (int)(a.x * 3 + a.y));
     vec2 mid = (a + c) * .5f;
     const char *tr = tradesAt(mid, ave);
-    const bool lantern = districtAt({mid.x, 0, mid.y}) == DS_LANTERN;
+    int district = districtAt({mid.x, 0, mid.y});
+    const bool lantern = district == DS_LANTERN;
+    // Both sides share a segment number and traverse it in opposite directions.
+    bool alongZ = fabsf(c.y - a.y) > fabsf(c.x - a.x);
+    int segment = int(floorf(alongZ ? mid.y / ST_P : (mid.x - AV_X0) / AV_P));
+    int side = (segment & 1) ^ (alongZ ? c.y > a.y : c.x > a.x);
     int hand = r.i(89);
     float x = 0;
     auto put = [&](int k, float mw, int art = 0) {
+      if (tenants && (k == MD_SHOP || k == MD_OLD))
+        tenants->push_back({a + (c - a) * ((x + mw * .5f) / w), k == MD_SHOP ? art : -1 - art});
       o.push_back({k, x, mw, art});
       x += mw;
     };
@@ -1320,12 +1336,22 @@
       for (int i = 0; i < n; i++) {
         static const char *old = "dopevcolxoxmnodyhjnqxgf";
         int k = r.i(23);
-        if (lantern && q > 5.4f && q < 10.f && r.chance(.42f) && deep(x, x + q))
-          put(MD_OLD, q, shopIndex(l.seed + i + int(e), DS_LANTERN));
-        else if (q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, old[k]) && deep(x, x + q))
-          put(MD_OLD, q, k);
+        vec2 p = a + (c - a) * ((x + q * .5f) / w);
+        int tenant = -1;
+        if (lantern && q > 5.4f && q < 10.f && r.chance(.42f) && deep(x, x + q)) {
+          tenant = shopIndex(l.seed + i + int(e), DS_LANTERN);
+        } else if (q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, old[k]) && deep(x, x + q)) {
+          tenant = k;
+          // Substitute only in bays already deep enough for a furnished shop.
+          if (!lantern && (salt + i + l.seed) % 4 == 0) {
+            int local = shopIndex(salt + i + l.seed, district);
+            if (shops()[local].district == district) tenant = local;
+          }
+        }
+        if (tenant >= 0 && !repeats(tenants, p, -1 - tenant))
+          put(MD_OLD, q, tenant);
         else
-          put(MD_SHOP, q, dealShop(t, hand, salt));
+          put(MD_SHOP, q, dealShop(t, hand, salt, side, p, tenants));
       }
     };
     auto wallTo = [&](float end) {
@@ -1379,7 +1405,7 @@
         if (w > 5.6f && w < 9.5f && r.chance(.74f))
           put(MD_STOOP, w);
         else if (r.chance(.5f))
-          put(MD_SHOP, w, dealShop("rbynl", hand, salt));
+          put(MD_SHOP, w, dealShop("rbynl", hand, salt, side, mid, tenants));
         else {
           wallTo(w * .3f);
           put(MD_DOOR, 1.8f);
@@ -1492,10 +1518,37 @@
   static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0) {
     float bay = l.mat == M_CURTAIN ? 1.6f : 3.2f, k = std::max(1.f, roundf(W / bay)) * bay / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
     m.st = S(l.wall, l.mat, .9f, 0, l.style / 8.f);
-    m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {u + x0 * k, y0 + v, u + x1 * k, y1 + v});
+    float end = l.mat == M_FACADE && y1 == l.H && y1-y0 > 2 ? y1-.85f : y1;
+    m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, end, z}, {x0, end, z}, {u + x0 * k, y0 + v, u + x1 * k, end + v});
+    if (end < y1) {  // soot in the shelter of the cornice, with continuous brick and window coordinates
+      m.quadUV({x0,end,z}, {x1,end,z}, {x1,y1,z}, {x0,y1,z}, {u+x0*k,end+v,u+x1*k,y1+v});
+      for (size_t i = m.out->v.size()-2; i < m.out->v.size(); ++i)
+        for (int j = 0; j < 3; ++j) m.out->v[i].c[j] = uint8_t(m.out->v[i].c[j] * .76f);
+    }
   }
 
   // ---- ground floor modules, each x0..x0+w wide and G high ----
+  static Finish awningCloth(unsigned color, int stripe, int seed) {
+    Rng fade(uint32_t(seed)*37u + stripe);
+    return S(lerp(rgb(color), rgb(0xb9ac94), fade.r(.025f,.14f)), M_CLOTH, .9f);
+  }
+  // Both glass and the concrete under it carry the same hours (see shopLight).
+  static constexpr float SHOP_WARM = .25f, SHOP_COOL = .5f, SHOP_LATE = .75f, SHOP_ALWAYS = 1.f;
+  static void shopSpill(MB &m, float a, float b, float hours) {
+    // Same world-space flags, wetness and joints as the pavement below.
+    m.st = S(0xb4aca0, M_SIDEWALK, .9f, 0, hours);
+    m.quadUV({a,.005f,2.55f}, {b,.005f,2.55f}, {b,.005f,.02f}, {a,.005f,.02f}, {0,0,1,1});
+  }
+  static void shopFrontFar(MB &m, float a, float b, float height, float u, float hours, bool shut, int art = -1) {
+    // The simplified backing wall lies at z=0. Keep the display in front of it.
+    if (shut || (art >= 0 && art < WIN_N)) {
+      m.st = shut ? S(0xa6a6a6, M_SIGN, .85f) : S(0x887e6b, M_SIGN, .55f, .08f);
+      m.quadUV({a,.2f,.055f}, {b,.2f,.055f}, {b,height,.055f}, {a,height,.055f}, shut ? tGate : tWin[art]);
+    } else {
+      m.st = S(0xffffff, M_SHOPWIN, .1f, 0, hours);
+      m.quadUV({a,.5f,.055f}, {b,.5f,.055f}, {b,height,.055f}, {a,height,.055f}, {u,.5f,u+b-a,height});
+    }
+  }
   void shopLite(MB &m, float x0, float w, float G, int k, unsigned trim, int seed) {
     const Fascia &s = fascias()[k];
     Rng r(seed);
@@ -1512,15 +1565,20 @@
                                                                     : u0)) *
                   25.2f +
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
-    if (farView) {
-      m.st = S(0xffffff, M_SHOPWIN, .1f);
-      m.quadUV({x0 + .3f, 0, -.04f}, {x0 + w - .3f, 0, -.04f}, {x0 + w - .3f, sg, -.04f}, {x0 + .3f, sg, -.04f}, {u, 0, u + w - .6f, sg});
-      m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
-      m.quadUV({x0 + .1f, sg, .1f}, {x0 + w - .1f, sg, .1f}, {x0 + w - .1f, st, .1f}, {x0 + .1f, st, .1f}, tFascia[k]);
-      return;
-    }
     const float a = x0 + .28f, b = x0 + w - .28f, bh = s.trade == 'q' || s.trade == 'y' ? .25f : r.chance(.5f) ? .5f : .7f, dw = 1.1f;
     bool shut = strchr("fjlmo", s.trade) && r.chance(.3f);
+    float hours = strstr(s.sub, "24 H") ? SHOP_ALWAYS : strchr("bdrp", s.trade) ? SHOP_LATE :
+                  strchr("elxov", s.trade) ? SHOP_COOL : SHOP_WARM;
+    float c = x0 + w * .5f;
+    if (farView) {
+      shopFrontFar(m, a, b, gt, u, hours, shut);
+      m.st = S(rgb(s.bg) * .82f, M_PLAIN, .55f);
+      flatWall(m, x0, x0 + w, sg, st, .06f);
+      m.st = S({.82f,.82f,.82f}, M_SIGN, .5f, .05f, 1);
+      m.quadUV({c-sw*.5f,sg+.03f,.156f}, {c+sw*.5f,sg+.03f,.156f}, {c+sw*.5f,sg+.03f+sw/8,.156f},
+               {c-sw*.5f,sg+.03f+sw/8,.156f}, tFascia[k]);
+      return;
+    }
     float dx = r.chance(.6f) ? (r.chance(.5f) ? a + .1f : b - dw - .1f) : (a + b - dw) * .5f;
     Finish pil = S(trim, M_STONE, .8f, 0, .5f), dark = S(0x1c1f20, M_PLAIN, .5f),
            met = S(s.look == 1 || s.trade == 'q' ? 0x8a7444 : 0xa8acae, M_METAL, .35f, 0, .8f);
@@ -1530,7 +1588,6 @@
     m.bbox({x0 + .05f, sg, -.3f}, {x0 + w - .05f, st, .15f}, 16);
     m.st = pil;
     flatWall(m, x0, x0 + w, st, G);
-    float c = x0 + w * .5f;
     m.st = S({.82f, .82f, .82f}, M_SIGN, .5f, .05f, 1);
     m.quadUV({c - sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f + sw / 8, .156f},
              {c - sw * .5f, sg + .03f + sw / 8, .156f}, tFascia[k]);
@@ -1538,7 +1595,8 @@
       rollGate(m, a, 0, b - a, gt - .3f, tGate, r.chance(.7f) ? r.i(8) : -1);
       return;
     }
-    m.st = S(0xffffff, M_SHOPWIN, .1f);
+    shopSpill(m, a, b, hours);
+    m.st = S(0xffffff, M_SHOPWIN, .1f, 0, hours);
     auto pane = [&](float p, float q, float y0, float z) { m.quadUV({p, y0, z}, {q, y0, z}, {q, gt, z}, {p, gt, z}, {u + p - a, y0, u + q - a, gt}); };
     if (dx - a > .2f) pane(a, dx, bh, -.12f);
     if (b - dx - dw > .2f) pane(dx + dw, b, bh, -.12f);
@@ -1584,9 +1642,11 @@
       float d = r.r(.9f, 1.3f);
       for (int i = 0; i < n; i++) {
         float p = lerp(a, b, (float)i / n), q = lerp(a, b, (i + 1.f) / n), y = 2.42f;
-        m.st = S(stripe && !(i & 1) ? rgb(0xd8d2c4) : rgb(s.trade == 'r' || s.look == 5 ? s.trim : s.bg) * .9f, M_CLOTH, .9f);
+        m.st = awningCloth(stripe && !(i & 1) ? 0xd8d2c4 : s.trade == 'r' || s.look == 5 ? s.trim : s.bg, i, seed);
         m.quad({p, y, d}, {q, y, d}, {q, sg - .02f, .1f}, {p, sg - .02f, .1f});
         m.quad({p, y - .16f, d}, {q, y - .16f, d}, {q, y, d}, {p, y, d});
+        size_t hem = m.out->v.size()-4;
+        m.out->v[hem].c[3] = m.out->v[hem+1].c[3] = 206;
       }
       m.st = met;
       for (float q : {a + .08f, b - .08f}) m.cyl({q, 2.4f, d - .02f}, {q, 2.75f, .02f}, .013f, .013f, 4, false);
@@ -1807,10 +1867,13 @@
     m.cyl(a, b, .03f, .02f, 6, false);
     static const unsigned f[] = {0xb3141b, 0x1f3f9a, 0xf4f0e4};
     m.st = S(f[k % 3], M_CLOTH, .9f);
+    size_t base = m.out->v.size();
     patch(m, 4, 2, [&](float u, float v) {
       vec3 p = lerp(a, b, .35f + .62f * v);
       return p + vec3{.05f * sinf(u * 5 + v * 2), -u * 1.35f, .03f * sinf(u * 6)};
     });
+    for (size_t i = base; i < m.out->v.size(); ++i)
+      m.out->v[i].c[3] = MB::b8(1 - m.out->v[i].uv.x);
   }
   void hotelDoor(MB &m, float x0, float w, const Lot &l, int k) {
     lobby(m, x0, w, l, farView ? -1 : k);
@@ -2089,18 +2152,25 @@
       case MD_SHOP:
         shopLite(m, q.x, q.w, l.G, q.art, l.trim, seed);
         break;
-      case MD_OLD:
+      case MD_OLD: {
+        Rng rg(seed);
+        const Shop &shop = shops()[q.art];
+        bool alwaysOpen = strstr(shop.neon, "24 H") || strstr(shop.neon, "24H");
+        bool shut = rg.chance(.12f) && !alwaysOpen;
+        char type = roomKind(q.art);
+        float hours = alwaysOpen ? SHOP_ALWAYS :
+                      (type == 'n' || type == 'w') ? SHOP_COOL : SHOP_WARM;
         if (farView) {
-          m.st = S(0xffffff, M_SHOPWIN, .1f);
-          float u = q.art * 25.2f + 2.7f;
-          m.quadUV({q.x + .3f, 0, -.04f}, {q.x + q.w - .3f, 0, -.04f}, {q.x + q.w - .3f, 3.05f, -.04f}, {q.x + .3f, 3.05f, -.04f}, {u, 0, u + q.w, 3});
+          int room = type == 'n' ? 3 : type == 'w' ? 7 : type == 'c' ? 2 : 0;
+          shopFrontFar(m, q.x+.3f, q.x+q.w-.3f, 2.75f, room*25.2f+2.7f, hours, shut, shopArt(q.art));
           m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
           m.quadUV({q.x + .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.95f, .1f}, {q.x + .1f, 3.95f, .1f}, tShop[q.art]);
         } else {
-          Rng rg(seed);
-          storefront(m, q.x, q.w, q.art, l.G, l.trim, rg, rg.chance(.12f));
+          if (!shut) shopSpill(m, q.x+.3f, q.x+q.w-.3f, hours);
+          storefront(m, q.x, q.w, q.art, l.G, l.trim, rg, shut);
         }
         break;
+      }
       case MD_DOOR:
         tenementDoor(m, q.x, q.w, l, seed);
         break;
@@ -2313,6 +2383,18 @@
       vec2 q{r.r(lo.x + 2, hi.x - 2), r.r(lo.y + 2, hi.y - 2)};
       float hx = r.r(.6f, high ? 2.6f : 1.2f), hz = r.r(.6f, 1.5f), h = r.r(.7f, high ? 2.6f : 1.4f);
       if (!on(q, std::max(hx, hz)) || (fabsf(q.x - bp.x) < bx + hx + .3f && fabsf(q.y - bp.y) < bz + hz + .3f)) continue;
+      if (!farView && on(q, std::max(hx,hz)+.55f)) {
+        // A feathered patch of stained tar beneath the condenser, on the same roof UV grid.
+        m.st = S(rgb(rc)*.48f, M_ROOF, .95f);
+        uint32_t center = m.vert({q.x,y+.006f,q.y}, {0,1,0}, q);
+        m.st = S(rc, M_ROOF, .95f);
+        for (int j = 0; j < 8; ++j) {
+          float a = -j*TAU/8;
+          vec2 p = q + vec2{cosf(a)*(hx+.55f), sinf(a)*(hz+.55f)};
+          m.vert({p.x,y+.006f,p.y}, {0,1,0}, p);
+        }
+        for (int j = 0; j < 8; ++j) m.tri(center, center+1+j, center+1+(j+1)%8);
+      }
       if (!farView && hvacProps < 2 && hx < 1.35f && hz < 1.15f) {
         prop(PR_ROOF_HVAC, {q.x, y, q.y}, r.chance(.5f) ? 0.f : PI * .5f);
         hvacProps++;
@@ -2387,7 +2469,7 @@
     put(clipPoly(mid, A - n * .3f, n), CURB + 3.1f);
     solid(SOL_WEDGE, {c.x, 0, c.y}, {BAY_D * .5f, 0, (b - a) * .5f}, atan2f(in.y, in.x), 0, CURB, CURB + BAY_UP, SF_CONCRETE);
   }
-  void raise(const Lot &l, int salt, int blockId = -1, int lotIdx = -1) {
+  void raise(const Lot &l, int salt, int blockId = -1, int lotIdx = -1, Tenants *tenants = nullptr) {
     const size_t nTiers = l.tier.size();
     for (size_t ti = 0; ti < nTiers; ti++) {
       const Tier &t = l.tier[ti];
@@ -2412,7 +2494,7 @@
             m.st = wallOf(l);
             flatWall(m, 0, w, 0, l.G);
           }
-          auto mods = modules(q, i, salt);
+          auto mods = modules(q, i, salt, tenants);
           for (size_t k = 0; k < mods.size(); k++)
             bayOpen = bay == (int)i, module(m, l, mods[k], l.seed * 97 + (int)(i * 13 + k) + salt * 5, set ? 3.f : f == FC_STREET ? WALK_ST : WALK_AV);
           if (l.floors < 1) {
@@ -2949,7 +3031,7 @@
             if (a < q.y && e > q.x) return false;
           return true;
         };
-        auto tall = [](int k) { return (k >= PR_TREE_A && k <= PR_TREE_C) || k == PR_SHELTER || k == PR_NEWSSTAND || k == PR_CART || k == PR_HOTDOG; };
+        auto tall = [](int k) { return streetTree(k) || k == PR_SHELTER || k == PR_NEWSSTAND || k == PR_CART || k == PR_HOTDOG; };
         auto put = [&](int k, float d, float in, float yaw, float half) {
           if (d - half < 2.2f || d + half > L - 2.2f || !open(busy, d - half, d + half) || (tall(k) && !open(roof, d - half - .8f, d + half + .8f)))
             return false;
@@ -3080,11 +3162,25 @@
             for (int k = 0; k < 4; k++) put(PR_PLANTER, L * .5f + (k - 1.5f) * 2.6f, .75f, r.r(0, 6), .6f);
           float td = green ? 9.5f : ds == DS_MIDTOWN ? 13.f : 17.f;
           if (s.av == A7 || s.av == A8 || s.bway || (ds == DS_GARMENT && !ave)) td = 26;
+          // Keep the placement stream intact. The nursery mix changes by district.
           for (float d = r.r(6, 10); d < L - 6; d += td * r.r(.85f, 1.2f))
-            if (r.chance(.88f)) put(PR_TREE_A + r.i(3), d, 1.0f, r.r(0, 6), .85f);
+            if (r.chance(.88f)) {
+              int kind = PR_TREE_A + r.i(3);
+              Rng autumn(b.id * 83 + int(d * 29) + int(s.a.x));
+              if (autumn.chance(green ? .48f : .36f))
+                kind = autumn.chance(.18f) ? PR_TREE_LATE : autumn.chance(green ? .6f : .32f) ? PR_TREE_OLIVE : PR_TREE_RUSSET;
+              put(kind, d, 1.0f, r.r(0, 6), .85f);
+            }
           if (!ave && !shut)
             for (int k = 0; k < 4; k++)
-              if (r.chance(green ? .55f : .4f)) put(PR_GARBAGE, r.r(8, L - 8), .75f, yawTo(s.d) + (r.chance(.5f) ? PI : 0), 1.0f);
+              if (r.chance(green ? .55f : .4f)) {
+                int kind = PR_GARBAGE;
+                Rng delivery(b.id * 37 + k + int(s.a.y));
+                if (ds == DS_GARMENT) kind = delivery.chance(.58f) ? PR_GARMENT_RACK : PR_SHIPMENT;
+                if (ds == DS_MIDTOWN && delivery.chance(.75f)) kind = PR_NEWS_BUNDLES;
+                if (ds == DS_FREIGHT || ds == DS_PIERS || s.av == A12 || b.i == A12) kind = PR_SHIPMENT;
+                put(kind, r.r(8, L - 8), .75f, yawTo(s.d) + (r.chance(.5f) ? PI : 0), 1.0f);
+              }
           for (float d = r.r(9, 14); d < L - 8; d += ave ? 38 : 24) put(PR_SIGNPOST, d, .45f, yawTo(s.d), .25f);
           if (own && s.st != 57)
             for (auto &l : lots)
@@ -3764,15 +3860,21 @@
       case PR_BENCH:
         bench(0, 0, 0);
         break;
-      case PR_TREE_A:
-        tree(0, 0, 7.5f, 0xb7a52a, 31, true, 430);
+      case PR_TREE_A: case PR_TREE_B: case PR_TREE_C:
+      case PR_TREE_OLIVE: case PR_TREE_RUSSET: case PR_TREE_LATE: {
+        const StreetTree &t = *streetTree(k);
+        tree(0, 0, t.height, t.color, t.seed, true, t.cards - 5, t.spread);
+        // A few of the canopy cards have fallen. Keep them within the metre-wide curb clearance.
+        MB leaves = mb();
+        Rng r(t.seed);
+        for (int i = 0; i < 5; i++) {
+          float a = i * 1.26f + r.r(-.4f, .4f), d = r.r(.53f, .69f), size = r.r(.19f, .26f);
+          leaves.X = mAt({cosf(a) * d, .028f + i * .001f, sinf(a) * d}, a);
+          leaves.st = S(rgb(t.color) * r.r(.65f, .94f), M_LEAF, .9f, 0, .25f);
+          leaves.quadUV({-size,0,size}, {size,0,size}, {size,0,-size}, {-size,0,-size}, {float(i),0,float(i+1),1});
+        }
         break;
-      case PR_TREE_B:
-        tree(0, 0, 7, 0xd99a1e, 32, true, 430);
-        break;
-      case PR_TREE_C:
-        tree(0, 0, 8.2f, 0xc8761c, 33, true, 430);
-        break;
+      }
       case PR_DUMPSTER:
         dumpster(0, 0, 0, 0x24553a, 1);
         break;
@@ -3781,6 +3883,9 @@
         break;
       case PR_GARBAGE:
         garbage(0, 0, 8, 4);
+        break;
+      case PR_GARMENT_RACK: case PR_SHIPMENT: case PR_NEWS_BUNDLES:
+        curbDelivery(k);
         break;
       case PR_SIGNPOST:
         signPost();
@@ -3939,19 +4044,19 @@
         break;
     }
   }
-  void farTree(vec3 p, unsigned leaf) {
+  void farTree(vec3 p, unsigned leaf, float height = 7.5f, float spread = 1.f) {
     MB m = mb();
     m.st = S(0x4a3a2c, M_WOOD, .9f, 0, 1);
-    m.cyl(p, p + vec3{0, 4.6f, 0}, .13f, .08f, 3, false);
-    m.crown(p + vec3{0, 5.4f, 0}, {1.75f, 2.0f, 1.75f}, rgb(leaf), p.x + p.z);
+    m.cyl(p, p + vec3{0, height * .61f, 0}, .13f, .08f, 3, false);
+    float width = height * spread * .23f;
+    m.crown(p + vec3{0, height * .70f, 0}, {width, height * .27f, width}, rgb(leaf), p.x + p.z);
   }
   // Posts, props and people magnets along the kerbs of a block; from afar only the trees.
   void sidewalkLife(const Block &b, const std::vector<Lot> &lots) {
     Street st = furnish(b, lots);
-    static const unsigned lf[] = {0xb7a52a, 0xd99a1e, 0xc8761c};
     if (farView) {
       for (auto &i : st.item)
-        if (i.kind >= PR_TREE_A && i.kind <= PR_TREE_C) farTree(i.p, lf[i.kind - PR_TREE_A]);
+        if (auto t = streetTree(i.kind)) farTree(i.p, t->color, t->height, t->spread);
       return;
     }
     if (b.special == BK_CITY) {
@@ -3997,13 +4102,14 @@
       for (auto &p : b.pad) pavement(p, {}, 0, false);
     sidewalkLife(b, lots);
     const bool collapsible = (b.special == BK_CITY);
+    Tenants tenants;
     for (size_t li = 0; li < lots.size(); li++) {
       const Lot &l = lots[li];
       if (l.tier.empty())
         openGround(l, b.id);
       else {
         const size_t first = mesh.i.size(), glassFirst = glass.i.size();
-        raise(l, b.id, collapsible ? b.id : -1, (int)li);
+        raise(l, b.id, collapsible ? b.id : -1, (int)li, &tenants);
         if (collapsible && Fracture::Ranges::current)
           Fracture::Ranges::current->lots.push_back({(int)li, first, mesh.i.size(), glassFirst, glass.i.size()});
       }

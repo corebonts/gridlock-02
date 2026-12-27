@@ -678,6 +678,32 @@ struct Fx {
       if (q.t > a && q.t <= b) run(q);
     }
   }
+  // Use world positions and the replay clock, independent of tile loading order.
+  void streetLeaves(const Snap &s, float dt) {
+    for (int tick = int(floorf((s.t - dt) * 5)) + 1; tick <= int(floorf(s.t * 5)); ++tick) {
+      const Prop *tree = nullptr;
+      float best = -1;
+      W.near(s.pos.x, s.pos.z, 26, [&](int, const Solid &solid) {
+        if (solid.prop < 0) return false;
+        const Prop &q = W.props[solid.prop];
+        if (!streetTree(q.kind) || (q.broken && s.t >= q.brokenAt) || fabsf(q.p.y - s.pos.y) > 7) return false;
+        vec3 d = q.p - s.pos;
+        float weight = 1 - dot(d, d) / (26 * 26);
+        if (weight <= 0) return false;
+        Rng pick(uint32_t(tick) ^ (uint32_t(int(q.p.x * 10)) * 7919u + uint32_t(int(q.p.z * 10))));
+        float score = weight * pick.f();
+        if (score > best) tree = &q, best = score;
+        return false;
+      });
+      if (!tree || ps.size() >= 5200) continue;
+      const StreetTree &t = *streetTree(tree->kind);
+      Rng wind(uint32_t(tick) * 173u + t.seed);
+      float a = wind.r(0, TAU), radius = wind.r(.7f, 1.6f) * t.spread;
+      vec3 p = tree->p + vec3{cosf(a) * radius, t.height * wind.r(.55f, .76f), sinf(a) * radius};
+      vec3 v{wind.r(-.8f, .1f), -.5f, wind.r(-.4f, .3f)};
+      ps.push_back({p, v, 11, 11, .05f, .05f, rgb(t.color) * wind.r(.68f, .95f), 1, LEAF, .45f, .65f, wind.r(0, 6)});
+    }
+  }
   void sim(const Snap &s, float dt) {
     for (auto &q : R.rip)
       if (q.w > 0) {
@@ -745,10 +771,12 @@ struct Fx {
       }
       if (e.kind == 2) {
         int k = 4 + (int)(&e - &W.emit[0]) % 4;
-        for (int i = rate(k, 15, dt); i > 0; i--) {
+        float pulse = .76f + .24f * sinf(s.t * 1.4f + e.p.x * .27f + e.p.z * .43f);
+        float cool = 1 - smooth(6, 11, s.hour) + smooth(16, 21, s.hour);
+        for (int i = rate(k, 15 * pulse, dt); i > 0; i--) {
           float a = r.r(0, TAU), q = sqrtf(r.f()) * .34f;
           add(e.p + vec3{cosf(a) * q, -.05f, sinf(a) * q}, {cosf(a) * q * .6f + r.r(.0f, .5f), r.r(.6f, 2.3f), sinf(a) * q * .6f + r.r(-.25f, .1f)},
-              r.r(1.2f, 4.2f), r.r(.08f, .16f), r.r(.7f, 1.5f), steam, .16f, VAPOUR, -.05f, .45f);
+              r.r(1.2f, 4.2f), r.r(.08f, .16f), r.r(.7f, 1.5f), steam, .14f + .07f * cool, VAPOUR, -.05f, .45f);
         }
       }
       if (e.kind == 4 && len(e.p - s.pos) < 60)
@@ -760,11 +788,7 @@ struct Fx {
         for (int i = rate(8, 6, dt); i > 0; i--)
           add(e.p, {r.r(-.05f, .25f), r.r(.45f, .85f), r.r(-.1f, .1f)}, 2.0f, .06f, .50f, steam, .20f, VAPOUR, -.1f, .4f);
     }
-    for (int i = rate(9, 5, dt); i > 0; i--) {
-      vec3 p{r.r(-45, 45), r.r(5, 8), r.r(8, 44)};
-      static const unsigned lc[] = {0xc98f24, 0xb0651f, 0xa3942c, 0x94401f};
-      add(p, {r.r(-.8f, .1f), -.5f, r.r(-.4f, .3f)}, 11, .050f, .050f, rgb(lc[r.i(4)]) * r.r(.75f, 1), 1, LEAF, .1f, .9f);
-    }
+    streetLeaves(s, dt);
     float sp = len(s.vel);
     if (s.flags & SNF_GRIND) {
       bool mt = s.flags & SNF_METAL;
@@ -808,7 +832,7 @@ struct Fx {
         p.v.y = std::max(p.v.y, -.9f);
       }
       p.p += p.v * dt;
-      if (p.kind == LEAF && p.p.y < 2) {
+      if (p.kind == LEAF && p.p.y < terrainY(p.p.x, p.p.z) + 2) {
         float g = W.ground(p.p.x, p.p.z, p.p.y + .1f).y + .012f;
         if (p.p.y < g) {
           p.p.y = g;

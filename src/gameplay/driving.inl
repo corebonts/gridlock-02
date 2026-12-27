@@ -1044,6 +1044,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
       3.8f, 5.0f, 3.5f, 4.2f, 5.0f, 3.5f, 1.8f, 1.0f, 1.8f, 2.8f, 3.0f, 4.8f, 5.2f, 2.4f, .8f,  1.2f,  // 46..61
       .3f,  1.4f, 2.0f, 1.0f, 2.2f, .4f,  4.5f, 3.5f, 5.2f, 2.4f, 1.4f, 2.2f, 3.6f,                    // 62..74
       7.5f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 5.5f,                                                   // 75..82 (rooftop water tower, billboards, HVAC)
+      99, 99, 99, .2f, .2f, .2f,  // street trees and curbside deliveries
   };
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);

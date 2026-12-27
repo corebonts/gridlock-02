@@ -333,7 +333,7 @@ layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 
 #define uGain uEnvB.y
 #define uCloud uEnvB.z
 #define uNPud int(uEnvB.w)
-uniform vec3 uCam; uniform vec2 uRes; uniform sampler2D uNoise,uLDat; uniform usampler2D uLIdx;
+uniform vec3 uCam; uniform vec2 uRes; uniform sampler2D uNoise,uLDat; uniform usampler2D uLIdx; uniform sampler2DArray uEnvMap;
 const float PI=3.14159265;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -347,23 +347,189 @@ vec3 skyCol(vec3 d){
   vec3 c=mix(mix(uPal[1].rgb,uPal[0].rgb,a3),mix(uPal[3].rgb,uPal[2].rgb,a3*az),smoothstep(0.,.26,h)); c=mix(c,uPal[4].rgb,smoothstep(.12,.80,h));
   return c+uPal[5].rgb*(pow(s,7.)*.42+pow(s,80.)*1.1);
 }
-// What a shiny surface at height y sees: sky, plus a believable street canyon near the horizon with its windows lit at night.
-vec3 envAt(vec3 d,float rough,float y){
-  vec3 c=skyCol(vec3(d.x,abs(d.y),d.z));
-  float az=atan(d.z,d.x)*9.; float id=floor(az); float top=(.16+.34*h11(id+3.))/(1.+max(y-6.,0.)*.016);
-  float w=mix(.004,.25,rough), b=1.-smoothstep(top-w,top+w,d.y);
-  vec2 g=vec2(fract(az)*5.,d.y*34.); vec2 f=abs(fract(g)-.5);
-  float win=smoothstep(.36+rough*.5,.30-rough*.8,max(f.x,f.y))*(1.-smoothstep(.05,.4,rough)), lit=step(1.-uHomes*.45,h21(floor(g)+id));
-  float sunF=max(dot(normalize(d.xz+1e-4),-normalize(uSky.xz+1e-5)),0.);
-  vec3 bc=mix(vec3(.15,.11,.09),vec3(.22,.19,.17),h11(id))*uPal[16].w; bc=mix(bc,vec3(.07,.09,.13)*uPal[16].w,win*.7);
-  vec3 shC=mix(vec3(.32,.40,.54),vec3(.45,.42,.40),uNight);
-  vec3 suC=mix(vec3(1.55,1.40,1.20),vec3(.85,.78,.72),uCloud);
-  bc*=mix(shC,suC,smoothstep(.15,.85,sunF));
-  bc=mix(bc,c*.42+vec3(.02,.03,.05)*uPal[16].w,win*.55);
-  bc+=vec3(.55,.36,.20)*uGain*mix(uHomes*.10,win*lit*.5,1.-smoothstep(.05,.4,rough));
-  c=mix(c,bc,b);
-  if(d.y<0.) c=mix(c,uPal[16].rgb*.65,smoothstep(0.,-.12-rough*.3,d.y));
+// What a shiny surface at world position p with normal N sees along reflection ray d:
+// sky with clouds, plus hybrid 2D DDA (crisp close buildings/trees/cliffs) and
+// cone-traced mip-heightfield (distant skyline) baked from the world geometry into uEnvMap.
+const vec2 ENV_MIN=vec2(-3200.,-2800.), ENV_SPAN=vec2(5800.,4600.), ENV_INV=1./ENV_SPAN;
+const float ENV_N=512.;
+const vec2 ENV_CELL=ENV_SPAN/ENV_N;
+float envTopY(float r){ return r*r*440.-6.; }
+float envGndY(float g){ return g*80.-10.; }
+vec3 envSky(vec3 d,float rough){
+  vec3 c=skyCol(vec3(d.x,max(d.y,0.),d.z));
+  if(d.y>.018&&rough<.65){
+    vec2 cp=d.xz/(d.y+.11)*.046+vec2(uTime*.0006,.17);
+    float cn=nsl(cp,clamp(rough*3.,0.,3.))+uCloud*.32;
+    float cl=smoothstep(.47,.68,cn)*smoothstep(.018,.15,d.y)*(1.-smoothstep(.35,.65,rough));
+    vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,.68*(1.-.45*uCloud))+uPal[14].rgb*pow(max(dot(d,uSky.xyz),0.),6.)*(1.-uCloud)*.45;
+    c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.80);
+  }
   return c;
+}
+vec3 envAt(vec3 p,vec3 N,vec3 d,float rough){
+  vec3 sky=envSky(d,rough);
+  // Fast low-mip path for rough matte surfaces (brick, asphalt, grass, rock, cloth)
+  if(rough>.52){
+    vec2 uv1=clamp((p.xz+N.xz*8.+d.xz*55.-ENV_MIN)*ENV_INV,vec2(.002),vec2(.998));
+    vec2 uv2=clamp((p.xz+N.xz*8.+d.xz*240.-ENV_MIN)*ENV_INV,vec2(.002),vec2(.998));
+    vec4 e1=textureLod(uEnvMap,vec3(uv1,0.),2.5);
+    vec4 e2=textureLod(uEnvMap,vec3(uv2,0.),4.0);
+    float h1=envTopY(e1.r), h2=envTopY(e2.r), py1=p.y+d.y*55., py2=p.y+d.y*240.;
+    bool hit1=(h1>envGndY(e1.g)+2.5||h1>p.y+3.||d.y<-.02)&&py1<h1;
+    bool hit2=(h2>envGndY(e2.g)+2.5||h2>p.y+3.||d.y<-.02)&&py2<h2;
+    if(!hit1&&!hit2){
+      if(d.y<0.) return mix(sky,uPal[16].rgb*.62,smoothstep(0.,-.18-rough*.3,d.y));
+      return sky;
+    }
+    vec2 huv=hit1?uv1:uv2; float hlod=hit1?2.5:4.0; vec4 eh=hit1?e1:e2; float th=hit1?55.:240.;
+    vec4 a1=textureLod(uEnvMap,vec3(huv,1.),hlod);
+    vec3 alb=pow(max(a1.rgb,vec3(.01)),vec3(2.2))*.76;
+    float sunF=max(dot(normalize(-d.xz+1e-4),normalize(uSky.xz+1e-5)),0.);
+    vec3 shC=mix(vec3(.36,.44,.58),vec3(.45,.42,.40),uNight), suC=mix(vec3(1.50,1.38,1.18),vec3(.86,.80,.74),uCloud);
+    vec3 bc=alb*uPal[16].w*mix(shC,suC,smoothstep(.15,.85,sunF));
+    bc+=mix(vec3(.65,.42,.22),vec3(.72,.82,.95),a1.a)*uGain*eh.b*mix(uHomes,uOffice,a1.a)*.14*(1.-eh.a);
+    float hz=1.-exp(-th*uFog.x);
+    bc=mix(bc,hazeCol(d),clamp(hz*.8,0.,.9));
+    return bc;
+  }
+  // Stage A: Exact 2D DDA over mip-0 grid cells for crisp vertical walls, flat roofs & zero step seams
+  vec2 oXZ=p.xz+N.xz*9.5;
+  vec2 rDir=vec2(abs(d.x)<1e-5?1e-5:d.x, abs(d.z)<1e-5?1e-5:d.z);
+  vec2 gPos=(oXZ-ENV_MIN)*ENV_INV*ENV_N;
+  ivec2 cell=ivec2(floor(gPos));
+  ivec2 stp=ivec2(rDir.x>=0.?1:-1, rDir.y>=0.?1:-1);
+  vec2 tDelta=abs(ENV_CELL/rDir);
+  vec2 tMax=max((vec2(cell)+vec2(rDir.x>=0.?1.:0.,rDir.y>=0.?1.:0.)-gPos)*ENV_CELL/rDir,vec2(0.));
+  float tCur=0., tHit=0., hitLod=0.;
+  vec3 hitN=vec3(0.,1.,0.);
+  vec4 h0=vec4(0.);
+  bool hit=false, hitWall=false;
+  int lastAxis=0;
+#ifdef LOW
+  const int DDA_N=7, FAR_N=6;
+#else
+  const int DDA_N=16, FAR_N=10;
+#endif
+  for(int i=0;i<DDA_N;i++){
+    if(cell.x<1||cell.x>=511||cell.y<1||cell.y>=511) break;
+    float tNext=min(tMax.x,tMax.y);
+    float yEnter=p.y+d.y*tCur, yExit=p.y+d.y*tNext;
+    if(min(yEnter,yExit)>445.) break;
+    vec4 e=texelFetch(uEnvMap,ivec3(cell,0),0);
+    float topY=envTopY(e.r), gndY=envGndY(e.g);
+    bool tall=(topY>gndY+2.5)||(topY>p.y+3.0);
+    if(i>0&&tall&&yEnter<topY){
+      tHit=tCur; h0=e; hitWall=true; hit=true;
+      hitN=lastAxis==1?vec3(-float(stp.x),0.,0.):vec3(0.,0.,-float(stp.y));
+      break;
+    }
+    if(d.y<-.012&&yExit<topY){
+      float th=clamp((topY-p.y)/d.y,tCur,tNext);
+      if(th>1.5||i>0){ tHit=th; h0=e; hitWall=false; hit=true; hitN=vec3(0.,1.,0.); break; }
+    }
+    if(tMax.x<tMax.y){ tCur=tMax.x; tMax.x+=tDelta.x; cell.x+=stp.x; lastAxis=1; }
+    else { tCur=tMax.y; tMax.y+=tDelta.y; cell.y+=stp.y; lastAxis=2; }
+  }
+  // Stage B: Long-range cone-traced mip-heightfield march beyond DDA reach (e.g. across park or Hudson River)
+  if(!hit&&p.y+d.y*tCur<=445.){
+    float tPrev=tCur, t=tCur+14.;
+    for(int i=0;i<FAR_N;i++){
+      float qy=p.y+d.y*t;
+      if(qy>445.) break;
+      vec2 uv=(oXZ+d.xz*t-ENV_MIN)*ENV_INV;
+      if(uv.x<.002||uv.x>.998||uv.y<.002||uv.y>.998) break;
+      float dt=t-tPrev;
+      float lod=clamp(log2(max(dt*.085,1.))+rough*2.0,1.0,4.5);
+      vec4 e=textureLod(uEnvMap,vec3(uv,0.),lod);
+      float topY=envTopY(e.r), gndY=envGndY(e.g);
+      bool solid=(topY>gndY+2.5)||(topY>p.y+3.0)||(d.y<-.015&&qy<topY-.6);
+      if(solid&&qy<topY){
+        float a=tPrev, b=t;
+        for(int j=0;j<3;j++){
+          float m=(a+b)*.5;
+          vec2 muv=clamp((oXZ+d.xz*m-ENV_MIN)*ENV_INV,vec2(.002),vec2(.998));
+          vec4 me=textureLod(uEnvMap,vec3(muv,0.),lod);
+          float mt=envTopY(me.r), mg=envGndY(me.g);
+          bool ms=(mt>mg+2.5)||(mt>p.y+3.0)||(d.y<-.015&&(p.y+d.y*m)<mt-.6);
+          if(ms&&(p.y+d.y*m)<mt){ b=m; e=me; } else a=m;
+        }
+        tHit=b; h0=e; hitLod=lod; hit=true;
+        hitWall=(envTopY(e.r)>envGndY(e.g)+2.5)||(envTopY(e.r)>p.y+3.0);
+        hitN=hitWall?normalize(vec3(-d.x,0.,-d.z)):vec3(0.,1.,0.);
+        break;
+      }
+      tPrev=t;
+      t=t*1.36+10.;
+    }
+  }
+  if(!hit){
+    if(d.y<0.) return mix(sky,uPal[16].rgb*.60,smoothstep(0.,-.14-rough*.28,d.y));
+    return sky;
+  }
+  vec3 hitP=vec3(oXZ.x+d.x*tHit, p.y+d.y*tHit, oXZ.y+d.z*tHit);
+  vec2 huv=clamp((hitP.xz-ENV_MIN)*ENV_INV,vec2(.002),vec2(.998));
+  vec4 h1=hitLod<.5?texelFetch(uEnvMap,ivec3(clamp(cell,ivec2(0),ivec2(511)),1),0):textureLod(uEnvMap,vec3(huv,1.),hitLod);
+  float topY=envTopY(h0.r), gndY=envGndY(h0.g), winAmt=h0.b, folAmt=h0.a, officeAmt=h1.a;
+  float bldgH=max(topY-gndY,0.);
+  vec3 alb=pow(max(h1.rgb,vec3(.014)),vec3(2.2))*.85;
+  vec3 sunH=normalize(vec3(uSky.x,0.,uSky.z)+1e-5);
+  float sunF=hitWall?max(dot(hitN,sunH),0.):max(uSky.y,0.);
+  vec3 shC=mix(vec3(.38,.46,.62),vec3(.45,.42,.40),uNight);
+  vec3 suC=mix(vec3(1.55,1.42,1.22),vec3(.88,.82,.76),uCloud);
+  vec3 litS=mix(shC,suC,smoothstep(.08,.75,sunF));
+  vec3 bc;
+  bool isWater=gndY<-1.0&&topY<0.8;
+  bool isGround=bldgH<2.4&&!isWater;
+  if(isWater){
+    vec3 wSky=skyCol(vec3(d.x,max(-d.y,.06),d.z));
+    float wF=.18+.55*pow(1.-clamp(abs(d.y),0.,1.),4.);
+    bc=mix(alb*(uPal[8].rgb*.48+uSunCol*.14*max(uSun.y,0.)),wSky*.72,wF);
+  } else if(isGround){
+    bc=alb*uPal[16].w*mix(shC,suC,.55)*mix(1.,.45,uNight)+uPal[17].rgb*uNight*.05*(1.-folAmt);
+  } else if(!hitWall&&folAmt<.35){
+    // Flat roof top seen from higher floors
+    bc=alb*.58*uPal[16].w*mix(shC,suC,.62);
+  } else {
+    // Built vertical walls, industrial warehouses, cliffs, or tree canopies
+    float wx=abs(hitN.x)>.5?hitP.z:hitP.x;
+    if(hitLod>=.5) wx=hitP.x+hitP.z;
+    float wy=max(hitP.y-gndY,0.);
+    // Two-octave leafy tree canopy shading (Central Park, Northwood, NJ woods)
+    float lf1=nsl(hitP.xz*.055+vec2(hitP.y*.04),clamp(hitLod*.5,0.,2.));
+    float lf2=nsl(hitP.xz*.26-vec2(hitP.y*.20),clamp(hitLod*.3,0.,1.5));
+    float lfN=lf1*.55+lf2*.45;
+    vec3 folCol=alb*(.56+.86*lfN)*uPal[16].w*mix(shC*1.05,suC*1.05,smoothstep(.05,.80,sunF)*(.38+.62*clamp(wy/max(bldgH,4.),0.,1.)));
+    // Masonry / industrial / skyscraper facade shading
+    vec2 bay=mix(vec2(3.2,3.4),vec2(2.0,3.8),officeAmt);
+    float foot=tHit*mix(.0030,.040,rough)+.05;
+    float detail=(1.-smoothstep(1.4,4.8,foot))*(1.-smoothstep(.08,.38,rough));
+    vec2 g=vec2(wx,wy)/bay; vec2 gf=abs(fract(g)-.5);
+    float bandOk=step(1.6,wy)*step(wy,bldgH-.9);
+    float wPres=smoothstep(.14,.58,winAmt)*bandOk;
+    vec2 wHalf=mix(vec2(.28,.30),vec2(.40,.34),officeAmt);
+    float wMask=smoothstep(wHalf.x+.05+rough*.25,wHalf.x-.04,gf.x)*smoothstep(wHalf.y+.05+rough*.25,wHalf.y-.04,gf.y)*detail*wPres;
+    float wallVar=.86+.28*h11(floor(wx/18.)+floor(hitP.z*.02)*17.)*(1.-.5*smoothstep(180.,700.,tHit));
+    float rib=.94+.12*sin(wy*1.85)*detail*(1.-wPres);
+    vec3 wallC=alb*wallVar*rib*uPal[16].w*litS;
+    vec3 glassTint=mix(vec3(.06,.08,.12),alb*.35,officeAmt);
+    vec3 winDay=mix(glassTint*uPal[16].w*litS, sky*.46+vec3(.02,.03,.05)*uPal[16].w, .58);
+    float farWinAvg=wPres*mix(.26,.52,officeAmt)*(1.-detail);
+    vec3 builtC=mix(wallC,winDay,clamp(wMask+farWinAvg*.7,0.,1.));
+    // Night interior window glow (warm homes, cool/warm office floor bands)
+    vec2 cellG=floor(g);
+    float bSeed=floor(wx/22.)+floor(hitP.z/22.)*31.;
+    float hmLit=step(1.-uHomes*.46,h21(cellG+bSeed));
+    float flLit=step(1.-uOffice*.62,h21(vec2(cellG.y,bSeed)));
+    float lit=mix(hmLit,mix(hmLit,flLit,.65),officeAmt);
+    vec3 bulbC=mix(vec3(.92,.58,.28),mix(vec3(.95,.82,.60),vec3(.78,.90,1.),step(.45,h11(cellG.y*3.7+bSeed))),officeAmt);
+    float farGlow=mix(uHomes*.08,uOffice*.18,officeAmt)*(.7+.5*h21(floor(vec2(wx,wy)*.06)+bSeed));
+    builtC+=bulbC*uGain*wPres*mix(farGlow,wMask*lit*.52,detail);
+    bc=mix(builtC,folCol,folAmt);
+  }
+  // True aerial perspective haze on distant reflected skyline
+  float refHaze=1.-exp(-tHit*uFog.x-uFog.z*(1.-exp(-tHit/170.)));
+  bc=mix(bc,hazeCol(d),clamp(refHaze*.88,0.,.92));
+  return bc;
 }
 // Aerial perspective: a light, height-dependent haze. A kilometre of street stays readable; rain and fog thicken it.
 float hazeAmt(vec3 p){ vec3 v=p-uCam; float d=length(v),k=v.y/uFog.y,h=exp(-max(uCam.y,0.)/uFog.y)*(abs(k)>.001?(1.-exp(-k))/k:1.); return 1.-exp(-d*uFog.x*h-uFog.z*(1.-exp(-d/170.))*min(h,1.)); }
@@ -489,7 +655,7 @@ const bool hi=false;
 #else
 const bool hi=true;
 #endif
-#define ENV(d,r) envAt(d,r,vP.y)
+#define ENV(d,r) envAt(vP,N,d,r)
 vec4 out_(vec3 c,float a){ c=min(c,vec3(48.)); return vec4(fogged(c.r+c.g+c.b<150.?c:vec3(0.),vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture
 float ns(vec2 p){return texture(uNoise,p).r;}
 // Active blast-damage field shared seamlessly by near and far meshes. Returns vec4(shatter, scorch, heat, crack).
@@ -1017,7 +1183,7 @@ void main(){ float m=textureLod(uTex,q,0.).a; if(m<.004){ o=vec4(0.); return; } 
   if(p.y<-1.2&&p.y>-3.2){ vec4 w=river(p.xz,.55+.25*uRain); n=normalize(vec3(-w.x,1.,-w.y)); rg=sqrt(w.z)*.8; }      // open water (never underground tunnel road)
   else { vec3 k=pools(p.xz); float g=nsl(p.xz*1.7,0.); vec2 b=(vec2(texture(uNoise,p.xz*2.3).b,texture(uNoise,p.zx*2.3+.4).b)-.5)*.16*(1.-k.y)/(1.+d*.05); if(uRain>.02) b+=dropRings(p.xz,.42,1.7)*.07*uRain*k.y/(1.+d*.12); n=normalize(vec3(b.x,1.,b.y)); rg=mix(mix(.20,.10+.05*g,min(k.x*1.6,1.)),.006,k.y); }
   vec3 f=normalize(vec3(-V.x,0.,-V.z)+1e-5); n=normalize(n+f*(r.x-.5)*rg*1.2+cross(f,vec3(0,1,0))*(r.y-.5)*rg*.22);                   // roughness smears along the line of sight, which is what draws lamps out into long streaks
-  vec3 R=reflect(-V,n); if(R.y<.01) R=normalize(vec3(R.x,.01,R.z)); vec3 c=envAt(R,.12,p.y+1.); float t=.12+z*.012,s0=0.,L=0.; bool hit=false,hid=false; float grow=1.24+.06*r.x;
+  vec3 R=reflect(-V,n); if(R.y<.01) R=normalize(vec3(R.x,.01,R.z)); vec3 c=envAt(p,vec3(0.,1.,0.),R,.12); float t=.12+z*.012,s0=0.,L=0.; bool hit=false,hid=false; float grow=1.24+.06*r.x;
   for(int i=0;i<26;i++){ vec3 w=p+R*t; vec4 h=uVP*vec4(w,1.); if(h.w<.1) break; vec2 u=h.xy/h.w*.5+.5; if(min(u.x,u.y)<0.||max(u.x,u.y)>1.) break; float zz=textureLod(uZ,u,0.).r,dz=h.w-zz; if(dz>0.&&dz<.6+(t-s0)*1.5){ hit=true; L=t; break; } hid=hid||dz>0.; s0=t; t=t*grow+.10; if(t>900.) break; }
   if(hit){ float a=s0,b=L; for(int i=0;i<5;i++){ float mt=(a+b)*.5; vec4 h=uVP*vec4(p+R*mt,1.); vec2 u=h.xy/h.w*.5+.5; if(h.w>textureLod(uZ,u,0.).r) b=mt; else a=mt; } vec4 h=uVP*vec4(p+R*b,1.); vec2 u=h.xy/h.w*.5+.5; vec2 e=smoothstep(vec2(0.),vec2(.06,.10),min(u,1.-u)); float sp=rg*b/(z+b*.6)*uRes.y*1.5; float ml=clamp(log2(max(sp,1.)),0.,5.); vec3 k=textureLod(uTex,u+(r.yx-.5)*exp2(ml)*.6/uRes,ml).rgb; float l=lum(k)*uExp; k*=min(1.+uNight*4.5*smoothstep(.06,.5,l),mix(6.,1.5,smoothstep(.01,.10,rg))/max(l,1e-3)); c=mix(c,k,e.x*e.y); }        // signs are far brighter than a picture can show: their reflections say so
   else if(hid) c*=mix(.85,.40,uNight);           // lost behind something close: most likely a dark wall, not open sky
@@ -1115,7 +1281,7 @@ struct Prog {
   void m(const char *n, const mat4 &a) { glUniformMatrix4fv(u(n), 1, GL_FALSE, a.m); }
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
-enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER };
+enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_ENV };
 static std::string shaderHeader() {
   std::string hdr =
       "#version 320 es\n"
@@ -1155,8 +1321,9 @@ static void bindProgUniforms(Prog &p) {
   p.use();
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
-                                                    {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}};
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uEnvMap", TU_ENV},{"uTex", TU_A},         {"uZ", TU_B},
+                                                    {"uDepth", TU_C},     {"uBloom", TU_D},     {"uSsr", TU_D},     {"uAO", TU_E},          {"uRoof", TU_E},
+                                                    {"uFont", TU_A}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
     if (l >= 0) glUniform1i(l, q.second);
@@ -1935,8 +2102,8 @@ struct Renderer {
   std::vector<Fade> fades;  // fades: pairs of meshes changing places in the main view. The first covers k of each pixel's samples, the other the rest
   std::vector<Light> lights;
   int statVer = 0;
-  GLuint noise = 0, wear = 0, wave = 0, atlas = 0, font = 0, words = 0, emptyVao = 0, ubo = 0, ivb = 0, defTex = 0, leaf = 0, lDat = 0, lIdx = 0, smTex = 0,
-         smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0;
+  GLuint noise = 0, wear = 0, wave = 0, atlas = 0, font = 0, words = 0, emptyVao = 0, ubo = 0, ivb = 0, defTex = 0, leaf = 0, envMap = 0, lDat = 0, lIdx = 0,
+         smTex = 0, smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0;
   int W = 0, H = 0;
   GLuint msFb = 0, msCol = 0, msDep = 0;
   static const int BL = 5;
@@ -2229,6 +2396,19 @@ struct Renderer {
     defTex = makeTex(LN + 1, DMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, defs.data(), false);
     lDat = makeTex(3, LMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, nullptr, false);
     lIdx = makeTex(GRID * 4, GRID, GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, nullptr, false);
+    {
+      // Placeholder 1x1x2 env map until World::initGeometry bakes the real world skyline map.
+      const uint8_t z0[4] = {30, 32, 0, 0}, z1[4] = {90, 90, 90, 0};
+      glGenTextures(1, &envMap);
+      glBindTexture(GL_TEXTURE_2D_ARRAY, envMap);
+      glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 1, 1, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, z0);
+      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, 1, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, z1);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
     glGenVertexArrays(1, &partVao);
     glGenBuffers(1, &partVb);
     glBindVertexArray(partVao);
@@ -2576,6 +2756,283 @@ struct Renderer {
       for (int l = 0, n = N; n; l++, n /= 2) {
         glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, k, n, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, td.leafMips[k][l].data());
       }
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  }
+  // Top-down world environment map (512x512x2 RGBA8) rasterized from the real far-tile geometry during startup.
+  // Layer 0: R=topY (sqrt-encoded -6..434m), G=groundY (-10..70m), B=window coverage, A=foliage mask.
+  // Layer 1: RGB=averaged sRGB facade/canopy/cliff/water albedo, A=office/commercial ratio.
+  struct EnvBaker {
+    static constexpr int N = 512;
+    static constexpr float X0 = -3200.f, X1 = 2600.f, Z0 = -2800.f, Z1 = 1800.f;
+    static constexpr float SX = N / (X1 - X0), SZ = N / (Z1 - Z0);
+    struct Cell {
+      float topY = -6.f, gndY = -6.f, wallTopY = -9.f;
+      float wR = 0, wG = 0, wB = 0, wW = 0;
+      float winS = 0, offS = 0, folS = 0;
+      float rR = 0, rG = 0, rB = 0, rW = 0, gFol = 0;
+    };
+    std::vector<Cell> cells;
+    std::array<std::mutex, 64> rowMx;
+    EnvBaker() : cells((size_t)N * N) {}
+    static float encTopY(float y) { return sqrtf(sat((y + 6.f) / 440.f)); }
+    static float decTopY(float r) { return r * r * 440.f - 6.f; }
+    static float encGndY(float y) { return sat((y + 10.f) / 80.f); }
+    static float decGndY(float g) { return g * 80.f - 10.f; }
+    void initGround(const std::function<float(float, float)> &gndFn) {
+      for (int iz = 0; iz < N; iz++) {
+        float cz = Z0 + (iz + .5f) / SZ;
+        for (int ix = 0; ix < N; ix++) {
+          float cx = X0 + (ix + .5f) / SX;
+          float gy = gndFn(cx, cz);
+          Cell &c = cells[(size_t)iz * N + ix];
+          c.gndY = gy;
+          c.topY = gy;
+          if (gy < -1.2f) {
+            c.rR = .14f; c.rG = .24f; c.rB = .28f; c.rW = 1.f;
+          } else {
+            c.rR = .24f; c.rG = .24f; c.rB = .23f; c.rW = .25f;
+          }
+        }
+      }
+    }
+    void rasterize(const Mesh &mesh) {
+      static constexpr float CURTAIN_SRGB[6][3] = {
+          {.35f, .50f, .50f}, {.48f, .40f, .30f}, {.50f, .52f, .53f}, {.22f, .23f, .25f}, {.30f, .48f, .40f}, {.33f, .45f, .58f}};
+      const size_t ni = mesh.i.size();
+      for (size_t k = 0; k + 2 < ni; k += 3) {
+        const Vtx &a = mesh.v[mesh.i[k]], &b = mesh.v[mesh.i[k + 1]], &c = mesh.v[mesh.i[k + 2]];
+        float maxY = std::max(a.p.y, std::max(b.p.y, c.p.y));
+        if (maxY < -2.5f) continue;  // skip underground tunnel bores
+        const Mat mat = (Mat)a.m[0];
+        if (mat == M_FENCE || mat == M_SIGN) continue;
+        float minX = std::min(a.p.x, std::min(b.p.x, c.p.x)), maxX = std::max(a.p.x, std::max(b.p.x, c.p.x));
+        float minZ = std::min(a.p.z, std::min(b.p.z, c.p.z)), maxZ = std::max(a.p.z, std::max(b.p.z, c.p.z));
+        if (maxX <= X0 || minX >= X1 || maxZ <= Z0 || minZ >= Z1) continue;
+        vec3 cr = cross(b.p - a.p, c.p - a.p);
+        float a2 = len(cr);
+        if (a2 < 1e-4f) continue;
+        float area = .5f * a2;
+        if (mat != M_LEAF && area < 1.0f) continue;  // skip thin poles, railings, cables
+        float ny = fabsf(cr.y / a2);
+        bool isVert = ny < .55f;
+        bool isLeaf = (mat == M_LEAF);
+        bool isGnd = (mat == M_ASPHALT || mat == M_SIDEWALK || mat == M_PAVER || mat == M_GRASS || mat == M_RIVER || mat == M_WATER || mat == M_PAINT);
+        if (isGnd && !isVert && (mat == M_RIVER || mat == M_WATER)) continue;  // water already initialized cleanly by initGround
+        float colR = (a.c[0] + b.c[0] + c.c[0]) * (1.f / 765.f);
+        float colG = (a.c[1] + b.c[1] + c.c[1]) * (1.f / 765.f);
+        float colB = (a.c[2] + b.c[2] + c.c[2]) * (1.f / 765.f);
+        float winAmt = 0.f, offAmt = 0.f, folAmt = 0.f;
+        if (mat == M_CURTAIN) {
+          int st = std::max(0, std::min(5, (int)(a.m[3] * (8.f / 255.f) + .5f)));
+          colR = CURTAIN_SRGB[st][0]; colG = CURTAIN_SRGB[st][1]; colB = CURTAIN_SRGB[st][2];
+          winAmt = 1.f; offAmt = 1.f;
+        } else if (mat == M_FACADE) {
+          int st = (int)(a.m[3] * (8.f / 255.f) + .5f);
+          bool off = (st >= 3 && st <= 5);
+          winAmt = off ? .80f : (st == 6 ? .50f : .65f);
+          offAmt = off ? .90f : .12f;
+        } else if (mat == M_WINDOW || mat == M_SHOPWIN || mat == M_PANE) {
+          winAmt = .85f; offAmt = .45f;
+        } else if (mat == M_SCREEN || mat == M_GLOW) {
+          winAmt = .95f; offAmt = 1.f;
+        } else if (isLeaf) {
+          folAmt = 1.f;
+        } else if (mat == M_GRASS) {
+          folAmt = .65f;
+        }
+        int ix0 = std::max(0, std::min(N - 1, (int)((minX - X0) * SX)));
+        int ix1 = std::max(0, std::min(N - 1, (int)((maxX - X0) * SX)));
+        int iz0 = std::max(0, std::min(N - 1, (int)((minZ - Z0) * SZ)));
+        int iz1 = std::max(0, std::min(N - 1, (int)((maxZ - Z0) * SZ)));
+        float w = std::min(area, 400.f);
+        if (isVert || isLeaf) {
+          // Walk vertical wall / tree crown cells. For diagonal walls spanning > 2x2 cells, walk the longest XZ edge.
+          if (isVert && (ix1 - ix0 > 1) && (iz1 - iz0 > 1)) {
+            vec2 p0{a.p.x, a.p.z}, p1{b.p.x, b.p.z}, p2{c.p.x, c.p.z};
+            vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
+            float l0 = dot(e0, e0), l1 = dot(e1, e1), l2 = dot(e2, e2);
+            vec2 sA = l0 >= l1 && l0 >= l2 ? p0 : (l1 >= l2 ? p1 : p2);
+            vec2 sB = l0 >= l1 && l0 >= l2 ? p1 : (l1 >= l2 ? p2 : p0);
+            int steps = std::max(1, std::max(ix1 - ix0, iz1 - iz0) * 2);
+            int prevIdx = -1;
+            for (int s = 0; s <= steps; s++) {
+              float u = (float)s / steps;
+              int ix = std::max(0, std::min(N - 1, (int)((lerp(sA.x, sB.x, u) - X0) * SX)));
+              int iz = std::max(0, std::min(N - 1, (int)((lerp(sA.y, sB.y, u) - Z0) * SZ)));
+              int idx = iz * N + ix;
+              if (idx == prevIdx) continue;
+              prevIdx = idx;
+              std::lock_guard<std::mutex> lk(rowMx[iz >> 3]);
+              Cell &cell = cells[idx];
+              if (maxY > cell.topY) cell.topY = maxY;
+              if (maxY > cell.wallTopY + 12.f) {
+                cell.wR *= .25f; cell.wG *= .25f; cell.wB *= .25f;
+                cell.winS *= .25f; cell.offS *= .25f; cell.folS *= .25f; cell.wW *= .25f;
+              }
+              if (maxY >= cell.wallTopY - 12.f) {
+                cell.wR += colR * w; cell.wG += colG * w; cell.wB += colB * w;
+                cell.winS += winAmt * w; cell.offS += offAmt * w; cell.folS += folAmt * w; cell.wW += w;
+                if (maxY > cell.wallTopY) cell.wallTopY = maxY;
+              }
+            }
+          } else {
+            for (int iz = iz0; iz <= iz1; iz++) {
+              std::lock_guard<std::mutex> lk(rowMx[iz >> 3]);
+              for (int ix = ix0; ix <= ix1; ix++) {
+                Cell &cell = cells[(size_t)iz * N + ix];
+                if (maxY > cell.topY) cell.topY = maxY;
+                if (maxY > cell.wallTopY + 12.f) {
+                  cell.wR *= .25f; cell.wG *= .25f; cell.wB *= .25f;
+                  cell.winS *= .25f; cell.offS *= .25f; cell.folS *= .25f; cell.wW *= .25f;
+                }
+                if (maxY >= cell.wallTopY - 12.f) {
+                  cell.wR += colR * w; cell.wG += colG * w; cell.wB += colB * w;
+                  cell.winS += winAmt * w; cell.offS += offAmt * w; cell.folS += folAmt * w; cell.wW += w;
+                  if (maxY > cell.wallTopY) cell.wallTopY = maxY;
+                }
+              }
+            }
+          }
+        } else {
+          // Horizontal / sloped roof, ground, or hill triangle
+          float d00 = (b.p.x - a.p.x), d01 = (c.p.x - a.p.x), d10 = (b.p.z - a.p.z), d11 = (c.p.z - a.p.z);
+          float det = d00 * d11 - d01 * d10;
+          bool smallTri = (ix0 == ix1 && iz0 == iz1) || fabsf(det) < 1e-3f;
+          float invDet = smallTri ? 0.f : 1.f / det;
+          float pad = .45f / std::min(SX, SZ);
+          for (int iz = iz0; iz <= iz1; iz++) {
+            float cz = Z0 + (iz + .5f) / SZ;
+            std::lock_guard<std::mutex> lk(rowMx[iz >> 3]);
+            for (int ix = ix0; ix <= ix1; ix++) {
+              float y = maxY;
+              if (!smallTri) {
+                float cx = X0 + (ix + .5f) / SX;
+                float rx = cx - a.p.x, rz = cz - a.p.z;
+                float u = (rx * d11 - d01 * rz) * invDet;
+                float v = (d00 * rz - rx * d10) * invDet;
+                float eps = pad * (fabsf(d11) + fabsf(d01) + fabsf(d00) + fabsf(d10)) * fabsf(invDet);
+                eps = std::min(eps, .25f);
+                if (u < -eps || v < -eps || u + v > 1.f + eps) continue;
+                u = sat(u); v = sat(v);
+                if (u + v > 1.f) { float s = 1.f / (u + v); u *= s; v *= s; }
+                y = a.p.y + u * (b.p.y - a.p.y) + v * (c.p.y - a.p.y);
+              }
+              Cell &cell = cells[(size_t)iz * N + ix];
+              if (y > cell.topY) cell.topY = y;
+              if (isGnd) {
+                cell.rR += colR * w; cell.rG += colG * w; cell.rB += colB * w; cell.rW += w;
+                if (mat == M_GRASS) cell.gFol = std::max(cell.gFol, .65f);
+              } else if (cell.rW < 10.f) {
+                cell.rR += colR * w * .2f; cell.rG += colG * w * .2f; cell.rB += colB * w * .2f; cell.rW += w * .2f;
+              }
+            }
+          }
+        }
+      }
+    }
+    void finalize(std::vector<uint8_t> &l0, std::vector<uint8_t> &l1) {
+      // Bleed perimeter facade material into wide flat roof interiors of the same building height (3 passes = ~30m inward).
+      for (int pass = 0; pass < 3; pass++) {
+        std::vector<Cell> next = cells;
+        for (int iz = 1; iz < N - 1; iz++) {
+          for (int ix = 1; ix < N - 1; ix++) {
+            Cell &c = cells[(size_t)iz * N + ix];
+            if (c.wW > 0.f || c.topY <= c.gndY + 3.5f) continue;
+            float r = 0, g = 0, b = 0, wn = 0, of = 0, fl = 0, tw = 0;
+            const int dx[4] = {-1, 1, 0, 0}, dz[4] = {0, 0, -1, 1};
+            for (int d = 0; d < 4; d++) {
+              const Cell &nb = cells[(size_t)(iz + dz[d]) * N + (ix + dx[d])];
+              if (nb.wW > 0.f && fabsf(nb.topY - c.topY) < 12.f) {
+                float inv = 1.f / nb.wW;
+                r += nb.wR * inv; g += nb.wG * inv; b += nb.wB * inv;
+                wn += nb.winS * inv; of += nb.offS * inv; fl += nb.folS * inv; tw += 1.f;
+              }
+            }
+            if (tw > 0.f) {
+              Cell &dst = next[(size_t)iz * N + ix];
+              dst.wR = r; dst.wG = g; dst.wB = b; dst.winS = wn; dst.offS = of; dst.folS = fl; dst.wW = tw;
+            }
+          }
+        }
+        cells.swap(next);
+      }
+      l0.resize((size_t)N * N * 4);
+      l1.resize((size_t)N * N * 4);
+      for (size_t i = 0; i < (size_t)N * N; i++) {
+        const Cell &c = cells[i];
+        float ty = std::max(c.topY, c.gndY);
+        float r = .24f, g = .24f, b = .23f, wn = 0.f, fl = c.gFol, of = 0.f;
+        if (c.wW > 0.f && ty > c.gndY + 1.5f) {
+          float inv = 1.f / c.wW;
+          r = c.wR * inv; g = c.wG * inv; b = c.wB * inv;
+          wn = c.winS * inv; of = c.offS * inv; fl = c.folS * inv;
+        } else if (c.rW > 0.f) {
+          float inv = 1.f / c.rW;
+          r = c.rR * inv; g = c.rG * inv; b = c.rB * inv;
+        }
+        l0[i * 4 + 0] = MB::b8(encTopY(ty));
+        l0[i * 4 + 1] = MB::b8(encGndY(c.gndY));
+        l0[i * 4 + 2] = MB::b8(wn);
+        l0[i * 4 + 3] = MB::b8(fl);
+        l1[i * 4 + 0] = MB::b8(r);
+        l1[i * 4 + 1] = MB::b8(g);
+        l1[i * 4 + 2] = MB::b8(b);
+        l1[i * 4 + 3] = MB::b8(of);
+      }
+    }
+  };
+  void uploadEnvMap(const std::vector<uint8_t> &l0, const std::vector<uint8_t> &l1) {
+    const int N = EnvBaker::N;
+    if (!envMap) glGenTextures(1, &envMap);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, envMap);
+    for (int l = 0, n = N; n; l++, n /= 2) glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, n, n, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    std::vector<uint8_t> cur0 = l0, cur1 = l1;
+    for (int l = 0, n = N; n; l++, n /= 2) {
+      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, 0, n, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, cur0.data());
+      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, 1, n, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, cur1.data());
+      if (n == 1) break;
+      int m = n / 2;
+      std::vector<uint8_t> nxt0((size_t)m * m * 4), nxt1((size_t)m * m * 4);
+      for (int y = 0; y < m; y++) {
+        for (int x = 0; x < m; x++) {
+          float maxT = -10.f, sumT = 0.f, sumG = 0.f;
+          float wn = 0, fl = 0, cr = 0, cg = 0, cb = 0, of = 0, tw = 0;
+          for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+              size_t si = ((size_t)(y * 2 + dy) * n + (x * 2 + dx)) * 4;
+              float ty = EnvBaker::decTopY(cur0[si] * (1.f / 255.f));
+              float gy = EnvBaker::decGndY(cur0[si + 1] * (1.f / 255.f));
+              maxT = std::max(maxT, ty);
+              sumT += ty;
+              sumG += gy;
+              // Weight facade attributes by structure height so tall buildings dominate over adjacent street gaps in coarse mips
+              float w = 1.f + std::max(ty - gy, 0.f) * .5f;
+              wn += cur0[si + 2] * w; fl += cur0[si + 3] * w;
+              cr += cur1[si + 0] * w; cg += cur1[si + 1] * w; cb += cur1[si + 2] * w; of += cur1[si + 3] * w;
+              tw += w;
+            }
+          }
+          float outT = .72f * maxT + .28f * (sumT * .25f);
+          float inv = 1.f / (tw * 255.f);
+          size_t di = ((size_t)y * m + x) * 4;
+          nxt0[di + 0] = MB::b8(EnvBaker::encTopY(outT));
+          nxt0[di + 1] = MB::b8(EnvBaker::encGndY(sumG * .25f));
+          nxt0[di + 2] = MB::b8(wn * inv);
+          nxt0[di + 3] = MB::b8(fl * inv);
+          nxt1[di + 0] = MB::b8(cr * inv);
+          nxt1[di + 1] = MB::b8(cg * inv);
+          nxt1[di + 2] = MB::b8(cb * inv);
+          nxt1[di + 3] = MB::b8(of * inv);
+        }
+      }
+      cur0.swap(nxt0);
+      cur1.swap(nxt1);
     }
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   }
@@ -3256,6 +3713,7 @@ struct Renderer {
     tex(TU_WEAR, GL_TEXTURE_2D, wear);
     tex(TU_WAVE, GL_TEXTURE_2D, wave);
     tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, leaf);
+    tex(TU_ENV, GL_TEXTURE_2D_ARRAY, envMap);
     tex(TU_WORDS, GL_TEXTURE_2D, words);
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);

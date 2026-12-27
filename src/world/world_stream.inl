@@ -838,6 +838,8 @@ struct World {
     }
     if (pump) pump();
     listTiles();
+    Renderer::EnvBaker envBaker;
+    envBaker.initGround([](float x, float z) { return inRiver(x, z) ? WATER_Y : terrainY(x, z); });
     const int n = (int)tile.size(), PART = 90;  // a part at a time, so that the next one finds the memory of the last
     for (int a = 0; a < n; a += PART) {
       std::vector<Cooked> far(std::min(PART, n - a));
@@ -846,12 +848,19 @@ struct World {
           [&](int i) {
             Kit k;
             buildFar(*tile[a + i], k);
+            envBaker.rasterize(k.mesh);
+            if (!k.glass.i.empty()) envBaker.rasterize(k.glass);
             far[i] = cook(k.mesh, 128);
           },
           pump);
       for (size_t i = 0; i < far.size(); i++)
         if (!far[i].i.empty()) tile[a + i]->far.commit(far[i]);
       show(.56f + .16f * std::min(n, a + PART) / n);
+    }
+    {
+      std::vector<uint8_t> envL0, envL1;
+      envBaker.finalize(envL0, envL1);
+      R.uploadEnvMap(envL0, envL1);
     }
     workers = std::max(2, std::min(6, (int)std::thread::hardware_concurrency() - 3));
     for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });

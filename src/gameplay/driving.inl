@@ -313,10 +313,12 @@ struct Contacts {
   // Contacts of a body with the land and everything standing on it.
   void world(Shell &s) {
     const Hull &h = *s.h;
-    float ground = terrainY(s.G.x, s.G.z);
-    if (s.lo.y < ground + .02f || !terrainFlat(s.G.x, s.G.z) || !terrainFlat(s.lo.x, s.lo.z) || !terrainFlat(s.hi.x, s.hi.z))
+    const bool inTun = inUnderRiverTunnel(s.G) || inTunnelOpenCut(s.G.x, s.G.z);
+    float ground = inTun ? -1e9f : terrainY(s.G.x, s.G.z);
+    if (!inTun && (s.lo.y < ground + .02f || !terrainFlat(s.G.x, s.G.z) || !terrainFlat(s.lo.x, s.lo.z) || !terrainFlat(s.hi.x, s.hi.z)))
       for (int k = 0; k < h.n; k++) {
         vec3 p = s.P[h.skin[k]];
+        if (inUnderRiverTunnel(p) || inTunnelOpenCut(p.x, p.z)) continue;
         float y = terrainY(p.x, p.z);
         if (p.y >= y) continue;
         vec3 n = terrainN(p.x, p.z);
@@ -1381,7 +1383,7 @@ static void driveCar(Shell &b, float dt) {
     if (c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
     hub[w] = b.world(wheelHub(c.kind, w, 0, bent ? c.d : nullptr));
     g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f);
-    if (g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
+    if (!inUnderRiverTunnel(hub[w]) && !inTunnelOpenCut(hub[w].x, hub[w].z) && g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
   const float tc = c.in.hand ? 1.6f : f.spin;
@@ -1519,7 +1521,7 @@ static void driveCar(Shell &b, float dt) {
   c.v -= c.v * (std::min(len(c.v) * cdA, .5f) * dt);
   if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * CAR_G * .5f * dt);
   c.w *= 1 - .25f * dt;
-  float wy = waterY(b.G.x, b.G.z);
+  float wy = waterY(b.G);
   if (b.G.y < wy + .3f) {  // in the water: it floats for a moment, then goes down by the nose
     const vec3 top{b.G.x, wy, b.G.z};
     if (c.wetT == 0) {
@@ -1619,7 +1621,7 @@ static void scatter(Vehicle &c, vec3 at, vec3 v, float bang) {
   fx.burst(at, v + vec3{0, 1.2f, 0}, 5 + (int)(24 * k), 2 + 3 * k, {.05f, .05f, .055f}, 1, .017f, Fx::DROP, 9.8f, 1.3f);
   if (bang > 9)
     fx.burst(at, v + vec3{0, 2.2f + 2 * k, 0}, 2 + (int)(9 * k), 2 + 3 * k, k > .7f ? c.col * .6f : vec3{.06f, .06f, .065f}, 1, .034f, Fx::DROP, 9.8f, 1.5f);
-  if (const float g = W.ground(at.x, at.z, at.y + .3f).y; at.y - g < 1.6f && !inRiver(at.x, at.z))
+  if (const float g = W.ground(at.x, at.z, at.y + .3f).y; at.y - g < 1.6f && (!inRiver(at.x, at.z) || inUnderRiverTunnel(at)))
     fx.litter({at.x + c.v.x * .06f, g, at.z + c.v.z * .06f}, .6f + 1.1f * k, .30f + .60f * k, c.col);
 }
 // A moment after a hard hit it shows what else has gone: the radiator, the horn.
@@ -1999,10 +2001,12 @@ inline void Garage::solve(float dt) {
       }
       if (l > 1e-5f) c.q = qnorm(qmul(qaxis(c.w / l, l * dt), c.q));
       c.p = s.G + c.v * dt + s.move - c.up() * c.s().cgY;
-      float g = terrainY(c.p.x, c.p.z);
-      if (c.p.y < g - 2.5f) {
-        c.p.y = g + .3f;
-        c.v = {0, 0, 0};
+      if (!inUnderRiverTunnel(c.p) && !inTunnelOpenCut(c.p.x, c.p.z)) {
+        float g = terrainY(c.p.x, c.p.z);
+        if (c.p.y < g - 2.5f) {
+          c.p.y = g + .3f;
+          c.v = {0, 0, 0};
+        }
       }
     } else
       c.p += s.move;
@@ -3659,7 +3663,7 @@ struct BikeSim {  // one tick of one bike
     b.lastQ = c.q;
   }
   void water() {
-    float wy = waterY(c.p.x, c.p.z);
+    float wy = waterY(c.p);
     if (c.p.y > wy - .15f) return;
     if (c.driver >= 0) {
       fx.splash({c.p.x, wy, c.p.z}, 3);

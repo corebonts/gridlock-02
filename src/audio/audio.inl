@@ -560,7 +560,7 @@ struct Ears {
       q.aircraft = c.kind == VK_VIPER ? 3 : c.kind == VK_FALCON ? 2 : c.kind == VK_HUDSON ? 1 : 0;
       q.boat = c.kind == VK_JETSKI ? 1 : (c.kind == VK_RUNABOUT || c.kind == VK_SKIFF) ? 2 : c.kind == VK_SAILBOAT ? 3 : c.kind == VK_ROWBOAT ? 4 : 0;
       q.own = mine && !rp;
-      q.engine = (c.engine && waterY(c.p.x, c.p.z) < c.p.y + .5f) || q.boat >= 3;
+      q.engine = (c.engine && waterY(c.p) < c.p.y + .5f) || q.boat >= 3;
       q.rpm = t.rpm;
       q.load = t.load;
       q.speed = t.sp;
@@ -762,8 +762,8 @@ struct Ears {
     o.street = street;
     if (tick % 5 == 1) survey(p);
     const int ds = districtAt(s.pos);
-    static const float CORE[] = {.80f, 1.0f, .90f, .95f, .82f, .75f, .72f, .55f, .30f, .32f, .45f, .35f, .64f, .18f, .35f},
-                       FOLK[] = {.04f, .22f, .10f, .11f, .07f, .04f, .04f, .02f, .02f, 0, 0, 0, .06f, .01f, 0};
+    static const float CORE[] = {.80f, 1.0f, .90f, .95f, .82f, .75f, .72f, .55f, .30f, .32f, .45f, .35f, .64f, .18f, .35f, .52f},
+                       FOLK[] = {.04f, .22f, .10f, .11f, .07f, .04f, .04f, .02f, .02f, 0, 0, 0, .06f, .01f, 0, 0};
     static_assert(sizeof(CORE) == sizeof(FOLK) && sizeof(CORE) / sizeof(float) == sizeof(DS_NAME) / sizeof(*DS_NAME));
     const float h = gEnv.hour, night = gEnv.night(), day = 1 - night, late = h > 12 ? 0 : smooth(.2f, 2.2f, h) * smooth(6.5f, 5, h);
     int moving = 0;
@@ -797,11 +797,18 @@ struct Ears {
     o.fountainPan = near_[1].pan;
     o.steam = near_[2].g;
     o.steamPan = near_[2].pan;
-    o.subway = grate;
+    const bool inTun = inUnderRiverTunnel(p) && p.y < -2.f;
+    if (inTun) {
+      o.birds = o.leaves = o.gulls = o.water = o.crickets = o.wind = o.rain = o.pigeons = 0;
+      o.subway = std::max(grate, inTunnelSkate(p) ? .08f : .22f);
+    } else {
+      o.subway = grate;
+    }
     const bool shift = h > 7.2f && h < 17.8f;
-    o.works = shift ? works.g * cold : 0;
+    o.works = shift && !inTun ? works.g * cold : 0;
     o.worksPan = works.pan;
-    const vec3 bb{-10, 1, 22.8f};
+    const vec3 bb0{-10, 1, 22.8f}, bb1{-806.5f, -16.3f, 938.5f};
+    const vec3 bb = len(bb1 - eye) < len(bb0 - eye) ? bb1 : bb0;
     const float d = len(bb - eye), box = fall(d, 9);
     o.boom = brd ? std::max(.02f + .98f * box, .55f * smooth(6, 26, d)) : .85f * box * smooth(75, 30, d);
     vec3 q = bb - eye;
@@ -875,7 +882,7 @@ struct Ears {
     }
     if (radioCar < 0 || !tr[radioCar].seen || tr[radioCar].gen != radioGen) return;
     const VehS &c = s.veh_[radioCar];
-    if (c.burn > .5f || waterY(c.p.x, c.p.z) > c.p.y + .9f) return;
+    if (c.burn > .5f || waterY(c.p) > c.p.y + .9f) return;
     const bool closed = VEH[c.kind].cls == VC_CAR;
     int holes = 0;
     for (int g : {VP_GLASS_F, VP_GLASS_R, VP_GLASS_L, VP_GLASS_RT, VP_DOOR_FL, VP_DOOR_FR}) holes += c.broken >> g & 1;

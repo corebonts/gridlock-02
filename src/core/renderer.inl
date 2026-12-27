@@ -367,7 +367,7 @@ vec3 envAt(vec3 d,float rough,float y){
 }
 // Aerial perspective: a light, height-dependent haze. A kilometre of street stays readable; rain and fog thicken it.
 float hazeAmt(vec3 p){ vec3 v=p-uCam; float d=length(v),k=v.y/uFog.y,h=exp(-max(uCam.y,0.)/uFog.y)*(abs(k)>.001?(1.-exp(-k))/k:1.); return 1.-exp(-d*uFog.x*h-uFog.z*(1.-exp(-d/170.))*min(h,1.)); }
-vec3 fogged(vec3 c,vec3 p){ return mix(c,hazeCol(p-uCam),min(hazeAmt(p),.97)); }
+vec3 fogged(vec3 c,vec3 p){ float ug=smoothstep(-2.8,-6.5,uCam.y); vec3 hc=mix(hazeCol(p-uCam),vec3(.032,.028,.024),ug); return mix(c,hc,min(hazeAmt(p)*mix(1.,.55,ug),.97)); }
 // ---- lamps, headlights, sirens, neon. Each cell of a map-aligned grid lists the lights that reach it, strongest first ----
 void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3 spe){
   if(uGridP.w<.5) return; ivec2 c=ivec2(floor((p.xz-uGridP.xy)*uGridP.z)); if(min(c.x,c.y)<0||max(c.x,c.y)>=96) return; float a=max(rough*rough,.02),a2=a*a;
@@ -380,7 +380,7 @@ void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
 )GLSL" + GLSL_BANKS + R"GLSL(
 float riverShoreDist(vec2 p){ float dW=abs(p.x-westShoreX(p.y)),dN=abs(p.x-njShoreX(p.y)),dE=abs(p.x-eastShoreX(p.y)),dQ=abs(p.x-queensShoreX(p.y)); float dM=p.y<=-2356.?distance(p,vec2(915.,-2356.)):min(dW,dE); return min(min(dM,min(dN,dQ)),min(rooseveltDist(p),shoalDist(p))); }
-float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=step(westShoreX(q.y),q.x)*step(q.x,eastShoreX(q.y)),lo=in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
+float lampGlow(vec3 p){ if(p.y<-2.8) return 0.; float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=step(westShoreX(q.y),q.x)*step(q.x,eastShoreX(q.y)),lo=in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
 vec2 dropRings(vec2 p,float cell,float rate){      // slope of small rings from scattered falling drops
@@ -902,7 +902,8 @@ void main(){
 #if defined(P_BASE)||defined(P_WALL)
   if(uWet>0.){ float k=uWet*smoothstep(.1,.7,Ng.y+.12); alb*=1.-.35*k; rough=mix(rough,min(rough,.42),k); }
 #endif
-  float ndl=dot(N,uSun),sn=ndl>-wrap&&uSunCol.g>.002?shadowAt(vP,Ng):0.,dif=max((ndl+wrap)/(1.+wrap),0.)*sn; vec3 ld=uPal[17].rgb*(lampGlow(vP)*(.6+.4*N.y)),ls=vec3(0.); lamps(vP,N,V,rough,wrap,ld,ls); vec3 amb=ambient(N,vP.y);
+  float ug=smoothstep(-2.4,-5.4,vP.y);
+  float ndl=dot(N,uSun),sn=(ndl>-wrap&&uSunCol.g>.002?shadowAt(vP,Ng):0.)*(1.-ug),dif=max((ndl+wrap)/(1.+wrap),0.)*sn; vec3 ld=uPal[17].rgb*(lampGlow(vP)*(.6+.4*N.y)),ls=vec3(0.); lamps(vP,N,V,rough,wrap,ld,ls); vec3 amb=mix(ambient(N,vP.y),vec3(.072,.064,.054),ug*.88);
   vec3 F0=mix(vec3(spec),alb,metal); vec3 dcol=alb*(1.-metal);
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);
@@ -911,7 +912,7 @@ void main(){
   if(film.x>0.&&Ng.y>.6){ mw=(.04+.96*pow(1.-clamp(dot(normalize(mix(N,vec3(0,1,0),film.y)),V),0.,1.),mix(3.6,5.,film.y)))*mix(film.x*.95,1.,film.y)*(1.-wet.y); c*=1.-.35*film.y*film.z; } else if(hi&&uNight>.01&&Ng.y>.6) mw=uNight*(id==2||id==19?.62:.20)*pow(1.-max(V.y,0.),3.)*(1.-wet.y)*(.55+.9*ns(vP.xz*.05));      // the reflection itself is added by the screen-space pass
   if(!hi||mw==0.||film.x<=0.)
 #endif
-  c+=ENV(R,rough)*Fe*mix(.52,1.,metal)*(1.-rough*.72)*1.34;
+  c+=ENV(R,rough)*Fe*mix(.52,1.,metal)*(1.-rough*.72)*1.34*(1.-ug*.97);
 #ifdef P_BASE
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); float cR=id==17?mix(.07,.20,1.-clear):mix(.05,.20,uNight); c=mix(c,ENV(R,cR),Fc*clear*1.18); c+=(uSunCol*pow(max(dot(R,uSun),0.),320.)*6.5*sn+sl)*clear; }
   if(id==18) c+=vec3(.5,.13,.06)*dcol*uSunCol*smoothstep(-.35,.15,ndl)*smoothstep(.45,.05,ndl)*sn*.5;

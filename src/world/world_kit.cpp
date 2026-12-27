@@ -11,6 +11,7 @@ struct Kit : KitData {
 #include "world/ext/land_kit.inl"
 #include "world/ext/industrial_kit.inl"
 #include "world/ext/airfield.inl"
+#include "kit_tunnel.inl"
 };
 
 struct KitCall {
@@ -69,6 +70,7 @@ void Kit::paintJersey() {
   gridlock_kit_impl::KitCall k(*this);
   k->paintJersey();
   k->paintIndustrialKit();
+  k->paintTunnel();
 }
 void Kit::paintExt() {
   gridlock_kit_impl::KitCall k(*this);
@@ -122,6 +124,22 @@ void Kit::bridgeNear(float x0, float x1) {
 void Kit::bridgeFar(float x0, float x1) {
   gridlock_kit_impl::KitCall k(*this);
   k->bridgeFar(x0, x1);
+}
+void Kit::tunnelNear(float x0, float x1) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->tunnelNear(x0, x1);
+}
+void Kit::tunnelFar(float x0, float x1) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->tunnelFar(x0, x1);
+}
+void Kit::tunnelSkateNear() {
+  gridlock_kit_impl::KitCall k(*this);
+  k->tunnelSkateNear();
+}
+void Kit::tunnelSkateFar() {
+  gridlock_kit_impl::KitCall k(*this);
+  k->tunnelSkateFar();
 }
 void Kit::jerseyNear(float x0, float x1, float z0, float z1) {
   gridlock_kit_impl::KitCall k(*this);

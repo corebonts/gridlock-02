@@ -280,9 +280,69 @@ static const float YARD_X = -1150, YARD_Z0 = 470, YARD_Z1 = 700, OIL_X = -1190, 
                    EDR_HW = 7.4f;               // the export terminal & refinery wharf landfills; the quarry; the drive along the East River
 static const float IND_WEST_X = -2460, IND_ST_M = 40, IND_ST_S = 800;  // western NJ Airpark industrial perimeter & cross streets
 static const vec3 NJ_YARD{-1212, NJ_LOW, 612};  // stolen cars are delivered here
+
+// Palisade Under-River Tunnel (33rd St / 11th Ave Manhattan -> Hudson riverbed -> NJ South Port / River Rd & South Cliff Rd)
+// plus mid-river Maintenance Pump Room, Service Tunnel, and underground DIY Skate Park ("The Caisson").
+static constexpr float TUN_Z = 1027.5f, TUN_Y = -16.5f, TUN_H = 6.0f, TUN_HW = 10.0f, TUN_BORE_HW = 4.5f;
+static constexpr float TUN_E0 = -282.f, TUN_PORTAL_E = -384.f, TUN_FLAT_E = -520.f;
+static constexpr float TUN_FLAT_W = -1035.f, TUN_NJ_X1 = -1150.f, TUN_PORTAL_W = -1212.f, TUN_W0 = -1290.f;
+static constexpr float TUN_NJ_Z0 = 1002.f, TUN_NJ_Z1 = 1054.f;
+static constexpr float TUN_MAINT_X0 = -820.f, TUN_MAINT_X1 = -770.f, TUN_MAINT_Z0 = 982.f, TUN_MAINT_Z1 = 1017.5f;
+static constexpr float TUN_VALVE_X1 = -758.f, TUN_VALVE_Z0 = 990.f, TUN_VALVE_Z1 = 1004.f;
+static constexpr float TUN_CORR_X0 = -803.f, TUN_CORR_X1 = -787.f, TUN_CORR_Z0 = 944.f, TUN_CORR_Z1 = 982.f;
+static constexpr float TUN_SKATE_X0 = -836.f, TUN_SKATE_X1 = -754.f, TUN_SKATE_Z0 = 874.f, TUN_SKATE_Z1 = 944.f;
+static constexpr float TUN_SKATE_Y = -19.0f, TUN_SKATE_CEIL = -9.5f;
+static constexpr float TUN_SKATE_CX = (TUN_SKATE_X0 + TUN_SKATE_X1) * .5f, TUN_SKATE_CZ = (TUN_SKATE_Z0 + TUN_SKATE_Z1) * .5f;
+static const vec3 SECRET_TAPE_POS{-795.f, -15.2f, 878.5f};
+
+static inline float tunnelEase(float u) {
+  u = sat(u);
+  const float e = .10f, s = 1.f / (1.f - e);
+  return u < e ? s * u * u / (2.f * e) : u > 1.f - e ? 1.f - s * (1.f - u) * (1.f - u) / (2.f * e) : s * (u - e * .5f);
+}
+static inline float tunnelZ(float x) { return lerp(TUN_Z, 1018.f, smooth(TUN_PORTAL_W, RIVER_RD + 10.f, x)); }
+static inline float tunnelY(float x) {
+  if (x >= TUN_E0) return 0.f;
+  if (x > TUN_FLAT_E) return lerp(0.f, TUN_Y, tunnelEase((TUN_E0 - x) / (TUN_E0 - TUN_FLAT_E)));
+  if (x >= TUN_FLAT_W) return TUN_Y;
+  if (x > TUN_W0) {
+    float u = (TUN_FLAT_W - x) / (TUN_FLAT_W - TUN_W0);
+    return lerp(TUN_Y, NJ_LOW, tunnelEase(u * u * .45f + u * .55f));
+  }
+  return NJ_LOW;
+}
+static inline bool onTunnelQuay(float x, float z) { return x >= NJ_SHORE && x < TUN_NJ_X1 && z > TUN_NJ_Z0 && z < TUN_NJ_Z1; }
 static inline bool onExportFill(float x, float z) { return x >= NJ_SHORE && x < YARD_X && z > YARD_Z0 && z < YARD_Z1; }
 static inline bool onOilFill(float x, float z) { return x >= NJ_SHORE && x < OIL_X && z > OIL_Z0 && z < OIL_Z1; }
-static inline bool onFill(float x, float z) { return onExportFill(x, z) || onOilFill(x, z); }
+static inline bool onFill(float x, float z) { return onExportFill(x, z) || onOilFill(x, z) || onTunnelQuay(x, z); }
+static inline bool inTunnelOpenCut(float x, float z) {
+  if (x > TUN_PORTAL_E - .5f && x < TUN_E0 + .5f && fabsf(z - TUN_Z) < 10.5f) return true;
+  if (x > TUN_W0 - .5f && x < TUN_PORTAL_W + .5f && fabsf(z - tunnelZ(x)) < 10.5f) return true;
+  return false;
+}
+static inline bool inTunnelSkate(vec3 p) {
+  return p.x >= TUN_SKATE_X0 - 2.f && p.x <= TUN_SKATE_X1 + 2.f && p.z >= TUN_SKATE_Z0 - 2.f && p.z <= TUN_SKATE_Z1 + 2.f && p.y >= TUN_SKATE_Y - 3.5f &&
+         p.y <= TUN_SKATE_CEIL + .6f;
+}
+static inline bool inTunnelMaint(vec3 p) {
+  if (p.y < TUN_Y - 4.f || p.y > TUN_Y + TUN_H + .6f) return false;
+  if (p.x >= TUN_MAINT_X0 - 2.f && p.x <= TUN_MAINT_X1 + 2.f && p.z >= TUN_MAINT_Z0 - 2.f && p.z <= TUN_MAINT_Z1 + 2.f) return true;
+  if (p.x >= TUN_MAINT_X1 - 1.f && p.x <= TUN_VALVE_X1 + 2.f && p.z >= TUN_VALVE_Z0 - 2.f && p.z <= TUN_VALVE_Z1 + 2.f) return true;
+  if (p.x >= TUN_CORR_X0 - 2.f && p.x <= TUN_CORR_X1 + 2.f && p.z >= TUN_CORR_Z0 - 2.f && p.z <= TUN_CORR_Z1 + 2.f) return true;
+  return false;
+}
+static inline bool inUnderRiverTunnel(vec3 p) {
+  if (inTunnelSkate(p) || inTunnelMaint(p)) return true;
+  if (p.x >= TUN_W0 - 6.f && p.x <= TUN_E0 + 6.f) {
+    float tz = tunnelZ(p.x);
+    if (fabsf(p.z - tz) <= 12.2f) {
+      float ty = tunnelY(p.x);
+      float top = (p.x < SHORE_W + 2.f && p.x > TUN_NJ_X1 - 2.f) ? std::min(ty + TUN_H + .35f, WATER_Y - 1.75f) : ty + TUN_H + .6f;
+      if (p.y >= ty - 3.5f && p.y <= top) return true;
+    }
+  }
+  return false;
+}
 static inline bool inPit(float x, float z) { return x > PIT_X0 && x < PIT_X1 && z > PIT_Z0 && z < PIT_Z1; }
 
 static float landNoise(float x, float z) {  // smooth value noise, one bump per unit, 0..1
@@ -540,6 +600,7 @@ static vec3 terrainN(float x, float z) {
 static inline float waterY(float x, float z) {
   return inRiver(x, z) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
+static inline float waterY(vec3 p) { return inUnderRiverTunnel(p) ? -1e9f : waterY(p.x, p.z); }
 
 // ---- blocks ----------------------------------------------------------------
 // Block (i, n) lies between avenues i and i+1 and between street n+1 (north) and street n (south).
@@ -572,10 +633,10 @@ enum Special {
 #undef GRIDLOCK_EXT_LANDMARK
 };
 #include "world/ext/world_ext_api.h"
-enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER, DS_HAMILTON, DS_NORTHWOOD, DS_EAST_RIVER };
+enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER, DS_HAMILTON, DS_NORTHWOOD, DS_EAST_RIVER, DS_TUNNEL };
 static const char *DS_NAME[] = {"HELL'S KITCHEN", "THEATER DISTRICT", "GARMENT DISTRICT",     "MIDTOWN",       "MIDTOWN EAST", "TURTLE BAY", "UPPER SIDE",
                                 "HUDSON PIERS",   "CENTRAL PARK",     "PALISADE HEIGHTS, NJ", "HUDSON BRIDGE", "HUDSON RIVER",
-                                "HAMILTON HEIGHTS", "NORTHWOOD PARK", "EAST RIVER"};
+                                "HAMILTON HEIGHTS", "NORTHWOOD PARK", "EAST RIVER", "PALISADE TUNNEL"};
 typedef std::vector<vec2> Poly;  // convex, counter-clockwise seen from above with x right and z down the page (interior on the left of each edge in x,-z)
 struct Block {
   int id, i, n;
@@ -642,6 +703,7 @@ static int specialAt(int i, int n) {
   return BK_CITY;
 }
 static int districtAt(vec3 p) {
+  if (inUnderRiverTunnel(p) && p.y < -1.f) return DS_TUNNEL;
   if (p.x < njShoreX(p.z) || onFill(p.x, p.z)) return DS_JERSEY;
   if (fabsf(p.z - BR_Z) < 16 && p.x < BR_X0 && p.y > 4) return DS_BRIDGE;
   if (p.z <= stZ(ST_TIP)) return p.x < TIP_X ? DS_RIVER : DS_EAST_RIVER;
@@ -660,7 +722,7 @@ static int districtAt(vec3 p) {
 }
 
 // ---- roads, lanes and signals ----------------------------------------------
-enum RoadKind { RK_AVENUE, RK_STREET, RK_BROADWAY, RK_BRIDGE, RK_JERSEY };
+enum RoadKind { RK_AVENUE, RK_STREET, RK_BROADWAY, RK_BRIDGE, RK_JERSEY, RK_TUNNEL };
 struct Road {
   const char *name;
   RoadKind kind;
@@ -1056,11 +1118,18 @@ struct RoadMap {
       bw[n] = near >= 0 ? grid[near][n] : addNode({x, 0, stZ(n)}, BWAY_HW + 1, stHW(n), true);
       if (near < 0) node[bw[n]].off = -stZ(n) / 13.f;
     }
+    int tunE = addNode({avX(A11), 0, TUN_Z}, avHW(A11), 10.f, true);
+    node[tunE].off = -TUN_Z / 13.f;
     const std::vector<float> one3 = {-3.5f, 0, 3.5f}, two2 = {-1.8f, 1.8f};
     for (int i = 0; i < AV_N; i++)
       for (int n = ST_LO; n < ST_HI; n++) {
         int s = grid[i][n], u = grid[i][n + 1];
         if (s < 0 || u < 0) continue;
+        if (i == A11 && n == 33) {
+          addRoad(AV_NAME[i], RK_AVENUE, {node[u].p, node[tunE].p}, avHW(i), one3, {}, 13.5f, u, tunE);
+          addRoad(AV_NAME[i], RK_AVENUE, {node[tunE].p, node[s].p}, avHW(i), {2.0f, 5.2f}, {2.2f}, 13.5f, tunE, s);
+          continue;
+        }
         vec3 a = node[s].p, b = node[u].p;
         int d = avDir(i);
         float v = i == A12 ? 19.f : 13.5f;
@@ -1156,7 +1225,7 @@ struct RoadMap {
     int rN = addNode({RIVER_RD, NJ_LOW, -1330}, 7, 7, false), r0 = addNode({RIVER_RD, NJ_LOW, -1000}, 7, 7, false),
         r1 = addNode({RIVER_RD, NJ_LOW, -40}, 7, 7, false), r2 = addNode({RIVER_RD, NJ_LOW, 560}, 7, 7, false),
         r3 = addNode({YARD_X - 22, NJ_LOW, 560}, 7, 7, false), r4 = addNode({RIVER_RD, NJ_LOW, 860}, 7, 7, false),
-        r5 = addNode({RIVER_RD, NJ_LOW, 1018}, 7, 7, false), rOil = addNode({OIL_X - 22, NJ_LOW, 860}, 7, 7, false);
+        r5 = addNode({RIVER_RD, NJ_LOW, 1018}, 8, 9, true), rOil = addNode({OIL_X - 22, NJ_LOW, 860}, 7, 7, false);
     addRoad("RIVER RD", RK_JERSEY, {node[rN].p, node[r0].p}, NJ_HW, one, one, 13.f, rN, r0);
     addRoad("RIVER RD", RK_JERSEY, {node[r0].p, node[r1].p}, NJ_HW, one, one, 14.f, r0, r1);
     addRoad("RIVER RD", RK_JERSEY, {node[r1].p, node[r2].p}, NJ_HW, one, one, 14.f, r1, r2);
@@ -1165,6 +1234,13 @@ struct RoadMap {
     addRoad("RIVER RD", RK_JERSEY, {node[r4].p, node[r5].p}, NJ_HW, one, one, 13.f, r4, r5);
     addRoad("REFINERY WHARF", RK_JERSEY, {node[r4].p, node[rOil].p}, NJ_HW, one, one, 9.f, r4, rOil);
     addRoad("PERSHING RD", RK_JERSEY, cliffRoad(), NJ_HW, one, one, 11.f, nj[0][8], r1);
+    // Palisade Under-River Tunnel: twin bores from 11th Ave / 33rd St under the Hudson to NJ River Rd / South Cliff Rd
+    {
+      std::vector<vec3> tp;
+      for (float x = avX(A11); x > RIVER_RD + 1.f; x -= 16.f) tp.push_back({x, tunnelY(x), tunnelZ(x)});
+      tp.push_back(node[r5].p);
+      addRoad("PALISADE TUNNEL", RK_TUNNEL, tp, TUN_HW, {3.9f, 7.1f}, {3.9f, 7.1f}, 21.f, tunE, r5);
+    }
     // Palisade Airpark Industrial District, Airport Rd, Foundry Blvd & South Cliff Rd (complete NJ driving loop)
     int apN = addNode({AIRPORT_RD, NJ_Y, -1270}, 7, 7, false),
         bpAir = addNode({AIRPORT_RD, NJ_Y, BR_Z}, 8, 8, true),

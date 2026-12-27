@@ -39,7 +39,9 @@
   }
   // While a tile is being built only its own solids and the land exist.
   Ground ground(float x, float z, float yMax) const {
-    Ground g{terrainY(x, z), {0, 1, 0}, SF_ASPHALT, -1};
+    float ty = terrainY(x, z);
+    if (inTunnelOpenCut(x, z) || (ty > yMax && inUnderRiverTunnel({x, yMax, z}))) ty = -1e9f;
+    Ground g{ty, {0, 1, 0}, SF_ASPHALT, -1};
     for (size_t i = 0; i < sol.size(); i++) {
       const Solid &s = sol[i];
       float u, v;
@@ -86,7 +88,7 @@
       const float h = PROPS[q.kind].h;
       const bool tree = q.kind >= PR_TREE_A && q.kind <= PR_TREE_C, tall = tree || q.kind == PR_LAMP;
       bool bad = false;
-      float u, v, y = terrainY(q.p.x, q.p.z);
+      float u, v, y = (inUnderRiverTunnel(q.p) || inTunnelOpenCut(q.p.x, q.p.z)) ? -1e9f : terrainY(q.p.x, q.p.z);
       if (!PROPS[q.kind].noSettle) {
         for (const Solid &s : sol) {
           if (!s.local(q.p.x, q.p.z, u, v)) continue;

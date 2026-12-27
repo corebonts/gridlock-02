@@ -3288,7 +3288,7 @@
     };
     for (size_t id = 0; id < gMap.road.size(); id++) {
       const Road &q = gMap.road[id];
-      if (q.kind == RK_BRIDGE || q.kind == RK_JERSEY) continue;
+      if (q.kind == RK_BRIDGE || q.kind == RK_JERSEY || q.kind == RK_TUNNEL) continue;
       vec3 a = q.p[0], b = q.p.back();
       if (std::max(a.x, b.x) < x0 - 20 || std::min(a.x, b.x) > x1 + 20 || std::max(a.z, b.z) < z0 - 20 || std::min(a.z, b.z) > z1 + 20) continue;
       vec3 d = b - a;

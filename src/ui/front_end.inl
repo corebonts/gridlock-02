@@ -702,7 +702,7 @@ struct Front {
     const Progress p = progress();
     std::vector<std::pair<const char *, std::string>> rows = {
         {"Story jobs", fmt("%d / %d", p.jobs, DEF_N)},
-        {"Lost tapes", fmt("%d / %d", p.tapes, TAPE_N)},
+        {"Lost tapes", fmt("%d / %d%s", p.tapes, TAPE_N, places.secretTape ? " (+1)" : "")},
         {"Stunt jumps", fmt("%d / %d", p.jumps, JUMP_N)},
         {"Cash", money(hero.cash)},
         {"Property dmg", money(tally.damage)},
@@ -816,7 +816,7 @@ struct Front {
     } else {
       double totalWay = 0;
       for (double m : tally.way) totalWay += m;
-      cell(0, 0, y + 96, 52, "Lost tapes", fmt("%d / %d", p.tapes, TAPE_N), (float)p.tapes / TAPE_N, Ink::CAB);
+      cell(0, 0, y + 96, 52, "Lost tapes", fmt("%d / %d%s", p.tapes, TAPE_N, places.secretTape ? " +1" : ""), (float)p.tapes / TAPE_N, Ink::CAB);
       cell(1, 0, y + 96, 52, "Stunt jumps", fmt("%d / %d", p.jumps, JUMP_N), (float)p.jumps / JUMP_N, 0xffc531);
       cell(0, 1, y + 96, 52, "Weapons unlocked", fmt("%d / %d", p.weapons, WP_N - 1), (float)p.weapons / (WP_N - 1), 0xff7a4a);
       cell(1, 1, y + 96, 52, "Unique skate lines", fmt("%d", (int)sk8.spots.size()));
@@ -1082,7 +1082,7 @@ std::array<long, 10> Saves::marks() const {
           (long)missions.raced,
           (long)(missions.best * 100),
           w,
-          places.tapes,
+          places.tapes + (places.secretTape ? 1000L : 0L),
           places.jumps,
           places.spent};
 }
@@ -1112,6 +1112,7 @@ SaveData Saves::take() const {
   d.airJobs = M.airJobs;
   d.lap = M.best;
   for (int i = 0; i < TAPE_N; i++) d.tapes |= (uint64_t)places.tape[i] << i;
+  d.secretTape = places.secretTape;
   for (int i = 0; i < JUMP_N; i++) d.jumps |= (uint64_t)places.jump[i] << i;
   d.score = sk8.score;
   d.combo = sk8.best;
@@ -1184,6 +1185,7 @@ void Saves::apply(const SaveData &d) {
   M.giftGone = d.gone && d.rides.empty();
   places.tapes = places.jumps = places.rage = 0;
   for (int i = 0; i < TAPE_N; i++) places.tapes += places.tape[i] = d.tapes >> i & 1;
+  places.secretTape = d.secretTape;
   for (int i = 0; i < JUMP_N; i++) places.jumps += places.jump[i] = d.jumps >> i & 1;
   for (float &b : places.back) b = 0;
   places.coins.clear();

@@ -818,11 +818,13 @@ struct Fx {
         }
       }  // settled leaves lie flat
       if (p.kind != VAPOUR && p.kind != LEAF && p.kind != FLAME) {
-        float g = terrainY(p.p.x, p.p.z) + .02f;
-        if (p.p.y < g || p.p.y < waterY(p.p.x, p.p.z)) {
-          if (p.kind != SPARK) continue;
-          p.v.y = fabsf(p.v.y) * .4f;
-          p.p.y = std::max(p.p.y, g);
+        if (!inUnderRiverTunnel(p.p)) {
+          float g = terrainY(p.p.x, p.p.z) + .02f;
+          if (p.p.y < g || p.p.y < waterY(p.p)) {
+            if (p.kind != SPARK) continue;
+            p.v.y = fabsf(p.v.y) * .4f;
+            p.p.y = std::max(p.p.y, g);
+          }
         }
       }
       ps[n++] = p;

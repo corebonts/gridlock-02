@@ -363,7 +363,7 @@ inline float Traffic::density(int id) const {
   };
   float day = .30f + .42f * smooth(5.5f, 7.5f, h) * smooth(24.5f, 20, h) + .28f * peak(8.6f, 2.4f) + .34f * peak(17.6f, 3.2f);
   if (ds == DS_THEATER) day = std::max(day, .85f * smooth(17, 19, h) + .9f * smooth(1.8f, .3f, h));
-  static const float per[] = {4.0f, 5.4f, 5.2f, 5.2f, 5.0f, 4.2f, 4.0f, 3.7f, 0, 2.0f, 3.0f, 0, 3.2f, 0, 0};
+  static const float per[] = {4.0f, 5.4f, 5.2f, 5.2f, 5.0f, 4.2f, 4.0f, 3.7f, 0, 2.0f, 3.0f, 0, 3.2f, 0, 0, 2.6f};
   static_assert(sizeof(per) / sizeof(*per) == sizeof(DS_NAME) / sizeof(*DS_NAME));
   float k = per[ds];
   if (q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;
@@ -387,7 +387,7 @@ inline int Traffic::kindFor(int id) {
   for (int k = VK_EXT_FIRST; k < VK_N; k++) {
     const VehSpawnRule &sr = vehMeta(k).spawn;
     float baseW = q.kind == RK_JERSEY ? sr.njWeight : (ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE) ? sr.hellsWeight : sr.cityWeight;
-    if (!sr.allowBridge && (fast || q.kind == RK_BRIDGE)) baseW = 0;
+    if (!sr.allowBridge && (fast || q.kind == RK_BRIDGE || q.kind == RK_TUNNEL)) baseW = 0;
     if (!sr.allowEastRiverDr && std::string(q.name) == "EAST RIVER DR") baseW = 0;
     if (sr.workHoursOnly && !work) baseW *= .25f;
     if (night) baseW *= sr.nightMult;
@@ -416,7 +416,7 @@ inline int Traffic::kindFor(int id) {
       w[VK_FUELTRUCK] = std::max(w[VK_FUELTRUCK], work ? 3.5f : 1.8f);
     }
   }
-  if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= 1.5f;
+  if (fast || q.kind == RK_BRIDGE || q.kind == RK_TUNNEL) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= 1.5f;
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
   if (hero.heat > 0) w[VK_POLICE] = 0;
   for (float x : w) sum += x;
@@ -1328,7 +1328,7 @@ inline void Traffic::think(int i) {
   if (h.d < std::min(need + 9, 26.f) && h.who != foe && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
     const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
-    const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
+    const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || rd.kind == RK_TUNNEL || l.spd > 16 ? .5f : 2.35f),
                 right = l.right >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
                 left = l.left >= 0       ? 2.1f
                        : rd.back.empty() ? std::max(0.f, curb + mid_ - sp.half.z)
@@ -1663,7 +1663,7 @@ inline void Traffic::ponder(int i, float dt) {
           break;
         }
     } else if (a.kind == VK_CAB && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
-               r.chance(.035f * dt / .27f * (gMap.road[l.road].kind == RK_BRIDGE || l.spd > 16 ? 0 : 1))) {
+               r.chance(.035f * dt / .27f * (gMap.road[l.road].kind == RK_BRIDGE || gMap.road[l.road].kind == RK_TUNNEL || l.spd > 16 ? 0 : 1))) {
       a.halt = H_FARE;
       a.haltLane = a.plan[0];
       a.haltS = a.s + a.v * a.v / 3.5f + r.r(5, 14);

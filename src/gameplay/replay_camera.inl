@@ -237,7 +237,7 @@ static Body bodyAt(const Star &w, long i) {
     vec3 v;
     if (p.gen == o.gen && n.gen == o.gen && p.kind >= 0 && n.kind >= 0) v = (n.p - p.p) * 15.f;
     vec3 m = o.p + qrot(o.q, {0, h, 0});
-    m.y = std::max(m.y, waterY(m.x, m.z) + .35f);
+    m.y = std::max(m.y, waterY(m) + .35f);
     float k = air ? .75f + std::max(q.half.x, q.half.z) * .62f
                   : (car || boat) ? .75f + q.half.x * .62f
                   : q.cls == VC_MOTO ? 1.4f
@@ -526,7 +526,7 @@ struct Replay {
     up.v.resize(n);  // keep the lens above whatever it glides over
     for (int i = 0; i < n; i++) {
       vec3 e = s.eye.v[i];
-      up.v[i].y = std::max(0.f, std::max(W.ground(e.x, e.z, std::max(e.y, mo.body.at(s.eye.t0 + i * S).y) + .45f).y + .26f, waterY(e.x, e.z) + .45f) - e.y);
+      up.v[i].y = std::max(0.f, std::max(W.ground(e.x, e.z, std::max(e.y, mo.body.at(s.eye.t0 + i * S).y) + .45f).y + .26f, waterY(e) + .45f) - e.y);
     }
     Curve hi = up;
     for (int i = 0; i < n; i++)
@@ -593,7 +593,7 @@ struct Replay {
   }
   static bool stuck(vec3 e, long i, int self) {  // inside something, under the ground or the water, among the ropes of the bridge
     vec3 c = e - vec3{0, .15f, 0}, no;
-    if (W.collide(c, .2f, 0, .3f, no) || W.ground(e.x, e.z, e.y + .1f).y > e.y - .12f || waterY(e.x, e.z) > e.y - .2f) return true;
+    if (W.collide(c, .2f, 0, .3f, no) || W.ground(e.x, e.z, e.y + .1f).y > e.y - .12f || waterY(e) > e.y - .2f) return true;
     if (e.x < BR_X1 && e.x > BR_X2 && fabsf(fabsf(e.z - BR_Z) - 14.4f) < 2.4f && e.y > 20) return true;
     for (int k = 0; k < VEH_MAX; k++)
       if (const VehS &o = recd.veh(i, k); o.kind >= 0 && k != self && dot(o.p - e, o.p - e) < 60 && boxed(o, e, e + vec3{0, .01f, 0}, .35f)) return true;
@@ -1619,7 +1619,7 @@ struct ModeCam {
     float m = L;
     for (int i = 1; i <= 8; i++) {
       vec3 a = o + d * (L * i / 8);
-      if (terrainY(a.x, a.z) > a.y + 1.1f) {
+      if (!inUnderRiverTunnel(a) && !inTunnelOpenCut(a.x, a.z) && terrainY(a.x, a.z) > a.y + 1.1f) {
         m = L * (i - 1) / 8;
         break;
       }
@@ -1920,8 +1920,9 @@ struct ModeCam {
       dist = R < dist ? damp(dist, R, 26, dt) : damp(dist, R, 3.5f, dt);
       float L = std::min(dist, R);
       eye = p0 + d * L;
-      float land = terrainY(eye.x, eye.z), g = std::max(W.ground(eye.x, eye.z, eye.y + .5f).y, land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
-            w = waterY(eye.x, eye.z) + .22f;
+      const bool inTun = inUnderRiverTunnel(eye) || inTunnelOpenCut(eye.x, eye.z);
+      float land = inTun ? -1e9f : terrainY(eye.x, eye.z), g = std::max(W.ground(eye.x, eye.z, eye.y + .5f).y, land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
+            w = waterY(eye) + .22f;
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));
       at = p0 + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;

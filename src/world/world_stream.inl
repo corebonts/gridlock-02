@@ -2,7 +2,7 @@
 static void paintBikes();
 extern void paintExtCarSigns();
 static void paintPlaces();
-enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_AIRFIELD, TK_WATER };
+enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_AIRFIELD, TK_WATER, TK_TUNNEL };
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
   int id = 0;
@@ -136,7 +136,9 @@ struct World {
   }
   // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
   Ground ground(float x, float z, float yMax) const {
-    Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
+    float ty = terrainY(x, z);
+    bool cut = inTunnelOpenCut(x, z) || (ty > yMax && inUnderRiverTunnel({x, yMax, z}));
+    Ground g{cut ? -1e9f : ty, cut ? vec3{0, 1, 0} : terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
     for (int i : cell[cz(z) * GX + cx(x)]) {
       const Solid &s = sol[i];
       float u, v;
@@ -213,7 +215,7 @@ struct World {
     if (d.y > -.02f && terrainFlat(o.x, o.z) && terrainFlat(o.x + d.x * t, o.z + d.z * t)) return t;
     for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
       vec3 p = o + d * s;
-      if (p.y < terrainY(p.x, p.z)) return s;
+      if (!inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z) && p.y < terrainY(p.x, p.z)) return s;
     }
     return t;
   }
@@ -311,6 +313,14 @@ struct World {
       float x1 = BR_X0 - i * 100.f;
       addTile(TK_BRIDGE, i, 0, std::max(x1 - 100, BR_X2), x1, BR_Z - 40, BR_Z + 40);
     }
+    // Palisade Under-River Tunnel slices + Maintenance Complex & Caisson Skate Park tile
+    for (int i = 0; i < 10; i++) {
+      float x1 = TUN_PORTAL_E - i * 92.f;
+      float x0 = std::max(x1 - 92.f, TUN_W0 - 16.f);
+      if (x1 <= x0 + .1f) break;
+      addTile(TK_TUNNEL, i, 0, x0, x1, TUN_NJ_Z0 - 2.f, TUN_NJ_Z1 + 2.f);
+    }
+    addTile(TK_TUNNEL, -1, 0, TUN_SKATE_X0 - 6.f, TUN_VALVE_X1 + 6.f, TUN_SKATE_Z0 - 4.f, TUN_MAINT_Z1 + 4.f);
     for (int j = 0; j < 20; j++)
       for (int i = 0; i < 4; i++) addTile(TK_JERSEY, i, j, -1960 + 175.f * i, -1960 + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
     for (int i = 0; i < 2; i++) {
@@ -360,6 +370,12 @@ struct World {
       case TK_BRIDGE:
         k.bridgeNear(t.x0, t.x1);
         break;
+      case TK_TUNNEL:
+        if (t.a < 0)
+          k.tunnelSkateNear();
+        else
+          k.tunnelNear(t.x0, t.x1);
+        break;
       case TK_JERSEY:
         k.jerseyNear(t.x0, t.x1, t.z0, t.z1);
         break;
@@ -394,6 +410,12 @@ struct World {
         break;
       case TK_BRIDGE:
         k.bridgeFar(t.x0, t.x1);
+        break;
+      case TK_TUNNEL:
+        if (t.a < 0)
+          k.tunnelSkateFar();
+        else
+          k.tunnelFar(t.x0, t.x1);
         break;
       case TK_JERSEY:
         k.jerseyFar(t.x0, t.x1, t.z0, t.z1);
@@ -926,9 +948,13 @@ struct World {
       } else if (t->far.n)
         R.statics.push_back(&t->far);
       if (t->state != Tile::LIVE) continue;
-      if (gEnv.lamps())
-        for (auto &l : t->lights)
-          if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
+      const bool alwaysLit = t->kind == TK_TUNNEL;
+      if (alwaysLit || gEnv.lamps())
+        for (auto &l : t->lights) {
+          const bool underground = alwaysLit || l.p.y < -1.5f;
+          if (!underground && !gEnv.lamps()) continue;
+          if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (underground ? .82f : gEnv.night() * .5f), l.r, l.d, l.cone);
+        }
       for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
         const Prop &q = props[i];
         if (q.broken && gTime >= q.brokenAt) continue;

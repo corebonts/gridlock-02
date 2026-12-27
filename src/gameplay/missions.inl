@@ -2297,7 +2297,8 @@ static const TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400
                                  {"RINK SIDE", {776, 1, -196}, 60, 60, 8000, 600},     {"PIER PRESSURE", {-470, 1, 640}, 70, 60, 6000, 500},
                                  {"HOME PLATE", {-1500, 41, 300}, 60, 60, 15000, 800}, {"UPTOWN MARBLE", {1350, 1, -482}, 60, 60, 12000, 800},
                                  {"HUDSON AIR PARK", AIR_SPOT[0], 42, 60, 8000, 500},
-                                 {"PALISADE AIR PARK", AIR_SPOT[1], 48, 60, 10000, 650}};
+                                 {"PALISADE AIR PARK", AIR_SPOT[1], 48, 60, 10000, 650},
+                                 {"THE CAISSON", {TUN_SKATE_CX, TUN_SKATE_Y + 1.2f, TUN_SKATE_CZ}, 44, 60, 12000, 900}};
 static const int SPOT_N = sizeof SPOTS / sizeof *SPOTS;
 struct FlightDef {
   const char *name, *brief;

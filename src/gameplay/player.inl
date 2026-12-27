@@ -219,7 +219,7 @@ struct Player {
       if (c.id != skip && carNear(c, p, .5f))
         for (float h : {.55f, 1.1f})
           if (carBall(c, p + vec3{0, h, 0}, .24f, n) > 0) return false;
-    return waterY(p.x, p.z) < p.y + .3f && terrainY(p.x, p.z) < p.y + .6f;
+    return waterY(p) < p.y + .3f && (inUnderRiverTunnel(p) || inTunnelOpenCut(p.x, p.z) || terrainY(p.x, p.z) < p.y + .6f);
   }
   // Somewhere to stand near p, trying wider and wider rings.
   static vec3 freeNear(vec3 p, float yMax) {
@@ -548,7 +548,7 @@ struct Player {
           break;
         }
     }
-    if (terrainY(p.x, p.z) > hero.p.y + .7f && terrainFlat(p.x, p.z)) {
+    if (!inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z) && terrainY(p.x, p.z) > hero.p.y + .7f && terrainFlat(p.x, p.z)) {
       p.x = p0.x;
       p.z = p0.z;
       hv = {0, 0, 0};
@@ -742,7 +742,7 @@ struct Player {
     if (hero.mode != PM_FOOT || meetCars()) return;
     phase += gait * dt * TAU / strideOf(gait);
     step_(gait);
-    float wy = waterY(hero.p.x, hero.p.z);
+    float wy = waterY(hero.p);
     if (wy > hero.p.y + 1.15f) {
       swim0();
       return;
@@ -767,9 +767,9 @@ struct Player {
     float a = phase / PI;
     if (act == A_MOVE && v > .8f && floorf(a) != floorf(a - v * DT * 2 / strideOf(v))) {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
-      float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
+      float wet = waterY(hero.p) > hero.p.y ? 1.f : 0;
       snd.step(g.surf, wet > 0 || gEnv.wet > .6f, v);
-      if (wet > 0) fx.splash({hero.p.x, waterY(hero.p.x, hero.p.z), hero.p.z}, .4f);
+      if (wet > 0) fx.splash({hero.p.x, waterY(hero.p), hero.p.z}, .4f);
     }
   }  // a footfall every half cycle
 
@@ -1915,11 +1915,11 @@ struct Player {
     hero.p = two ? bikePos(c) : c.p;
     hero.v = c.v;
     hero.yaw = two ? bikeHeading(c) : c.yaw();
-    if (two && waterY(c.p.x, c.p.z) > c.p.y + .4f)
+    if (two && waterY(c.p) > c.p.y + .4f)
       thrown(c.v * .6f);
-    else if (waterY(c.p.x, c.p.z) > c.p.y + c.s().cy + c.s().half.y * .9f) {
+    else if (waterY(c.p) > c.p.y + c.s().cy + c.s().half.y * .9f) {
       vec3 p = c.p;
-      p.y = waterY(p.x, p.z) - 1.3f;
+      p.y = waterY(p) - 1.3f;
       c.driver = DR_NONE;
       c.in = VehCtl();
       int i = hero.veh;
@@ -1936,7 +1936,7 @@ struct Player {
   bool canDeployGlide() const {
     if (hero.mode != PM_FOOT || ground || act != A_AIR || hero.dead || hero.busted) return false;
     if (airT < .20f) return false;
-    float floorY = std::max(W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).y, waterY(hero.p.x, hero.p.z));
+    float floorY = std::max(W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).y, waterY(hero.p));
     if (hero.p.y - floorY < 7.0f) return false;
     if (W.ray(hero.p + vec3{0, 1.6f, 0}, {0, 1, 0}, 3.2f) < 3.2f) return false;
     return true;
@@ -2139,7 +2139,7 @@ struct Player {
       if (hero.dead) return;
       bool hurry = false;
       for (int k = K_UP; k <= K_MANUAL; k++) hurry |= in.hit[k];
-      float wy = waterY(hero.p.x, hero.p.z);
+      float wy = waterY(hero.p);
       if (rag.wet && rag.t > 1 && wy - W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).y > 1.1f) {
         hero.p.y = wy - 1.3f;
         loc = moved(rag.raw(), hero.p, hero.yaw, {0, 0, 0}, 0);
@@ -4508,7 +4508,8 @@ void Police::fly(float dt) {
     float s = 0;
     int w = streets.nearest(who, s);
     vec3 d{1, 0, 0}, t = w >= 0 ? streets.at(2 * w, s, &d) : who;
-    const bool open = w < 0 || len(flat(t - who)) > 45 || inRiver(who.x, who.z) || (w < (int)gMap.road.size() && gMap.road[w].kind == RK_BRIDGE);
+    const bool open = w < 0 || len(flat(t - who)) > 45 || (inRiver(who.x, who.z) && !inUnderRiverTunnel(who)) ||
+                      (w < (int)gMap.road.size() && (gMap.road[w].kind == RK_BRIDGE || gMap.road[w].kind == RK_TUNNEL));
     vec3 back = norm(flat(c.p - who) + vec3{.01f, 0, 0});
     if (open)
       c.via = who + back * 24.f + vec3{-d.z, 0, d.x} * 20.f;

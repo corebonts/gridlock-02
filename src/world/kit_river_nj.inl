@@ -2606,15 +2606,17 @@
       m.st = f;
       m.quad({x0, y, b}, {x1, y, b}, {x1, y, a}, {x0, y, a});
     };
-    const float ZN = -1330, ZS = 1020;
+    const float ZN = -1330, ZS = 1026;
     const Finish gr = S(0x687a40, M_GRASS, .95f), pv = S(0xaca496, M_SIDEWALK, .9f);
     street_(t, {R, NJ_LOW, ZN - 7}, {R, NJ_LOW, ZS + 7}, NJ_HW, {-40, 560, 860, 1018}, fine);
     strip_(-1308, NJ_SHORE, -3000, ZN - 7, gr, NJ_LOW);
     strip_(-1308, NJ_SHORE, ZS + 7, 3000, gr, NJ_LOW);
     strip_(-1308, R - NJ_HW, ZN - 7, ZS + 7, gr, NJ_LOW);
     strip_(R + NJ_HW, NJ_SHORE, ZN - 7, YARD_Z0, gr, NJ_LOW - .01f);
-    strip_(R + NJ_HW, NJ_SHORE, YARD_Z0, ZS + 7, S(0x4c4c4e, M_ASPHALT, .95f), NJ_LOW);
-    slabIn(t, R + NJ_HW, R + NJ_HW + 2.6f, ZN + 8, ZS - 7, NJ_LOW, pv, fine);
+    // Leave open-cut gap (z = 1007..1030) for Palisade Tunnel NJ portal approach ramp.
+    strip_(R + NJ_HW, NJ_SHORE, YARD_Z0, 1007.f, S(0x4c4c4e, M_ASPHALT, .95f), NJ_LOW);
+    strip_(R + NJ_HW, NJ_SHORE, 1030.f, ZS + 7, S(0x4c4c4e, M_ASPHALT, .95f), NJ_LOW);
+    slabIn(t, R + NJ_HW, R + NJ_HW + 2.6f, ZN + 8, 1005.f, NJ_LOW, pv, fine);
     // Curved NJ shoreline: natural basalt riprap coves & headlands outside fixed dock/fill zones
     const float shStep = fine ? 9.f : 15.f;
     for (float z = z0; z < z1 - .01f; z += shStep) {
@@ -6519,8 +6521,17 @@
         bool detailed = z >= -2800 && z < 1200 && x >= -1400 && x < 2400;
         float step = detailed ? 10.f : 200.f;
         for (float ix = x; ix < x + 200; ix += step)
-          for (float iz = z; iz < z + 200; iz += step)
+          for (float iz = z; iz < z + 200; iz += step) {
+            // Cut river surface out of the NJ Tunnel Quay & open-cut portal ramp so water never pokes through the descending road.
+            if (ix >= NJ_SHORE - 30.f && ix < TUN_NJ_X1 && iz + step > TUN_NJ_Z0 && iz < TUN_NJ_Z1) {
+              if (iz < TUN_NJ_Z0)
+                m.quad({ix, WATER_Y, TUN_NJ_Z0}, {ix + step, WATER_Y, TUN_NJ_Z0}, {ix + step, WATER_Y, iz}, {ix, WATER_Y, iz});
+              if (iz + step > TUN_NJ_Z1)
+                m.quad({ix, WATER_Y, iz + step}, {ix + step, WATER_Y, iz + step}, {ix + step, WATER_Y, TUN_NJ_Z1}, {ix, WATER_Y, TUN_NJ_Z1});
+              continue;
+            }
             m.quad({ix, WATER_Y, iz + step}, {ix + step, WATER_Y, iz + step}, {ix + step, WATER_Y, iz}, {ix, WATER_Y, iz});
+          }
       }
     horizon();
   }

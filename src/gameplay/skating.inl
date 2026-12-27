@@ -423,7 +423,7 @@ struct Skater {
     else
       vel *= .4f;
   }
-  bool inWater(vec3 p) const { return (p.y < W.fountainY && len(flat(p - W.fountain)) < W.fountainR - .5f) || p.y < waterY(p.x, p.z); }
+  bool inWater(vec3 p) const { return (p.y < W.fountainY && len(flat(p - W.fountain)) < W.fountainR - .5f) || p.y < waterY(p); }
   void ragdoll() {
     static const int C[][2] = {{0, 1},   {1, 2},   {2, 3},   {3, 4},  {2, 4},  {1, 5},   {1, 8},   {2, 5},   {2, 8},   {5, 8},   {5, 6},
                                {6, 7},   {8, 9},   {9, 10},  {0, 11}, {0, 14}, {11, 14}, {11, 12}, {12, 13}, {14, 15}, {15, 16}, {13, 17},
@@ -692,7 +692,7 @@ struct Skater {
       s = trail[i];
       if ((int)trail.size() - i >= 4 && len(flat(s.p - pos)) > 2.6f) break;
     }
-    if (waterY(s.p.x, s.p.z) > s.p.y) sidewalk(s.p, s.yaw);
+    if (waterY(s.p) > s.p.y) sidewalk(s.p, s.yaw);
     float bd = -1, by = s.yaw;
     for (float a : {0.f, .5f, -.5f, 1.f, -1.f, 1.6f, -1.6f, 2.4f, -2.4f, PI}) {
       float d = W.ray(s.p + vec3{0, .3f, 0}, yawDir(s.yaw + a), 9, true);
@@ -1422,6 +1422,19 @@ struct Skater {
       }
       if (vn < 0) vel -= wn * (vn * 1.15f);
     }
+    // Keep airborne skaters inside underground tunnel / caisson ceiling clearance.
+    if (inTunnelSkate(p)) {
+      if (p.y > TUN_SKATE_CEIL - 1.9f) {
+        p.y = TUN_SKATE_CEIL - 1.9f;
+        if (vel.y > 0) vel.y = 0;
+      }
+    } else if (inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z)) {
+      float ceilMax = tunnelY(p.x) + TUN_H - 1.9f;
+      if (p.y > ceilMax) {
+        p.y = ceilMax;
+        if (vel.y > 0) vel.y = 0;
+      }
+    }
     pos = p;
     if (airT > .07f && tryGrind()) return;
     // time to touch down and the surface there
@@ -1450,7 +1463,7 @@ struct Skater {
       else
         setY(g.y);
     }
-    if (pos.y < -12) bail("Lost");
+    if (pos.y < -30) bail("Lost");
   }
   void grind_(const Input &in) {
     const Rail &q = W.rails[rail];
@@ -1564,7 +1577,7 @@ struct Skater {
       bail("Went for a swim!");
       return;
     }
-    if (const float wy = waterY(pos.x, pos.z); pos.y < wy - .25f) {
+    if (const float wy = waterY(pos); pos.y < wy - .25f) {
       snd.play(SX_SPLASH, 1);
       fx.splash({pos.x, wy, pos.z}, std::min(3.f, 1 + len(vel) * .12f));
       vel *= .5f;

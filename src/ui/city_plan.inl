@@ -211,7 +211,10 @@ struct Chart {
           be.push_back({eastShoreX(z) + o, z});
         }
         bq.push_back({queensShoreX(z) - o, z});
-        float nx = (z > YARD_Z0 - o && z < YARD_Z1 + o) ? YARD_X : (z > OIL_Z0 - o && z < OIL_Z1 + o) ? OIL_X : njShoreX(z);
+        float nx = (z > YARD_Z0 - o && z < YARD_Z1 + o) ? YARD_X
+                   : (z > OIL_Z0 - o && z < OIL_Z1 + o) ? OIL_X
+                   : (z > TUN_NJ_Z0 - o && z < TUN_NJ_Z1 + o) ? TUN_NJ_X1
+                                                        : njShoreX(z);
         bn.push_back({nx + o, z});
         z += (z >= stZ(ST_TIP) - 20.f && z < stZ(ST_FULL)) ? 12.f : 45.f;
       }
@@ -254,6 +257,7 @@ struct Chart {
     fill({{-1147, 594}, {-1121, 594}, {-1121, 822}, {-1134, 846}, {-1147, 822}}, C(0x6b3a34));
     // South Port Oil Refinery Wharf, Tanker Jetty & Moored Coastal Tanker (Harbor Tug Basin z=700..770 stays open water)
     rect(NJ_SHORE - 1, OIL_Z0, OIL_X, OIL_Z1, C(0x5a5650));
+    rect(NJ_SHORE - 1, TUN_NJ_Z0, TUN_NJ_X1, TUN_NJ_Z1, C(0x5a5650));  // Palisade Tunnel NJ Portal Quay
     rect(OIL_X - 1, 888, -1148, 912, C(0x66625c));
     fill({{-1174, 922}, {-1158, 922}, {-1158, 988}, {-1166, 996}, {-1174, 988}}, C(0x364452));
     for (float tx : {-1245.f, -1219.f}) {
@@ -321,16 +325,17 @@ struct Chart {
     // roads over it all, so that none is thinner than a line can be
     for (int pass = 0; pass < 2; pass++)
       for (auto &r : gMap.road) {
-        bool high = r.kind == RK_BRIDGE;
+        bool high = r.kind == RK_BRIDGE || r.kind == RK_TUNNEL;
         if (high != (pass == 1)) continue;
         auto p = flatten(r.p, high ? 1.f : 4.f);
         float hw = r.kind == RK_JERSEY && r.hw > 12 ? 12.f : r.hw;
-        if (high) band(p, hw + 3, 2.4f, C(0x201e25));
+        if (r.kind == RK_BRIDGE) band(p, hw + 3, 2.4f, C(0x201e25));
+        if (r.kind == RK_TUNNEL) band(p, hw + 2.5f, 2.0f, C(0x1b2830, .85f));
         if (r.kind == RK_JERSEY) band(p, hw + 1.8f, 1.1f, C(0x33313a));
       }
     for (int pass = 0; pass < 2; pass++)
       for (auto &r : gMap.road) {
-        bool high = r.kind == RK_BRIDGE;
+        bool high = r.kind == RK_BRIDGE || r.kind == RK_TUNNEL;
         if (high != (pass == 1)) continue;
         float hw = r.kind == RK_JERSEY && r.hw > 12 ? 12.f : r.hw;
         band(flatten(r.p, high ? 1.f : 4.f), hw,
@@ -338,7 +343,8 @@ struct Chart {
              : high                                       ? 1.2f
                                                           : .7f,
              r.kind == RK_BROADWAY ? C(HOT)
-             : high                ? C(0xc8bba2)
+             : r.kind == RK_BRIDGE ? C(0xc8bba2)
+             : r.kind == RK_TUNNEL ? C(0x56848a, .85f)
                                    : road);
       }
     rect(MAP_X0, BR_Z - 8, IND_WEST_X, BR_Z + 8, road);
@@ -466,6 +472,7 @@ struct Chart {
     marks = {{"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
              {"NORTHWOOD LOOKOUT", {510,-2120}, 1}, {"TIMES SQUARE", {bwayX(150), 150}, 0}, {"CENTRAL PARK", {520, -1105}, 0},       {"GRAND TERMINAL", mid(APARK, 42), 0},
              {"EMPIRE TOWER", mid(A6, 33), 0},       {"THE GARDEN", mid(A8, 33), 0},          {"HUDSON BRIDGE", {-880, BR_Z - 34}, 0},
+             {"PALISADE TUNNEL", {-880, TUN_Z - 30}, 0},
              {"MERIDIAN CENTER", mid(A6, 49), 0},    {"CONVENTION CENTER", {-352, 798}, 0},   {"BUS TERMINAL", {176, 456}, 0},
              {"USS VIGILANCE", {-600, 46}, 0},       {"THE SKATE BLOCK", {0, 0}, 0},          {"COLUMBUS CIRCLE", {264, -912}, 1},
              {"PUBLIC LIBRARY", {735, 456}, 1},      {"HERALD SQUARE", {bwayX(960), 960}, 1}, {"POST OFFICE", mid(A9, 33), 1},

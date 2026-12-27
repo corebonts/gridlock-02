@@ -1808,7 +1808,10 @@ static int auditLandmarkCell(const ExtLandmarkDesc &d, const std::string &outDir
 
   int badVerts = 0;
   for (const auto &v : nearK.mesh.v) {
-    if (!isVecFinite(v.p) || !isVecFinite(v.n) || v.p.y < -2.0f) badVerts++;
+    const bool subCut = (inTunnelOpenCut(v.p.x, v.p.z) ||
+                         (d.specialId == BK_EXT_JERSEY_TUNNEL && v.p.x >= TUN_PORTAL_E - 20.f && v.p.x <= TUN_E0 + 4.f && fabsf(v.p.z - TUN_Z) <= 13.0f)) &&
+                        v.p.y >= TUN_Y - 2.0f;
+    if (!isVecFinite(v.p) || !isVecFinite(v.n) || (!subCut && v.p.y < -2.0f)) badVerts++;
   }
   int roadSpill = 0;
   for (const auto &s : nearK.sol) {
@@ -2067,6 +2070,64 @@ static int runHeadless(const Options &opt) {
     }
     if (auditLauncher()) rc = 1;
     if (auditAirfields(pw, ph, baseScale)) rc = 1;
+    // Palisade Under-River Tunnel, Maintenance Complex, Caisson Skate Park & Secret Tape audit
+    {
+      int tf = 0;
+      auto routeW = gMap.route({avX(A5) + 40.f, 0, stZ(33)}, {RIVER_RD, NJ_LOW, 860.f});
+      auto routeE = gMap.route({RIVER_RD, NJ_LOW, 860.f}, {avX(A5) + 40.f, 0, stZ(33)});
+      if (routeW.empty() || routeE.empty()) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: missing route between 33rd St Asian district and NJ port (w=%zu e=%zu)",
+                            routeW.size(), routeE.size());
+        tf++;
+      }
+      for (float x = -280.f; x >= -1288.f; x -= 24.f) {
+        const float ty = tunnelY(x), tz = tunnelZ(x) - 5.5f;
+        W.stream({x, ty, tz}, {0, 0, 0}, true);
+        const Ground g = W.ground(x, tz, ty + 1.2f);
+        if (fabsf(g.y - ty) > 0.35f) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: road ground mismatch at x=%.1f got=%.2f exp=%.2f", x, g.y, ty);
+          tf++;
+        }
+        if (waterY(vec3{x, ty + 0.5f, tz}) > -100.f) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: tunnel wet at x=%.1f y=%.2f", x, ty);
+          tf++;
+        }
+      }
+      // Verify boat/water surface above the tunnel stays wet & unaffected!
+      if (waterY(vec3{-850.f, WATER_Y - 0.1f, TUN_Z}) < -10.f || waterY(vec3{-795.f, WATER_Y - 0.1f, TUN_SKATE_CZ}) < -10.f) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: Hudson surface water disrupted above tunnel");
+        tf++;
+      }
+      // Verify Maintenance Room, Service Tunnel, Caisson Skate Park & Secret Tape catwalk floor & dryness
+      const vec3 checks[] = {{-795.f, TUN_Y, 1002.f}, {-795.f, TUN_Y, 962.f}, {TUN_SKATE_CX, TUN_SKATE_Y, 920.f}, {-795.f, -16.2f, 878.5f}};
+      for (vec3 q : checks) {
+        W.stream(q, {0, 0, 0}, true);
+        const Ground g = W.ground(q.x, q.z, q.y + 1.2f);
+        if (fabsf(g.y - q.y) > 0.35f || waterY(q + vec3{0, .5f, 0}) > -100.f) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: underground chamber check failed at (%.1f,%.1f,%.1f) g=%.2f wy=%.1f",
+                              q.x, q.y, q.z, g.y, waterY(q + vec3{0, .5f, 0}));
+          tf++;
+        }
+      }
+      // Verify Secret Tape pickup + save roundtrip!
+      places.secretTape = false;
+      hero.p = SECRET_TAPE_POS;
+      hero.mode = PM_FOOT;
+      hero.dead = hero.busted = false;
+      places.step(1.f / 60.f);
+      if (!places.secretTape) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: secret tape failed to collect at SECRET_TAPE_POS");
+        tf++;
+      }
+      SaveData sd = saves.take(), sd2;
+      if (!Saves::parse(Saves::text(sd), sd2) || !sd2.secretTape) {
+        __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: secret_tape save/load roundtrip failed");
+        tf++;
+      }
+      places.secretTape = false;
+      __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "TUNNEL+MAINT+SKATEPARK AUDIT failures=%d (routeW=%zu routeE=%zu)", tf, routeW.size(), routeE.size());
+      if (tf > 0) rc = 1;
+    }
     if (drainGlErrors("verify-all-ext") != 0) rc = 1;
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== VERIFY ALL EXTENSIONS %s ===", rc == 0 ? "PASSED" : "FAILED");
   }

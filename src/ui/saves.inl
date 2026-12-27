@@ -17,7 +17,7 @@ struct SaveData {
       skated;  // rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
-  bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
+  bool gone = false, asked = false, pinned = false, secretTape = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false, showFps = false;
   int gain = 2, sky = 0, fpsLimit = 2, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited
   bool begun() const { return jobs || secs >= 1; }
@@ -37,6 +37,7 @@ struct SaveData {
     v.num("weapon", weapon, 0, WP_N - 1);
     v.num("armor", armor, 0, 1);
     v.set("tapes", tapes, TAPE_N);
+    v.num("secret_tape", secretTape, 0, 1);
     v.set("jumps", jumps, JUMP_N);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);

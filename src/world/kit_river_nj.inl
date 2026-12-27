@@ -6522,15 +6522,19 @@
         float step = detailed ? 10.f : 200.f;
         for (float ix = x; ix < x + 200; ix += step)
           for (float iz = z; iz < z + 200; iz += step) {
+            // Never emit river surface quads inland of Manhattan's Hudson shore (prevents water slicing into the Manhattan tunnel bore).
+            if (iz >= stZ(ST_FULL) && ix >= SHORE_W && ix + step <= SHORE_E) continue;
+            float qx1 = ix + step;
+            if (iz >= stZ(ST_FULL) && ix < SHORE_W && qx1 > SHORE_W) qx1 = SHORE_W;
             // Cut river surface out of the NJ Tunnel Quay & open-cut portal ramp so water never pokes through the descending road.
-            if (ix >= NJ_SHORE - 30.f && ix < TUN_NJ_X1 && iz + step > TUN_NJ_Z0 && iz < TUN_NJ_Z1) {
+            if (ix >= NJ_SHORE - 40.f && ix < TUN_NJ_X1 && iz + step > TUN_NJ_Z0 && iz < TUN_NJ_Z1) {
               if (iz < TUN_NJ_Z0)
-                m.quad({ix, WATER_Y, TUN_NJ_Z0}, {ix + step, WATER_Y, TUN_NJ_Z0}, {ix + step, WATER_Y, iz}, {ix, WATER_Y, iz});
+                m.quad({ix, WATER_Y, TUN_NJ_Z0}, {qx1, WATER_Y, TUN_NJ_Z0}, {qx1, WATER_Y, iz}, {ix, WATER_Y, iz});
               if (iz + step > TUN_NJ_Z1)
-                m.quad({ix, WATER_Y, iz + step}, {ix + step, WATER_Y, iz + step}, {ix + step, WATER_Y, TUN_NJ_Z1}, {ix, WATER_Y, TUN_NJ_Z1});
+                m.quad({ix, WATER_Y, iz + step}, {qx1, WATER_Y, iz + step}, {qx1, WATER_Y, TUN_NJ_Z1}, {ix, WATER_Y, TUN_NJ_Z1});
               continue;
             }
-            m.quad({ix, WATER_Y, iz + step}, {ix + step, WATER_Y, iz + step}, {ix + step, WATER_Y, iz}, {ix, WATER_Y, iz});
+            m.quad({ix, WATER_Y, iz + step}, {qx1, WATER_Y, iz + step}, {qx1, WATER_Y, iz}, {ix, WATER_Y, iz});
           }
       }
     horizon();

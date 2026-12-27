@@ -72,13 +72,15 @@ void tunWall(vec3 lo, vec3 hi, Finish f, int surf, bool fine, int skip = 0) {
   if (fine && surf >= 0) solidBox(lo, hi, surf);
 }
 
-// Helper: emergency cross-passage cutout ranges along the central divider wall.
-static inline bool tunCrossCut(float x) {
-  return fabsf(x + 660.f) < 5.2f || fabsf(x + 800.f) < 6.2f || fabsf(x + 950.f) < 5.2f;
+// Helper: central divider structural piers aligned to an exact 8 m grid from TUN_PORTAL_W (-1212).
+// Each pier is 16 m solid concrete separated by a LONG 40 m open divider span with a low curb + destructible barriers!
+static inline bool tunDivPier(int k) {
+  if (k < 3 || k >= 100) return true;          // 24m/28m solid portal throat walls at both ends
+  return (((k + 2) % 7) + 7) % 7 < 2;          // 2 solid segments (16m) + 5 open segments (40m)!
 }
 
-// Helper: maintenance bay entrance cutout on the north bore outer wall.
-static inline bool tunMaintCut(float x) { return x > -808.f && x < -782.f; }
+// Helper: maintenance bay entrance cutout on the north bore outer wall (exact 8 m grid segments k = 51..53 => x = -804..-780).
+static inline bool tunMaintSeg(int k) { return k >= 51 && k <= 53; }
 
 // Builds one streaming slice [x0, x1] of the twin-bore Palisade Tunnel + NJ Portal Quay & Open-Cut Ramp.
 void tunnelSlice(float x0, float x1, bool fine) {
@@ -87,6 +89,7 @@ void tunnelSlice(float x0, float x1, bool fine) {
   const Finish tile = S(0xd2cec0, M_STONE, .58f, 0, .4f);
   const Finish dado = S(0x5d5a53, M_STONE, .86f, 0, .7f);
   const Finish stripe = S(0x1f524a, M_PAINT, .55f);
+  const Finish hazard = S(0xd89624, M_PAINT, .62f);
   const Finish ceilF = S(0x3a3d40, M_STONE, .92f, 0, .8f);
   const Finish catF = S(0x888378, M_STONE, .85f, 0, .8f);
   const Finish iron = S(0x282c2f, M_METAL, .52f, 0, .5f);
@@ -97,18 +100,25 @@ void tunnelSlice(float x0, float x1, bool fine) {
   // ---- 1. Enclosed Twin-Bore Under-River Section (TUN_PORTAL_W .. TUN_PORTAL_E) ----
   const float bx0 = std::max(x0, TUN_PORTAL_W), bx1 = std::min(x1, TUN_PORTAL_E);
   if (bx1 > bx0 + .05f) {
-    const float step = fine ? 8.f : 24.f;
-    for (float xa = bx0; xa < bx1 - .01f; xa += step) {
-      const float xb = std::min(bx1, xa + step);
+    const int k0 = (int)floorf((bx0 - TUN_PORTAL_W) / 8.f);
+    const int k1 = (int)ceilf((bx1 - TUN_PORTAL_W) / 8.f);
+    for (int k = k0; k < k1; ++k) {
+      const float gx0 = TUN_PORTAL_W + k * 8.f;
+      const float gx1 = gx0 + 8.f;
+      const float xa = std::max(bx0, gx0);
+      const float xb = std::min(bx1, gx1);
+      if (xb <= xa + .01f) continue;
       const float xm = (xa + xb) * .5f;
       const float ya = tunnelY(xa), yb = tunnelY(xb), ym = (ya + yb) * .5f;
       const float ca = ya + TUN_H, cb = yb + TUN_H;
-      const bool cross = tunCrossCut(xm);
-      const bool maint = tunMaintCut(xm);
+      const bool pier = tunDivPier(k);
+      const bool maint = tunMaintSeg(k);
+      const bool ownWest = xa <= gx0 + .01f;
+      const bool ownEast = xb >= gx1 - .01f;
 
-      // Floor + ceiling across both bores
+      // Floor + ceiling across both widened bores
       for (int b = 0; b < 2; ++b) {
-        const float zc = TUN_Z + (b ? 5.5f : -5.5f);
+        const float zc = TUN_Z + (b ? TUN_BORE_OFF : -TUN_BORE_OFF);
         const float zn = zc - TUN_BORE_HW, zs = zc + TUN_BORE_HW;
         // Roadway asphalt
         m.st = road;
@@ -122,10 +132,10 @@ void tunnelSlice(float x0, float x1, bool fine) {
         m.quad({xa, ca + .85f, zs}, {xb, cb + .85f, zs}, {xb, cb + .85f, zn}, {xa, ca + .85f, zn});
         if (fine) slope({xa, ca + .85f, zc}, {xb, cb + .85f, zc}, TUN_BORE_HW + 1.2f, .85f, 0.f, SF_CONCRETE);
 
-        // Side concrete maintenance catwalks/curbs (grindable!)
+        // Side concrete maintenance catwalks/curbs (grindable!) — only against solid walls/piers
         for (float s : {-1.f, 1.f}) {
-          if (b == 0 && s < 0 && maint) continue;  // open into Maintenance Bay 4
-          if (((b == 0 && s > 0) || (b == 1 && s < 0)) && cross) continue;  // open cross-passage
+          if (b == 0 && s < 0 && maint) continue;                           // open into Maintenance Bay 4
+          if (((b == 0 && s > 0) || (b == 1 && s < 0)) && !pier) continue;  // open 40m divider span
           const float w = .65f, h = .34f;
           const float za = s < 0 ? zn : zs - w, zb = s < 0 ? zn + w : zs;
           m.st = catF;
@@ -134,6 +144,11 @@ void tunnelSlice(float x0, float x1, bool fine) {
             m.quad({xa, ya, zb}, {xb, yb, zb}, {xb, yb + h, zb}, {xa, ya + h, zb});
           else
             m.quad({xb, yb, za}, {xa, ya, za}, {xa, ya + h, za}, {xb, yb + h, za});
+          // Cap the ends of the catwalk wherever it stops at an opening!
+          const bool capW = ownWest && (((b == 0 && s < 0) && tunMaintSeg(k - 1)) || (((b == 0 && s > 0) || (b == 1 && s < 0)) && !tunDivPier(k - 1)));
+          const bool capE = ownEast && (((b == 0 && s < 0) && tunMaintSeg(k + 1)) || (((b == 0 && s > 0) || (b == 1 && s < 0)) && !tunDivPier(k + 1)));
+          if (capW) m.quad({xa, ya, za}, {xa, ya, zb}, {xa, ya + h, zb}, {xa, ya + h, za});
+          if (capE) m.quad({xb, yb, zb}, {xb, yb, za}, {xb, yb + h, za}, {xb, yb + h, zb});
           if (fine) {
             slope({xa, ya, (za + zb) * .5f}, {xb, yb, (za + zb) * .5f}, w * .5f, .5f, h, SF_CONCRETE, true);
             const float rz = s < 0 ? zb : za;
@@ -143,27 +158,27 @@ void tunnelSlice(float x0, float x1, bool fine) {
 
         // Lane markings (dashed center white + edge yellow)
         if (fine) {
-          if (((int)floorf(xm / 8.f) & 1) == 0) {
+          if ((k & 1) == 0 && xb - xa > 3.f) {
             m.st = white;
             const float lx0 = xa + 1.4f, lx1 = xb - 1.4f;
             const float ly0 = tunnelY(lx0) + .014f, ly1 = tunnelY(lx1) + .014f;
             m.quad({lx0, ly0, zc + .09f}, {lx1, ly1, zc + .09f}, {lx1, ly1, zc - .09f}, {lx0, ly0, zc - .09f});
           }
           m.st = yellow;
-          for (float ez : {zn + .82f, zs - .82f})
+          for (float ez : {zn + .95f, zs - .95f})
             m.quad({xa, ya + .014f, ez + .07f}, {xb, yb + .014f, ez + .07f}, {xb, yb + .014f, ez - .07f}, {xa, ya + .014f, ez - .07f});
 
           // Ceiling ventilation louvre duct + sodium luminaire housing
           m.st = iron;
-          m.box({xm, (ca + cb) * .5f - .08f, zc}, {(xb - xa) * .48f, .08f, 1.35f});
+          m.box({xm, (ca + cb) * .5f - .08f, zc}, {(xb - xa) * .48f, .08f, 1.65f});
           m.st = lampF;
-          for (float lz : {zc - 2.3f, zc + 2.3f}) m.box({xm, (ca + cb) * .5f - .10f, lz}, {1.6f, .07f, .18f});
+          for (float lz : {zc - 3.2f, zc + 3.2f}) m.box({xm, (ca + cb) * .5f - .10f, lz}, {1.6f, .07f, .18f});
         }
       }
 
-      // Outer tunnel walls (north at TUN_Z - 10, south at TUN_Z + 10)
+      // Outer tunnel walls (north at TUN_Z - TUN_HW, south at TUN_Z + TUN_HW)
       auto tiledWall = [&](float zw, bool faceSouth, bool hasSolid) {
-        const float yDado = 1.35f, yStr0 = 3.15f, yStr1 = 3.55f;
+        const float yDado = 1.40f, yStr0 = 3.35f, yStr1 = 3.78f;
         auto band = [&](float h0, float h1, Finish f) {
           m.st = f;
           if (faceSouth)
@@ -176,54 +191,114 @@ void tunnelSlice(float x0, float x1, bool fine) {
         band(yStr0, yStr1, stripe);
         band(yStr1, TUN_H, tile);
         if (fine && hasSolid) {
-          const float cz = zw + (faceSouth ? -.6f : .6f);
-          slope({xa, ya + TUN_H + .6f, cz}, {xb, yb + TUN_H + .6f, cz}, .62f, TUN_H + 1.4f, 0.f, SF_CONCRETE);
+          const float cz = zw + (faceSouth ? -.65f : .65f);
+          slope({xa, ya + TUN_H + .6f, cz}, {xb, yb + TUN_H + .6f, cz}, .65f, TUN_H + 1.4f, 0.f, SF_CONCRETE);
         }
       };
 
-      if (!maint) tiledWall(TUN_Z - 10.f, true, true);
-      tiledWall(TUN_Z + 10.f, false, true);
+      // Properly wound vertical end-cap faces (-x west or +x east) so NO wall opening is ever hollow or see-through!
+      auto tiledCap = [&](float xc, float yc, float z0, float z1, bool faceEast) {
+        const float yDado = 1.40f, yStr0 = 3.35f, yStr1 = 3.78f;
+        auto band = [&](float h0, float h1, Finish f) {
+          m.st = f;
+          if (faceEast)
+            m.quad({xc, yc + h0, z1}, {xc, yc + h0, z0}, {xc, yc + h1, z0}, {xc, yc + h1, z1});
+          else
+            m.quad({xc, yc + h0, z0}, {xc, yc + h0, z1}, {xc, yc + h1, z1}, {xc, yc + h1, z0});
+        };
+        band(0.f, yDado, hazard);
+        band(yDado, yStr0, tile);
+        band(yStr0, yStr1, stripe);
+        band(yStr1, TUN_H, tile);
+      };
 
-      // Central divider wall (TUN_Z - 1.0 .. TUN_Z + 1.0) or cross-passage floor/lintel
-      if (!cross) {
-        tiledWall(TUN_Z - 1.0f, false, false);
-        tiledWall(TUN_Z + 1.0f, true, false);
-        if (fine) slope({xa, ya + TUN_H + .6f, TUN_Z}, {xb, yb + TUN_H + .6f, TUN_Z}, 1.02f, TUN_H + 1.4f, 0.f, SF_CONCRETE);
+      const float zOuterN = TUN_Z - TUN_HW, zOuterS = TUN_Z + TUN_HW;
+      if (!maint) {
+        tiledWall(zOuterN, true, true);
+        // Solid jamb end-caps framing the Maintenance Bay 4 opening at x = -804 (+x face) and x = -780 (-x face)
+        if (ownEast && tunMaintSeg(k + 1)) tiledCap(xb, yb, zOuterN - 1.2f, zOuterN, true);
+        if (ownWest && tunMaintSeg(k - 1)) tiledCap(xa, ya, zOuterN - 1.2f, zOuterN, false);
+      }
+      tiledWall(zOuterS, false, true);
+
+      // Central divider: 16m closed structural piers OR 40m LONG open crossover spans with low curb & destructible barriers!
+      const float zDivN = TUN_Z - TUN_DIV_HW, zDivS = TUN_Z + TUN_DIV_HW;
+      if (pier) {
+        tiledWall(zDivN, false, false);
+        tiledWall(zDivS, true, false);
+        // Watertight closed -x / +x pier noses with outward normals facing into the open crossover spans!
+        if (ownWest && !tunDivPier(k - 1)) tiledCap(xa, ya, zDivN, zDivS, false);
+        if (ownEast && !tunDivPier(k + 1)) tiledCap(xb, yb, zDivN, zDivS, true);
+        if (fine) slope({xa, ya + TUN_H + .6f, TUN_Z}, {xb, yb + TUN_H + .6f, TUN_Z}, TUN_DIV_HW + .02f, TUN_H + 1.4f, 0.f, SF_CONCRETE);
       } else {
-        // Open emergency cross-passage linking North & South bores!
+        // Long open divider span linking North & South bores!
         m.st = road;
-        m.quad({xa, ya, TUN_Z + 1.05f}, {xb, yb, TUN_Z + 1.05f}, {xb, yb, TUN_Z - 1.05f}, {xa, ya, TUN_Z - 1.05f});
+        m.quad({xa, ya, zDivS + .08f}, {xb, yb, zDivS + .08f}, {xb, yb, zDivN - .08f}, {xa, ya, zDivN - .08f});
+        // Overhead structural concrete spine beam (top 0.9m of ceiling -> 5.7m clear height!)
+        const float beamH = TUN_H - .90f;
         m.st = ceilF;
-        m.quad({xa, ya + 4.4f, TUN_Z - 1.05f}, {xb, yb + 4.4f, TUN_Z - 1.05f}, {xb, yb + 4.4f, TUN_Z + 1.05f}, {xa, ya + 4.4f, TUN_Z + 1.05f});
-        // Upper lintel above cross-passage (4.4m..6.0m)
-        m.st = S(0xd89624, M_PAINT, .65f);
-        m.quad({xb, yb + 4.4f, TUN_Z - 1.0f}, {xa, ya + 4.4f, TUN_Z - 1.0f}, {xa, ya + TUN_H, TUN_Z - 1.0f}, {xb, yb + TUN_H, TUN_Z - 1.0f});
-        m.quad({xa, ya + 4.4f, TUN_Z + 1.0f}, {xb, yb + 4.4f, TUN_Z + 1.0f}, {xb, yb + TUN_H, TUN_Z + 1.0f}, {xa, ya + TUN_H, TUN_Z + 1.0f});
+        m.quad({xa, ya + beamH, zDivN - .05f}, {xb, yb + beamH, zDivN - .05f}, {xb, yb + beamH, zDivS + .05f}, {xa, ya + beamH, zDivS + .05f});
+        m.st = hazard;
+        m.quad({xb, yb + beamH, zDivN}, {xa, ya + beamH, zDivN}, {xa, ya + TUN_H, zDivN}, {xb, yb + TUN_H, zDivN});
+        m.quad({xa, ya + beamH, zDivS}, {xb, yb + beamH, zDivS}, {xb, yb + TUN_H, zDivS}, {xa, ya + TUN_H, zDivS});
+
+        // Low drive-over & grindable center separator curb (0.80m wide, 0.16m tall, properly closed!)
+        const float ch = .16f, cz0 = TUN_Z - .40f, cz1 = TUN_Z + .40f;
+        m.st = catF;
+        m.quad({xa, ya + ch, cz1}, {xb, yb + ch, cz1}, {xb, yb + ch, cz0}, {xa, ya + ch, cz0});
+        m.quad({xb, yb, cz0}, {xa, ya, cz0}, {xa, ya + ch, cz0}, {xb, yb + ch, cz0});
+        m.quad({xa, ya, cz1}, {xb, yb, cz1}, {xb, yb + ch, cz1}, {xa, ya + ch, cz1});
         if (fine) {
-          slope({xa, ya, TUN_Z}, {xb, yb, TUN_Z}, 1.15f, 2.2f, 0.f, SF_ASPHALT);
-          slope({xa, ya + TUN_H + .6f, TUN_Z}, {xb, yb + TUN_H + .6f, TUN_Z}, 1.02f, TUN_H - 4.4f + .6f, 0.f, SF_CONCRETE);
+          slope({xa, ya, TUN_Z}, {xb, yb, TUN_Z}, TUN_DIV_HW + .15f, 2.2f, 0.f, SF_ASPHALT);
+          slope({xa, ya + TUN_H + .6f, TUN_Z}, {xb, yb + TUN_H + .6f, TUN_Z}, TUN_DIV_HW + .02f, .90f + .6f, 0.f, SF_CONCRETE);
+          slope({xa, ya, TUN_Z}, {xb, yb, TUN_Z}, .40f, .4f, .15f, SF_CONCRETE, true);
+          rail({{xa, ya + ch + .01f, cz0}, {xb, yb + ch + .01f, cz0}}, SF_CONCRETE, "Tunnel Divider Curb");
+          rail({{xa, ya + ch + .01f, cz1}, {xb, yb + ch + .01f, cz1}}, SF_CONCRETE, "Tunnel Divider Curb");
+
+          // Destructible separator props along the 40m open span (cars smash straight through them!)
+          const int slot = (((k + 2) % 7) + 7) % 7;  // 2..6 across the 5 open segments
+          const float px = gx0 + 4.0f;
+          if (px > xa + .4f && px < xb - .4f) {
+            const float py = tunnelY(px) + ch;
+            if (slot == 2) {
+              if (gx0 + 1.4f > xa && gx0 + 1.4f < xb) prop(PR_CRASHBARREL, {gx0 + 1.4f, tunnelY(gx0 + 1.4f) + ch, TUN_Z});
+              prop(PR_ORANGE_BARRIER, {px + 1.2f, tunnelY(px + 1.2f) + ch, TUN_Z}, 0.f);
+            } else if (slot == 3) {
+              prop(PR_BOLLARD, {px - 1.5f, tunnelY(px - 1.5f) + ch, TUN_Z});
+              prop(PR_ORANGE_BARRIER, {px + 1.8f, tunnelY(px + 1.8f) + ch, TUN_Z}, 0.f);
+            } else if (slot == 4) {
+              // Wide open center crossover gap with light knockable cones!
+              prop(PR_CONE, {px - 2.2f, tunnelY(px - 2.2f) + ch, TUN_Z});
+              prop(PR_CONE, {px + 2.2f, tunnelY(px + 2.2f) + ch, TUN_Z});
+            } else if (slot == 5) {
+              prop(PR_ORANGE_BARRIER, {px - 1.8f, tunnelY(px - 1.8f) + ch, TUN_Z}, 0.f);
+              prop(PR_BOLLARD, {px + 1.5f, tunnelY(px + 1.5f) + ch, TUN_Z});
+            } else if (slot == 6) {
+              prop(PR_ORANGE_BARRIER, {px - 1.2f, tunnelY(px - 1.2f) + ch, TUN_Z}, 0.f);
+              if (gx1 - 1.4f > xa && gx1 - 1.4f < xb) prop(PR_CRASHBARREL, {gx1 - 1.4f, tunnelY(gx1 - 1.4f) + ch, TUN_Z});
+            }
+          }
         }
       }
 
       // Warm sodium tunnel lights spaced every 24m (keeps light count lean on Android)
-      if (fine) {
-        const int idx = (int)floorf((xm + 2000.f) / 8.f);
-        if ((idx % 3) == 0) {
-          tunLight({xm, ym + 5.1f, TUN_Z - 5.5f}, 24.f, {1.55f, 1.12f, 0.60f});
-          tunLight({xm, ym + 5.1f, TUN_Z + 5.5f}, 24.f, {1.55f, 1.12f, 0.60f});
+      if (fine && ownWest) {
+        if ((k % 3) == 0) {
+          tunLight({xm, ym + 5.6f, TUN_Z - TUN_BORE_OFF}, 28.f, {1.55f, 1.12f, 0.60f});
+          tunLight({xm, ym + 5.6f, TUN_Z + TUN_BORE_OFF}, 28.f, {1.55f, 1.12f, 0.60f});
         }
         // Periodic wall signs & emergency call boxes
-        if ((idx % 12) == 4 && !maint) {
-          sign({xm - 1.1f, ym + 2.4f, TUN_Z - 9.94f}, {2.2f, 0, 0}, {0, 1.1f, 0}, tTunSpeed, .22f);
-          sign({xm + 1.1f, ym + 2.4f, TUN_Z + 9.94f}, {-2.2f, 0, 0}, {0, 1.1f, 0}, tTunSpeed, .22f);
-          // Orange emergency call cabinet on divider wall
-          if (!cross) {
+        if ((k % 12) == 4 && !maint) {
+          sign({xm - 1.1f, ym + 2.5f, zOuterN + .06f}, {2.2f, 0, 0}, {0, 1.1f, 0}, tTunSpeed, .22f);
+          sign({xm + 1.1f, ym + 2.5f, zOuterS - .06f}, {-2.2f, 0, 0}, {0, 1.1f, 0}, tTunSpeed, .22f);
+          // Orange emergency call cabinet on solid pier walls
+          if (pier) {
             m.st = S(0xd6541e, M_METAL, .48f);
-            m.box({xm, ym + 1.65f, TUN_Z - 1.12f}, {.34f, .52f, .12f});
-            m.box({xm, ym + 1.65f, TUN_Z + 1.12f}, {.34f, .52f, .12f});
+            m.box({xm, ym + 1.65f, zDivN - .12f}, {.34f, .52f, .12f});
+            m.box({xm, ym + 1.65f, zDivS + .12f}, {.34f, .52f, .12f});
             m.st = S(0x46e68a, M_GLOW, .4f, .75f);
-            m.box({xm, ym + 2.35f, TUN_Z - 1.08f}, {.14f, .14f, .08f});
-            m.box({xm, ym + 2.35f, TUN_Z + 1.08f}, {.14f, .14f, .08f});
+            m.box({xm, ym + 2.35f, zDivN - .08f}, {.14f, .14f, .08f});
+            m.box({xm, ym + 2.35f, zDivS + .08f}, {.14f, .14f, .08f});
           }
         }
       }
@@ -233,24 +308,25 @@ void tunnelSlice(float x0, float x1, bool fine) {
     if (fine && bx0 <= -874.f && bx1 >= -874.f) {
       const float sx = -874.f, sy = TUN_Y;
       m.st = S(0x204878, M_PAINT, .55f);
-      for (float zc : {TUN_Z - 5.5f, TUN_Z + 5.5f}) {
-        m.box({sx, sy + TUN_H - .22f, zc}, {.35f, .22f, 4.4f});
-        sign({sx + .38f, sy + 4.35f, zc + 2.2f}, {0, 0, -4.4f}, {0, 1.1f, 0}, tTunStateNJ, .28f);
-        sign({sx - .38f, sy + 4.35f, zc - 2.2f}, {0, 0, 4.4f}, {0, 1.1f, 0}, tTunStateNY, .28f);
+      for (float zc : {TUN_Z - TUN_BORE_OFF, TUN_Z + TUN_BORE_OFF}) {
+        m.box({sx, sy + TUN_H - .22f, zc}, {.35f, .22f, 5.6f});
+        sign({sx + .38f, sy + 4.85f, zc + 2.5f}, {0, 0, -5.0f}, {0, 1.2f, 0}, tTunStateNJ, .28f);
+        sign({sx - .38f, sy + 4.85f, zc - 2.5f}, {0, 0, 5.0f}, {0, 1.2f, 0}, tTunStateNY, .28f);
       }
       // Wall state-line vertical band
       m.st = S(0xe2b228, M_PAINT, .6f);
-      m.box({sx, sy + 3.f, TUN_Z - 9.95f}, {.22f, 3.f, .06f});
-      m.box({sx, sy + 3.f, TUN_Z + 9.95f}, {.22f, 3.f, .06f});
+      m.box({sx, sy + 3.3f, TUN_Z - TUN_HW + .05f}, {.22f, 3.3f, .06f});
+      m.box({sx, sy + 3.3f, TUN_Z + TUN_HW - .05f}, {.22f, 3.3f, .06f});
     }
 
-    // Emergency pull-off warning signs near cross-passages & Maintenance Bay 4
-    if (fine && bx0 <= -782.f && bx1 >= -808.f) {
-      sign({-777.f, TUN_Y + 3.3f, TUN_Z - 9.94f}, {3.6f, 0, 0}, {0, 1.1f, 0}, tTunWarn, .25f);
-      // Flashing amber work beacon flanking the Maintenance Bay 4 mouth
+    // Emergency pull-off warning signs near Maintenance Bay 4 opening (x = -804..-780)
+    if (fine && bx0 <= -776.f && bx1 >= -806.f) {
+      const float zOuterN = TUN_Z - TUN_HW;
+      sign({-775.f, TUN_Y + 3.5f, zOuterN + .06f}, {3.6f, 0, 0}, {0, 1.1f, 0}, tTunWarn, .25f);
+      // Flashing amber work beacons flanking the Maintenance Bay 4 mouth
       m.st = S(0xffaa24, M_GLOW, .35f, .9f);
-      m.ball({-782.4f, TUN_Y + 4.6f, TUN_Z - 9.8f}, {.24f, .24f, .24f}, 8, 6);
-      m.ball({-807.6f, TUN_Y + 4.6f, TUN_Z - 9.8f}, {.24f, .24f, .24f}, 8, 6);
+      m.ball({-780.2f, TUN_Y + 4.9f, zOuterN + .2f}, {.24f, .24f, .24f}, 8, 6);
+      m.ball({-803.8f, TUN_Y + 4.9f, zOuterN + .2f}, {.24f, .24f, .24f}, 8, 6);
     }
   }
 
@@ -278,7 +354,7 @@ void tunnelSlice(float x0, float x1, bool fine) {
         } else {
           // Flanking decks on either side of the open-cut ramp
           const float za = tunnelZ(xa), zb = tunnelZ(xb);
-          const float hw = 10.6f;
+          const float hw = TUN_HW + .60f;  // 13.95 m
           m.st = quayTop;
           // North apron
           m.quad({xa, Y, za - hw}, {xb, Y, zb - hw}, {xb, Y, TUN_NJ_Z0}, {xa, Y, TUN_NJ_Z0});
@@ -300,15 +376,16 @@ void tunnelSlice(float x0, float x1, bool fine) {
       }
       // East riverfront bulkhead face at x = TUN_NJ_X1 (-1150), notched above the submerged tunnel roof!
       if (qx1 >= TUN_NJ_X1 - .1f) {
+        const float notch = TUN_HW + 1.2f;
         m.st = seawall;
-        // North & south full-depth bulkhead wings + upper fascia above tunnel ceiling (-4.0..Y)
-        m.quad({TUN_NJ_X1, RIVERBED, TUN_Z - 11.2f}, {TUN_NJ_X1, RIVERBED, TUN_NJ_Z0}, {TUN_NJ_X1, Y, TUN_NJ_Z0}, {TUN_NJ_X1, Y, TUN_Z - 11.2f});
-        m.quad({TUN_NJ_X1, RIVERBED, TUN_NJ_Z1}, {TUN_NJ_X1, RIVERBED, TUN_Z + 11.2f}, {TUN_NJ_X1, Y, TUN_Z + 11.2f}, {TUN_NJ_X1, Y, TUN_NJ_Z1});
-        m.quad({TUN_NJ_X1, -4.0f, TUN_Z + 11.2f}, {TUN_NJ_X1, -4.0f, TUN_Z - 11.2f}, {TUN_NJ_X1, Y, TUN_Z - 11.2f}, {TUN_NJ_X1, Y, TUN_Z + 11.2f});
+        // North & south full-depth bulkhead wings + upper fascia above tunnel ceiling (-4.4..Y)
+        m.quad({TUN_NJ_X1, RIVERBED, TUN_Z - notch}, {TUN_NJ_X1, RIVERBED, TUN_NJ_Z0}, {TUN_NJ_X1, Y, TUN_NJ_Z0}, {TUN_NJ_X1, Y, TUN_Z - notch});
+        m.quad({TUN_NJ_X1, RIVERBED, TUN_NJ_Z1}, {TUN_NJ_X1, RIVERBED, TUN_Z + notch}, {TUN_NJ_X1, Y, TUN_Z + notch}, {TUN_NJ_X1, Y, TUN_NJ_Z1});
+        m.quad({TUN_NJ_X1, -4.2f, TUN_Z + notch}, {TUN_NJ_X1, -4.2f, TUN_Z - notch}, {TUN_NJ_X1, Y, TUN_Z - notch}, {TUN_NJ_X1, Y, TUN_Z + notch});
         if (fine) {
-          solidBox({TUN_NJ_X1 - 1.2f, RIVERBED, TUN_NJ_Z0}, {TUN_NJ_X1, Y, TUN_Z - 11.2f}, SF_CONCRETE);
-          solidBox({TUN_NJ_X1 - 1.2f, RIVERBED, TUN_Z + 11.2f}, {TUN_NJ_X1, Y, TUN_NJ_Z1}, SF_CONCRETE);
-          solidBox({TUN_NJ_X1 - 1.2f, -4.0f, TUN_Z - 11.2f}, {TUN_NJ_X1, Y, TUN_Z + 11.2f}, SF_CONCRETE);
+          solidBox({TUN_NJ_X1 - 1.2f, RIVERBED, TUN_NJ_Z0}, {TUN_NJ_X1, Y, TUN_Z - notch}, SF_CONCRETE);
+          solidBox({TUN_NJ_X1 - 1.2f, RIVERBED, TUN_Z + notch}, {TUN_NJ_X1, Y, TUN_NJ_Z1}, SF_CONCRETE);
+          solidBox({TUN_NJ_X1 - 1.2f, -4.2f, TUN_Z - notch}, {TUN_NJ_X1, Y, TUN_Z + notch}, SF_CONCRETE);
           indQuayEdge({TUN_NJ_X1 - .8f, Y, TUN_NJ_Z0 + 1.f}, {TUN_NJ_X1 - .8f, Y, TUN_NJ_Z1 - 1.f}, Y, true, true);
           indHarborBeacon({TUN_NJ_X1 - 3.f, Y, TUN_NJ_Z1 - 3.f}, false, true);
         }
@@ -318,22 +395,22 @@ void tunnelSlice(float x0, float x1, bool fine) {
     // NJ Portal Headwall & Twin Brick Ventilation Towers (x = -1212..-1162)
     if (x0 <= -1162.f && x1 >= TUN_PORTAL_W) {
       const float px = TUN_PORTAL_W;
-      // Portal headwall fascia & lintel rising from portal ceiling (+0.75) to Y + 5.2m
-      tunWall({px, .75f, TUN_Z - 12.f}, {px + 18.f, Y + 4.8f, TUN_Z + 12.f}, stone, SF_CONCRETE, fine);
+      // Portal headwall fascia & lintel rising from portal ceiling (+1.10) to Y + 5.2m
+      tunWall({px, 1.10f, TUN_Z - 15.2f}, {px + 18.f, Y + 5.2f, TUN_Z + 15.2f}, stone, SF_CONCRETE, fine);
       // Center pier & outer portal cheeks
-      for (float dz : {-11.f, 0.f, 11.f})
-        tunWall({px - 1.2f, tunnelY(px) - .5f, TUN_Z + dz - 1.0f}, {px + 2.f, Y + 4.8f, TUN_Z + dz + 1.0f}, stone, SF_CONCRETE, fine);
+      for (float dz : {-14.3f, 0.f, 14.3f})
+        tunWall({px - 1.2f, tunnelY(px) - .5f, TUN_Z + dz - TUN_DIV_HW}, {px + 2.f, Y + 5.2f, TUN_Z + dz + TUN_DIV_HW}, stone, SF_CONCRETE, fine);
       // Giant green highway guide sign facing NJ drivers entering eastbound into Manhattan (clear of center pier at px - 1.2)!
-      sign({px - 1.28f, Y + 1.0f, TUN_Z - 8.2f}, {0, 0, 16.4f}, {0, 3.4f, 0}, tTunNjPortal, .24f);
+      sign({px - 1.28f, Y + 1.15f, TUN_Z - 10.2f}, {0, 0, 20.4f}, {0, 3.8f, 0}, tTunNjPortal, .24f);
       // Twin brick exhaust ventilation towers straddling the NJ quay (mirroring Manhattan's!)
       for (float s : {-1.f, 1.f}) {
-        const float tz = TUN_Z + s * 17.5f;
-        extFacadeBox(px + 6.f, px + 24.f, tz - 5.5f, tz + 5.5f, Y, Y + 24.f, 0x823f32, M_BRICK, 0, 0xb7ab98, 910 + (s > 0), fine, 3.f);
+        const float tz = TUN_Z + s * 22.0f;
+        extFacadeBox(px + 6.f, px + 24.f, tz - 5.0f, tz + 5.0f, Y, Y + 24.f, 0x823f32, M_BRICK, 0, 0xb7ab98, 910 + (s > 0), fine, 3.f);
         if (fine) {
           m.st = iron;
           for (int j = 0; j < 7; ++j) {
-            m.box({px + 5.85f, Y + 13.f + j * 1.15f, tz}, {.24f, .38f, 4.0f});
-            m.box({px + 15.f, Y + 13.f + j * 1.15f, tz + s * 5.65f}, {7.2f, .38f, .24f});
+            m.box({px + 5.85f, Y + 13.f + j * 1.15f, tz}, {.24f, .38f, 3.6f});
+            m.box({px + 15.f, Y + 13.f + j * 1.15f, tz + s * 5.15f}, {7.2f, .38f, .24f});
           }
           // Glowing red aircraft warning beacons on vent tower roofs
           m.st = S(0xff3824, M_GLOW, .35f, .85f);
@@ -341,8 +418,8 @@ void tunnelSlice(float x0, float x1, bool fine) {
         }
       }
       if (fine) {
-        indHighMastLight({px + 44.f, Y, TUN_Z - 18.f}, 16.f, true);
-        indHighMastLight({px + 44.f, Y, TUN_Z + 18.f}, 16.f, true);
+        indHighMastLight({px + 44.f, Y, TUN_Z - 21.f}, 16.f, true);
+        indHighMastLight({px + 44.f, Y, TUN_Z + 22.f}, 16.f, true);
       }
     }
 
@@ -350,11 +427,11 @@ void tunnelSlice(float x0, float x1, bool fine) {
     const float rx0 = std::max(x0, TUN_W0 - 6.f), rx1 = std::min(x1, TUN_PORTAL_W);
     if (rx1 > rx0 + .05f) {
       const float step = fine ? 6.f : 12.f;
+      const float hw = TUN_HW + .15f;  // 13.50 m half-width
       for (float xa = rx0; xa < rx1 - .01f; xa += step) {
         const float xb = std::min(rx1, xa + step);
         const float ya = tunnelY(xa), yb = tunnelY(xb);
         const float za = tunnelZ(xa), zb = tunnelZ(xb);
-        const float hw = 10.2f;
         // Road deck across full twin-bore width
         m.st = road;
         m.quad({xa, ya, za + hw}, {xb, yb, zb + hw}, {xb, yb, zb - hw}, {xa, ya, za - hw});
@@ -384,10 +461,10 @@ void tunnelSlice(float x0, float x1, bool fine) {
         if (xa > TUN_W0 + 10.f) {
           const float mh = 1.05f * smooth(TUN_W0 + 10.f, TUN_W0 + 24.f, (xa + xb) * .5f);
           m.st = catF;
-          m.quad({xa, ya + mh, za + .95f}, {xb, yb + mh, zb + .95f}, {xb, yb + mh, zb - .95f}, {xa, ya + mh, za - .95f});
-          m.quad({xb, yb, zb - .95f}, {xa, ya, za - .95f}, {xa, ya + mh, za - .95f}, {xb, yb + mh, zb - .95f});
-          m.quad({xa, ya, za + .95f}, {xb, yb, zb + .95f}, {xb, yb + mh, zb + .95f}, {xa, ya + mh, za + .95f});
-          if (fine && mh > .25f) slope({xa, ya, za}, {xb, yb, zb}, .95f, .6f, mh, SF_CONCRETE, true);
+          m.quad({xa, ya + mh, za + TUN_DIV_HW}, {xb, yb + mh, zb + TUN_DIV_HW}, {xb, yb + mh, zb - TUN_DIV_HW}, {xa, ya + mh, za - TUN_DIV_HW});
+          m.quad({xb, yb, zb - TUN_DIV_HW}, {xa, ya, za - TUN_DIV_HW}, {xa, ya + mh, za - TUN_DIV_HW}, {xb, yb + mh, zb - TUN_DIV_HW});
+          m.quad({xa, ya, za + TUN_DIV_HW}, {xb, yb, zb + TUN_DIV_HW}, {xb, yb + mh, zb + TUN_DIV_HW}, {xa, ya + mh, za + TUN_DIV_HW});
+          if (fine && mh > .25f) slope({xa, ya, za}, {xb, yb, zb}, TUN_DIV_HW, .6f, mh, SF_CONCRETE, true);
         }
         // Double-yellow (only before median divider starts) & lane dashes on open-cut ramp
         if (fine) {
@@ -397,7 +474,7 @@ void tunnelSlice(float x0, float x1, bool fine) {
           }
           if (((int)floorf(xa / 6.f) & 1) == 0) {
             m.st = white;
-            for (float dz : {-5.5f, 5.5f})
+            for (float dz : {-TUN_BORE_OFF, TUN_BORE_OFF})
               m.quad({xa, ya + .018f, za + dz + .09f}, {xb, yb + .018f, zb + dz + .09f}, {xb, yb + .018f, zb + dz - .09f},
                      {xa, ya + .018f, za + dz - .09f});
           }
@@ -407,20 +484,20 @@ void tunnelSlice(float x0, float x1, bool fine) {
       if (fine && rx0 <= -1258.f && rx1 >= -1258.f) {
         const float gx = -1258.f, gy = tunnelY(gx), gz = tunnelZ(gx);
         m.st = iron;
-        for (float s : {-1.f, 1.f}) m.cyl({gx, Y, gz + s * 11.4f}, {gx, gy + 7.2f, gz + s * 11.4f}, .24f, .22f, 8);
-        m.box({gx, gy + 6.9f, gz}, {.22f, .26f, 11.8f});
-        sign({gx + .24f, gy + 5.7f, gz + 5.6f}, {0, 0, -11.2f}, {0, 2.7f, 0}, tTunExitNJ, .24f);
-        sign({gx - .24f, gy + 5.7f, gz - 5.6f}, {0, 0, 11.2f}, {0, 2.7f, 0}, tTunNjPortal, .24f);
-        tunLight({gx, gy + 5.8f, gz - 5.f}, 20.f);
-        tunLight({gx, gy + 5.8f, gz + 5.f}, 20.f);
+        for (float s : {-1.f, 1.f}) m.cyl({gx, Y, gz + s * 14.8f}, {gx, gy + 7.6f, gz + s * 14.8f}, .26f, .24f, 8);
+        m.box({gx, gy + 7.3f, gz}, {.22f, .26f, 15.2f});
+        sign({gx + .24f, gy + 6.0f, gz + 6.6f}, {0, 0, -13.2f}, {0, 2.9f, 0}, tTunExitNJ, .24f);
+        sign({gx - .24f, gy + 6.0f, gz - 6.6f}, {0, 0, 13.2f}, {0, 2.9f, 0}, tTunNjPortal, .24f);
+        tunLight({gx, gy + 6.1f, gz - TUN_BORE_OFF}, 24.f);
+        tunLight({gx, gy + 6.1f, gz + TUN_BORE_OFF}, 24.f);
       }
       // Smooth asphalt apron filling the gap to River Road edge (x = -1296..-1286)
       if (rx0 <= TUN_W0) {
         const float az = 1018.f;
         m.st = road;
-        m.quad({RIVER_RD + NJ_HW - .5f, Y + .008f, az + 11.2f}, {TUN_W0 + 1.f, Y + .008f, az + 10.6f}, {TUN_W0 + 1.f, Y + .008f, az - 10.6f},
-               {RIVER_RD + NJ_HW - .5f, Y + .008f, az - 11.2f});
-        if (fine) solidBox({RIVER_RD + NJ_HW - .5f, Y - 1.5f, az - 11.2f}, {TUN_W0 + 1.f, Y + .008f, az + 11.2f}, SF_ASPHALT);
+        m.quad({RIVER_RD + NJ_HW - .5f, Y + .008f, az + 14.2f}, {TUN_W0 + 1.f, Y + .008f, az + 13.8f}, {TUN_W0 + 1.f, Y + .008f, az - 13.8f},
+               {RIVER_RD + NJ_HW - .5f, Y + .008f, az - 14.2f});
+        if (fine) solidBox({RIVER_RD + NJ_HW - .5f, Y - 1.5f, az - 14.2f}, {TUN_W0 + 1.f, Y + .008f, az + 14.2f}, SF_ASPHALT);
       }
     }
   }
@@ -462,26 +539,26 @@ void tunnelSkateBuild(bool fine) {
       solidBox({x0 - 1.f, cy, z0 - 1.f}, {x1 + 1.f, cy + 1.2f, z1 + .5f}, SF_CONCRETE);
     }
 
-    // South wall facing tunnel (leaves wide 24m bay mouth x = -807..-783; inside narrows to 12m roll-up gate -801..-789!)
-    tunWall({x0 - 1.f, y, z1 - .8f}, {-807.f, cy, z1 + .2f}, conc, SF_CONCRETE, fine);
-    tunWall({-783.f, y, z1 - .8f}, {x1 + 1.f, cy, z1 + .2f}, conc, SF_CONCRETE, fine);
-    // Security roll-up gate partition at z = 1011.5 (leaves 12m wide x 4.4m tall open drive/skate portal x = -801..-789!)
-    tunWall({x0, y, 1011.0f}, {-801.f, cy, 1012.2f}, conc, SF_CONCRETE, fine);
-    tunWall({-789.f, y, 1011.0f}, {x1, cy, 1012.2f}, conc, SF_CONCRETE, fine);
-    tunWall({-801.f, y + 4.4f, 1011.0f}, {-789.f, cy, 1012.2f}, S(0x4a5256, M_CORRUGATE, .72f), SF_METAL, fine);
+    // South wall facing tunnel (offset 0.15m north of z1 so it never z-fights with the tunnel's tiled north wall at z1!)
+    tunWall({x0 - 1.f, y, z1 - 1.2f}, {-804.f, cy, z1 - .15f}, conc, SF_CONCRETE, fine);
+    tunWall({-780.f, y, z1 - 1.2f}, {x1 + 1.f, cy, z1 - .15f}, conc, SF_CONCRETE, fine);
+    // Security roll-up gate partition at z = 1008.5 (leaves 12m wide x 4.6m tall open drive/skate portal x = -801..-789!)
+    tunWall({x0, y, 1008.0f}, {-801.f, cy, 1009.2f}, conc, SF_CONCRETE, fine);
+    tunWall({-789.f, y, 1008.0f}, {x1, cy, 1009.2f}, conc, SF_CONCRETE, fine);
+    tunWall({-801.f, y + 4.6f, 1008.0f}, {-789.f, cy, 1009.2f}, S(0x4a5256, M_CORRUGATE, .72f), SF_METAL, fine);
     // Yellow/black hazard frame + Maintenance Bay 4 sign facing tunnel traffic!
-    sign({-799.2f, y + 4.5f, 1012.3f}, {8.4f, 0, 0}, {0, 1.35f, 0}, tTunMaint, .30f);
+    sign({-799.2f, y + 4.7f, 1009.3f}, {8.4f, 0, 0}, {0, 1.35f, 0}, tTunMaint, .30f);
 
     // West wall
-    tunWall({x0 - 1.2f, y, z0}, {x0, cy, z1}, tile, SF_CONCRETE, fine);
-    // East wall (with 10m opening z = 992..1002 into Side Valve Vault!)
-    tunWall({x1, y, z0}, {x1 + 1.2f, cy, 992.f}, tile, SF_CONCRETE, fine);
-    tunWall({x1, y, 1002.f}, {x1 + 1.2f, cy, z1}, tile, SF_CONCRETE, fine);
+    tunWall({x0 - 1.2f, y, z0}, {x0, cy, z1 - .15f}, tile, SF_CONCRETE, fine);
+    // East wall (with 10m opening z = 990..1000 into Side Valve Vault!)
+    tunWall({x1, y, z0}, {x1 + 1.2f, cy, 990.f}, tile, SF_CONCRETE, fine);
+    tunWall({x1, y, 1000.f}, {x1 + 1.2f, cy, z1 - .15f}, tile, SF_CONCRETE, fine);
     // North wall (with 16m opening x = -803..-787 into Maintenance Service Tunnel!)
     tunWall({x0, y, z0 - 1.2f}, {TUN_CORR_X0, cy, z0}, tile, SF_CONCRETE, fine);
     tunWall({TUN_CORR_X1, y, z0 - 1.2f}, {x1, cy, z0}, tile, SF_CONCRETE, fine);
 
-    // East Side Valve Vault Alcove (x = -770..-758, z = 990..1004)
+    // East Side Valve Vault Alcove (x = -770..-758, z = 988..1002)
     const float vx1 = TUN_VALVE_X1, vz0 = TUN_VALVE_Z0, vz1 = TUN_VALVE_Z1;
     m.st = floorC;
     m.quad({x1, y, vz1}, {vx1, y, vz1}, {vx1, y, vz0}, {x1, y, vz0});
@@ -497,7 +574,7 @@ void tunnelSkateBuild(bool fine) {
 
     if (fine) {
       // Twin massive Dewatering Sump Pumps on west side of Pump Room
-      for (float pz : {988.f, 1003.f}) {
+      for (float pz : {987.f, 1001.f}) {
         // Concrete plinth
         tunWall({-816.f, y, pz - 3.2f}, {-807.5f, y + .75f, pz + 3.2f}, conc, SF_CONCRETE, true);
         // Cast-iron pump volute + motor cylinder
@@ -514,43 +591,43 @@ void tunnelSkateBuild(bool fine) {
       }
       // Overhead discharge manifold running east-west & north into the service tunnel
       m.st = pipeYel;
-      m.cyl({-814.f, cy - .65f, 988.f}, {-762.f, cy - .65f, 988.f}, .32f, .32f, 10);
-      m.cyl({-814.f, cy - .65f, 1003.f}, {-762.f, cy - .65f, 1003.f}, .32f, .32f, 10);
+      m.cyl({-814.f, cy - .65f, 987.f}, {-762.f, cy - .65f, 987.f}, .32f, .32f, 10);
+      m.cyl({-814.f, cy - .65f, 1001.f}, {-762.f, cy - .65f, 1001.f}, .32f, .32f, 10);
       m.st = pipeRed;
-      m.cyl({-785.f, cy - .85f, 1006.f}, {-785.f, cy - .85f, 944.f}, .24f, .24f, 8);
-      m.cyl({-805.f, cy - .85f, 1006.f}, {-805.f, cy - .85f, 944.f}, .24f, .24f, 8);
+      m.cyl({-785.f, cy - .85f, 1005.f}, {-785.f, cy - .85f, 944.f}, .24f, .24f, 8);
+      m.cyl({-805.f, cy - .85f, 1005.f}, {-805.f, cy - .85f, 944.f}, .24f, .24f, 8);
 
-      // Steel grate sump trench across the middle of the Pump Room (z = 995..997.4)
+      // Steel grate sump trench across the middle of the Pump Room (z = 993..995.4)
       m.st = S(0x282d30, M_METAL, .65f, 0, .6f);
-      m.quad({-806.f, y + .018f, 997.4f}, {-772.f, y + .018f, 997.4f}, {-772.f, y + .018f, 995.0f}, {-806.f, y + .018f, 995.0f});
+      m.quad({-806.f, y + .018f, 995.4f}, {-772.f, y + .018f, 995.4f}, {-772.f, y + .018f, 993.0f}, {-806.f, y + .018f, 993.0f});
 
       // Electrical switchgear cabinets along north-east pump wall + glowing status LEDs
-      tunWall({-783.f, y, 982.5f}, {-772.f, y + 2.4f, 984.2f}, S(0x4f5a5c, M_METAL, .52f), SF_METAL, true);
+      tunWall({-783.f, y, 980.5f}, {-772.f, y + 2.4f, 982.2f}, S(0x4f5a5c, M_METAL, .52f), SF_METAL, true);
       m.st = S(0x38e272, M_GLOW, .35f, .8f);
-      for (int i = 0; i < 6; ++i) m.box({-781.5f + i * 1.7f, y + 1.85f, 984.25f}, {.10f, .06f, .03f});
+      for (int i = 0; i < 6; ++i) m.box({-781.5f + i * 1.7f, y + 1.85f, 982.25f}, {.10f, .06f, .03f});
       m.st = S(0xf09224, M_GLOW, .35f, .8f);
-      for (int i = 0; i < 3; ++i) m.box({-780.8f + i * 3.4f, y + 1.65f, 984.25f}, {.08f, .06f, .03f});
+      for (int i = 0; i < 3; ++i) m.box({-780.8f + i * 3.4f, y + 1.65f, 982.25f}, {.08f, .06f, .03f});
 
       // Side Valve Vault: massive red vertical standpipes, valve wheels & skateable workbench ledge
-      for (float vz : {993.f, 997.f, 1001.f}) {
+      for (float vz : {991.f, 995.f, 999.f}) {
         m.st = pipeRed;
         m.cyl({-761.f, y, vz}, {-761.f, cy, vz}, .42f, .42f, 10);
         m.st = pipeYel;
         m.cyl({-761.6f, y + 1.55f, vz}, {-761.45f, y + 1.55f, vz}, .55f, .55f, 12);
         solid(SOL_CYL, {-761.f, 0, vz}, {.5f, 0, .5f}, 0, y, cy, cy, SF_METAL, true);
       }
-      extGrindLedge({-775.f, y, 1006.f}, {-771.f, y + .56f, 1010.f}, 0x7b7870, 0x454a4d, "Pump Room Bench", true);
+      extGrindLedge({-775.f, y, 1003.f}, {-771.f, y + .56f, 1007.f}, 0x7b7870, 0x454a4d, "Pump Room Bench", true);
 
       // Industrial props & cones near entrance
-      prop(PR_CONE, {-802.5f, y, 1014.f});
-      prop(PR_CONE, {-787.5f, y, 1014.f});
-      prop(PR_CRATES, {-775.f, y, 987.f}, .3f);
-      prop(PR_CRATES, {-764.f, y, 992.f}, 1.1f);
-      prop(PR_BENCH, {-784.f, y, 1006.f}, PI / 2);
+      prop(PR_CONE, {-802.5f, y, 1011.f});
+      prop(PR_CONE, {-787.5f, y, 1011.f});
+      prop(PR_CRATES, {-775.f, y, 985.f}, .3f);
+      prop(PR_CRATES, {-764.f, y, 990.f}, 1.1f);
+      prop(PR_BENCH, {-784.f, y, 1003.f}, PI / 2);
 
       // Caged ceiling work lights (warm + cool industrial mix)
-      for (vec3 lp : {vec3{-806.f, cy - .18f, 1002.f}, vec3{-784.f, cy - .18f, 1002.f}, vec3{-795.f, cy - .18f, 989.f},
-                      vec3{-764.f, cy - .18f, 997.f}}) {
+      for (vec3 lp : {vec3{-806.f, cy - .18f, 1000.f}, vec3{-784.f, cy - .18f, 1000.f}, vec3{-795.f, cy - .18f, 987.f},
+                      vec3{-764.f, cy - .18f, 995.f}}) {
         m.st = lp.x > -770.f ? lampWarm : lampCool;
         m.box(lp, {.95f, .09f, .24f});
         tunLight(lp - vec3{0, .7f, 0}, 20.f, lp.x > -770.f ? vec3{1.5f, 1.05f, .55f} : vec3{1.25f, 1.35f, 1.40f});
@@ -745,7 +822,7 @@ void tunnelSkateBuild(bool fine) {
       prop(PR_JERSEY, {-814.f, Y, 906.f}, .2f);
 
       // ---- Big North Quarter Pipe + Elevated Secret Maintenance Catwalk (for the Secret Tape!) ----
-      const float CAT_Y = -16.2f;
+      const float CAT_Y = -16.7f;
       // Elevated catwalk deck along the north wall (x = -828..-762, z = 874.2..881.5)
       tunWall({-828.f, Y, 874.2f}, {-762.f, CAT_Y, 881.5f}, conc, SF_CONCRETE, true);
       // Safety pipe handrails flanking the elevated catwalk (with gap at center for Big Quarter Pipe drop-in!)

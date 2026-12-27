@@ -1809,7 +1809,7 @@ static int auditLandmarkCell(const ExtLandmarkDesc &d, const std::string &outDir
   int badVerts = 0;
   for (const auto &v : nearK.mesh.v) {
     const bool subCut = (inTunnelOpenCut(v.p.x, v.p.z) ||
-                         (d.specialId == BK_EXT_JERSEY_TUNNEL && v.p.x >= TUN_PORTAL_E - 20.f && v.p.x <= TUN_E0 + 4.f && fabsf(v.p.z - TUN_Z) <= 13.0f)) &&
+                         (d.specialId == BK_EXT_JERSEY_TUNNEL && v.p.x >= TUN_PORTAL_E - 20.f && v.p.x <= TUN_E0 + 4.f && fabsf(v.p.z - TUN_Z) <= TUN_HW + 2.5f)) &&
                         v.p.y >= TUN_Y - 2.0f;
     if (!isVecFinite(v.p) || !isVecFinite(v.n) || (!subCut && v.p.y < -2.0f)) badVerts++;
   }
@@ -2081,7 +2081,7 @@ static int runHeadless(const Options &opt) {
         tf++;
       }
       for (float x = -280.f; x >= -1288.f; x -= 24.f) {
-        const float ty = tunnelY(x), tz = tunnelZ(x) - 5.5f;
+        const float ty = tunnelY(x), tz = tunnelZ(x) - TUN_BORE_OFF;
         W.stream({x, ty, tz}, {0, 0, 0}, true);
         const Ground g = W.ground(x, tz, ty + 1.2f);
         if (fabsf(g.y - ty) > 0.35f) {
@@ -2099,7 +2099,7 @@ static int runHeadless(const Options &opt) {
         tf++;
       }
       // Verify Maintenance Room, Service Tunnel, Caisson Skate Park & Secret Tape catwalk floor & dryness
-      const vec3 checks[] = {{-795.f, TUN_Y, 1002.f}, {-795.f, TUN_Y, 962.f}, {TUN_SKATE_CX, TUN_SKATE_Y, 920.f}, {-795.f, -16.2f, 878.5f}};
+      const vec3 checks[] = {{-795.f, TUN_Y, 1000.f}, {-795.f, TUN_Y, 962.f}, {TUN_SKATE_CX, TUN_SKATE_Y, 920.f}, {-795.f, -16.7f, 878.5f}};
       for (vec3 q : checks) {
         W.stream(q, {0, 0, 0}, true);
         const Ground g = W.ground(q.x, q.z, q.y + 1.2f);
@@ -2107,6 +2107,52 @@ static int runHeadless(const Options &opt) {
           __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: underground chamber check failed at (%.1f,%.1f,%.1f) g=%.2f wy=%.1f",
                               q.x, q.y, q.z, g.y, waterY(q + vec3{0, .5f, 0}));
           tf++;
+        }
+      }
+      // Verify Underground Combat: (a) Rocket Launcher flies down the tunnel bore without exploding at muzzle;
+      // (b) Shooting a cop registers damage and the ragdoll falls onto the tunnel floor instead of floating up!
+      {
+        const vec3 shooterP{-740.f, TUN_Y, TUN_Z - TUN_BORE_OFF};
+        W.stream(shooterP, {0, 0, 0}, true);
+        const vec3 rStart = shooterP + vec3{0, 1.4f, 0};
+        const int rIdx = aviation.launched % 12;
+        launchRocket(rStart, {-1.f, 0.f, 0.f});
+        float maxDist = 0.f;
+        for (int s = 0; s < 12; ++s) {
+          aviation.step();
+          maxDist = std::max(maxDist, len(aviation.rounds[rIdx].p - rStart));
+        }
+        aviation.rounds[rIdx].ticks = 0;
+        if (maxDist < 25.f) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: rocket detonated prematurely in tunnel (travel=%.1fm)", maxDist);
+          tf++;
+        }
+        // Spawn a test officer in the tunnel, shoot him, and verify ragdoll stays on floor (never floats upward!)
+        const vec3 copP{-752.f, TUN_Y, TUN_Z - TUN_BORE_OFF};
+        int k = police.person(AR_COP, copP, 0.f, WP_PISTOL, -1);
+        if (k < 0) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: could not spawn test officer in tunnel");
+          tf++;
+        } else {
+          const float hp0 = police.a[k].hp;
+          player.bullet(shooterP + vec3{0, 1.35f, 0}, norm((copP + vec3{0, 1.15f, 0}) - (shooterP + vec3{0, 1.35f, 0})), 60.f, 0.55f, DR_PLAYER, -1);
+          if (police.a[k].hp >= hp0 - 0.01f) {
+            __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: bullet failed to damage officer in tunnel (hp=%.2f->%.2f)", hp0, police.a[k].hp);
+            tf++;
+          }
+          // Step ragdoll for 1.5s to ensure gravity keeps body on the tunnel road (not floating upward!)
+          float maxY = copP.y;
+          for (int s = 0; s < 90; ++s) {
+            if (police.a[k].rag >= 0) {
+              police.rag[police.a[k].rag].step(1.f / 60.f);
+              maxY = std::max(maxY, police.rag[police.a[k].rag].p[J_CHEST].y);
+            }
+          }
+          if (maxY > TUN_Y + 2.2f) {
+            __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: shot officer ragdoll floated upward in tunnel (maxY=%.2f, floor=%.2f)", maxY, TUN_Y);
+            tf++;
+          }
+          police.drop(k);
         }
       }
       // Verify Secret Tape pickup + save roundtrip!

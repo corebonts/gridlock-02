@@ -528,7 +528,7 @@ struct DestructionMgr {
     }
     float gy = W.ground(at.x, at.z, at.y + 1.5f).y;
     // Permanent rubble cannot rest on a floor that may itself detach.
-    if (gy < -1.f || at.y - gy > 6.f || gy > terrainY(at.x, at.z) + 1.5f) return;
+    if ((!inUnderRiverTunnel(at) && (gy < -1.f || gy > terrainY(at.x, at.z) + 1.5f)) || at.y - gy > 6.f) return;
     vec3 mp{at.x, gy, at.z};
     int pick = -1;
     float worst = -1.f;

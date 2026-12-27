@@ -283,17 +283,19 @@ static const vec3 NJ_YARD{-1212, NJ_LOW, 612};  // stolen cars are delivered her
 
 // Palisade Under-River Tunnel (33rd St / 11th Ave Manhattan -> Hudson riverbed -> NJ South Port / River Rd & South Cliff Rd)
 // plus mid-river Maintenance Pump Room, Service Tunnel, and underground DIY Skate Park ("The Caisson").
-static constexpr float TUN_Z = 1027.5f, TUN_Y = -16.5f, TUN_H = 6.0f, TUN_HW = 10.0f, TUN_BORE_HW = 4.5f;
+static constexpr float TUN_Z = 1027.5f, TUN_Y = -17.2f, TUN_H = 6.6f, TUN_DIV_HW = .85f, TUN_BORE_HW = 6.25f;
+static constexpr float TUN_BORE_OFF = TUN_DIV_HW + TUN_BORE_HW;            // 7.10 m bore centerline offset from TUN_Z
+static constexpr float TUN_HW = TUN_DIV_HW + TUN_BORE_HW * 2.f;            // 13.35 m total half-width (26.7 m twin-bore interior)
 static constexpr float TUN_E0 = -282.f, TUN_PORTAL_E = -384.f, TUN_FLAT_E = -520.f;
 static constexpr float TUN_FLAT_W = -1035.f, TUN_NJ_X1 = -1150.f, TUN_PORTAL_W = -1212.f, TUN_W0 = -1290.f;
-static constexpr float TUN_NJ_Z0 = 1002.f, TUN_NJ_Z1 = 1054.f;
-static constexpr float TUN_MAINT_X0 = -820.f, TUN_MAINT_X1 = -770.f, TUN_MAINT_Z0 = 982.f, TUN_MAINT_Z1 = 1017.5f;
-static constexpr float TUN_VALVE_X1 = -758.f, TUN_VALVE_Z0 = 990.f, TUN_VALVE_Z1 = 1004.f;
-static constexpr float TUN_CORR_X0 = -803.f, TUN_CORR_X1 = -787.f, TUN_CORR_Z0 = 944.f, TUN_CORR_Z1 = 982.f;
+static constexpr float TUN_NJ_Z0 = 997.f, TUN_NJ_Z1 = 1060.f;
+static constexpr float TUN_MAINT_X0 = -820.f, TUN_MAINT_X1 = -770.f, TUN_MAINT_Z0 = 980.f, TUN_MAINT_Z1 = TUN_Z - TUN_HW;
+static constexpr float TUN_VALVE_X1 = -758.f, TUN_VALVE_Z0 = 988.f, TUN_VALVE_Z1 = 1002.f;
+static constexpr float TUN_CORR_X0 = -803.f, TUN_CORR_X1 = -787.f, TUN_CORR_Z0 = 944.f, TUN_CORR_Z1 = 980.f;
 static constexpr float TUN_SKATE_X0 = -836.f, TUN_SKATE_X1 = -754.f, TUN_SKATE_Z0 = 874.f, TUN_SKATE_Z1 = 944.f;
-static constexpr float TUN_SKATE_Y = -19.0f, TUN_SKATE_CEIL = -9.5f;
+static constexpr float TUN_SKATE_Y = -19.5f, TUN_SKATE_CEIL = -9.5f;
 static constexpr float TUN_SKATE_CX = (TUN_SKATE_X0 + TUN_SKATE_X1) * .5f, TUN_SKATE_CZ = (TUN_SKATE_Z0 + TUN_SKATE_Z1) * .5f;
-static const vec3 SECRET_TAPE_POS{-795.f, -15.2f, 878.5f};
+static const vec3 SECRET_TAPE_POS{-795.f, -15.7f, 878.5f};
 
 static inline float tunnelEase(float u) {
   u = sat(u);
@@ -316,8 +318,8 @@ static inline bool onExportFill(float x, float z) { return x >= NJ_SHORE && x < 
 static inline bool onOilFill(float x, float z) { return x >= NJ_SHORE && x < OIL_X && z > OIL_Z0 && z < OIL_Z1; }
 static inline bool onFill(float x, float z) { return onExportFill(x, z) || onOilFill(x, z) || onTunnelQuay(x, z); }
 static inline bool inTunnelOpenCut(float x, float z) {
-  if (x > TUN_PORTAL_E - .5f && x < TUN_E0 + .5f && fabsf(z - TUN_Z) < 10.5f) return true;
-  if (x > TUN_W0 - .5f && x < TUN_PORTAL_W + .5f && fabsf(z - tunnelZ(x)) < 10.5f) return true;
+  if (x > TUN_PORTAL_E - .5f && x < TUN_E0 + .5f && fabsf(z - TUN_Z) < TUN_HW + .65f) return true;
+  if (x > TUN_W0 - .5f && x < TUN_PORTAL_W + .5f && fabsf(z - tunnelZ(x)) < TUN_HW + .65f) return true;
   return false;
 }
 static inline bool inTunnelSkate(vec3 p) {
@@ -326,7 +328,7 @@ static inline bool inTunnelSkate(vec3 p) {
 }
 static inline bool inTunnelMaint(vec3 p) {
   if (p.y < TUN_Y - 4.f || p.y > TUN_Y + TUN_H + .6f) return false;
-  if (p.x >= TUN_MAINT_X0 - 2.f && p.x <= TUN_MAINT_X1 + 2.f && p.z >= TUN_MAINT_Z0 - 2.f && p.z <= TUN_MAINT_Z1 + 2.f) return true;
+  if (p.x >= TUN_MAINT_X0 - 2.f && p.x <= TUN_MAINT_X1 + 2.f && p.z >= TUN_MAINT_Z0 - 2.f && p.z <= TUN_MAINT_Z1 + 2.5f) return true;
   if (p.x >= TUN_MAINT_X1 - 1.f && p.x <= TUN_VALVE_X1 + 2.f && p.z >= TUN_VALVE_Z0 - 2.f && p.z <= TUN_VALVE_Z1 + 2.f) return true;
   if (p.x >= TUN_CORR_X0 - 2.f && p.x <= TUN_CORR_X1 + 2.f && p.z >= TUN_CORR_Z0 - 2.f && p.z <= TUN_CORR_Z1 + 2.f) return true;
   return false;
@@ -335,9 +337,9 @@ static inline bool inUnderRiverTunnel(vec3 p) {
   if (inTunnelSkate(p) || inTunnelMaint(p)) return true;
   if (p.x >= TUN_W0 - 6.f && p.x <= TUN_E0 + 6.f) {
     float tz = tunnelZ(p.x);
-    if (fabsf(p.z - tz) <= 12.2f) {
+    if (fabsf(p.z - tz) <= TUN_HW + 2.2f) {
       float ty = tunnelY(p.x);
-      float top = (p.x < SHORE_W + 2.f && p.x > TUN_NJ_X1 - 2.f) ? std::min(ty + TUN_H + .35f, WATER_Y - 1.75f) : ty + TUN_H + .6f;
+      float top = (p.x < SHORE_W + 2.f && p.x > TUN_NJ_X1 - 2.f) ? std::min(ty + TUN_H + .35f, WATER_Y - 1.55f) : ty + TUN_H + .6f;
       if (p.y >= ty - 3.5f && p.y <= top) return true;
     }
   }
@@ -1239,7 +1241,7 @@ struct RoadMap {
       std::vector<vec3> tp;
       for (float x = avX(A11); x > RIVER_RD + 1.f; x -= 16.f) tp.push_back({x, tunnelY(x), tunnelZ(x)});
       tp.push_back(node[r5].p);
-      addRoad("PALISADE TUNNEL", RK_TUNNEL, tp, TUN_HW, {3.9f, 7.1f}, {3.9f, 7.1f}, 21.f, tunE, r5);
+      addRoad("PALISADE TUNNEL", RK_TUNNEL, tp, TUN_HW, {4.6f, 9.6f}, {4.6f, 9.6f}, 21.f, tunE, r5);
     }
     // Palisade Airpark Industrial District, Airport Rd, Foundry Blvd & South Cliff Rd (complete NJ driving loop)
     int apN = addNode({AIRPORT_RD, NJ_Y, -1270}, 7, 7, false),

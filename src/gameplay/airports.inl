@@ -44,13 +44,14 @@ struct AirTraffic {
 
   void impact(vec3 p, vec3 normal, int hitSol, bool fromJet, long launchTick = -1, vec3 launchPos = {}, vec3 approach = {}, int owner = -1,
               bool hitHeli = false) {
-    float wy = waterY(p.x, p.z);
-    if (p.y <= wy + .05f && wy > terrainY(p.x, p.z) - .05f) {
+    const bool inTun = inUnderRiverTunnel(p) || inTunnelOpenCut(p.x, p.z);
+    float wy = waterY(p);
+    if (!inTun && p.y <= wy + .05f && wy > terrainY(p.x, p.z) - .05f) {
       fx.splash({p.x, wy, p.z}, 2.2f);
       noiseAt(SX_BOOM, p, .8f);
       return;
     }
-    p.y = std::max(p.y, terrainY(p.x, p.z) + .15f);
+    if (!inTun) p.y = std::max(p.y, terrainY(p.x, p.z) + .15f);
     const bool hitBuilding = hitSol >= 0 && hitSol < (int)W.sol.size() && ((W.sol[hitSol].bldFlags & 1) != 0);
     moments.noteStrike(launchTick, launchPos, p, approach, owner, fromJet, hitBuilding, hitHeli);
     const float power = fromJet ? 1.6f : 1.4f;
@@ -107,18 +108,23 @@ struct AirTraffic {
             hitHeli = true;
           }
         }
-        // Intersect the rocket segment with terrain/water so diving shots detonate on the surface, never underground.
+        // Intersect the rocket segment with terrain/water so diving shots detonate on the surface, never underground —
+        // while rockets fired inside the under-river tunnel fly freely through the bores until hitting a solid/car/NPC.
+        auto hitsSurface = [](vec3 q) {
+          if (inUnderRiverTunnel(q) || inTunnelOpenCut(q.x, q.z)) return false;
+          return q.y <= std::max(terrainY(q.x, q.z), waterY(q));
+        };
         bool hitGround = false;
         float prevT = 0;
         for (int s = 1; s <= 4; s++) {
           float curT = d * (s / 4.f);
           vec3 q = p0 + r.d * curT;
-          if (q.y <= std::max(terrainY(q.x, q.z), waterY(q.x, q.z))) {
+          if (hitsSurface(q)) {
             float lo = prevT, hi = curT;
             for (int it = 0; it < 5; it++) {
               float mid = .5f * (lo + hi);
               vec3 m = p0 + r.d * mid;
-              if (m.y <= std::max(terrainY(m.x, m.z), waterY(m.x, m.z)))
+              if (hitsSurface(m))
                 hi = mid;
               else
                 lo = mid;

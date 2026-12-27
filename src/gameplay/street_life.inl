@@ -1590,7 +1590,7 @@ struct Life {
           if (o * q.side > 0) continue;
           vec3 d = flat(side(e)) * o, f = m + d * .75f;
           float g = W.ground(f.x, f.z, m.y - .1f).y, h = m.y - g;
-          if (h < .34f || h > .68f || g < waterY(f.x, f.z)) continue;
+          if (h < .34f || h > .68f || g < waterY({f.x, g, f.z})) continue;
           f.y = g;
           if (blocked(f, .2f)) continue;
           float r_ = W.ray({m.x + d.x * .8f, m.y - .12f, m.z + d.z * .8f}, -d, .95f, true);
@@ -3668,7 +3668,7 @@ struct Life {
       p.y = q.p.y;
       if (!green) p = q.p + q.d * clampf(dot(p - q.p, q.d), 0, q.len) + side(q.d) * r.r(q.lo, q.hi);
       Ground g = W.ground(p.x, p.z, p.y + 1);
-      if (fabsf(g.y - p.y) > 1.2f || g.y < waterY(p.x, p.z) + .1f) continue;
+      if (fabsf(g.y - p.y) > 1.2f || g.y < waterY({p.x, g.y, p.z}) + .1f) continue;
       p.y = g.y;
       if (!openGround(p) || carAt(p, 1.5f) >= 0) continue;
       bool far = true;

@@ -1277,7 +1277,7 @@ struct Ragdoll {
     wet = false;
     for (int i = 0; i < J_SOL; i++) {
       vec3 v = (p[i] - q[i]) * .9992f;
-      float l = len(v), wy = waterY(p[i].x, p[i].z);
+      float l = len(v), wy = waterY(p[i]);
       if (l > vmax) v *= vmax / l;
       bool w = p[i].y < wy;
       if (w) {

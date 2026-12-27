@@ -304,7 +304,7 @@ struct Player {
     if (o.over) {
       o.land = o.edge - o.n * (thick + .40f);
       gy = floorAt(o.land, top + .1f);
-      if (gy < hero.p.y - 5 && waterY(o.land.x, o.land.z) < gy) return false;
+      if (gy < hero.p.y - 5 && waterY({o.land.x, gy, o.land.z}) < gy) return false;
       o.land.y = gy;
       if (!roomAt({o.land.x, std::max(gy, top - .9f), o.land.z}) || (car >= 0 && !roomAt(o.land))) {
         if (thick < .5f) return false;
@@ -1192,7 +1192,9 @@ struct Player {
     };
     for (int i = 0; i < NPC_ALL; i++)
       if (life.npc[i].on && i != self && !(i >= NPC_N && (by == DR_COP || by == DR_GANG) && (police.a[i - NPC_N].role == AR_THUG) == (by == DR_GANG))) {
-        float s = person(life.npc[i].p, life.npc[i].rag >= 0 ? .45f : 1.8f);
+        const bool rag = life.npc[i].rag >= 0;
+        const vec3 pp = rag ? chestOf(i) - vec3{0, .28f, 0} : life.npc[i].p;
+        float s = person(pp, rag ? .62f : 1.8f);
         if (s < t) {
           t = s;
           npc = i;
@@ -2070,8 +2072,8 @@ struct Player {
         glideSpeed = std::max(5.f, len(hv));
       }
     }
-    float wy = waterY(p.x, p.z);
-    if (p.y <= wy + .25f && wy > terrainY(p.x, p.z) - .05f) {
+    float wy = waterY(p);
+    if (!inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z) && p.y <= wy + .25f && wy > terrainY(p.x, p.z) - .05f) {
       hero.p = {p.x, wy - .4f, p.z};
       hero.v = {hv.x, vy, hv.z};
       swim0();

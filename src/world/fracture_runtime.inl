@@ -505,7 +505,7 @@ void stepPieces(float dt) {
     } else
       a.sleep = 0;
     a.sample(gTime);
-    if (a.sleep > .18f || gTime - a.birth > 14 || a.p.y < waterY(a.p.x, a.p.z)) {
+    if (a.sleep > .18f || gTime - a.birth > 14 || a.p.y < waterY(a.p)) {
       a.active = false;
       a.end = gTime;
       if (resting && a.mass > 110 && !clearRoute(a.p)) addRubbleMound(a.p, {.57f, .51f, .46f}, clampf(len(a.h) * .4f, .8f, 1.3f));

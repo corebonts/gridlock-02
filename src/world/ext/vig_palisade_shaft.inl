@@ -11,7 +11,7 @@ void vig_palisade_shaft_paint() {
 }
 
 void vig_palisade_shaft_build(bool nr) {
-  const float x = -1278.f, z = 1044.f, y = NJ_LOW;
+  const float x = -1278.f, z = 1047.f, y = NJ_LOW;
   MB m = mb();
   vec3 c{x, y, z};
   // Concrete maintenance access hatch & inspection gantry beside the NJ portal quay

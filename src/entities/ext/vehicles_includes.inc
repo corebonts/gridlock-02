@@ -10,3 +10,8 @@
 #include "entities/ext/veh_rowboat.inl"
 #include "entities/ext/veh_fueltruck.inl"
 #include "entities/ext/veh_airtug.inl"
+#include "entities/ext/veh_coupe.inl"
+#include "entities/ext/veh_wagon.inl"
+#include "entities/ext/veh_pickup.inl"
+#include "entities/ext/veh_mailvan.inl"
+#include "entities/ext/veh_bucket_truck.inl"

@@ -1043,44 +1043,84 @@ struct Hud {
     }
     return y;
   }
-  void banner(const Skater &k, float y) {  // bank and bail: a word, then the sum
+  void drawBanner(float y, const std::string &head, const std::string &sub, vec4 col, float age, float dur, bool marker, bool huge = false,
+                  bool bail = false) {
+    if (head.empty() && sub.empty()) return;
+    const float X = ink.W * .5f, room = std::max(260.f, ink.W - 2 * 240.f);
+    float in = sat(age / .13f), out = sat((dur - age) / .35f), a = in * out;
+    if (a < .01f) return;
+    const Face hf = marker ? FN_MARK : FN_STEN;
+    float z = marker ? (bail ? 52.f : huge ? 62.f : 44.f) : 54.f;
+    const std::string &topText = head.empty() ? sub : head;
+    const std::string &botText = head.empty() ? "" : sub;
+    if (head.empty()) z = 38.f;
+    float hw = std::max(1.f, ink.width(hf, z, topText));
+    float pop = lerp(1.55f, 1.f, 1.f - (1.f - in) * (1.f - in)) + .05f * sinf(sat(age / .3f) * PI);
+    z *= std::min(1.f, room / hw) * pop;
+    y += z * .52f;
+    float w = ink.width(hf, z, topText);
+    {
+      Ink::Dim d(ink, a);
+      Ink::Turn r(ink, X, y, marker ? -.04f : -.025f);
+      if (huge) {
+        ink.spray(X, y, w * .62f, C(Ink::STOP, .8f), .2f);
+        ink.spray(X + w * .28f, y - z * .3f, w * .26f, C(Ink::CAB, .55f), .7f);
+      } else if (!marker) {
+        ink.shade(X - w * .5f - 44, y - z * .65f, w + 88, z * 1.35f, 44, 36, C(Ink::NIGHT, .38f));
+      }
+      Fx f = ol(huge ? 5.f : marker ? 4.f : 4.5f, Ink::NIGHT, 3.5f);
+      if (!marker) f.wear = 1.f;
+      ink.text(hf, z, X, y, col, topText, 0, f);
+    }
+    float totalH = z * 1.15f, bw = std::max(w, 240.f);
+    if (!botText.empty()) {
+      float a2 = sat((age - .08f) / .14f) * out, ys = y + z * .52f + 22;
+      if (marker) {
+        size_t e = botText.find(" = ");
+        std::string l = e == std::string::npos ? "" : botText.substr(0, e + 3), r = e == std::string::npos ? botText : botText.substr(e + 3);
+        Face rf = bail ? FN_BODY : FN_STEN;
+        float wl = ink.width(FN_BODY, 20, l), wr = ink.width(rf, bail ? 21 : 26, r), x = X - (wl + wr) / 2;
+        ink.text(FN_BODY, 20, x, ys, C(Ink::PAPER, a2), l, -1, ol(2));
+        ink.text(rf, bail ? 21 : 26, x + wl, ys, C(bail ? Ink::PAPER : Ink::CAB, a2), r, -1, ol(2.4f, Ink::NIGHT, 1.5f));
+        bw = std::max(bw, wl + wr + 20);
+      } else {
+        float in2 = smooth(.08f, .32f, age), z2 = 20, w2 = ink.width(FN_CAPS, z2, botText);
+        if (w2 > room) {
+          z2 *= room / w2;
+          w2 = room;
+        }
+        Ink::Dim d(ink, a);
+        ink.brush(X - w2 * .5f - 32, ys - 19, w2 + 64, 38, C(Ink::PAPER), .45f, .96f * in2);
+        ink.text(FN_CAPS, z2, X, ys, C(Ink::NIGHT, smooth(.18f, .32f, age)), botText, 0);
+        bw = std::max(bw, w2 + 64);
+      }
+      totalH += 42;
+    }
+    take(X - bw * .5f, y - z * .6f, bw, totalH);
+  }
+  void announce(const Skater &k, float y, float dt) {  // unified top-center banner for stunts, missions, combo banks and bails
+    if (!gDash.big.empty()) {
+      auto &b = gDash.big.front();
+      float q = gDash.bigT;
+      gDash.bigT += dt;
+      if (q >= b.dur) {
+        gDash.big.pop_front();
+        gDash.bigT = 0;
+        return;
+      }
+      drawBanner(y, b.a, b.b, C(b.col), q, b.dur, false);
+      return;
+    }
+    gDash.bigT = 0;
     if (k.bannerT >= 2.1f || k.banner.empty()) return;
-    const float X = ink.W * .5f;
-    float in = sat(k.bannerT / .13f), out = sat((2.1f - k.bannerT) / .35f), a = in * out;
     bool bail = k.bannerKind == 3, huge = k.bannerKind == 2;
-    float z = bail ? 58 : huge ? 74 : 46;
     size_t cut = k.banner.find("  ");
     std::string word = bail || cut == std::string::npos ? k.banner : k.banner.substr(0, cut),
                 sum = bail || cut == std::string::npos ? "" : k.banner.substr(cut + 2);
     if (bail)
       for (auto &p : k.pops)
         if (p.s == "COMBO LOST") sum = "Combo lost";
-    if (word.empty()) {
-      word = sum;
-      sum.clear();
-      z = 40;
-    }
-    z *= std::min(1.f, (ink.W - 2 * 236) / ink.width(FN_MARK, z, word)) * (lerp(1.7f, 1, 1 - (1 - in) * (1 - in)) + .06f * sinf(sat(k.bannerT / .3f) * PI));
-    y += z * .55f;
-    {
-      Ink::Turn r(ink, X, y, -.045f);
-      float w = ink.width(FN_MARK, z, word);
-      if (huge) {
-        ink.spray(X, y, w * .62f, C(Ink::STOP, .8f * a), .2f);
-        ink.spray(X + w * .28f, y - z * .3f, w * .26f, C(Ink::CAB, .55f * a), .7f);
-      }
-      ink.text(FN_MARK, z, X, y, C(bail ? 0xff6a4c : huge ? 0xffdf4a : 0xfff4d6, a), word, 0, ol(huge ? 5.5f : 4.2f, Ink::NIGHT, 4));
-    }
-    take(X - 220, y - z * .6f, 440, z * 1.2f + 40);
-    if (!sum.empty()) {
-      float a2 = sat((k.bannerT - .10f) / .15f) * out;
-      size_t e = sum.find(" = ");
-      std::string l = e == std::string::npos ? "" : sum.substr(0, e + 3), r = e == std::string::npos ? sum : sum.substr(e + 3);
-      Face rf = bail ? FN_BODY : FN_STEN;
-      float wl = ink.width(FN_BODY, 21, l), wr = ink.width(rf, bail ? 23 : 30, r), x = X - (wl + wr) / 2, ys = y + z * .5f + 24;
-      ink.text(FN_BODY, 21, x, ys, C(Ink::PAPER, a2), l, -1, ol(2));
-      ink.text(rf, bail ? 23 : 30, x + wl, ys, C(bail ? Ink::PAPER : Ink::CAB, a2), r, -1, ol(2.6f, Ink::NIGHT, 1.5f));
-    }
+    drawBanner(y, word, sum, C(bail ? 0xff6a4c : huge ? 0xffdf4a : 0xfff4d6), k.bannerT, 2.1f, true, huge, bail);
   }
 
   // ---- the job: task and hints at the left, figures at the top, titles and talk in the middle ----
@@ -1293,44 +1333,6 @@ struct Hud {
       y += 24;
     }
     return y;
-  }
-  void title(float dt) {  // MISSION PASSED / $500
-    if (gDash.big.empty()) {
-      gDash.bigT = 0;
-      return;
-    }
-    auto &b = gDash.big.front();
-    float q = gDash.bigT, a = sat(q * 7) * sat((b.dur - q) * 3);
-    gDash.bigT += dt;
-    if (q >= b.dur) {
-      gDash.big.pop_front();
-      gDash.bigT = 0;
-      return;
-    }
-    const float X = ink.W * .5f, y = ink.H * .37f, room = ink.W * .82f;
-    float z = 86, w = ink.width(FN_STEN, z, b.a);
-    if (w > room) {
-      z *= room / w;
-      w = room;
-    }
-    z *= lerp(1.6f, 1, smooth(0, .16f, q));
-    Ink::Dim d(ink, a);
-    Ink::Turn r(ink, X, y, -.03f);
-    Fx f = ol(6, Ink::NIGHT, 5);
-    f.wear = 1.1f;
-    ink.shade(X - w * .5f - 60, y - z * .7f, w + 120, z * 1.5f, 60, 50, C(Ink::NIGHT, .42f));
-    ink.text(FN_STEN, z, X, y, C(b.col), b.a, 0, f);
-    if (!b.b.empty()) {
-      float in = smooth(.12f, .42f, q), z2 = 28, w2 = ink.width(FN_CAPS, z2, b.b);
-      if (w2 > room) {
-        z2 *= room / w2;
-        w2 = room;
-      }
-      float yy = y + 74;
-      ink.brush(X - w2 * .5f - 44, yy - 31, w2 + 88, 62, C(Ink::PAPER), .45f, .97f * in);
-      ink.text(FN_CAPS, z2, X, yy, C(Ink::NIGHT, smooth(.25f, .4f, q)), b.b, 0);
-    }
-    take(X - w * .5f, y - 60, w, 170);
   }
   float talk(float yb, float dt) {  // subtitles, from yb upwards; returns the height
     if (gDash.line.empty()) {
@@ -1570,7 +1572,7 @@ struct Hud {
       float y = score(k, s, dt, 24);
       Ink::Dim calm(ink, 1 - helpA);
       y = task(y, dt);
-      const bool wait = !gDash.big.empty() && y > 122;
+      const bool wait = !gDash.big.empty() && y > 122 && ink.W < 960;
       bool done = false;
       std::string line;
       float left = 1;
@@ -1673,8 +1675,7 @@ struct Hud {
       }
       around(k, s);
       combo(k, yb - 4, dt);
-      if (gDash.big.empty()) banner(k, yc + 14);
-      title(dt);
+      announce(k, yc + 10, dt);
     }
     sheet(g, helpA);
     if (replay.back < .32f) {

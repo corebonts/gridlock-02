@@ -325,10 +325,13 @@ struct World {
     // headland instead. Each row narrows monotonically towards North Point.
     for (int n = ST_FULL; n < ST_TIP; n++) {
       int k = streetInset(n + 1);
+      float za = stZ(n), zb = stZ(n + 1), zm = (za + zb) * .5f;
+      float sw = std::min({westShoreX(za), westShoreX(zm), westShoreX(zb)});
+      float se = std::max({eastShoreX(za), eastShoreX(zm), eastShoreX(zb)});
       for (int i = -1; i < AV_N; i++) {
         if (n < ST_HI && i >= k && i < AV_N - 1 - k) continue;
-        if (avX(i + 1) <= westShoreX(stZ(n)) || avX(i) >= eastShoreX(stZ(n))) continue;
-        addTile(TK_EDGE_N, n, i, avX(i), avX(i + 1), stZ(n + 1), stZ(n));
+        if (avX(i + 1) <= sw || avX(i) >= se) continue;
+        addTile(TK_EDGE_N, n, i, avX(i), avX(i + 1), zb, za);
       }
     }
     addTile(TK_WATER, 0, 0, MAP_X0 - 1500, MAP_X1 + 1500, MAP_Z0 - 1500, MAP_Z1 + 1500);

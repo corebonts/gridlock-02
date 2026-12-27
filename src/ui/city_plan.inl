@@ -137,7 +137,7 @@ struct Chart {
     }
     for (auto &w : northWays()) band(w.p, w.w*.5f, .8f, w.road ? road : C(0xab956a));
     disc(TIP_X,-2300,6,C(0xe4d6ad));
-    rect(754,-2283,783,-2277,C(0x997851));
+    rect(1072,-2283,1101,-2277,C(0x997851));
     rect(500,-2126,520,-2114,walk);
     // Roosevelt Island in the East River
     for (float z = -1560.f; z < -95.f; z += 24.f) {
@@ -205,7 +205,7 @@ struct Chart {
       vec4 c = C(0x2b5a70, .75f - i * .17f);
       float o = 9.f * i;
       std::vector<vec2> bw, be, bq, bn;
-      for (float z = -FAR; z <= FAR; z += 45.f) {
+      for (float z = -FAR; z <= FAR;) {
         if (z > stZ(ST_TIP)) {
           bw.push_back({westShoreX(z) - o, z});
           be.push_back({eastShoreX(z) + o, z});
@@ -213,6 +213,7 @@ struct Chart {
         bq.push_back({queensShoreX(z) - o, z});
         float nx = (z > YARD_Z0 - o && z < YARD_Z1 + o) ? YARD_X : (z > OIL_Z0 - o && z < OIL_Z1 + o) ? OIL_X : njShoreX(z);
         bn.push_back({nx + o, z});
+        z += (z >= stZ(ST_TIP) - 20.f && z < stZ(ST_FULL)) ? 12.f : 45.f;
       }
       std::reverse(bw.begin(), bw.end());
       bw.push_back({TIP_X, stZ(ST_TIP) - o});
@@ -462,7 +463,7 @@ struct Chart {
     arrays(rao, rbo);
     std::vector<V>().swap(vb);
     auto mid = [](int i, int k) { return vec2{avX(i) + AV_P * .5f, stZ(k) - ST_P * .5f}; };
-    marks = {{"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {771,-2280}, 1},
+    marks = {{"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
              {"NORTHWOOD LOOKOUT", {510,-2120}, 1}, {"TIMES SQUARE", {bwayX(150), 150}, 0}, {"CENTRAL PARK", {520, -1105}, 0},       {"GRAND TERMINAL", mid(APARK, 42), 0},
              {"EMPIRE TOWER", mid(A6, 33), 0},       {"THE GARDEN", mid(A8, 33), 0},          {"HUDSON BRIDGE", {-880, BR_Z - 34}, 0},
              {"MERIDIAN CENTER", mid(A6, 49), 0},    {"CONVENTION CENTER", {-352, 798}, 0},   {"BUS TERMINAL", {176, 456}, 0},

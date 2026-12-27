@@ -295,14 +295,24 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by the vertex swells and fragment foam. CPU equivalents in roadmap.inl.
 static const std::string GLSL_BANKS = R"GLSL(
-float northBank(float z,float base){
+float northWestBank(float z){
   float t=clamp((-1368.-z)/988.,0.,1.);
-  return mix(base,704.,t*t*(2.5-1.5*t))+22.*sin(3.14159265*t)*sin(6.28318531*t);
+  float s=.48*sqrt(max(0.,1.-t*t))+.52*(1.-t*t*(3.-2.*t));
+  float env=sin(3.14159265*t)*(1.-.15*t);
+  float wob=env*(-72.*sin(3.14159265*t*1.75+.45)+46.*sin(3.14159265*t*3.35-.75)-24.*sin(3.14159265*t*5.8+.3));
+  return 915.+(-509.16455-915.)*s+wob;
 }
-float westShoreX(float z){ if(z< -1368.) return northBank(z,-509.16455); float n=smoothstep(-912.,-1000.,z),s=smoothstep(1064.,1180.,z),u=-912.-z; float cN=clamp(-22.-18.*sin(u*.0075-.4)-10.*sin(u*.017+.9),-52.,0.); float cS=20.*sin((z-1064.)*.0042)+10.*sin((z-1064.)*.011); return -478.+n*cN+s*cS; }
+float northEastBank(float z){
+  float t=clamp((-1368.-z)/988.,0.,1.);
+  float s=.36*sqrt(max(0.,1.-t*t))+.64*(1.-t*t*(2.65-1.65*t));
+  float env=sin(3.14159265*t)*(1.-.15*t);
+  float wob=env*(88.*sin(3.14159265*t*1.45-.65)-62.*sin(3.14159265*t*3.05+.85)+28.*sin(3.14159265*t*5.2-.4));
+  return 915.+(1916.59375-915.)*s+wob;
+}
+float westShoreX(float z){ if(z< -1368.) return northWestBank(z); float n=smoothstep(-912.,-1000.,z),s=smoothstep(1064.,1180.,z),u=-912.-z; float cN=clamp(-22.-18.*sin(u*.0075-.4)-10.*sin(u*.017+.9),-52.,0.); float cS=20.*sin((z-1064.)*.0042)+10.*sin((z-1064.)*.011); return -478.+n*cN+s*cS; }
 float shorePin(float a,float b,float p,float z){ return 1.-smoothstep(a-p,a,z)*smoothstep(b+p,b,z); }
 float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,1020.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+smoothstep(-1500.,-1410.,z)*m*clamp(w,-4.,54.); }
-float eastShoreX(float z){ if(z< -1368.) return northBank(z,1916.59375); float w=16.+15.*sin(z*.0043-.5)+7.*sin(z*.0108+1.2); return 1908.+clamp(w*(.35+.65*smoothstep(420.,-200.,z)),0.,38.); }
+float eastShoreX(float z){ if(z< -1368.) return northEastBank(z); float w=16.+15.*sin(z*.0043-.5)+7.*sin(z*.0108+1.2); return 1908.+clamp(w*(.35+.65*smoothstep(420.,-200.,z)),0.,38.); }
 float queensShoreX(float z){ return 2175.+36.*sin(z*.0038+1.4)+18.*sin(z*.0095-.8)+8.*sin(z*.021); }
 float rooseveltDist(vec2 p){ if(p.y<-1560.||p.y>-95.) return 999.; float hw=smoothstep(-95.,-260.,p.y)*smoothstep(-1560.,-1380.,p.y)*(39.+6.*sin(p.y*.009+.4)); float cx=2046.+10.*sin(p.y*.0041+.5); return max(abs(p.x-cx)-hw,0.); }
 float shoalDist(vec2 p){ vec2 d=(p-vec2(-1168.,-1235.))/vec2(16.,28.); float a=atan(d.y,d.x),wb=1.+.16*sin(a*3.+.7)+.09*cos(a*5.-1.1); return max((length(d)/wb-1.)*18.,0.); }
@@ -369,7 +379,7 @@ void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3
 }
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
 )GLSL" + GLSL_BANKS + R"GLSL(
-float riverShoreDist(vec2 p){ float dW=abs(p.x-westShoreX(p.y)),dN=abs(p.x-njShoreX(p.y)),dE=abs(p.x-eastShoreX(p.y)),dQ=abs(p.x-queensShoreX(p.y)); float dM=p.y<=-2356.?distance(p,vec2(704.,-2356.)):min(dW,dE); return min(min(dM,min(dN,dQ)),min(rooseveltDist(p),shoalDist(p))); }
+float riverShoreDist(vec2 p){ float dW=abs(p.x-westShoreX(p.y)),dN=abs(p.x-njShoreX(p.y)),dE=abs(p.x-eastShoreX(p.y)),dQ=abs(p.x-queensShoreX(p.y)); float dM=p.y<=-2356.?distance(p,vec2(915.,-2356.)):min(dW,dE); return min(min(dM,min(dN,dQ)),min(rooseveltDist(p),shoalDist(p))); }
 float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=step(westShoreX(q.y),q.x)*step(q.x,eastShoreX(q.y)),lo=in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
@@ -418,7 +428,7 @@ out vec3 vB; out vec3 vK;
 void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); if(m==12){ float g=uGust,a=.035+.03*sin(g*.43+w.x*.031+w.z*.023); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
   if(m==27&&w.y<-1.0){ float t=uGust,openH=clamp(min(w.x-(njShoreX(w.z)+14.),(westShoreX(w.z)-14.)-w.x)/55.,0.,1.)*clamp(shoalDist(w.xz)/24.,0.,1.);
     float openE=clamp(min(w.x-(eastShoreX(w.z)+12.),(queensShoreX(w.z)-12.)-w.x)/42.,0.,1.)*clamp(rooseveltDist(w.xz)/22.,0.,1.);
-    if(w.z<=-2356.) openH=clamp((min(distance(w.xz,vec2(704.,-2356.)),min(w.x-njShoreX(w.z),queensShoreX(w.z)-w.x))-14.)/55.,0.,1.);
+    if(w.z<=-2356.) openH=clamp((min(distance(w.xz,vec2(915.,-2356.)),min(w.x-njShoreX(w.z),queensShoreX(w.z)-w.x))-14.)/55.,0.,1.);
     float swMod=.74+.26*sin(w.x*.013+w.z*.011)*cos(w.z*.0085-t*.16),wa=mix(.22,1.,max(openH,openE))*swMod,warp=.35*sin(w.x*.031-w.z*.027+t*.32);
     float p1=w.x*.125+w.z*.085+t*1.55+warp,p2=-w.x*.175+w.z*.155+t*2.05+1.3-warp*.7,p3=w.x*.065-w.z*.215+t*2.45+2.7,p4=w.x*.24+w.z*.19-t*2.85+.6,p5=-w.x*.09-w.z*.135+t*1.32+4.1;
     w.y+=(.21*sin(p1)+.14*sin(p2)+.095*sin(p3)+.055*sin(p4)+.075*sin(p5))*wa;

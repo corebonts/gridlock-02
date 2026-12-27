@@ -65,8 +65,8 @@ struct WaterTraffic {
         {VK_ROWBOAT, {617.0f, POND_Y, -1016.8f}, PI + .25f},
         {VK_ROWBOAT, {617.0f, POND_Y, -1006.2f}, PI - .20f},
         // Anglers Landing, beside the low finger of the fishing deck
-        {VK_SKIFF, {779, WATER_Y, -2285}, 0},
-        {VK_JETSKI, {779, WATER_Y, -2275}, 0},
+        {VK_SKIFF, {1097, WATER_Y, -2285}, 0},
+        {VK_JETSKI, {1097, WATER_Y, -2275}, 0},
     };
     static constexpr int N = (int)(sizeof(MOORINGS) / sizeof(MOORINGS[0]));
     bool used[N] = {};

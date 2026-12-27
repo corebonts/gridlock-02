@@ -49,15 +49,24 @@ static const float POND_R = 46, POND_Y = -.35f;
 static inline bool inPark(float x, float z) { return x > PARK_X0 && x < PARK_X1 && z >= PARK_Z0 && z < PARK_Z1; }
 
 // Analytical curved shorelines (exact twin in renderer.inl GLSL_COMMON) so terrain, meshes, foam, waves, boats, and map agree.
-// Taper from the existing banks at 65th to a single point on the axis of Sixth/Fifth.
-// Keep a nonzero closing slope, so the tip reads as a point even at map scale.
-static constexpr float TIP_X = 704;
-static inline float northBank(float z, float base) {
+// Asymmetric northern headland tapering from 65th to a broad, rounded, off-center point at 78th.
+static constexpr float TIP_X = 915;
+static inline float northWestBank(float z) {
   float t = sat((stZ(ST_FULL) - z) / (stZ(ST_FULL) - stZ(ST_TIP)));
-  return lerp(base, TIP_X, t*t*(2.5f - 1.5f*t)) + 22*sinf(PI*t)*sinf(TAU*t);
+  float s = .48f * sqrtf(std::max(0.f, 1.f - t * t)) + .52f * (1.f - t * t * (3.f - 2.f * t));
+  float env = sinf(PI * t) * (1.f - .15f * t);
+  float wob = env * (-72.f * sinf(PI * t * 1.75f + .45f) + 46.f * sinf(PI * t * 3.35f - .75f) - 24.f * sinf(PI * t * 5.8f + .3f));
+  return TIP_X + (-509.16455f - TIP_X) * s + wob;
+}
+static inline float northEastBank(float z) {
+  float t = sat((stZ(ST_FULL) - z) / (stZ(ST_FULL) - stZ(ST_TIP)));
+  float s = .36f * sqrtf(std::max(0.f, 1.f - t * t)) + .64f * (1.f - t * t * (2.65f - 1.65f * t));
+  float env = sinf(PI * t) * (1.f - .15f * t);
+  float wob = env * (88.f * sinf(PI * t * 1.45f - .65f) - 62.f * sinf(PI * t * 3.05f + .85f) + 28.f * sinf(PI * t * 5.2f - .4f));
+  return TIP_X + (1916.59375f - TIP_X) * s + wob;
 }
 static inline float westShoreX(float z) {
-  if (z < stZ(ST_FULL)) return northBank(z, -509.16455f);
+  if (z < stZ(ST_FULL)) return northWestBank(z);
   float north = smooth(-912.f, -1000.f, z);
   float south = smooth(1064.f, 1180.f, z);
   float u = -912.f - z;
@@ -73,7 +82,7 @@ static inline float njShoreX(float z) {
   return NJ_SHORE + smooth(-1500, NJ_Z0, z) * m * clampf(wave, -4.f, 54.f);
 }
 static inline float eastShoreX(float z) {
-  if (z < stZ(ST_FULL)) return northBank(z, 1916.59375f);
+  if (z < stZ(ST_FULL)) return northEastBank(z);
   float w = 16.f + 15.f * sinf(z * .0043f - .5f) + 7.f * sinf(z * .0108f + 1.2f);
   return SHORE_E + clampf(w * (.35f + .65f * smooth(420.f, -200.f, z)), 0.f, 38.f);
 }

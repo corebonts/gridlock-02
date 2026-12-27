@@ -46,7 +46,7 @@ static inline const ExtLandmarkDesc *extLandmarkBySpecial(int specialId) {
   return nullptr;
 }
 
-enum VigZone { VZ_BLOCK, VZ_PARK, VZ_SHORE, VZ_EAST, VZ_JERSEY };
+enum VigZone { VZ_BLOCK, VZ_PARK, VZ_SHORE, VZ_EAST, VZ_JERSEY, VZ_NORTH };
 
 struct ExtVignetteDesc {
   const char *slug;

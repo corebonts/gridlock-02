@@ -180,6 +180,7 @@ void extRooftopKit(float x0, float x1, float z0, float z1, float roofY, int seed
   // Stair bulkhead
   if (w > 10.f && d > 10.f) {
     const float bx = lerp(x0 + 3.f, x1 - 6.f, r.f()), bz = lerp(z0 + 3.f, z1 - 6.f, r.f());
+    Fracture::Fixture bulkhead(mesh, {bx + 1.9f, roofY, bz + 1.7f});
     m.st = S(0x7c7468, M_BRICK, .9f);
     m.bbox({bx, roofY, bz}, {bx + 3.8f, roofY + 3.1f, bz + 3.4f}, 4);
     m.st = S(0x464440, M_ROOF, .95f);
@@ -193,6 +194,7 @@ void extRooftopKit(float x0, float x1, float z0, float z1, float roofY, int seed
   m.st = S(0x888e92, M_METAL, .58f, 0, .35f);
   for (int i = 0; i < 2; i++) {
     float hx = lerp(x0 + 2.5f, x1 - 3.5f, r.f()), hz = lerp(z0 + 2.5f, z1 - 3.5f, r.f());
+    Fracture::Fixture hvac(mesh, {hx + .9f, roofY, hz + .7f});
     m.bbox({hx, roofY, hz}, {hx + 1.8f, roofY + 1.1f, hz + 1.4f}, 4);
   }
 }

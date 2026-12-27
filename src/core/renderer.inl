@@ -293,8 +293,23 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // ---- scene shaders: sky, haze, reflections, lamps and every procedural material ----
 
+// Shared by the vertex swells and fragment foam. CPU equivalents in roadmap.inl.
+static const std::string GLSL_BANKS = R"GLSL(
+float northBank(float z,float base){
+  float t=clamp((-1368.-z)/988.,0.,1.);
+  return mix(base,704.,t*t*(2.5-1.5*t))+22.*sin(3.14159265*t)*sin(6.28318531*t);
+}
+float westShoreX(float z){ if(z< -1368.) return northBank(z,-509.16455); float n=smoothstep(-912.,-1000.,z),s=smoothstep(1064.,1180.,z),u=-912.-z; float cN=clamp(-22.-18.*sin(u*.0075-.4)-10.*sin(u*.017+.9),-52.,0.); float cS=20.*sin((z-1064.)*.0042)+10.*sin((z-1064.)*.011); return -478.+n*cN+s*cS; }
+float shorePin(float a,float b,float p,float z){ return 1.-smoothstep(a-p,a,z)*smoothstep(b+p,b,z); }
+float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,1020.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+smoothstep(-1500.,-1410.,z)*m*clamp(w,-4.,54.); }
+float eastShoreX(float z){ if(z< -1368.) return northBank(z,1916.59375); float w=16.+15.*sin(z*.0043-.5)+7.*sin(z*.0108+1.2); return 1908.+clamp(w*(.35+.65*smoothstep(420.,-200.,z)),0.,38.); }
+float queensShoreX(float z){ return 2175.+36.*sin(z*.0038+1.4)+18.*sin(z*.0095-.8)+8.*sin(z*.021); }
+float rooseveltDist(vec2 p){ if(p.y<-1560.||p.y>-95.) return 999.; float hw=smoothstep(-95.,-260.,p.y)*smoothstep(-1560.,-1380.,p.y)*(39.+6.*sin(p.y*.009+.4)); float cx=2046.+10.*sin(p.y*.0041+.5); return max(abs(p.x-cx)-hw,0.); }
+float shoalDist(vec2 p){ vec2 d=(p-vec2(-1168.,-1235.))/vec2(16.,28.); float a=atan(d.y,d.x),wb=1.+.16*sin(a*3.+.7)+.09*cos(a*5.-1.1); return max((length(d)/wb-1.)*18.,0.); }
+)GLSL";
+
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
-static const char *GLSL_COMMON = R"GLSL(
+static const std::string GLSL_COMMON_TEXT = R"GLSL(
 layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uBlastP[24],uBlastI[24]; };
 #define uSun uSunT.xyz
 #define uTime uSunT.w
@@ -353,14 +368,8 @@ void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3
     if(rough<.8){ vec3 H=normalize(L+v); float nh=clamp(dot(n,H),0.,1.),dd=nh*nh*(a2-1.)+1.; spe+=B.rgb*(at*min(a2/(dd*dd),hi)*.25*clamp(nl,0.,1.)*(.04+.96*pow(1.-clamp(dot(v,H),0.,1.),5.))); } }
 }
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
-float westShoreX(float z){ float n=smoothstep(-912.,-1000.,z),s=smoothstep(1064.,1180.,z),u=-912.-z; float cN=clamp(-22.-18.*sin(u*.0075-.4)-10.*sin(u*.017+.9),-52.,0.); float cS=20.*sin((z-1064.)*.0042)+10.*sin((z-1064.)*.011); return -478.+n*cN+s*cS; }
-float shorePin(float a,float b,float p,float z){ return 1.-smoothstep(a-p,a,z)*smoothstep(b+p,b,z); }
-float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,1020.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+m*clamp(w,-4.,54.); }
-float eastShoreX(float z){ float w=16.+15.*sin(z*.0043-.5)+7.*sin(z*.0108+1.2); return 1908.+clamp(w*(.35+.65*smoothstep(420.,-200.,z)),0.,38.); }
-float queensShoreX(float z){ return 2175.+36.*sin(z*.0038+1.4)+18.*sin(z*.0095-.8)+8.*sin(z*.021); }
-float rooseveltDist(vec2 p){ if(p.y<-1560.||p.y>-95.) return 999.; float hw=smoothstep(-95.,-260.,p.y)*smoothstep(-1560.,-1380.,p.y)*(39.+6.*sin(p.y*.009+.4)); float cx=2046.+10.*sin(p.y*.0041+.5); return max(abs(p.x-cx)-hw,0.); }
-float shoalDist(vec2 p){ vec2 d=(p-vec2(-1168.,-1235.))/vec2(16.,28.); float a=atan(d.y,d.x),wb=1.+.16*sin(a*3.+.7)+.09*cos(a*5.-1.1); return max((length(d)/wb-1.)*18.,0.); }
-float riverShoreDist(vec2 p){ float dW=abs(p.x-westShoreX(p.y)),dN=abs(p.x-njShoreX(p.y)),dE=abs(p.x-eastShoreX(p.y)),dQ=abs(p.x-queensShoreX(p.y)); return min(min(min(dW,dN),min(dE,dQ)),min(rooseveltDist(p),shoalDist(p))); }
+)GLSL" + GLSL_BANKS + R"GLSL(
+float riverShoreDist(vec2 p){ float dW=abs(p.x-westShoreX(p.y)),dN=abs(p.x-njShoreX(p.y)),dE=abs(p.x-eastShoreX(p.y)),dQ=abs(p.x-queensShoreX(p.y)); float dM=p.y<=-2356.?distance(p,vec2(704.,-2356.)):min(dW,dE); return min(min(dM,min(dN,dQ)),min(rooseveltDist(p),shoalDist(p))); }
 float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=step(westShoreX(q.y),q.x)*step(q.x,eastShoreX(q.y)),lo=in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
@@ -373,10 +382,11 @@ uniform sampler2D uWave;
 vec4 river(vec2 p,float amp){ vec2 w=vec2(-.79,.61)*uTime; vec4 a=texture(uWave,(p+w*1.7)/11.),b=texture(uWave,(p.yx*vec2(1.,-1.)+w.yx*2.6)/37.+.3),c=texture(uWave,(p+w*4.1)/131.+.6); vec2 bs=vec2(-b.y,b.x);
   vec2 s=a.xy*.55+bs*.60+c.xy*.45; float v=max(a.z-dot(a.xy,a.xy),0.)*.30+max(b.z-dot(b.xy,b.xy),0.)*.36+max(c.z-dot(c.xy,c.xy),0.)*.20; return vec4(s*amp,v*amp*amp,a.w*.25+b.w*.4+c.w*.35); }
 )GLSL";
+static const char *GLSL_COMMON = GLSL_COMMON_TEXT.c_str();
 
 // Attributes 5..9 place an instance: rows of its matrix, paint colour (w: use it) and 1 + its row in the deformation texture. Static tiles leave them at their
 // constant defaults.
-static const char *VS_SCENE = R"GLSL(
+static const std::string VS_SCENE_TEXT = R"GLSL(
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM;
 layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint; layout(location=9) in float aDef;
 uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
@@ -404,16 +414,11 @@ void bend(inout vec3 p,inout vec3 n,out vec3 sq,out float amt){ int r=int(aDef+.
 #if defined(P_BASE)&&defined(COLOUR)
 out vec3 vB; out vec3 vK;
 #endif
-float westShoreX(float z){ float n=smoothstep(-912.,-1000.,z),s=smoothstep(1064.,1180.,z),u=-912.-z; float cN=clamp(-22.-18.*sin(u*.0075-.4)-10.*sin(u*.017+.9),-52.,0.); float cS=20.*sin((z-1064.)*.0042)+10.*sin((z-1064.)*.011); return -478.+n*cN+s*cS; }
-float shorePin(float a,float b,float p,float z){ return 1.-smoothstep(a-p,a,z)*smoothstep(b+p,b,z); }
-float njShoreX(float z){ float m=shorePin(-1345.,-1290.,22.,z)*shorePin(-700.,-585.,28.,z)*shorePin(-465.,-335.,32.,z)*shorePin(-235.,-95.,28.,z)*shorePin(55.,155.,28.,z)*shorePin(265.,1020.,30.,z); float w=24.+22.*sin(z*.0047+.9)+12.*sin(z*.0115-.4)+5.*sin(z*.026+1.7); return -1270.+m*clamp(w,-4.,54.); }
-float eastShoreX(float z){ float w=16.+15.*sin(z*.0043-.5)+7.*sin(z*.0108+1.2); return 1908.+clamp(w*(.35+.65*smoothstep(420.,-200.,z)),0.,38.); }
-float queensShoreX(float z){ return 2175.+36.*sin(z*.0038+1.4)+18.*sin(z*.0095-.8)+8.*sin(z*.021); }
-float rooseveltDist(vec2 p){ if(p.y<-1560.||p.y>-95.) return 999.; float hw=smoothstep(-95.,-260.,p.y)*smoothstep(-1560.,-1380.,p.y)*(39.+6.*sin(p.y*.009+.4)); float cx=2046.+10.*sin(p.y*.0041+.5); return max(abs(p.x-cx)-hw,0.); }
-float shoalDist(vec2 p){ vec2 d=(p-vec2(-1168.,-1235.))/vec2(16.,28.); float a=atan(d.y,d.x),wb=1.+.16*sin(a*3.+.7)+.09*cos(a*5.-1.1); return max((length(d)/wb-1.)*18.,0.); }
+)GLSL" + GLSL_BANKS + R"GLSL(
 void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); if(m==12){ float g=uGust,a=.035+.03*sin(g*.43+w.x*.031+w.z*.023); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
   if(m==27&&w.y<-1.0){ float t=uGust,openH=clamp(min(w.x-(njShoreX(w.z)+14.),(westShoreX(w.z)-14.)-w.x)/55.,0.,1.)*clamp(shoalDist(w.xz)/24.,0.,1.);
     float openE=clamp(min(w.x-(eastShoreX(w.z)+12.),(queensShoreX(w.z)-12.)-w.x)/42.,0.,1.)*clamp(rooseveltDist(w.xz)/22.,0.,1.);
+    if(w.z<=-2356.) openH=clamp((min(distance(w.xz,vec2(704.,-2356.)),min(w.x-njShoreX(w.z),queensShoreX(w.z)-w.x))-14.)/55.,0.,1.);
     float swMod=.74+.26*sin(w.x*.013+w.z*.011)*cos(w.z*.0085-t*.16),wa=mix(.22,1.,max(openH,openE))*swMod,warp=.35*sin(w.x*.031-w.z*.027+t*.32);
     float p1=w.x*.125+w.z*.085+t*1.55+warp,p2=-w.x*.175+w.z*.155+t*2.05+1.3-warp*.7,p3=w.x*.065-w.z*.215+t*2.45+2.7,p4=w.x*.24+w.z*.19-t*2.85+.6,p5=-w.x*.09-w.z*.135+t*1.32+4.1;
     w.y+=(.21*sin(p1)+.14*sin(p2)+.095*sin(p3)+.055*sin(p4)+.075*sin(p5))*wa;
@@ -443,6 +448,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #endif
 }
 )GLSL";
+static const char *VS_SCENE = VS_SCENE_TEXT.c_str();
 
 // Foliage picture (Renderer::makeLeaves), shared by the scene and the shadow maps. Layers: 0 a branch of small leaves, 1 a twig of big ones, 2 a closed hedge
 // that tiles, 3 the crown of a whole tree, 4 leaves lying about. The parameter of M_LEAF picks one: 0 a card (one picture per unit of uv, turned over by its
@@ -3417,7 +3423,7 @@ struct Renderer {
     tri();
     tex(TU_B, GL_TEXTURE_2D, zT.tex);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
-    const bool river = v.eye.x < -150 || v.eye.x > 1500 || v.eye.y > 25;
+    const bool river = v.eye.x < -150 || v.eye.x > 1500 || v.eye.z < -1368 || v.eye.y > 25;
     const float th = tanf(v.fov * .5f);
     const vec3 rt = norm(cross(fwd, upv)), rgt = rt * (th * W / H), top = cross(rt, fwd) * th;
     auto rays = [&](Prog &p) {

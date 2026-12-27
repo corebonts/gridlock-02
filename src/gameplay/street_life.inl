@@ -136,7 +136,7 @@ struct WalkNet {
   std::vector<Node> node;
   std::vector<Link> link;
   static constexpr float CELL = 40;
-  static const int CX = 100 + NJ_EXTENSION / 40, CZ = 66;
+  static const int CX = 100 + NJ_EXTENSION / 40, CZ = 66 + NORTH_EXTENSION / 40;
   std::vector<std::vector<int>> cell;
   struct Corner {
     int n;
@@ -329,13 +329,13 @@ struct WalkNet {
                [](vec3 a, vec3 c) { return fabsf(a.z - BR_Z) < 14 && fabsf(c.z - BR_Z) < 14 && std::min(a.x, c.x) < avX(A10) - 9; });
     }
     {
-      Poly pk = {{272, -1405}, {784, -1405}, {784, -921}, {272, -921}};
+      Poly pk = {{272, -1438}, {784, -1438}, {784, -921}, {272, -921}};
       loop(pk, 2.4f, 4.7f, CURB, 9000, SIDE);
       for (int s = 0; s < 2; s++) {
-        for (int n = 60; n <= ST_HI; n++)
+        for (int n = 60; n <= 66; n++)
           for (float off : {-1.f, 1.f}) {
             float z = stZ(n) + off * (stHW(n) + 2.4f);
-            if (z < -1403.f || z > -923.f) continue;
+            if (z < -1437.f || z > -923.f) continue;
             int l = nearest({s ? 781.6f : 274.4f, CURB, z}, 3);
             if (l >= 0) corner.push_back({split(l, {s ? 781.6f : 274.4f, CURB, z}), corner.back().pad, 9000});
           }
@@ -354,10 +354,10 @@ struct WalkNet {
       return n;
     };
     std::vector<float> zs;
-    for (int n = ST_LO; n <= ST_HI; n++)
+    for (int n = ST_LO; n <= ST_FULL; n++)
       for (float s : {-1.f, 1.f}) zs.push_back(stZ(n) + s * (stHW(n) + 2.4f));
     const float RZ = RAMP_FOOT.z, G = RAMP_HW + 3;
-    for (vec2 z : {vec2{stZ(ST_HI) + 3, RZ - G}, vec2{RZ + G, 1000}}) {
+    for (vec2 z : {vec2{stZ(ST_FULL) + 3, RZ - G}, vec2{RZ + G, 1000}}) {
       stops(-454.9f, z.x, z.y, CURB, SIDE, -.6f, 1.0f, zs, 3, 9001);
       std::vector<vec3> p;
       for (float a = z.x + 4; a < z.y; a += 38) p.push_back({westShoreX(a) + 6.5f, CURB, a});
@@ -366,7 +366,7 @@ struct WalkNet {
     }
     {
       const float x = avX(A1) + 8 + 2.4f;
-      float z = stZ(ST_HI);
+      float z = stZ(ST_FULL);
       for (int s : {65, 59, 42, 34, 32}) {
         float e = s == 32 ? stZ(33) : stZ(s) - stHW(s);
         if (e - z > 6) stops(x, z + 2.4f, e - 2.4f, CURB, SIDE, -1.7f, 1.7f, zs, 3, 9100 + s);
@@ -464,6 +464,28 @@ struct WalkNet {
           else
             tie(e, 9, PATH, 1 << PATH | 1 << DRIVE);
         }
+    }
+    // Connect trail mouths to already-built paths and pavement. Reuse an
+    // existing junction for coincident endpoints to avoid zero-length links.
+    for (auto &w : northWays()) {
+      auto on = [](vec2 q) { return vec3{q.x, terrainY(q.x,q.y) + .02f, q.y}; };
+      auto end = [&](vec2 q) {
+        vec3 p = on(q);
+        int l = nearest(p, 26);
+        if (l < 0) return add(p);
+        int other = split(l,p);
+        if (len(node[other].p-p) < 1.f) return other;
+        int a = add(p);
+        join(a,other,len(node[other].p-p) > 10 ? CROSS : PATH,-1,1);
+        return a;
+      };
+      int a = end(w.p.front()), b = end(w.p.back());
+      for (size_t j = 3; j + 2 < w.p.size(); j += 3) {
+        int c = add(on(w.p[j]));
+        join(a,c,w.road ? DRIVE : PATH,-1.2f,1.2f);
+        a = c;
+      }
+      join(a,b,w.road ? DRIVE : PATH,-1.2f,1.2f);
     }
     // the skate block: a loop through the plaza, and ways over the closed street
     auto pl = strip({{-.5f, CURB, 10.4f},
@@ -1251,12 +1273,14 @@ struct Life {
         case DS_TURTLE:
           a = hourly(h, .52f, .46f, .14f);
           break;
+        case DS_HAMILTON:
         case DS_UPPER:
           a = hourly(h, .56f, .5f, .14f);
           break;
         case DS_HELLS:
           a = hourly(h, .50f, .56f, .20f);
           break;
+        case DS_NORTHWOOD:
         case DS_PARK:
           a = hourly(h, .62f, .4f, .07f);
           break;
@@ -1473,7 +1497,7 @@ struct Life {
     n.lat = clampf(n.lat, at(n.link).lo, at(n.link).hi);
     n.look = randomLook(r);
     const bool green = kind == WalkNet::PATH || kind == WalkNet::DRIVE || kind == WalkNet::PIER,
-               home = kind == WalkNet::TOWN || ds == DS_HELLS || ds == DS_TURTLE || ds == DS_UPPER;
+               home = kind == WalkNet::TOWN || ds == DS_HELLS || ds == DS_TURTLE || ds == DS_UPPER || ds == DS_HAMILTON;
     if ((times || ds == DS_BRIDGE) && u < .34f) {
       n.look = roleLook(RL_TOURIST, r);
       n.tourist = true;

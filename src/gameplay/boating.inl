@@ -18,8 +18,12 @@ static inline float riverWaveAt(float x, float z, float baseY) {
   const float shoalD = std::max((northShoalR(x, z) - 1.f) * 18.f, 0.f);
   const float rHW = rooseveltHW(z);
   const float roosD = rHW > .01f ? std::max(fabsf(x - rooseveltCX(z)) - rHW, 0.f) : 999.f;
-  const float openH = clampf(std::min(x - (njShoreX(z) + 14.f), (westShoreX(z) - 14.f) - x) / 55.f, 0.f, 1.f) * clampf(shoalD / 24.f, 0.f, 1.f);
+  float openH = clampf(std::min(x - (njShoreX(z) + 14.f), (westShoreX(z) - 14.f) - x) / 55.f, 0.f, 1.f) * clampf(shoalD / 24.f, 0.f, 1.f);
   const float openE = clampf(std::min(x - (eastShoreX(z) + 12.f), (queensShoreX(z) - 12.f) - x) / 42.f, 0.f, 1.f) * clampf(roosD / 22.f, 0.f, 1.f);
+  if (z <= stZ(ST_TIP)) {
+    float gap = std::min(len(vec2{x - TIP_X, z - stZ(ST_TIP)}), std::min(x - njShoreX(z), queensShoreX(z) - x));
+    openH = sat((gap - 14) / 55);
+  }
   const float swMod = .74f + .26f * sinf(x * .013f + z * .011f) * cosf(z * .0085f - t * .16f);
   const float wa = lerp(.22f, 1.f, std::max(openH, openE)) * swMod;
   const float warp = .35f * sinf(x * .031f - z * .027f + t * .32f);

@@ -101,19 +101,21 @@ struct Structure {
     const int stride = nx * nz;
     for (auto &b : bays) b.load = b.mass * 9.81f;
     std::vector<int> order;
-    order.reserve(stride);
-    for (int floor = ny - 1; floor >= 0; --floor) {
-      order.clear();
+    order.reserve(bays.size());
+    // Find paths to ground from the bottom up. A floating floor cannot
+    // support the next storey while it waits for the next solver tick.
+    for (int floor = 0; floor < ny; ++floor) {
+      size_t begin = order.size();
       for (int i = floor * stride; i < (floor + 1) * stride; i++) {
         Bay &b = bays[i];
         b.span = freeSpan;
         if (!b.present) continue;
-        if (!floor || b.core || bays[i - stride].present) {
+        if (!floor || b.core || bays[i - stride].span != freeSpan) {
           b.span = 0;
           order.push_back(i);
         }
       }
-      for (size_t k = 0; k < order.size(); k++) {
+      for (size_t k = begin; k < order.size(); k++) {
         int i = order[k];
         for (int e = 0; e < 4; e++) {
           int n = neighbor(i, e);
@@ -122,24 +124,25 @@ struct Structure {
           order.push_back(n);
         }
       }
-      for (auto it = order.rbegin(); it != order.rend(); it++) {
-        int i = *it;
-        Bay &b = bays[i];
-        if (!b.span) {
-          if (floor && !b.core) bays[i - stride].load += b.load;
-        } else {
-          float support = 0;
-          for (int e = 0; e < 4; e++) {
-            int n = neighbor(i, e);
-            if (n >= 0 && bays[n].span < b.span) support += b.joint[e];
-          }
-          for (int e = 0; e < 4; e++) {
-            int n = neighbor(i, e);
-            if (n >= 0 && bays[n].span < b.span) bays[n].load += b.load * b.joint[e] / std::max(.001f, support);
-          }
-          // Bending moment grows with the length of unsupported floor.
-          b.load *= 1.f + .42f * b.span;
+    }
+    // Reverse the same traversal to transfer loads back to the foundation.
+    for (auto it = order.rbegin(); it != order.rend(); it++) {
+      int i = *it;
+      Bay &b = bays[i];
+      if (!b.span) {
+        if (i >= stride && !b.core) bays[i - stride].load += b.load;
+      } else {
+        float support = 0;
+        for (int e = 0; e < 4; e++) {
+          int n = neighbor(i, e);
+          if (n >= 0 && bays[n].span < b.span) support += b.joint[e];
         }
+        for (int e = 0; e < 4; e++) {
+          int n = neighbor(i, e);
+          if (n >= 0 && bays[n].span < b.span) bays[n].load += b.load * b.joint[e] / std::max(.001f, support);
+        }
+        // Bending moment grows with the length of unsupported floor.
+        b.load *= 1.f + .42f * b.span;
       }
     }
     if (design)
@@ -234,7 +237,8 @@ struct Pose {
 struct Piece {
   GpuMesh mesh;
   int id = -1, tile = -1, structure = -1;
-  bool active = false, synthetic = false;
+  bool active = false, synthetic = false, falling = false;
+  bool live() const { return active || falling; }
   float birth = 0, end = 1e9f, mass = 1, sleep = 0, hitTime = -1;
   vec3 p, v, w, h, invI;
   quat q;

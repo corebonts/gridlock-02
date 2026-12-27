@@ -155,21 +155,19 @@ void stress() {
     }
   }
 }
-void spawnPiece(const FractureCut &c, int tile, Mesh &m, bool synthetic, float density) {
+static constexpr int MAX_PIECES = 384;
+int bodyLimit() const { return R.lite ? RUBBLE_LITE_N : RUBBLE_N; }
+void spawnPiece(const FractureCut &c, int tile, Mesh &m, bool synthetic, float density, bool falling = false) {
   if (m.i.empty()) return;
-  int count = 0;
-  for (auto &a : pieces)
-    if (a.active) ++count;
-  if (count >= (R.lite ? 40 : 96)) return;
   vec3 lo{1e6f, 1e6f, 1e6f}, hi = -lo;
   for (auto &v : m.v) {
     lo = {std::min(v.p.x, lo.x), std::min(v.p.y, lo.y), std::min(v.p.z, lo.z)};
     hi = {std::max(v.p.x, hi.x), std::max(v.p.y, hi.y), std::max(v.p.z, hi.z)};
   }
-  if (len(hi - lo) < .35f) return;
+  if (synthetic && len(hi - lo) < .35f) return;
   // Retain a replay window where possible. New live impacts take priority.
-  if (pieces.size() >= 384) {
-    auto it = std::find_if(pieces.begin(), pieces.end(), [](auto &a) { return !a.active; });
+  if (pieces.size() >= MAX_PIECES) {
+    auto it = std::find_if(pieces.begin(), pieces.end(), [](auto &a) { return !a.live(); });
     if (it == pieces.end()) return;
     it->mesh.free();
     pieces.erase(it);
@@ -180,7 +178,8 @@ void spawnPiece(const FractureCut &c, int tile, Mesh &m, bool synthetic, float d
   a.tile = tile;
   a.structure = c.structure;
   a.birth = gTime;
-  a.active = true;
+  a.active = !falling;
+  a.falling = falling;
   a.synthetic = synthetic;
   a.p = (lo + hi) * .5f;
   a.h = (hi - lo) * .45f;
@@ -259,38 +258,114 @@ void release(const FractureCut &c, int tile, Mesh &skin) {
   }
   fx.smoke(center, {0, 1, 0}, 2.4f, 1, 4);
 }
+// Keep the full clipped surface even when the rigid-body pool is busy.
+// Split overflow along its longest axis into spatially local falling groups.
+// Each group costs one draw and one swept ground query, no pair solver.
+struct Panel {
+  const FractureCut *cut;
+  Mesh *mesh;
+  vec3 center;
+};
+void dropGroups(int tile, Panel *panels, int count, int groups) {
+  if (!count) return;
+  if (groups > 1) {
+    Fracture::Box bounds;
+    for (int i = 0; i < count; ++i) bounds.add(panels[i].center);
+    vec3 d = bounds.hi - bounds.lo;
+    vec3 axis = d.y > d.x && d.y > d.z ? vec3{0, 1, 0} : d.x > d.z ? vec3{1, 0, 0} : vec3{0, 0, 1};
+    int mid = count / 2;
+    std::nth_element(panels, panels + mid, panels + count, [&](const Panel &a, const Panel &b) { return dot(a.center, axis) < dot(b.center, axis); });
+    dropGroups(tile, panels, mid, groups / 2);
+    dropGroups(tile, panels + mid, count - mid, groups - groups / 2);
+    return;
+  }
+  Mesh &group = *panels[0].mesh;
+  for (int i = 1; i < count; ++i) {
+    Mesh &m = *panels[i].mesh;
+    uint32_t base = group.v.size();
+    group.v.insert(group.v.end(), m.v.begin(), m.v.end());
+    for (auto index : m.i) group.i.push_back(base + index);
+  }
+  spawnPiece(*panels[0].cut, tile, group, false, 350, true);
+}
 void pollRebuilds() {
   World::RebuildResult res;
-  while (W.popRebuild(res)) {
+  while (true) {
+    int spare = bodyLimit(), groups = 0;
+    for (const auto &a : pieces) {
+      spare -= a.active;
+      groups += a.falling;
+    }
+    // Leave the previous tile visible if even the lightweight pool is full.
+    if (groups >= bodyLimit() || !W.popRebuild(res)) break;
     Tile &t = *W.tile[res.tileId];
     if (res.revision != t.requested) continue;
-    W.applyTileRebuild(res);
-    if (t.state != Tile::LIVE) continue;
-    if (res.skins.empty()) continue;
-    noteMayhem(12500L * res.skins.size());
-    // During a cascade, spend the body budget across exposed storeys.
-    // Avoid creating hundreds of invisible internal columns first.
-    int spare = R.lite ? 40 : 96;
-    for (auto &a : pieces) spare -= a.active;
-    if (spare <= 0) continue;
-    bool detailed = (int)res.skins.size() * 5 <= spare;
-    if (!detailed) {
-      res.skins.erase(std::remove_if(res.skins.begin(), res.skins.end(), [](auto &s) { return s.mesh.i.empty(); }), res.skins.end());
-    }
-    const auto &cuts = t.damage.cuts;
-    size_t stride = std::max<size_t>(1, res.skins.size() / spare);
-    for (size_t i = 0; i < res.skins.size() && spare > 0; i += stride) {
-      auto &skin = res.skins[i];
-      auto c = std::lower_bound(cuts.begin(), cuts.end(), skin.id, [](const auto &c, int id) { return c.id < id; });
-      if (c == cuts.end() || c->id != skin.id) continue;
-      if (detailed || c->bridge)
-        release(*c, t.id, skin.mesh);
-      else {
-        spawnPiece(*c, t.id, skin.mesh, false, 350);
-        if (i / stride % 5 == 0) fx.smoke((c->hi + c->lo) * .5f, {0, 1, 0}, 2.4f, 1, 4);
+    // Resolve instances against the live tile before its prop slots change.
+    // Already shattered props must never reappear on a later roof failure.
+    if (t.state == Tile::LIVE) {
+      for (auto &skin : res.skins) {
+        if (skin.propKind < 0) continue;
+        for (int j = t.prop0; j < t.prop0 + t.nprop; ++j) {
+          const Prop &q = W.props[j];
+          if (q.kind != skin.propKind || q.broken || len(q.p - skin.anchor) > .01f) continue;
+          skin.mesh = W.proto[q.kind].mesh;
+          mat4 transform = mAt(q.p, q.yaw);
+          for (auto &v : skin.mesh.v) {
+            v.p = xform(transform, v.p);
+            v.n = xdir(transform, v.n);
+          }
+          break;
+        }
       }
-      --spare;
     }
+    W.applyTileRebuild(res);
+    if (t.state != Tile::LIVE || res.skins.empty()) continue;
+    // A settled fragment may have lost the ledge it came to rest on.
+    for (auto &bit : rubble)
+      if (bit.on && bit.still && t.dist(bit.c) < 2) {
+        bit.still = false;
+        bit.rest = 0;
+      }
+    // Count only detached bays. Reserve the worst case of nine wall faces
+    // and three framing members before choosing the detailed path.
+    int bays = 0, walls = 0, fixtures = 0;
+    for (auto &skin : res.skins) {
+      bays += !skin.fixture;
+      if (!skin.mesh.i.empty()) {
+        if (skin.fixture) ++fixtures;
+        else ++walls;
+      }
+    }
+    noteMayhem(12500L * bays);
+    bool detailed = bays * 12 + fixtures <= spare;
+    std::vector<Panel> overflow;
+    const auto &cuts = t.damage.cuts;
+    // Keep fixtures whole. Spread remaining physical bodies across the
+    // exposed storeys and give every other panel to a falling group.
+    int wallBudget = std::clamp(spare - fixtures, 0, walls);
+    int share = 0, physical = 0;
+    for (bool fixture : {true, false}) {
+      for (auto &skin : res.skins) {
+        if (skin.fixture != fixture || (skin.mesh.i.empty() && (!detailed || fixture))) continue;
+        auto c = std::lower_bound(cuts.begin(), cuts.end(), skin.id, [](const auto &c, int id) { return c.id < id; });
+        if (c == cuts.end() || c->id != skin.id) continue;
+        vec3 center = (c->hi + c->lo) * .5f;
+        if (detailed && !fixture) {
+          release(*c, t.id, skin.mesh);
+          continue;
+        }
+        if (!fixture) share += wallBudget;
+        if (spare > 0 && (fixture || share >= walls)) {
+          if (!fixture) share -= walls;
+          spawnPiece(*c, t.id, skin.mesh, false, 350);
+          --spare;
+          if (physical++ % 5 == 0) fx.smoke(center, {0, 1, 0}, 2.4f, 1, 4);
+        } else
+          overflow.push_back({&*c, &skin.mesh, center});
+      }
+    }
+    int budget = std::max(1, (bodyLimit() - groups) / 3);
+    dropGroups(t.id, overflow.data(), overflow.size(), std::min(budget, (int)overflow.size()));
   }
 }
 static bool clearRoute(vec3 p) {
@@ -316,10 +391,23 @@ void stepPieces(float dt) {
       a.joint(*plate, dt);
   }
   for (auto &a : pieces) {
-    if (!a.active) continue;
+    if (!a.live()) continue;
     a.v.y -= 9.81f * dt;
     a.p += a.v * dt;
     if (len(a.w) > .001f) a.q = qnorm(qmul(qaxis(norm(a.w), len(a.w) * dt), a.q));
+    if (a.falling) {
+      float bottom = a.p.y - a.h.y;
+      float ground = W.ground(a.p.x, a.p.z, bottom - a.v.y * dt + .08f).y;
+      a.sample(gTime);
+      if (bottom <= ground && a.v.y < 0) {
+        a.end = gTime;
+        a.falling = false;
+        vec3 at{a.p.x, ground, a.p.z};
+        fx.smoke(at, {0, 1, 0}, 3.f, 1.4f, 4);
+        if (a.mass > 110) addRubbleMound(at, {.57f, .51f, .46f}, 1.3f);
+      }
+      continue;
+    }
     float peak = 0;
     int solid = -1;
     vec3 hit{}, normal{};
@@ -425,7 +513,7 @@ void stepPieces(float dt) {
   }
   pieces.erase(std::remove_if(pieces.begin(), pieces.end(),
                               [](auto &a) {
-                                if (a.active || gTime - a.end < 31) return false;
+                                if (a.live() || gTime - a.end < 31) return false;
                                 a.mesh.free();
                                 return true;
                               }),
@@ -433,7 +521,7 @@ void stepPieces(float dt) {
 }
 void drawPieces(bool replay, float time) {
   for (const auto &a : pieces) {
-    if (!replay && !a.active) continue;
+    if (!replay && !a.live()) continue;
     if (replay && (time >= a.end || (time < a.birth && a.synthetic))) continue;
     auto pose = replay ? a.at(time) : Fracture::Pose{gTime, a.p, a.q};
     R.inst(&a.mesh, mTrans(pose.p) * mQuat(pose.q));

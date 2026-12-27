@@ -1454,6 +1454,68 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
     rc = 1;
   }
   if (jetId >= 0) cars.remove(jetId);
+  // Find a tank on a raised stair bulkhead, then take out one storey
+  // below it. No blast touches the tank or its roof directly.
+  gDestruct.clear();
+  awaitGeometry();
+  auto testRoof = [&] {
+    for (auto &t : W.tile) {
+      if (t->state != Tile::LIVE || t->kind != TK_BLOCK || gMap.block[t->a].special != BK_CITY) continue;
+      for (int j = t->prop0; j < t->prop0 + t->nprop; ++j) {
+        const Prop tank = W.props[j];
+        if (tank.kind != PR_WATER_TOWER || tank.broken || tank.p.y < 48) continue;
+        vec3 p = tank.p;
+        int roof = W.ground(p.x, p.z, p.y + .05f).id;
+        if (roof < 0 || W.sol[roof].y0 < p.y - 8 || W.sol[roof].yb < p.y - .05f) continue;
+        const Solid support = W.sol[roof];
+        check(support.lotIdx >= 0 && support.structure == support.lotIdx, "tank bulkhead shares building supports");
+        auto &model = gDestruct.structures.emplace_back();
+        model.init(*t, support, W.sol);
+        int stride = model.nx * model.nz;
+        int floor = std::max(0, model.ny - 7);
+        vec3 eye = p + vec3{20, 10, 23};
+        renderShot("09_tank_before.ppm", eye, p, 15);
+        for (int i = floor * stride; i < (floor + 1) * stride; ++i)
+          if (model.bays[i].present) model.detach(i, {}, gDestruct.serial);
+        model.nextSolve = 0;
+        gDestruct.dirty(t->id);
+        gDestruct.stress();
+        check(std::none_of(model.bays.begin() + floor * stride, model.bays.end(), [](const auto &b) { return b.present; }),
+              "unsupported upper storeys detach together");
+        awaitGeometry();
+        check(W.ground(p.x, p.z, p.y + 8).y < p.y - 8, "tank and roof collision removed together");
+        Kit far;
+        World::buildFar(*t, far, &t->damage);
+        bool floating = false;
+        for (auto idx : far.mesh.i) {
+          vec3 d = far.mesh.v[idx].p - p;
+          if (d.y > 2 && len(flat(d)) < 2.5f) floating = true;
+        }
+        check(!floating, "distant tank removed with roof");
+        std::vector<Fracture::Skin> skins;
+        std::unique_ptr<Kit> rebuilt(W.assemble(*t, &t->damage, 0, &skins));
+        size_t expected = 0, drawn = 0;
+        for (auto &skin : skins) expected += skin.propKind < 0 ? skin.mesh.i.size() : W.proto[skin.propKind].mesh.i.size();
+        int rigid = 0, groups = 0, tankId = -1;
+        for (auto &a : gDestruct.pieces) {
+          rigid += a.active;
+          groups += a.falling;
+          drawn += a.mesh.n;
+          if (a.mesh.n == W.propMesh[tank.kind].n && len(a.p - p - vec3{0, 3.95f, 0}) < .25f) tankId = a.id;
+        }
+        check(rigid <= gDestruct.bodyLimit() && groups > 0 && drawn == expected, "large collapse preserves all detached triangles within body budget");
+        simulate(120);
+        bool fell = false;
+        for (auto &a : gDestruct.pieces)
+          if (a.id == tankId && a.mesh.n == W.propMesh[tank.kind].n && a.p.y < p.y + 2) fell = true;
+        check(fell, "intact tank falls with its supports");
+        renderShot("10_tank_falling.ppm", eye, p, 15);
+        return;
+      }
+    }
+    check(false, "found Midtown rooftop tank");
+  };
+  testRoof();
   // The Hudson Bridge uses a sloped deck and two different rail networks.
   gDestruct.clear();
   const float bx = (BR_TOWER_E + BR_TOWER_W) * .5f;

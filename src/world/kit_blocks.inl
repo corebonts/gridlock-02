@@ -794,6 +794,7 @@
   }  // plan letters in the order of Use
   // The mix along an avenue (a) or in the middle of a block (i).
   static const char *avenueMix(int a, int n) {
+    if (n >= 68) return (a == A6 || a == A5) ? "PTPWWBRAT" : "TTWPPWTWR";
     if (n >= 60) {
       switch (a) {
         case A12:
@@ -862,6 +863,8 @@
         return "OOHWOSGOQWOLC";
       case DS_TURTLE:
         return "WWWPWAWWTGF";
+      case DS_HAMILTON:
+        return "WWTWPTWWK";
       case DS_UPPER:
         return "WWPWAWPW";
       default:
@@ -1267,6 +1270,7 @@
   static bool drives(int k) { return k == MD_GARAGE || k == MD_GATE || k == MD_FIRE; }  // needs a lowered kerb
   static const char *tradesAt(vec2 c, bool ave) {                                       // what is sold around here
     int av = (int)clampf(roundf((c.x - AV_X0) / AV_P), 0, AV_N - 1), d = districtAt({c.x, 0, c.y});
+    if (d == DS_HAMILTON) return ave ? "dprbsvmey" : "rrbddyl";
     if (d == DS_GARMENT) return ave && av == A8 ? "dpfsvemy" : "ffffodym";
     if (d == DS_THEATER) return ave ? "ssterydvpxc" : "rrbbtyr";
     if (d == DS_MIDTOWN) return av == A5 || av == AMAD ? "qqqcjhx" : "yydoxqqjcr";
@@ -2140,6 +2144,7 @@
     };
     for (int f = 0; f < floors; f++) {
       float y = base + f * F + .62f;
+      Fracture::Fixture landing(mesh, xform(m.X, {x + w * .5f, y, 0}));
       if (farView) {
         iron();
         m.quadUV({x, y, D}, {x + w, y, D}, {x + w, y + .95f, D}, {x, y + .95f, D}, tRail);
@@ -2178,10 +2183,12 @@
     if (farView) return;
     m.st = S(0x1d2322, M_METAL, .6f, 0, .15f);
     float y = base + .62f;
+    Fracture::Fixture ladder(mesh, xform(m.X, {x + w * .5f, y, 0}));
     for (float s : {.3f, .7f}) m.cyl({x + s, y - 1.7f, D - .1f}, {x + s, y + .9f, D - .1f}, .02f, .02f, 4, false);
     for (int i = 0; i < 7; i++) m.cyl({x + .3f, y - 1.6f + i * .36f, D - .1f}, {x + .7f, y - 1.6f + i * .36f, D - .1f}, .013f, .013f, 3, false);
   }
   void waterTankFar(vec3 p, float s) {
+    Fracture::Fixture tank(mesh, p);
     MB m = mb();
     m.X = mAt(p);
     m.st = S(0x2a2c2c, M_METAL, .7f);
@@ -2210,6 +2217,7 @@
       if (w < .2f) continue;
       vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w}, nn = cross(rr, vec3{0, 1, 0});
       MB m = facade({a.x, y, a.y}, rr, nn);
+      Fracture::Fixture parapet(mesh, {a.x, y, a.y}, nn);
       bool front = t.face[i] >= FC_STREET;
       if (farView && t.face[i] == FC_PARTY) continue;
       m.st = front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
@@ -2263,7 +2271,8 @@
     bool high = l.H > 38;
     float bx = high ? std::min(sx * .28f, 9.f) : 1.5f, bz = high ? std::min(sz * .28f, 7.f) : 1.3f, bh = high ? r.r(4, 7) : 2.6f;
     vec2 bp = high ? c : c + vec2{r.r(-.2f, .2f) * sx, r.r(-.2f, .2f) * sz};
-    if (on(bp, std::max(bx, bz) * .8f)) {
+    bool bulkhead = on(bp, std::max(bx, bz) * .8f);
+    if (bulkhead) {
       box(bp, bx, bz, bh, l.mat == M_CURTAIN ? S(l.wall, M_CORRUGATE, .7f) : wallOf(l, .92f));
       if (!farView) {
         m.st = S(0x4a4846, M_ROOF, .9f);
@@ -2277,7 +2286,7 @@
     bool tank = l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
     if (tank) {
       float s = l.floors > 12 ? 1.25f : 1.f;
-      vec3 p = high ? vec3{bp.x + bx * .3f, y + bh, bp.y} : vec3{lerp(lo.x, hi.x, r.chance(.5f) ? .27f : .73f), y, lerp(lo.y, hi.y, r.r(.3f, .7f))};
+      vec3 p = high ? vec3{bp.x + bx * .3f, bulkhead ? y + bh : y, bp.y} : vec3{lerp(lo.x, hi.x, r.chance(.5f) ? .27f : .73f), y, lerp(lo.y, hi.y, r.r(.3f, .7f))};
       if (on({p.x, p.z}, 1.7f)) {
         if (farView)
           waterTankFar(p, s);
@@ -2296,6 +2305,7 @@
         hvacProps++;
         continue;
       }
+      Fracture::Fixture ac(mesh, {q.x, y, q.y});
       box(q, hx, hz, h, S(rgb(0x8c8f90) * r.r(.8f, 1.1f), M_METAL, .6f, 0, .3f));
       if (!farView && hx > .8f) {
         m.st = S(0x2a2c2e, M_METAL, .6f);
@@ -2307,6 +2317,7 @@
       for (int i = 0; i < 2; i++) {
         vec2 q{r.r(lo.x + 1.5f, hi.x - 1.5f), r.r(lo.y + 1.5f, hi.y - 1.5f)};
         if (!on(q, 1.1f) || fabsf(q.x - bp.x) < bx + 1.3f) continue;
+        Fracture::Fixture skylight(mesh, {q.x, y, q.y});
         box(q, .9f, .6f, .35f, S(0x9aa0a0, M_METAL, .5f, 0, .5f));
         m.st = S(0x6a8086, M_PLAIN, .08f);
         m.quad({q.x - .8f, y + .36f, q.y + .5f}, {q.x + .8f, y + .36f, q.y + .5f}, {q.x + .8f, y + .55f, q.y}, {q.x - .8f, y + .55f, q.y});
@@ -2316,6 +2327,7 @@
     for (int i = 0; i < 3; i++) {
       vec2 q{r.r(lo.x + 1, hi.x - 1), r.r(lo.y + 1, hi.y - 1)};
       if (!on(q, .4f)) continue;
+      Fracture::Fixture vent(mesh, {q.x, y, q.y});
       m.st = S(i ? 0x8a8e90 : 0x6a3426, i ? M_METAL : M_BRICK, .7f, 0, .3f);
       if (i) {
         m.cyl({q.x, y, q.y}, {q.x, y + 1.1f, q.y}, .13f, .13f, 8, false);
@@ -2326,6 +2338,7 @@
     if (r.chance(.5f)) {
       vec2 q{r.r(lo.x + 1, hi.x - 1), r.r(lo.y + 1, hi.y - 1)};
       if (on(q, .5f)) {
+        Fracture::Fixture antenna(mesh, {q.x, y, q.y});
         m.st = S(0x44484a, M_METAL, .5f);
         m.cyl({q.x, y, q.y}, {q.x, y + 3, q.y}, .02f, .015f, 4, false);
         for (int i = 0; i < 4; i++)
@@ -2378,6 +2391,7 @@
         if (w < .06f) continue;
         vec3 r{(b.x - a.x) / w, 0, (b.y - a.y) / w}, nn = cross(r, vec3{0, 1, 0});
         MB m = facade({a.x, CURB, a.y}, r, nn);
+        Fracture::Fixture wall(mesh, {a.x, CURB, a.y}, nn);
         int f = t.face[i];
         bool front = f >= FC_STREET && ground0, small = l.use == US_TENEMENT || l.use == US_BROWNSTONE;
         if (front) {
@@ -2430,8 +2444,9 @@
           downpipe(m, .3f, 0, t.y1);
         }
       }
-      roof(l, t, ti + 1 == nTiers);
+      // The stair bulkhead carries rooftop tanks and shares the supports of the lot.
       size_t solBefore = sol.size();
+      roof(l, t, ti + 1 == nTiers);
       if (bay >= 0)
         carveBay(t.p, bay, ba, bb, CURB + t.y1);
       else if (!farView)
@@ -2505,6 +2520,7 @@
     float L = len(b - a);
     vec3 r{(b.x - a.x) / L, 0, (b.y - a.y) / L}, n = cross(r, vec3{0, 1, 0});
     MB m = facade(vec3{a.x, y, a.y} - n * 1.2f, r, n);
+    Fracture::Fixture board(mesh, xform(m.X, {L * .5f, 0, 0}));
     float x = (L - w) * .5f, h = w * .4545f, leg = 2.2f;
     decal(m, {x, leg, .02f}, {w, 0, 0}, {0, h, 0}, tBoards[k], .05f);
     m.st = S(0x2b3032, M_METAL, .6f);
@@ -2902,7 +2918,7 @@
     Rng r(b.id * 53 + 29);
     const bool city = b.special == BK_CITY || b.special == BK_SKATE;
     int ds = districtAt({(b.x0 + b.x1) * .5f, 0, (b.z0 + b.z1) * .5f});
-    bool green = ds == DS_HELLS || ds == DS_TURTLE || ds == DS_UPPER || ds == DS_EAST;
+    bool green = ds == DS_HAMILTON || ds == DS_HELLS || ds == DS_TURTLE || ds == DS_UPPER || ds == DS_EAST;
     int steam = 0;
     for (auto &pad : b.pad) {
       auto ss = sides(pad);
@@ -3972,8 +3988,12 @@
       const Lot &l = lots[li];
       if (l.tier.empty())
         openGround(l, b.id);
-      else
+      else {
+        const size_t first = mesh.i.size(), glassFirst = glass.i.size();
         raise(l, b.id, collapsible ? b.id : -1, (int)li);
+        if (collapsible && Fracture::Ranges::current)
+          Fracture::Ranges::current->lots.push_back({(int)li, first, mesh.i.size(), glassFirst, glass.i.size()});
+      }
     }
     if (!farView) yards(b, lots);
     extVignettesIn(VZ_BLOCK, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n), !farView);
@@ -4029,12 +4049,12 @@
     cityBlock(b);
   }
 
-  // ---- where the map ends: one more row of blocks beyond 33rd and 60th Street, then the skyline ----
-  static Block beyond(bool north, int i) {
+  // ---- southern backdrop beyond 33rd Street ----
+  static Block beyond(int i) {
     Block b;
-    b.id = 900 + (north ? 40 : 0) + i;
+    b.id = 900 + i;
     b.i = i;
-    b.n = north ? ST_HI : ST_LO - 1;
+    b.n = ST_LO - 1;
     b.special = BK_CITY;
     b.x0 = avX(i) + avHW(i);
     b.x1 = avX(i + 1) - avHW(i + 1);
@@ -4084,11 +4104,12 @@
     }
   }
   void edge(bool north, int i, float x0, float x1, float z0, float z1) {
+    if (north) return headland(i, x0, x1, z0, z1);
     float rx0 = i < 0 ? avX(A12) - 13 : x0, rx1 = i + 1 >= AV_N ? avX(A1) + 8 : x1;
     roads(rx0, rx1, z0, z1);
-    const float road = north ? stZ(ST_HI) : stZ(ST_LO);
+    const float road = stZ(ST_LO);
     MB m = mb();
-    Block b = beyond(north, i);
+    Block b = beyond(i);
     if (i < 0 || i + 1 >= AV_N)
       riverEnd(i < 0, x0, x1, z0, z1);
     else {
@@ -4103,7 +4124,7 @@
       }
     }
     Rng r(b.id * 3);
-    float zb = north ? z0 : z1 - 22;
+    float zb = z1 - 22;
     float bx0 = i < 0 ? std::max(westShoreX(zb + 11) + 4.f, avX(A12) - 24.f) : x0;
     float bx1 = i + 1 >= AV_N ? std::min(eastShoreX(zb + 11) - 4.f, avX(A1) + 24.f) : x1;
     if (bx1 - bx0 < 12.f) return;

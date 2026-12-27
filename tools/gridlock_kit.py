@@ -30,7 +30,7 @@ AV_X0 = -440.0
 AV_P = 176.0
 ST_P = 76.0
 ST_LO = 33
-ST_HI = 65
+ST_HI = 72
 
 BWAY_A = (264.0, -912.0)
 BWAY_B = (616.0, 988.0)
@@ -61,6 +61,22 @@ def bway_x(z: float) -> float:
     return BWAY_A[0] + (BWAY_B[0] - BWAY_A[0]) * (z - BWAY_A[1]) / (BWAY_B[1] - BWAY_A[1])
 
 
+def north_inset(st: int) -> int:
+    # Must match streetInset() in roadmap.inl. A block needs its northern corners.
+    return 0 if st <= 65 else 1 if st <= 68 else 2 if st <= 70 else 4
+
+
+def valid_block(i: int, n: int) -> bool:
+    inset = north_inset(n + 1)
+    return ST_LO <= n < ST_HI and inset <= i < 13 - inset
+
+
+def north_bank(z: float, east: bool) -> float:
+    t = min(1., max(0., (st_z(65) - z) / (st_z(65) - st_z(78))))
+    base = 1916.59375 if east else -509.16455
+    return base + (704 - base) * t*t*(2.5 - 1.5*t) + 22*math.sin(math.pi*t)*math.sin(2*math.pi*t)
+
+
 def core_special_at(i: int, n: int) -> str:
     A12, A11, A10, A9, A8, A7, A6, A5, AMAD, APARK, ALEX, A3, A2, A1 = range(14)
     if i == A10 and n in (46, 47): return "SKATE"
@@ -83,14 +99,15 @@ def core_special_at(i: int, n: int) -> str:
     if i == A12 and 34 <= n <= 37: return "JAVITS"
     if i == APARK and n in (52, 53): return "LEVER"
     if i == A8 and n == 58: return "CIRCLE"
-    if A8 <= i <= A6 and n >= 59: return "PARK"
+    if A8 <= i <= A6 and 59 <= n < 66: return "PARK"
     return ""
 
 
 def district_of(i: int, n: int) -> str:
     cx = (av_x(i) + av_x(i + 1)) * 0.5
-    if 4 <= i <= 6 and n >= 59:
+    if 4 <= i <= 6 and 59 <= n < 66:
         return "CENTRAL PARK"
+    if n >= 68: return "HAMILTON HEIGHTS"
     if n > 59:
         return "UPPER SIDE"
     if cx < av_x(4):
@@ -157,10 +174,10 @@ def scan_protected_points():
             continue
         for m in pat.finditer(path.read_text()):
             x, y, z = float(m.group(1)), float(m.group(2)), float(m.group(3))
-            if abs(x) < 2000 and abs(z) < 1500 and -5 <= y <= 80:
+            if abs(x) < 2000 and st_z(ST_HI) <= z <= st_z(ST_LO) and -5 <= y <= 80:
                 i = math.floor((x - AV_X0) / AV_P)
                 n = math.floor(47.0 - z / ST_P)
-                if 0 <= i < 13 and ST_LO <= n < ST_HI:
+                if valid_block(i, n):
                     occupied.setdefault((i, n), []).append((tag, x, y, z))
     return occupied
 
@@ -289,6 +306,9 @@ def cmd_map(args):
     for n in range(ST_HI - 1, ST_LO - 1, -1):
         row = [f"{n:<3}"]
         for i in range(13):
+            if not valid_block(i, n):
+                row.append("       ")
+                continue
             dist = district_of(i, n)
             if args.district and args.district.upper() not in dist:
                 row.append("       ")
@@ -319,8 +339,8 @@ def cmd_map(args):
 def cmd_check_block(args):
     i = resolve_av(args.av)
     n = int(args.st)
-    if not (0 <= i < 13 and ST_LO <= n < ST_HI):
-        raise SystemExit(f"ERROR: Block ({args.av}, {n}) is outside Manhattan grid (A12..A2, 33..59).")
+    if not valid_block(i, n):
+        raise SystemExit(f"ERROR: Block ({args.av}, {n}) is outside the playable Manhattan grid.")
     x0, x1, z0, z1 = block_rect(i, n)
     pad_w = (x1 - x0) - 10.4
     pad_d = (z1 - z0) - 10.4
@@ -357,6 +377,8 @@ def cmd_scaffold_landmark(args):
     validate_slug(args.slug)
     i = resolve_av(args.av)
     n = int(args.st)
+    if not valid_block(i, n):
+        raise SystemExit("ERROR: Block outside the playable Manhattan grid.")
     if core_special_at(i, n):
         raise SystemExit(f"ERROR: Block ({AV_LIST[i]}, {n}) is a built-in landmark ({core_special_at(i, n)}). Pick a free block.")
     for d in parse_ext_landmarks():
@@ -521,7 +543,16 @@ inline void buildArt(CarBuildT &b) {{
 
 def cmd_scaffold_vignette(args):
     validate_slug(args.slug)
-    zones = {"block": "VZ_BLOCK", "park": "VZ_PARK", "shore": "VZ_SHORE", "east": "VZ_EAST", "jersey": "VZ_JERSEY"}
+    zones = {"block": "VZ_BLOCK", "park": "VZ_PARK", "shore": "VZ_SHORE", "east": "VZ_EAST", "jersey": "VZ_JERSEY", "north": "VZ_NORTH"}
+    if args.zone == "north":
+        if not st_z(78) <= args.z < st_z(65):
+            raise SystemExit("ERROR: Outside the northern headland.")
+        west, east = north_bank(args.z, False), north_bank(args.z, True)
+        row = math.floor(47 - args.z / ST_P)
+        inset = north_inset(row + 1)
+        if not west <= args.x <= east or (row < ST_HI and av_x(inset) <= args.x < av_x(13-inset)):
+            raise SystemExit("ERROR: North anchor must be on the shore or in the woods, outside the street grid.")
+        print(f"Northern banks at z={args.z}: {west:.2f} .. {east:.2f}")
     if args.zone not in zones:
         raise SystemExit(f"ERROR: Unknown zone '{args.zone}'. Choose from: {', '.join(zones)}")
     out_file = ROOT / f"src/world/ext/vig_{args.slug}.inl"
@@ -687,7 +718,7 @@ def main():
     p_sv.add_argument("--name", required=True)
     p_sv.set_defaults(func=cmd_scaffold_vehicle)
 
-    p_sg = sc_sub.add_parser("vignette", help="Scaffold a new street/park/pier/NJ vignette")
+    p_sg = sc_sub.add_parser("vignette", help="Scaffold a new street/park/pier/NJ/north vignette")
     p_sg.add_argument("slug")
     p_sg.add_argument("--zone", default="block")
     p_sg.add_argument("--x", type=float, required=True)

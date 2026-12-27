@@ -3626,6 +3626,7 @@
     m.box(c + d * .34f, {.03f, .03f, .035f});
   }
   void waterTower(vec3 p, float s) {
+    Fracture::Fixture tank(mesh, p);
     MB m = mb();
     m.X = mAt(p);
     m.st = S(0x23282a, M_METAL, .7f);

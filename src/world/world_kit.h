@@ -1,6 +1,40 @@
 #pragma once
 #include "world/world_types.h"
 
+// Only damage rebuilds need to remember which triangles belong to a lot
+// and which form a single fixture. Each worker records its own build.
+namespace Fracture {
+struct Ranges {
+  struct Lot {
+    int key;
+    size_t first, last, glassFirst, glassLast;
+  };
+  struct Mount {
+    vec3 anchor, normal;
+    size_t first, last;
+    // Clip projecting trim, awnings and signs at the wall they hang on.
+    vec3 project(vec3 p) const { return p - normal * std::max(0.f, dot(p - anchor, normal)); }
+  };
+  std::vector<Lot> lots;
+  std::vector<Mount> fixtures, walls;
+  inline static thread_local Ranges *current = nullptr;
+  Ranges *previous = current;
+  explicit Ranges(bool record) { current = record ? this : nullptr; }
+  ~Ranges() { current = previous; }
+};
+struct Fixture {
+  const Mesh &mesh;
+  Ranges::Mount mount;
+  Fixture(const Mesh &m, vec3 p, vec3 wallNormal = {}) : mesh(m), mount{p, wallNormal, m.i.size(), 0} {}
+  ~Fixture() {
+    if (!Ranges::current || mesh.i.size() == mount.first) return;
+    mount.last = mesh.i.size();
+    auto &list = dot(mount.normal, mount.normal) > 0 ? Ranges::current->walls : Ranges::current->fixtures;
+    list.push_back(mount);
+  }
+};
+} // namespace Fracture
+
 struct KitData {
   Mesh mesh, glass;
   std::vector<Solid> sol;

@@ -4,6 +4,9 @@ namespace Fracture {
 struct Skin {
   int id;
   Mesh mesh;
+  bool fixture = false;
+  int propKind = -1;
+  vec3 anchor{};
 };
 static void tag(const Tile &t, Kit &k) {
   if (t.kind == TK_BRIDGE || t.kind == TK_PARK) return;
@@ -113,11 +116,13 @@ struct Cutter {
     for (int j = n.first; j < n.last; j++)
       if (box.touches(cuts[order[j]])) candidates.push_back(order[j]);
   }
+  const Ranges::Mount *wall = nullptr;
+  vec3 mounted(vec3 p) const { return wall ? wall->project(p) : p; }
   void split(Face &face, const FractureCut &cut, Mesh *skin, std::vector<Face> &outside) {
     for (int j = 0; j < 6; j++) {
       bool apart = true;
       for (auto &v : face)
-        if (cut.distance(v.p, j) >= -.0002f) {
+        if (cut.distance(mounted(v.p), j) >= -.0002f) {
           apart = false;
           break;
         }
@@ -134,7 +139,7 @@ struct Cutter {
       bool extendsOutside = false;
       for (size_t l = 0; l < face.size(); l++) {
         auto &u = face[l], &v = face[(l + 1) % face.size()];
-        float du = cut.distance(u.p, j), dv = cut.distance(v.p, j);
+        float du = cut.distance(mounted(u.p), j), dv = cut.distance(mounted(v.p), j);
         if (fabsf(du) < .0002f) du = 0;
         if (fabsf(dv) < .0002f) dv = 0;
         if (du < 0) extendsOutside = true;
@@ -152,16 +157,58 @@ struct Cutter {
     }
     if (skin) fan(*skin, face.data(), face.size());
   }
-  void carve(Mesh &m, std::vector<Mesh *> &skins) {
+  // Use the oldest matching cut so later rebuilds cannot release a fixture twice.
+  int support(vec3 p, int owner = -1) {
+    Box point;
+    point.add(p);
+    candidates.clear();
+    query(point, 0);
+    int first = -1;
+    for (int k : candidates)
+      if ((first < 0 || k < first) && (owner < 0 || cuts[k].structure == owner) && cuts[k].contains(p)) first = k;
+    return first;
+  }
+  void carve(Mesh &m, const Ranges &ranges, bool glass, const std::vector<int> &removed, std::vector<Skin> *skins) {
     std::vector<uint32_t> old;
     m.i.swap(old);
     m.i.reserve(old.size());
     std::vector<Face> outside;
+    size_t lot = 0, fixture = 0, facade = 0;
     for (size_t i = 0; i < old.size(); i += 3) {
+      // The cut footprint projects past the outside wall. Never carve the
+      // opposite side of a party wall out of an undamaged neighbour.
+      while (lot < ranges.lots.size() && i >= (glass ? ranges.lots[lot].glassLast : ranges.lots[lot].last)) ++lot;
+      int owner = -1;
+      if (lot < ranges.lots.size()) {
+        auto &l = ranges.lots[lot];
+        if (i >= (glass ? l.glassFirst : l.first)) owner = l.key;
+      }
+      // A fixture stands or falls with its mounting point, including all
+      // triangles above or outside the bay (tank legs, ladders, antennas).
+      if (!glass && fixture < ranges.fixtures.size() && i == ranges.fixtures[fixture].first) {
+        const auto &a = ranges.fixtures[fixture++];
+        int k = support(a.anchor, owner);
+        if (k < 0)
+          m.i.insert(m.i.end(), old.begin() + i, old.begin() + a.last);
+        else if (removed[k] >= 0) {
+          skins->push_back({cuts[k].id, {}, true});
+          Mesh &body = skins->back().mesh;
+          for (size_t j = i; j < a.last; ++j) {
+            body.i.push_back(body.v.size());
+            body.v.push_back(m.v[old[j]]);
+          }
+        }
+        i = a.last - 3;
+        continue;
+      }
+      while (facade < ranges.walls.size() && i >= ranges.walls[facade].last) ++facade;
+      wall = !glass && facade < ranges.walls.size() && i >= ranges.walls[facade].first ? &ranges.walls[facade] : nullptr;
       Box box;
-      for (int j = 0; j < 3; j++) box.add(m.v[old[i + j]].p);
+      for (int j = 0; j < 3; j++) box.add(mounted(m.v[old[i + j]].p));
       candidates.clear();
       query(box, 0);
+      if (owner >= 0)
+        candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](int k) { return cuts[k].structure != owner; }), candidates.end());
       if (candidates.empty()) {
         m.i.insert(m.i.end(), old.begin() + i, old.begin() + i + 3);
         continue;
@@ -171,7 +218,7 @@ struct Cutter {
       pending.push_back({m.v[old[i]], m.v[old[i + 1]], m.v[old[i + 2]]});
       for (int k : candidates) {
         outside.clear();
-        for (auto &f : pending) split(f, cuts[k], skins[k], outside);
+        for (auto &f : pending) split(f, cuts[k], removed[k] < 0 ? nullptr : &(*skins)[removed[k]].mesh, outside);
         pending.swap(outside);
         if (pending.empty()) break;
       }
@@ -261,7 +308,7 @@ static void cutSolid(const Solid &s, const FractureCut &c, std::vector<Solid> &o
     cutter.query(range, 0);
     bool exposed = true;
     for (int idx : cutter.candidates)
-      if (cutter.cuts[idx].contains(beyond)) exposed = false;
+      if (cutter.cuts[idx].structure == c.structure && cutter.cuts[idx].contains(beyond)) exposed = false;
     if (!exposed) continue;
     m.st = S(0x50443d, M_BRICK, .98f);
     m.quad(pt(a, y), pt(b, y), pt(b, Y), pt(a, Y));
@@ -313,6 +360,7 @@ static void cutSolid(const Solid &s, const FractureCut &c, std::vector<Solid> &o
     cutter.query(box, 0);
     for (int index : cutter.candidates) {
       const auto &adj = cutter.cuts[index];
+      if (adj.structure != c.structure) continue;
       std::vector<Poly> outside;
       for (auto &f : faces) {
         for (int j = 0; j < 4 && f.size() >= 3; j++) {
@@ -329,24 +377,29 @@ static void cutSolid(const Solid &s, const FractureCut &c, std::vector<Solid> &o
     }
   }
 }
-static void apply(Kit &k, const DamageSnapshot &damage, bool far, int after = 0, std::vector<Skin> *skins = nullptr) {
-  auto gone = [&](auto &v) { return std::any_of(damage.cuts.begin(), damage.cuts.end(), [&](const FractureCut &c) { return c.contains(v.p); }); };
-  k.props.erase(std::remove_if(k.props.begin(), k.props.end(), gone), k.props.end());
-  k.lights.erase(std::remove_if(k.lights.begin(), k.lights.end(), gone), k.lights.end());
-  k.emit.erase(std::remove_if(k.emit.begin(), k.emit.end(), gone), k.emit.end());
+static void apply(Kit &k, const DamageSnapshot &damage, const Ranges &ranges, bool far, int after = 0, std::vector<Skin> *skins = nullptr) {
   Cutter cutter(damage);
-  std::vector<Mesh *> removed(damage.cuts.size(), nullptr);
+  std::vector<int> removed(damage.cuts.size(), -1);
   if (skins) {
-    skins->reserve(damage.cuts.size());
     for (size_t i = 0; i < damage.cuts.size(); i++) {
       const auto &c = damage.cuts[i];
       if (c.id <= after) continue;
+      removed[i] = skins->size();
       skins->push_back({c.id, {}});
-      removed[i] = &skins->back().mesh;
     }
   }
-  cutter.carve(k.mesh, removed);
-  cutter.carve(k.glass, removed);
+  auto gone = [&](const auto &v) { return cutter.support(v.p) >= 0; };
+  k.props.erase(std::remove_if(k.props.begin(), k.props.end(), [&](const Prop &q) {
+    int k = cutter.support(q.p);
+    if (k < 0) return false;
+    if (removed[k] >= 0 && (q.kind == PR_ROOF_POLE || (q.kind >= PR_WATER_TOWER && q.kind <= PR_ROOF_HVAC)))
+      skins->push_back({damage.cuts[k].id, {}, true, q.kind, q.p});
+    return true;
+  }), k.props.end());
+  k.lights.erase(std::remove_if(k.lights.begin(), k.lights.end(), gone), k.lights.end());
+  k.emit.erase(std::remove_if(k.emit.begin(), k.emit.end(), gone), k.emit.end());
+  cutter.carve(k.mesh, ranges, false, removed, skins);
+  cutter.carve(k.glass, ranges, true, removed, skins);
   if (far) return;
   for (const auto &c : damage.cuts) {
     std::vector<Solid> out;

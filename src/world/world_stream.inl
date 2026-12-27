@@ -70,7 +70,7 @@ struct Slots {
 
 struct World {
   static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, DROP_R_DAMAGED = 420, SWAP = .7f;
-  static const int GX = 512 + NJ_EXTENSION / 8, GZ = 345;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
+  static const int GX = 512 + NJ_EXTENSION / 8, GZ = 345 + NORTH_EXTENSION / 8;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
                                         // one look melts into the other
   std::vector<Solid> sol;
   std::vector<Rail> rails;
@@ -90,7 +90,7 @@ struct World {
 
   // ---- queries. Indices into sol, rails and props stay valid while their tile is loaded ----
   static int cx(float x) { return std::max(0, std::min(GX - 1, (int)floorf((x + 2060 + NJ_EXTENSION) / GC))); }
-  static int cz(float z) { return std::max(0, std::min(GZ - 1, (int)floorf((z + 1520) / GC))); }
+  static int cz(float z) { return std::max(0, std::min(GZ - 1, (int)floorf((z + 1520 + NORTH_EXTENSION) / GC))); }
   // Calls fn(index, solid) for every solid whose footprint may come within r of (x, z); fn returns true to stop.
   template <class F>
   void near(float x, float z, float r, F &&fn) const {
@@ -180,7 +180,7 @@ struct World {
     stamp++;
     float hx = fabsf(d.x) > 1e-6f ? GC / fabsf(d.x) : 1e9f, hz = fabsf(d.z) > 1e-6f ? GC / fabsf(d.z) : 1e9f;
     int a = cx(o.x), b = cz(o.z);
-    float gx = (o.x + 2060 + NJ_EXTENSION) / GC, gz = (o.z + 1520) / GC, tx = d.x > 0 ? (floorf(gx) + 1 - gx) * hx : (gx - floorf(gx)) * hx,
+    float gx = (o.x + 2060 + NJ_EXTENSION) / GC, gz = (o.z + 1520 + NORTH_EXTENSION) / GC, tx = d.x > 0 ? (floorf(gx) + 1 - gx) * hx : (gx - floorf(gx)) * hx,
           tz = d.z > 0 ? (floorf(gz) + 1 - gz) * hz : (gz - floorf(gz)) * hz, t = 0;
     for (int guard = 0; guard < 1200; guard++) {
       for (int i : cell[b * GX + a])
@@ -279,7 +279,7 @@ struct World {
   void listTiles() {
     for (auto &b : gMap.block)
       if (b.special != BK_PARK) addTile(TK_BLOCK, b.id, 0, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
-    for (int n = ST_LO; n < ST_HI; n++) {
+    for (int n = ST_LO; n < ST_FULL; n++) {
       // Traffic requires a live tile under each parked vehicle. Include the full pier decks.
       float west = SHORE_W - 90, north = stZ(n + 1);
       switch (n) {
@@ -305,7 +305,6 @@ struct World {
       for (int i = 0; i < 4; i++) addTile(TK_PARK, i, j, avX(A8) + 132 * i, avX(A8) + 132 * (i + 1), -912 - 127.f * (4 - j), -912 - 127.f * (3 - j));
     for (int i = -1; i < AV_N; i++) {
       float x0 = i < 0 ? SHORE_W - 60 : avX(i), x1 = i + 1 < AV_N ? avX(i + 1) : SHORE_E + 52;
-      if (i < A8 || i >= A5) addTile(TK_EDGE_N, i, 0, x0, x1, stZ(ST_HI) - 110, stZ(ST_HI));
       addTile(TK_EDGE_S, i, 0, x0, x1, stZ(ST_LO), stZ(ST_LO) + 110);
     }
     for (int i = 0; i < 13; i++) {
@@ -322,6 +321,16 @@ struct World {
     for (int j = 0; j < 20; ++j)
       for (int i = -5; i < 0; ++i)
         addTile(TK_JERSEY, i, j, NJ_OLD_EDGE + 175.f * i, NJ_OLD_EDGE + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
+    // Where a complete city block no longer fits, stream a slice of the
+    // headland instead. Each row narrows monotonically towards North Point.
+    for (int n = ST_FULL; n < ST_TIP; n++) {
+      int k = streetInset(n + 1);
+      for (int i = -1; i < AV_N; i++) {
+        if (n < ST_HI && i >= k && i < AV_N - 1 - k) continue;
+        if (avX(i + 1) <= westShoreX(stZ(n)) || avX(i) >= eastShoreX(stZ(n))) continue;
+        addTile(TK_EDGE_N, n, i, avX(i), avX(i + 1), stZ(n + 1), stZ(n));
+      }
+    }
     addTile(TK_WATER, 0, 0, MAP_X0 - 1500, MAP_X1 + 1500, MAP_Z0 - 1500, MAP_Z1 + 1500);
   }
   static void buildNear(const Tile &t, Kit &k) {
@@ -359,6 +368,7 @@ struct World {
     Fracture::tag(t, k);
   }
   static void buildFar(const Tile &t, Kit &k, const DamageSnapshot *mask = nullptr) {
+    Fracture::Ranges ranges(mask != nullptr);
     switch (t.kind) {
       case TK_AIRFIELD:
         k.airfield(t.a, false);
@@ -389,13 +399,14 @@ struct World {
         k.waterFar();
         break;
     }
-    if (mask) Fracture::apply(k, *mask, true);
+    if (mask) Fracture::apply(k, *mask, ranges, true);
   }
   // A finished tile with the solids and edges of its props.
   Kit *assemble(const Tile &t, const DamageSnapshot *mask = nullptr, int after = 0, std::vector<Fracture::Skin> *skins = nullptr) const {
     Kit *k = new Kit;
+    Fracture::Ranges ranges(mask != nullptr);
     buildNear(t, *k);
-    if (mask) Fracture::apply(*k, *mask, false, after, skins);
+    if (mask) Fracture::apply(*k, *mask, ranges, false, after, skins);
     for (auto &q : k->props) {
       q.sol0 = (int)k->sol.size();
       q.rail0 = (int)k->rails.size();

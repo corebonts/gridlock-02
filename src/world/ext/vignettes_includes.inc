@@ -8,3 +8,6 @@
 #include "world/ext/vig_meadow_scrap.inl"
 #include "world/ext/vig_cargo_transfer.inl"
 #include "world/ext/vig_fuel_rack.inl"
+#include "world/ext/vig_north_point.inl"
+#include "world/ext/vig_anglers_landing.inl"
+#include "world/ext/vig_northwood_lookout.inl"

@@ -3359,7 +3359,9 @@
                             {3.0f, false, {{540, -948}, {528, -968}, {530, -986}}},
                             {3.0f, false, {{598, -990}, {576, -1000}, {552, -1005}}},
                             {2.8f, false, {{458, -1172}, {458, -1203}}},
-                            {3.2f, false, {{640, -1122}, {640, -1165}}}};
+                            {3.2f, false, {{640, -1122}, {640, -1165}}},
+                            {5.f, false, {{400, -1386}, {413, -1401}, {440, -1420}}},
+                            {5.f, false, {{610, -1393}, {615, -1406}, {616, -1420}}}};
       for (auto &w : o) {
         std::vector<vec2> c = w.p, q;
         int n = (int)c.size();
@@ -4573,9 +4575,23 @@
         }
       };
       if (S0) wl(true, -926, std::max(x0, 277.f), std::min(x1, 779.f));
-      if (W0) wl(false, 277, std::max(z0, -1406.f), zs);
-      if (E0) wl(false, 779, std::max(z0, -1406.f), zs);
-      if (z0 < -1400) north(x0, x1);
+      if (W0) wl(false, 277, z0, zs);
+      if (E0) wl(false, 779, z0, zs);
+      if (z0 == PARK_Z0) {
+        float a = std::max(x0, 272.f), b = std::min(x1, 784.f);
+        k.roads(x0, x1, stZ(66), stZ(66) + stHW(66));
+        if (W0) k.roads(264, 272, stZ(66) + stHW(66), z0);
+        if (E0) k.roads(784, 792, stZ(66) + stHW(66), z0);
+        walk(a, b, stZ(66) + stHW(66), z0);
+        wl(true, z0, a, b);
+        if (nr)
+          for (float x = a + 12; x < b - 4; x += 22) {
+            if (!wallAt(true, x, z0)) continue;
+            k.prop(PR_LAMP, {x, C, z0 - 16}, -PI / 2);
+            k.prop(PR_BENCH, {x, C, z0 - 2});
+            k.prop(PR_TREE_A + ((int)x % 3), {x + 3, C, z0 - 5});
+          }
+      }
     }
     static bool wallAt(bool ew, float x, float z) {
       auto r = [](float v, float a, float b) { return v > a && v < b; };
@@ -4583,41 +4599,6 @@
       if (x < 500) return !(r(z, -948, -900) || r(z, -983, -967) || r(z, -1197, -1183) || r(z, -1237, -1227));
       return !(r(z, -985, -900) || r(z, -1121, -1109) || r(z, -1167, -1153));
     }
-    void north(float x0, float x1) {  // green hoarding across the park where the map ends, and more park behind it
-      const float z = -1407;
-      float a = x0 < 270 ? 272 : x0, b = x1 > 785 ? 784 : x1;
-      MB w = fr({a, z}, {b, z}, 0);
-      int n = (int)((b - a) / 2.44f);
-      for (int i = 0; i < n; i++) {
-        float u = (b - a) * i / n, v = (b - a) * (i + 1) / n, y0 = std::min(gy(a + u, z), gy(a + v, z)) - .3f, y1 = std::max(gy(a + u, z), gy(a + v, z)) + 2.5f;
-        w.st = S(rgb(0x24503c) * (i & 1 ? 1.f : .93f), M_PLY, .8f);
-        w.quad({u, y0, 0}, {v, y0, 0}, {v, y1, 0}, {u, y1, 0});
-        if (nr && i % 9 == 4) decal(w, {u + .2f, y1 - 1.5f, .04f}, {2.1f, 0, 0}, {0, .64f, 0}, tClosed);
-        if (nr && i % 9 == 6) decal(w, {u + .3f, y1 - 2.0f, .04f}, {1.4f, 0, 0}, {0, 1.4f, 0}, tPost[(i / 9) % 3]);
-      }
-      if (nr) k.solidBox({a, -1, z - .3f}, {b, 9, z}, SF_WOOD);
-      m.st = S(0x5a6a34, M_GRASS, .95f);
-      const int N = 5;
-      for (int i = 0; i < N; i++)
-        for (int j = 0; j < 4; j++) {
-          float u0 = std::max(277.f, lerp(x0, x1, (float)i / N)), u1 = std::min(779.f, lerp(x0, x1, (i + 1.f) / N)), v0 = -1420 - j * 45.f, v1 = v0 - 45;
-          m.quad({u0, terrainY(u0 + .1f, v0) - .1f, v0}, {u1, terrainY(u1 - .1f, v0) - .1f, v0}, {u1, terrainY(u1 - .1f, v1), v1},
-                 {u0, terrainY(u0 + .1f, v1), v1});
-        }
-      Rng r((unsigned)x0);
-      for (int i = 0; i < (nr ? 60 : 34); i++) {
-        float x = r.r(std::max(280.f, x0), std::min(776.f, x1)), zz = -1414 - r.f() * r.f() * 150, h = r.r(9, 15);
-        unsigned lc = autumn(r, x, zz);
-        if (nr && zz > -1450) {
-          bigTree(x, zz, h, lc, i * 7, 0);
-          continue;
-        }
-        m.crown({x, terrainY(x, zz) + h * .55f, zz}, {h * .32f, h * .45f, h * .32f}, rgb(lc) * .9f, x);
-      }
-      for (float e : {0.f, 1.f})
-        if (e ? x1 > 785 : x0 < 270) k.roads(e ? 784 : 264, e ? 792 : 272, -1600, -1420);
-    }
-
     void park(vec4 c) {
       cell = c;
       ground();

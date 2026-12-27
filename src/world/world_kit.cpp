@@ -7,6 +7,7 @@ struct Kit : KitData {
 #include "kit_west.inl"
 #include "kit_east.inl"
 #include "kit_river_nj.inl"
+#include "kit_north.inl"
 #include "world/ext/land_kit.inl"
 #include "world/ext/industrial_kit.inl"
 #include "world/ext/airfield.inl"

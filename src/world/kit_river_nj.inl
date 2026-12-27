@@ -5726,7 +5726,7 @@
   // The Jersey side ends at a highway noise wall: concrete panels between posts that step with the ground, creeper and paint on some of them. The two roads
   // that meet it are closed off.
   void noiseWall(const Rect &t, bool fine) {
-    const float X = MAP_X0 - 6, Z0 = MAP_Z0 - 4, Z1 = MAP_Z1 + 4;
+    const float X = MAP_X0 - 6, Z0 = NJ_Z0 - 4, Z1 = MAP_Z1 + 4;
     struct Run {
       vec2 a, b;
     };
@@ -5790,6 +5790,7 @@
     q(-1960, -1378, 1200, 3000, NJ_Y);
     m.st = S(0x687a40, M_GRASS, .95f);
     q(-1378, NJ_SHORE, -3000, -1500, NJ_LOW);
+    m.quad({NJ_SHORE, RIVERBED, -3000}, {NJ_SHORE, NJ_LOW, -3000}, {NJ_SHORE, NJ_LOW, -1500}, {NJ_SHORE, RIVERBED, -1500});
     q(-1378, NJ_SHORE, 1200, 3000, NJ_LOW);
     Rng r(2002);
     for (int s = 0; s < 2; s++)
@@ -5971,40 +5972,17 @@
       m.st = S(0x7a7464, M_METAL, .6f);
       for (float z : {BZ - 12, BZ + 12}) lathe(m, {x, 94, z}, {0, 1, 0}, {{1.4f, 0}, {.9f, 5}, {.05f, 14}}, 6);
     }
-    for (int s = 0; s < 2; s++)
-      for (int i = 0; i < 240; i++) {
-        float x = r.r(-440, 1860), z = s ? r.r(1250, 2900) : r.r(-2900, -1640), u = 1 - std::min(1.f, fabsf(x - 700) / 1300),
-              h = r.r(16, 44) + (r.chance(.18f) ? u * r.r(20, s ? 150 : 60) : 0), w = r.r(26, 60), d = r.r(26, 60);
-        m.st = S(rgb(r.chance(.5f) ? 0x8a6a58 : 0xa09684) * r.r(.75f, 1.1f), M_FACADE, .9f, 0, r.i(8) / 8.f);
-        m.bbox({x, 0, z}, {x + w, h, z + d}, 4);
-      }
+    for (int i = 0; i < 240; i++) {
+      float x = r.r(-440, 1860), z = r.r(1250, 2900), u = 1 - std::min(1.f, fabsf(x - 700) / 1300),
+            h = r.r(16, 44) + (r.chance(.18f) ? u * r.r(20, 150) : 0), w = r.r(26, 60), d = r.r(26, 60);
+      m.st = S(rgb(r.chance(.5f) ? 0x8a6a58 : 0xa09684) * r.r(.75f, 1.1f), M_FACADE, .9f, 0, r.i(8) / 8.f);
+      m.bbox({x, 0, z}, {x + w, h, z + d}, 4);
+    }
     m.st = S(0x55555a, M_ASPHALT, .9f);
     for (float z = 1174.f; z < 3000.f; z += 60.f) {
       float zn = std::min(3000.f, z + 60.f);
       m.quad({westShoreX(zn), -.05f, zn}, {eastShoreX(zn), -.05f, zn}, {eastShoreX(z), -.05f, z}, {westShoreX(z), -.05f, z});
     }
-    const float northEnd = stZ(ST_HI) - 110.f;
-    for (float z = -3000.f; z < northEnd; z += 60.f) {
-      float zn = std::min(northEnd, z + 60.f);
-      m.quad({westShoreX(zn), -.05f, zn}, {eastShoreX(zn), -.05f, zn}, {eastShoreX(z), -.05f, z}, {westShoreX(z), -.05f, z});
-    }
-    // north of 65th Street the skyline continues on either side of Central Park
-    static const unsigned hue[] = {0x8a6a58, 0xa09684, 0x7a4a3c, 0xb8a888, 0x94816c, 0x9a5f48};
-    for (int i = 0; i + 1 < AV_N; i++)
-      for (int k = 0; k < 6; k++) {
-        const float x0 = avX(i) + 13, x1 = avX(i + 1) - 13, z1 = northEnd - 8.f - k * 76;
-        if (x0 > 264 && x1 < 792) continue;
-        m.st = S(0xa8a094, M_SIDEWALK, .95f);
-        m.bbox({x0 - 5, -.2f, z1 - 65}, {x1 + 5, .2f, z1 + 5}, 4);
-        for (int row = 0; row < 2; row++)
-          for (float x = x0; x < x1 - 1;) {
-            float w = r.r(15, 38), h = r.r(15, 36) + (r.chance(.16f) ? r.r(16, 60) : 0), za = z1 - row * 32 - 28;
-            if (x1 - x - w < 12) w = x1 - x;
-            m.st = S(rgb(hue[r.i(6)]) * r.r(.8f, 1.12f), M_FACADE, .9f, 0, r.i(8) / 8.f);
-            m.bbox({x, 0, za}, {x + w - .3f, h, za + 28}, 4);
-            x += w;
-          }
-      }
   }
 
   // ---- the East River front ----
@@ -6510,18 +6488,16 @@
     MB m = mb();
     m.st = S(0x2a4a50, M_RIVER, .05f, 0, .3f);
     for (float x = -3400; x < 3400; x += 200)
-      if (x < SHORE_W || x + 200 > SHORE_E)
-        for (float z = -3000; z < 3000; z += 200) {
-          const bool nearRiver = ((x >= -1400 && x < -400) || (x >= 1800 && x < 2400)) && z >= -1600 && z < 1200;
-          if (nearRiver) {
-            const float step = 10.f;
-            for (float ix = x; ix < x + 200; ix += step)
-              for (float iz = z; iz < z + 200; iz += step)
-                m.quad({ix, WATER_Y, iz + step}, {ix + step, WATER_Y, iz + step}, {ix + step, WATER_Y, iz}, {ix, WATER_Y, iz});
-          } else {
-            m.quad({x, WATER_Y, z + 200}, {x + 200, WATER_Y, z + 200}, {x + 200, WATER_Y, z}, {x, WATER_Y, z});
-          }
-        }
+      for (float z = -3600; z < 3000; z += 200) {
+        // Only skip squares completely inland. Keep a single 10 m wave grid
+        // across the new channel, including the former gap between the rivers.
+        if (x >= SHORE_W && x + 200 <= SHORE_E && z >= stZ(ST_FULL)) continue;
+        bool detailed = z >= -2800 && z < 1200 && x >= -1400 && x < 2400;
+        float step = detailed ? 10.f : 200.f;
+        for (float ix = x; ix < x + 200; ix += step)
+          for (float iz = z; iz < z + 200; iz += step)
+            m.quad({ix, WATER_Y, iz + step}, {ix + step, WATER_Y, iz + step}, {ix + step, WATER_Y, iz}, {ix, WATER_Y, iz});
+      }
     horizon();
   }
   // Deterministic real-vehicle parking spots outside Manhattan's curb grid (NJ lots/driveways, Hudson piers, Cruise Terminal & Bus Terminal roofs).

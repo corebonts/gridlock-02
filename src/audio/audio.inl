@@ -762,8 +762,9 @@ struct Ears {
     o.street = street;
     if (tick % 5 == 1) survey(p);
     const int ds = districtAt(s.pos);
-    static const float CORE[] = {.80f, 1.0f, .90f, .95f, .82f, .75f, .72f, .55f, .30f, .32f, .45f, .35f},
-                       FOLK[] = {.04f, .22f, .10f, .11f, .07f, .04f, .04f, .02f, .02f, 0, 0, 0};
+    static const float CORE[] = {.80f, 1.0f, .90f, .95f, .82f, .75f, .72f, .55f, .30f, .32f, .45f, .35f, .64f, .18f, .35f},
+                       FOLK[] = {.04f, .22f, .10f, .11f, .07f, .04f, .04f, .02f, .02f, 0, 0, 0, .06f, .01f, 0};
+    static_assert(sizeof(CORE) == sizeof(FOLK) && sizeof(CORE) / sizeof(float) == sizeof(DS_NAME) / sizeof(*DS_NAME));
     const float h = gEnv.hour, night = gEnv.night(), day = 1 - night, late = h > 12 ? 0 : smooth(.2f, 2.2f, h) * smooth(6.5f, 5, h);
     int moving = 0;
     for (const Track &t : tr) moving += t.seen && t.sp > 1.5f && t.d < 130;
@@ -772,9 +773,9 @@ struct Ears {
     o.hum = CORE[ds] * (1.12f - .22f * night - .32f * late) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
             cold;
     o.crowd = (o.crowd + FOLK[ds] * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
-    const float north = smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
+    const float north = ds == DS_NORTHWOOD ? 1.f : smooth(PARK_Z0 - 20, PARK_Z0 + 10, p.z) * smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
                 jersey = ds == DS_JERSEY ? smooth(njShoreX(p.z), NJ_TOP - 80, p.x) : 0,
-                dw = std::min(std::min(fabsf(p.x - westShoreX(p.z)), fabsf(p.x - eastShoreX(p.z))), fabsf(p.x - njShoreX(p.z))), over = inRiver(p.x, p.z) ? 1.f : 0.f,
+                dw = std::min(p.z < stZ(ST_TIP) ? len(vec2{p.x - TIP_X, p.z - stZ(ST_TIP)}) : std::min(fabsf(p.x - westShoreX(p.z)), fabsf(p.x - eastShoreX(p.z))), fabsf(p.x - njShoreX(p.z))), over = inRiver(p.x, p.z) ? 1.f : 0.f,
                 shore = std::max(over, smooth(170, 15, dw));
     const bool bridge = onBridge(p);
     const float dry = 1 - gEnv.rain, dawn = 1 + .8f * smooth(4.5f, 5.8f, h) * smooth(9.5f, 7, h);

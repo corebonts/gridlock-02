@@ -136,6 +136,7 @@
       float s = r.r(.7f, 1.5f), g = r.r(1, 2.2f);
       if (!wHas(wIn(p, 2.2f), a) || wHas(wIn(q, -2), a)) continue;
       m.st = S(0x9a9ea0, M_METAL, .5f, 0, .4f);
+      Fracture::Fixture ac(mesh, {a.x, CURB + y, a.y});
       m.bbox({a.x - s, CURB + y, a.y - s * .7f}, {a.x + s, CURB + y + g, a.y + s * .7f}, 4);
       m.st = S(0x4a4e50, M_CORRUGATE, .6f);
       m.bbox({a.x - s * .8f, CURB + y + g, a.y - s * .5f}, {a.x + s * .8f, CURB + y + g + .12f, a.y + s * .5f}, 4);

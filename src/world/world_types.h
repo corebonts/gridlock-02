@@ -486,3 +486,48 @@ struct DamageSnapshot {
   std::vector<FractureCut> cuts;
   bool empty() const { return cuts.empty(); }
 };
+
+// One set of sampled paths for rendering, the pedestrian graph and the map.
+// The carriage drive joins Seventh to Fifth. Footpaths branch to the two
+// esplanades, the lookout, the lantern and the fishing pier.
+inline const std::vector<KitWay> &northWays() {
+  static const std::vector<KitWay> ways = [] {
+    std::vector<KitWay> out;
+    auto curve = [&](float width, bool road, std::vector<vec2> p) {
+      KitWay w{width, road, {}};
+      for (int i = 0; i + 1 < (int)p.size(); i++) {
+        vec2 a = p[std::max(0, i - 1)], b = p[i], c = p[i + 1], d = p[std::min(i + 2, (int)p.size() - 1)];
+        int n = (int)ceilf(len(c - b) / 2.f);
+        for (int j = 0; j < n; j++) {
+          float t = float(j) / n;
+          w.p.push_back(b + ((c - a) + ((a*2 - b*5 + c*4 - d) + (b*3 - a - c*3 + d)*t)*t)*(.5f*t));
+        }
+      }
+      w.p.push_back(p.back());
+      out.push_back(std::move(w));
+    };
+    curve(8.4f, true, {{440,-1905}, {440,-1945}, {472,-1980}, {526,-2018}, {562,-2100}, {600,-2130},
+                       {635,-2188}, {682,-2215}, {737,-2198}, {767,-2140}, {759,-2060}, {814,-1980}, {792,-1935}, {792,-1905}});
+    curve(4, false, {{682,-2215}, {705,-2246}, {704,-2287}, {704,-2295}});
+    curve(3.6f, false, {{704,-2287}, {724,-2278}, {747,-2280}, {757,-2280}});
+    curve(3.6f, false, {{562,-2100}, {540,-2118}, {510,-2120}, {475,-2125}, {448,-2120}});
+    curve(4, false, {{616,-1910}, {643,-1970}, {608,-2042}, {630,-2110}, {682,-2215}});
+    for (bool east : {false,true}) {
+      KitWay walk{4.6f, false, {}};
+      for (float z = stZ(ST_FULL); z >= -2310; z -= 2) {
+        float inset = 8 + 9*smooth(-1380,-1610,z);
+        walk.p.push_back({east ? eastShoreX(z) - inset : westShoreX(z) + inset, z});
+      }
+      out.push_back(std::move(walk));
+    }
+    curve(3.8f, false, {{687,-2310}, {703,-2319}, {720,-2310}});
+    for (int n : {67,69,71}) {
+      float z = stZ(n);
+      int k = streetInset(n);
+      curve(4, false, {{avX(k)-10,z}, {westShoreX(z)+17,z}});
+      curve(4, false, {{avX(AV_N-1-k)+10,z}, {eastShoreX(z)-17,z}});
+    }
+    return out;
+  }();
+  return ways;
+}

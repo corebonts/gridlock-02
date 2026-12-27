@@ -1,24 +1,32 @@
 #pragma once
 // ============================================================================
 //  4. THE MAP
-//     Midtown on its real grid: 34th to 60th Street, 12th Avenue to 1st, with
+//     Midtown on its real grid: 33rd to 72nd Street, 12th Avenue to 1st, with
 //     Broadway cutting across it, the Hudson, the bridge and the Palisades.
 //     x runs east, z runs south, y up, metres. 47th Street is z = 0. This file
 //     holds the numbers everything else agrees on: where roads, lanes, signals,
 //     blocks, land and water are. No geometry is made here.
 // ============================================================================
 
-static const int AV_N = 14, ST_LO = 33, ST_HI = 65;  // avenues 12..1 (index 0..13), streets by their number
+static const int AV_N = 14, ST_LO = 33, ST_HI = 72, ST_FULL = 65, ST_TIP = 78;  // avenues 12..1 (index 0..13), streets by their number
 static const float AV_P = 176, ST_P = 76, AV_X0 = -440, CURB = .14f, WALK_AV = 5, WALK_ST = 5.5f;
 static const float WATER_Y = -2.2f, SHORE_W = -478, SHORE_E = 1908, NJ_SHORE = -1270, NJ_TOP = -1375, NJ_Y = 40, NJ_LOW = 2, RIVERBED = -9;
 // Keep the existing 8 m collision, 40 m pedestrian and 48 m lane cells aligned.
 static constexpr int NJ_EXTENSION = 720;
 static constexpr float NJ_OLD_EDGE = -1960, AIRPORT_RD = -2140;
-static const float MAP_X0 = -1860 - NJ_EXTENSION, MAP_X1 = 1990, MAP_Z0 = -1410, MAP_Z1 = 1120;  // the player is turned back here
+static constexpr int NORTH_EXTENSION = 1200;
+static constexpr float NJ_Z0 = -1410;
+static const float MAP_X0 = -1860 - NJ_EXTENSION, MAP_X1 = 1990, MAP_Z0 = NJ_Z0 - NORTH_EXTENSION, MAP_Z1 = 1120;  // the player is turned back here
 enum Av { A12, A11, A10, A9, A8, A7, A6, A5, AMAD, APARK, ALEX, A3, A2, A1 };
 static const char *AV_NAME[AV_N] = {"12 AV", "11 AV",      "10 AV",   "9 AV",         "8 AV", "7 AV", "AV OF THE AMERICAS",
                                     "5 AV",  "MADISON AV", "PARK AV", "LEXINGTON AV", "3 AV", "2 AV", "1 AV"};
 
+// The two flanks step back together. The coastal park fills the remaining land.
+static inline int streetInset(int n) { return n <= ST_FULL ? 0 : n <= 68 ? 1 : n <= 70 ? 2 : 4; }
+static inline bool streetNode(int i, int n) {
+  int k = streetInset(n);
+  return i >= k && i < AV_N - k && !(n >= 60 && n < 66 && i > A8 && i < A5);
+}
 static inline float avX(int i) { return AV_X0 + AV_P * i; }                            // centre line of an avenue
 static inline float stZ(int n) { return (47 - n) * ST_P; }                             // centre line of a street
 static inline float avHW(int i) { return i == A12 ? 13.f : i == APARK ? 11.f : 8.f; }  // half width of the roadway, kerb to centre
@@ -26,7 +34,7 @@ static inline float stHW(int n) { return n == 34 || n == 42 || n == 57 || n == 5
 static inline int avDir(int i) {
   return i == A12 || i == APARK ? 0 : i == A10 || i == A8 || i == A6 || i == AMAD || i == A3 || i == A1 ? 1 : -1;
 }                                                                                                        // 1 uptown (-z), -1 downtown (+z), 0 both
-static inline int stDir(int n) { return stHW(n) > 7 || n <= ST_LO || n >= ST_HI ? 0 : n & 1 ? -1 : 1; }  // 1 eastbound (+x), -1 westbound, 0 both
+static inline int stDir(int n) { return stHW(n) > 7 || n <= ST_LO || n >= ST_FULL ? 0 : n & 1 ? -1 : 1; }  // 1 eastbound (+x), -1 westbound, 0 both
 
 // Broadway: a straight cut from Columbus Circle to Herald Square, one way downtown.
 static const vec2 BWAY_A{264, -912}, BWAY_B{616, 988};
@@ -38,10 +46,18 @@ static const vec2 BWAY_D = norm(BWAY_B - BWAY_A);  // heading downtown
 static const float PARK_X0 = 277, PARK_X1 = 779, PARK_Z0 = -1420, PARK_Z1 = -926;
 static const vec2 POND{655, -1010};
 static const float POND_R = 46, POND_Y = -.35f;
-static inline bool inPark(float x, float z) { return x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
+static inline bool inPark(float x, float z) { return x > PARK_X0 && x < PARK_X1 && z >= PARK_Z0 && z < PARK_Z1; }
 
 // Analytical curved shorelines (exact twin in renderer.inl GLSL_COMMON) so terrain, meshes, foam, waves, boats, and map agree.
+// Taper from the existing banks at 65th to a single point on the axis of Sixth/Fifth.
+// Keep a nonzero closing slope, so the tip reads as a point even at map scale.
+static constexpr float TIP_X = 704;
+static inline float northBank(float z, float base) {
+  float t = sat((stZ(ST_FULL) - z) / (stZ(ST_FULL) - stZ(ST_TIP)));
+  return lerp(base, TIP_X, t*t*(2.5f - 1.5f*t)) + 22*sinf(PI*t)*sinf(TAU*t);
+}
 static inline float westShoreX(float z) {
+  if (z < stZ(ST_FULL)) return northBank(z, -509.16455f);
   float north = smooth(-912.f, -1000.f, z);
   float south = smooth(1064.f, 1180.f, z);
   float u = -912.f - z;
@@ -54,9 +70,10 @@ static inline float njShoreX(float z) {
   float m = pin(-1345.f, -1290.f, 22.f) * pin(-700.f, -585.f, 28.f) * pin(-465.f, -335.f, 32.f) *
             pin(-235.f, -95.f, 28.f) * pin(55.f, 155.f, 28.f) * pin(265.f, 1020.f, 30.f);
   float wave = 24.f + 22.f * sinf(z * .0047f + .9f) + 12.f * sinf(z * .0115f - .4f) + 5.f * sinf(z * .026f + 1.7f);
-  return NJ_SHORE + m * clampf(wave, -4.f, 54.f);
+  return NJ_SHORE + smooth(-1500, NJ_Z0, z) * m * clampf(wave, -4.f, 54.f);
 }
 static inline float eastShoreX(float z) {
+  if (z < stZ(ST_FULL)) return northBank(z, 1916.59375f);
   float w = 16.f + 15.f * sinf(z * .0043f - .5f) + 7.f * sinf(z * .0108f + 1.2f);
   return SHORE_E + clampf(w * (.35f + .65f * smooth(420.f, -200.f, z)), 0.f, 38.f);
 }
@@ -89,6 +106,7 @@ static inline float northShoalY(float x, float z) {
   return lerp(WATER_Y - .6f, 1.55f, smooth(1.f, .18f, r));
 }
 static inline bool inRiver(float x, float z) {
+  if (z <= stZ(ST_TIP)) return x > njShoreX(z) && x < queensShoreX(z);
   bool hudson = x < westShoreX(z) && x > njShoreX(z) && !onNorthShoal(x, z);
   bool east = x > eastShoreX(z) && x < queensShoreX(z) && !onRoosevelt(x, z);
   return hudson || east;
@@ -475,22 +493,32 @@ static float njY(float x, float z) {
 }
 
 static float parkHill(float x, float z) {
-  float e = std::min(std::min(x - PARK_X0, PARK_X1 - x), std::min(PARK_Z1 - z, z - PARK_Z0 + 60));
+  float e = std::min(std::min(x - PARK_X0, PARK_X1 - x), std::min(PARK_Z1 - z, z - PARK_Z0));
   if (e <= 0) return 0;
   float f = smooth(0, 42, e), h = 2.3f + 2.0f * sinf(x * .023f + 1.1f) * sinf(z * .027f) + 1.2f * sinf(x * .049f + z * .033f) + .5f * sinf(x * .11f - z * .09f);
   float d = len(vec2{x, z} - POND);
   return lerp(CURB, h, f) * smooth(POND_R * .8f, POND_R + 26, d) - 1.6f * smooth(POND_R + 2, POND_R - 14, d);
 }
+// Both waterfront paths stay below the hills. The northern clearing is flat
+// under the keeper's house and lamp. The lookout sits on a small rock shelf.
+static inline float northwoodY(float x, float z) {
+  if (z >= stZ(ST_HI) - 12) return 0;
+  float edge = std::min(x - westShoreX(z), eastShoreX(z) - x);
+  float h = (9 + 3.2f * sinf(.022f*x + .018f*z) + 2.4f * cosf(.035f*z - .015f*x))
+            * smooth(18, 110, edge) * smooth(-1912, -2050, z) * smooth(-2260, -2150, z);
+  return lerp(8.f, h, smooth(14, 53, len(vec2{x - 510, z + 2120})));
+}
 // Height of the land itself (no kerbs, decks or buildings).
 static float terrainY(float x, float z) {
   float sw = westShoreX(z), se = eastShoreX(z);
-  if (x >= sw && x <= se) return inPark(x, z) ? parkHill(x, z) : 0;
+  if (z <= stZ(ST_TIP) && x > njShoreX(z) && x < queensShoreX(z)) return RIVERBED;
+  if (x >= sw && x <= se) return inPark(x, z) ? parkHill(x, z) : northwoodY(x, z);
   if (x > se) return onRoosevelt(x, z) ? 1.2f : x >= queensShoreX(z) ? 0.4f : RIVERBED;
   return njY(x, z);
 }
 static inline bool terrainFlat(float x, float z) {
   float sw = westShoreX(z), se = eastShoreX(z);
-  if (x >= sw && x <= se) return !inPark(x, z);
+  if (x >= sw && x <= se) return !inPark(x, z) && z >= stZ(ST_HI) - 12;
   if (x > se) return !onRoosevelt(x, z);
   if (x < NjLand::CX0) return !inPit(x, z);
   return false;
@@ -535,9 +563,10 @@ enum Special {
 #undef GRIDLOCK_EXT_LANDMARK
 };
 #include "world/ext/world_ext_api.h"
-enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER };
+enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER, DS_HAMILTON, DS_NORTHWOOD, DS_EAST_RIVER };
 static const char *DS_NAME[] = {"HELL'S KITCHEN", "THEATER DISTRICT", "GARMENT DISTRICT",     "MIDTOWN",       "MIDTOWN EAST", "TURTLE BAY", "UPPER SIDE",
-                                "HUDSON PIERS",   "CENTRAL PARK",     "PALISADE HEIGHTS, NJ", "HUDSON BRIDGE", "HUDSON RIVER"};
+                                "HUDSON PIERS",   "CENTRAL PARK",     "PALISADE HEIGHTS, NJ", "HUDSON BRIDGE", "HUDSON RIVER",
+                                "HAMILTON HEIGHTS", "NORTHWOOD PARK", "EAST RIVER"};
 typedef std::vector<vec2> Poly;  // convex, counter-clockwise seen from above with x right and z down the page (interior on the left of each edge in x,-z)
 struct Block {
   int id, i, n;
@@ -596,14 +625,18 @@ static int specialAt(int i, int n) {
   if (i == A12 && n >= 34 && n <= 37) return BK_JAVITS;
   if (i == APARK && (n == 52 || n == 53)) return BK_LEVER;
   if (i == A8 && n == 58) return BK_CIRCLE;
-  if (i >= A8 && i <= A6 && n >= 59) return BK_PARK;
+  if (i >= A8 && i <= A6 && n >= 59 && n < 66) return BK_PARK;
   if (int ext = extLandmarkSpecialAt(i, n); ext != BK_CITY) return ext;
   return BK_CITY;
 }
 static int districtAt(vec3 p) {
   if (p.x < njShoreX(p.z) || onFill(p.x, p.z)) return DS_JERSEY;
   if (fabsf(p.z - BR_Z) < 16 && p.x < BR_X0 && p.y > 4) return DS_BRIDGE;
-  if (p.x < westShoreX(p.z) || p.x > eastShoreX(p.z)) return p.x < westShoreX(p.z) && p.y > -1 ? DS_PIERS : DS_RIVER;
+  if (p.z <= stZ(ST_TIP)) return p.x < TIP_X ? DS_RIVER : DS_EAST_RIVER;
+  if (p.x > eastShoreX(p.z)) return DS_EAST_RIVER;
+  if (p.x < westShoreX(p.z)) return p.z >= stZ(ST_FULL) && p.y > -1 ? DS_PIERS : DS_RIVER;
+  if (p.z < stZ(ST_HI) - stHW(ST_HI)) return DS_NORTHWOOD;
+  if (p.z <= stZ(68)) return DS_HAMILTON;
   if (inPark(p.x, p.z)) return DS_PARK;
   if (p.x < avX(A12) + 14) return DS_PIERS;
   float n = 47 - p.z / ST_P;
@@ -646,10 +679,11 @@ struct RoadMap {
   std::vector<Road> road;
   std::vector<Lane> lane;
   std::vector<Block> block;
+  int blockIndex[AV_N - 1][ST_HI];  // -1 outside the tapered grid
   int grid[AV_N][ST_HI + 1], join = -1;  // join: where the ramps meet the bridge
   std::vector<std::vector<int>> bin;
   static constexpr float BIN = 48;
-  static const int BX = 82 + NJ_EXTENSION / 48, BZ = 54;  // lanes hashed by where they pass
+  static const int BX = 82 + NJ_EXTENSION / 48, BZ = 54 + NORTH_EXTENSION / 48;  // lanes hashed by where they pass
 
   static void seal(Lane &l) {
     l.d.assign(l.p.size(), 0);
@@ -997,7 +1031,7 @@ struct RoadMap {
       for (int &v : g) v = -1;
     for (int i = 0; i < AV_N; i++)
       for (int n = ST_LO; n <= ST_HI; n++) {
-        if (n >= 60 && i > A8 && i < A5) continue;
+        if (!streetNode(i, n)) continue;
         grid[i][n] = addNode({avX(i), 0, stZ(n)}, avHW(i), stHW(n), !(n == 57 && i < A10));
         if (avDir(i) < 0) node[grid[i][n]].off = -stZ(n) / 13.f;
       }
@@ -1158,14 +1192,14 @@ struct RoadMap {
     // the drive along the East River, joined to the city at 65th, 59th, 42nd and 34th Streets
     {
       static const int st[4] = {65, 59, 42, 34};
-      int e[4], top = addNode({EDR_X, 0, stZ(65) - 18}, 7, 7, false), end = addNode({EDR_X, 0, 1060}, 7, 7, false);
+      int e[4], end = addNode({EDR_X, 0, 1060}, 7, 7, false);
       const std::vector<float> two = {2.0f, 5.4f};
       for (int k = 0; k < 4; k++) {
         e[k] = addNode({EDR_X, 0, stZ(st[k])}, EDR_HW, stHW(st[k]), true);
         addRoad(names[st[k]], RK_STREET, {node[grid[A1][st[k]]].p, node[e[k]].p}, stHW(st[k]), one, one, 9.f, grid[A1][st[k]], e[k]);
       }
-      int seq[6] = {top, e[0], e[1], e[2], e[3], end};
-      for (int k = 0; k < 5; k++) addRoad("EAST RIVER DR", RK_STREET, {node[seq[k]].p, node[seq[k + 1]].p}, EDR_HW, two, two, 17.f, seq[k], seq[k + 1]);
+      int seq[5] = {e[0], e[1], e[2], e[3], end};
+      for (int k = 0; k < 4; k++) addRoad("EAST RIVER DR", RK_STREET, {node[seq[k]].p, node[seq[k + 1]].p}, EDR_HW, two, two, 17.f, seq[k], seq[k + 1]);
     }
     connect();
     bin.assign(BX * BZ, {});
@@ -1181,8 +1215,10 @@ struct RoadMap {
     }
     for (int n = ST_LO; n < ST_HI; n++)
       for (int i = 0; i + 1 < AV_N; i++) {
+        blockIndex[i][n] = -1;
+        if (i < streetInset(n + 1) || i + 1 >= AV_N - streetInset(n + 1)) continue;
         Block b;
-        b.id = (int)block.size();
+        blockIndex[i][n] = b.id = (int)block.size();
         b.i = i;
         b.n = n;
         b.x0 = avX(i) + avHW(i);
@@ -1210,7 +1246,7 @@ struct RoadMap {
   const Block *blockAt(float x, float z) const {
     int i = (int)floorf((x - AV_X0) / AV_P), n = (int)floorf(47 - z / ST_P);
     if (i < 0 || i >= AV_N - 1 || n < ST_LO || n >= ST_HI) return nullptr;
-    return &block[(n - ST_LO) * (AV_N - 1) + i];
+    return blockIndex[i][n] < 0 ? nullptr : &block[blockIndex[i][n]];
   }
   // Street name under a point, for the HUD.
   const char *nameAt(vec3 p) const {

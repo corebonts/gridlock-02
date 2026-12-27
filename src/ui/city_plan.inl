@@ -138,6 +138,7 @@ struct Chart {
       }
     }
     disc(SOUTH_X,2056,18,walk);
+    rect(706, 1848, 750, 1880, C(0xd0a49a));  // Battery Banks Skatepark
     for (auto &w : coastalWays()) band(w.p, w.w*.5f, .8f, w.road ? road : C(0xab956a));
     disc(TIP_X,-2300,6,C(0xe4d6ad));
     rect(1072,-2283,1101,-2277,C(0x997851));
@@ -468,7 +469,7 @@ struct Chart {
     arrays(rao, rbo);
     std::vector<V>().swap(vb);
     auto mid = [](int i, int k) { return vec2{avX(i) + AV_P * .5f, stZ(k) - ST_P * .5f}; };
-    marks = {{"BATTERY POINT", {SOUTH_X,2056}, 0}, {"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
+    marks = {{"BATTERY POINT", {SOUTH_X,2056}, 0}, {"BATTERY BANKS", {728, 1864}, 1}, {"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
              {"NORTHWOOD LOOKOUT", {510,-2120}, 1}, {"TIMES SQUARE", {bwayX(150), 150}, 0}, {"CENTRAL PARK", {520, -1105}, 0},       {"GRAND TERMINAL", mid(APARK, 42), 0},
              {"EMPIRE TOWER", mid(A6, 33), 0},       {"THE GARDEN", mid(A8, 33), 0},          {"HUDSON BRIDGE", {-880, BR_Z - 34}, 0},
              {"PALISADE TUNNEL", {-880, TUN_Z - 30}, 0},

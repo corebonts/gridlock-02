@@ -9,7 +9,7 @@
 // ============================================================================
 
 struct SaveData {
-  uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
+  uint64_t jobs = 0, guns = 1, tapes = 0, secretTapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
   long cash = 40, earned = 0, spent = 0, damage = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, demolished = 0, airJobs = 0, told[Hud::L_N] = {}, coach[3] = {};
   std::vector<std::pair<int, unsigned>> rides;
@@ -38,6 +38,7 @@ struct SaveData {
     v.num("armor", armor, 0, 1);
     v.set("tapes", tapes, TAPE_N);
     v.num("secret_tape", secretTape, 0, 1);
+    v.set("secret_tapes", secretTapes, SECRET_TAPE_N);
     v.set("jumps", jumps, JUMP_N);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);
@@ -82,10 +83,12 @@ struct SaveData {
     for (int i = 0; i < WP_N; i++)
       if (!(guns >> i & 1)) ammo[i] = 0;
     if (!(guns >> weapon & 1)) weapon = WP_FISTS;
+    if (secretTape) secretTapes |= 1ull;
+    secretTape = (secretTapes & 1ull) != 0;
     if (pick >= (int)rides.size()) pick = 0;
   }
 };
-static_assert(TAPE_N <= 64 && JUMP_N <= 64, "a set has 64 places");
+static_assert(TAPE_N <= 64 && SECRET_TAPE_N <= 64 && JUMP_N <= 64, "a set has 64 places");
 
 struct SaveOut {
   std::string s;

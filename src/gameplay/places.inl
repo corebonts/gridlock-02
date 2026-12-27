@@ -346,6 +346,21 @@ static const vec3 TAPES[] = {
 };
 static const int TAPE_N = sizeof TAPES / sizeof *TAPES;
 
+// Hidden bonus reels (bit 0 preserves legacy save.txt `secret_tape`).
+struct SecretTape {
+  vec3 p;
+  bool snap;
+  const char *sub;
+  int reward;
+};
+static const SecretTape SECRET_TAPES[] = {
+    {SECRET_TAPE_POS, true, "Sump Session '02 — hidden reel under the Hudson. $2,500", 2500},
+    {{728.0f, 2.25f, 1854.5f}, false, "Battery Banks '02 — hidden reel over the South Point spine. $2,500", 2500},
+    {{1268.4f, 1.90f, 1556.0f}, true, "South Banks '02 — lost B-roll from South Village. $2,500", 2500},
+    {{1935.0f, 1.20f, 1068.0f}, true, "East River Cut '02 — bonus reel at Ginkgo Point. $2,500", 2500},
+};
+static const int SECRET_TAPE_N = sizeof SECRET_TAPES / sizeof *SECRET_TAPES;
+
 // Plywood ramps somebody left where the ground ends, all of one size: p on the ground under the middle, yaw the way up.
 static const vec3 RAMP_SIZE{5.5f, 2.3f, 3};  // half length, height at the lip, half width
 static const struct Plywood {
@@ -399,7 +414,8 @@ struct Places {
   float back[PICK_N] = {};
   bool tape[TAPE_N] = {};
   int tapes = 0;
-  bool secretTape = false;
+  bool secretTape[SECRET_TAPE_N] = {};
+  int secretTapes = 0;
   bool jump[JUMP_N] = {};
   int jumps = 0;
   float clock = 0;
@@ -952,16 +968,18 @@ struct Places {
         back[i] = q.kind == PU_MEDKIT ? 60 : q.kind == PU_BRIBE ? 180 : 120;
       }
     }
-    if (!secretTape && len2(flat(SECRET_TAPE_POS - hero.p)) < 45 * 45) {
-      vec3 p = onLand(SECRET_TAPE_POS);
-      if (fabsf(p.y - hero.p.y) < 10) gDash.blip(p, 0xffd24a, BI_DOT);
-      if (up && near2(p, hero.p, reach + .25f, 2.6f)) {
-        secretTape = true;
-        pay(2500, "Secret tape");
-        snd.play(SX_TAPE, .85f, 0, 1.38f);
-        gDash.say("SECRET TAPE FOUND!", "Sump Session '02 — hidden reel under the Hudson. $2,500", 0xffd24a, 4.5f);
+    for (int i = 0; i < SECRET_TAPE_N; i++)
+      if (!secretTape[i] && len2(flat(SECRET_TAPES[i].p - hero.p)) < 45 * 45) {
+        vec3 p = SECRET_TAPES[i].snap ? onLand(SECRET_TAPES[i].p) : SECRET_TAPES[i].p;
+        if (fabsf(p.y - hero.p.y) < 10) gDash.blip(p, 0xffd24a, BI_DOT);
+        if (up && near2(p, hero.p, reach + .25f, 2.6f)) {
+          secretTape[i] = true;
+          secretTapes++;
+          pay(SECRET_TAPES[i].reward, "Secret tape");
+          snd.play(SX_TAPE, .85f, 0, 1.38f);
+          gDash.say("SECRET TAPE FOUND!", SECRET_TAPES[i].sub, 0xffd24a, 4.5f);
+        }
       }
-    }
     for (int i = 0; i < TAPE_N; i++)
       if (!tape[i] && len2(flat(TAPES[i] - hero.p)) < 45 * 45) {
         vec3 p = onLand(TAPES[i]);
@@ -1279,7 +1297,9 @@ struct Places {
     for (int i = 0; i < PICK_N; i++)
       if (back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || hero.heat > 0 || near_(PICKS[i].p, 40)))
         item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
-    if (!secretTape && near_(SECRET_TAPE_POS, 90) && fabsf(SECRET_TAPE_POS.y - hero.p.y) < 15) item(PU_TAPE, onLand(SECRET_TAPE_POS), s.t * 1.4f, false);
+    for (int i = 0; i < SECRET_TAPE_N; i++)
+      if (!secretTape[i] && near_(SECRET_TAPES[i].p, 90) && fabsf(SECRET_TAPES[i].p.y - hero.p.y) < 15)
+        item(PU_TAPE, SECRET_TAPES[i].snap ? onLand(SECRET_TAPES[i].p) : SECRET_TAPES[i].p, s.t * 1.4f + i, false);
     for (int i = 0; i < TAPE_N; i++)
       if (!tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);
     for (auto &c : coins)

@@ -21,3 +21,4 @@
 #include "world/ext/lm_jersey_tunnel.inl"
 #include "world/ext/lm_jade_court.inl"
 #include "world/ext/lm_pacific_imports.inl"
+#include "world/ext/lm_south_banks.inl"

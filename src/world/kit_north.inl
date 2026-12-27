@@ -82,7 +82,7 @@ void headland(bool north, int n, float x0, float x1, float z0, float z1) {
         vec3 in{-side * 2.f, 0, 0};
         m.quad(u, v, v + in, u + in);
         if (fine && j % 10 != 4) tileRun(PR_RIVER_RAIL, u + in * .27f, v + in * .27f, 2.5f);
-        if (fine && j == 4) ladder(c, -(side - 1) * PI * .5f, -WATER_Y);
+        if (fine && j == 4) ladder({c.x, WATER_Y, c.z}, -(side - 1) * PI * .5f, -WATER_Y);
       } else if (!reserved({c.x, c.z}, 2)) {
         Rng rock(179 * n + j * 7 + side);
         float h = rock.r(.45f, 1.5f);

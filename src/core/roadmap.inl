@@ -585,12 +585,15 @@ struct Block {
 };  // x0..z1: kerb rectangle. pad: its kerb outline, split in two where Broadway passes
 
 static float polyArea(const Poly &p) {
-  float a = 0;
-  for (size_t k = 0; k < p.size(); k++) {
-    vec2 q = p[k], r = p[(k + 1) % p.size()];
-    a += q.x * r.y - r.x * q.y;
+  if (p.size() < 3) return 0;
+  double a = 0;
+  const double ox = p[0].x, oy = p[0].y;
+  for (size_t k = 1; k + 1 < p.size(); k++) {
+    double ax = p[k].x - ox, ay = p[k].y - oy;
+    double bx = p[k + 1].x - ox, by = p[k + 1].y - oy;
+    a += ax * by - bx * ay;
   }
-  return a * .5f;
+  return (float)(a * .5);
 }
 static Poly clipPoly(const Poly &p, vec2 o, vec2 n) {  // keeps the side where dot(q - o, n) >= 0
   Poly r;

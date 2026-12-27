@@ -1774,7 +1774,7 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
   return writePpmScreenshot(path, pw, ph);
 }
 
-static int auditLandmark(const ExtLandmarkDesc &d, const std::string &outDir, int pw, int ph, float scale) {
+static int auditLandmarkCell(const ExtLandmarkDesc &d, const std::string &outDir, int pw, int ph, float scale) {
   int rc = 0;
   const Block *blk = nullptr;
   for (const auto &b : gMap.block) {
@@ -1866,11 +1866,27 @@ static int auditLandmark(const ExtLandmarkDesc &d, const std::string &outDir, in
     const float cx = (blk->x0 + blk->x1) * .5f;
     const float cz = (blk->z0 + blk->z1) * .5f;
     const vec3 target{cx, 7.0f, cz};
-    renderInspectShot(outDir + "/day_street.ppm", {blk->x0 - 18.f, 4.5f, blk->z1 + 26.f}, {cx - 10.f, 6.5f, cz}, 14.5f, pw, ph, scale);
-    renderInspectShot(outDir + "/dusk_street.ppm", {blk->x1 + 18.f, 4.8f, blk->z1 + 24.f}, {cx + 8.f, 6.0f, cz}, 18.4f, pw, ph, scale);
-    renderInspectShot(outDir + "/aerial.ppm", {cx - 42.f, 52.f, blk->z1 + 78.f}, target, 11.5f, pw, ph, scale);
-    renderInspectShot(outDir + "/plaza_close.ppm", {cx, 3.2f, blk->z1 + 16.f}, {cx, 4.5f, blk->z0 + 8.f}, 15.2f, pw, ph, scale);
+    // Keep street cameras in the road. Offsets beyond the opposite kerb
+    // can put the camera inside a neighbouring tenement.
+    const float street = stZ(blk->n);
+    renderInspectShot(outDir + "/day_street.ppm", {avX(blk->i), 4.5f, street}, {cx - 10.f, 6.5f, cz}, 14.5f, pw, ph, scale);
+    renderInspectShot(outDir + "/dusk_street.ppm", {avX(blk->i + 1), 4.8f, street}, {cx + 8.f, 6.0f, cz}, 18.4f, pw, ph, scale);
+    renderInspectShot(outDir + "/aerial.ppm", {cx - 32.f, 85.f, street}, target, 11.5f, pw, ph, scale);
+    renderInspectShot(outDir + "/plaza_close.ppm", {cx, 3.2f, street}, {cx, 4.5f, blk->z0 + 8.f}, 15.2f, pw, ph, scale);
   }
+  return rc;
+}
+
+// A spanning landmark can have a different layout on each block.
+static int auditLandmark(const ExtLandmarkDesc &d, const std::string &outDir, int pw, int ph, float scale) {
+  int rc = 0;
+  for (int i = 0; i < d.avSpan; ++i)
+    for (int j = 0; j < d.stSpan; ++j) {
+      ExtLandmarkDesc cell = d;
+      cell.av += i;
+      cell.st += j;
+      rc |= auditLandmarkCell(cell, i || j ? "" : outDir, pw, ph, scale);
+    }
   return rc;
 }
 
@@ -2085,7 +2101,8 @@ static int runHeadless(const Options &opt) {
     } else {
       const std::string dir = opt.outDir.empty() ? ("/tmp/gridlock-inspect/" + opt.inspectVignette) : opt.outDir;
       ensureDir(dir);
-      const float gy = terrainY(v->x, v->z);
+      // Piers can be built over the riverbed. Inspect from above the deck.
+      const float gy = inRiver(v->x, v->z) ? CURB : terrainY(v->x, v->z);
       const float dist = std::max(10.f, v->r * 1.8f);
       renderInspectShot(dir + "/day.ppm", {v->x - dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 14.5f, pw, ph, baseScale);
       renderInspectShot(dir + "/dusk.ppm", {v->x + dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 18.5f, pw, ph, baseScale);

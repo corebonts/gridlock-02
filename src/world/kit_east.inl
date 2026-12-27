@@ -2575,7 +2575,7 @@
           m.quad({x - .1f, H + .15f, z1}, {x + .1f, H + .15f, z1}, {x + .1f, H + 48.15f, z0}, {x - .1f, H + 48.15f, z0});
         }
         solidP(p, U, H);
-        k.solid(SOL_WEDGE, {cx, 0, cz}, {24, 0, 24}, -PI / 2, U, H, H + 48, SF_METAL);
+        k.solid(SOL_WEDGE, {cx, 0, cz}, {24, 0, 24}, -PI / 2, H, H, H + 48, SF_METAL);
       }
       m.st = S(0x8a8e92, M_METAL, .5f, 0, .3f);
       m.quad({x0, U, z0}, {x1, U, z0}, {x1, U, z1}, {x0, U, z1});

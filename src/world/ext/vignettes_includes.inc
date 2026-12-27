@@ -18,3 +18,6 @@
 #include "world/ext/vig_reclamation.inl"
 #include "world/ext/vig_batch_yard.inl"
 #include "world/ext/vig_turnpike_dispatch.inl"
+#include "world/ext/vig_south_breakwater.inl"
+#include "world/ext/vig_ginkgo_point.inl"
+#include "world/ext/vig_palisade_shaft.inl"

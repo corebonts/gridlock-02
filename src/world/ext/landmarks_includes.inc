@@ -16,3 +16,6 @@
 #include "world/ext/lm_lincoln_arts.inl"
 #include "world/ext/lm_north_gallery.inl"
 #include "world/ext/lm_hamilton_hall.inl"
+#include "world/ext/lm_lantern_market.inl"
+#include "world/ext/lm_hudson_freight.inl"
+#include "world/ext/lm_jersey_tunnel.inl"

@@ -241,8 +241,13 @@ static Poly outline(const Solid &s) {
   }
   return p;
 }
-static void prism(std::vector<Solid> &out, Solid s, const Poly &p) {
-  if (p.size() < 3 || fabsf(polyArea(p)) < .005f) return;
+static void prism(std::vector<Solid> &out, Solid s, const Poly &raw) {
+  Poly p;
+  p.reserve(raw.size());
+  for (vec2 q : raw)
+    if (p.empty() || len(q - p.back()) > 1e-3f) p.push_back(q);
+  while (p.size() > 1 && len(p.back() - p.front()) <= 1e-3f) p.pop_back();
+  if (p.size() < 3 || fabsf(polyArea(p)) < .01f) return;
   if (p.size() > 6) {
     for (size_t j = 2; j < p.size(); j++) prism(out, s, {p[0], p[j - 1], p[j]});
     return;
@@ -272,7 +277,7 @@ static void cutSolid(const Solid &s, const FractureCut &c, std::vector<Solid> &o
   }
   Poly p = outline(s), hole = p;
   for (int j = 0; j < 4; j++) hole = clipPoly(hole, c.corners[j], c.inward[j]);
-  if (hole.size() < 3 || fabsf(polyArea(hole)) < .01f) {
+  if (hole.size() < 3 || fabsf(polyArea(hole)) < 1e-4f) {
     out.push_back(s);
     return;
   }

@@ -1,3 +1,10 @@
 // Auto-maintained by tools/gridlock_kit.py — include each registered vignette .inl here.
 #include "world/ext/vig_last_move.inl"
 #include "world/ext/vig_night_shift.inl"
+#include "world/ext/vig_hudson_chemicals.inl"
+#include "world/ext/vig_cold_storage.inl"
+#include "world/ext/vig_bergen_steel.inl"
+#include "world/ext/vig_precast.inl"
+#include "world/ext/vig_meadow_scrap.inl"
+#include "world/ext/vig_cargo_transfer.inl"
+#include "world/ext/vig_fuel_rack.inl"

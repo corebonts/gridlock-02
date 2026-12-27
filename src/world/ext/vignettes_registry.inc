@@ -12,3 +12,10 @@
 // ============================================================================
 GRIDLOCK_EXT_VIGNETTE(last_move, VZ_PARK, 484.00f, -1039.00f, 7.0f)
 GRIDLOCK_EXT_VIGNETTE(night_shift, VZ_JERSEY, -1264.00f, 588.00f, 15.0f)
+GRIDLOCK_EXT_VIGNETTE(hudson_chemicals, VZ_JERSEY, -2050.00f, -682.00f, 64.0f)
+GRIDLOCK_EXT_VIGNETTE(cold_storage, VZ_JERSEY, -2050.00f, -513.00f, 52.0f)
+GRIDLOCK_EXT_VIGNETTE(bergen_steel, VZ_JERSEY, -2036.00f, 142.00f, 39.0f)
+GRIDLOCK_EXT_VIGNETTE(precast, VZ_JERSEY, -2040.00f, 604.00f, 55.0f)
+GRIDLOCK_EXT_VIGNETTE(meadow_scrap, VZ_JERSEY, -2378.00f, 748.00f, 52.0f)
+GRIDLOCK_EXT_VIGNETTE(cargo_transfer, VZ_JERSEY, -2044.00f, -301.00f, 46.0f)
+GRIDLOCK_EXT_VIGNETTE(fuel_rack, VZ_JERSEY, -2095.00f, -946.00f, 34.0f)

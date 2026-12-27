@@ -2982,6 +2982,17 @@
     };
     return s;
   }
+  // Keep the citywide rotation stable when adding district-specific tenants.
+  static int shopIndex(int seed, int district = -1) {
+    static const auto byDistrict = [] {
+      std::vector<std::vector<int>> groups(std::size(DS_NAME) + 1);
+      const auto &list = shops();
+      for (int i = 0; i < (int)list.size(); ++i) groups[list[i].district + 1].push_back(i);
+      return groups;
+    }();
+    const auto &pool = byDistrict[district + 1].empty() ? byDistrict[0] : byDistrict[district + 1];
+    return pool[(unsigned)seed % pool.size()];
+  }
   static int shopArt(int k) {
     if (k >= 23) k %= 23;
     return k == 21 ? 15 : k == 22 ? 21 : k;

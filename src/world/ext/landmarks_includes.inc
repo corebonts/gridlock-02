@@ -19,3 +19,5 @@
 #include "world/ext/lm_lantern_market.inl"
 #include "world/ext/lm_hudson_freight.inl"
 #include "world/ext/lm_jersey_tunnel.inl"
+#include "world/ext/lm_jade_court.inl"
+#include "world/ext/lm_pacific_imports.inl"

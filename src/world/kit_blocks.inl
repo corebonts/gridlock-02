@@ -794,6 +794,11 @@
   }  // plan letters in the order of Use
   // The mix along an avenue (a) or in the middle of a block (i).
   static const char *avenueMix(int a, int n) {
+    if (n < ST_SOUTH) {
+      if (a <= A10 && n >= 29) return "YYLLGFTK";
+      if (a >= A5 && a <= ALEX && n >= 29) return "TTTLRTRP";
+      return n <= 26 ? "PPLWHBWT" : "TTWLPHRB";
+    }
     if (n >= 68) return (a == A6 || a == A5) ? "PTPWWBRAT" : "TTWPPWTWR";
     if (n >= 60) {
       switch (a) {
@@ -863,6 +868,9 @@
         return "OOHWOSGOQWOLC";
       case DS_TURTLE:
         return "WWWPWAWWTGF";
+      case DS_LANTERN: return "TTTWTRLLG";
+      case DS_FREIGHT: return "YGLYLYKTF";
+      case DS_SOUTH: return "WTWTLLWTRQ";
       case DS_HAMILTON:
         return "WWTWPTWWK";
       case DS_UPPER:
@@ -1270,6 +1278,8 @@
   static bool drives(int k) { return k == MD_GARAGE || k == MD_GATE || k == MD_FIRE; }  // needs a lowered kerb
   static const char *tradesAt(vec2 c, bool ave) {                                       // what is sold around here
     int av = (int)clampf(roundf((c.x - AV_X0) / AV_P), 0, AV_N - 1), d = districtAt({c.x, 0, c.y});
+    if (d == DS_LANTERN) return ave ? "rrvgexy" : "rrygln";
+    if (d == DS_FREIGHT) return "ffogdm";
     if (d == DS_HAMILTON) return ave ? "dprbsvmey" : "rrbddyl";
     if (d == DS_GARMENT) return ave && av == A8 ? "dpfsvemy" : "ffffodym";
     if (d == DS_THEATER) return ave ? "ssterydvpxc" : "rrbbtyr";
@@ -1288,6 +1298,7 @@
     Rng r(l.seed * 131 + salt * 7 + (int)e * 17 + (int)(a.x * 3 + a.y));
     vec2 mid = (a + c) * .5f;
     const char *tr = tradesAt(mid, ave);
+    const bool lantern = districtAt({mid.x, 0, mid.y}) == DS_LANTERN;
     int hand = r.i(89);
     float x = 0;
     auto put = [&](int k, float mw, int art = 0) {
@@ -1309,7 +1320,9 @@
       for (int i = 0; i < n; i++) {
         static const char *old = "dopevcolxoxmnodyhjnqxgf";
         int k = r.i(23);
-        if (q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, old[k]) && deep(x, x + q))
+        if (lantern && q > 5.4f && q < 10.f && r.chance(.42f) && deep(x, x + q))
+          put(MD_OLD, q, shopIndex(l.seed + i + int(e), DS_LANTERN));
+        else if (q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, old[k]) && deep(x, x + q))
           put(MD_OLD, q, k);
         else
           put(MD_SHOP, q, dealShop(t, hand, salt));
@@ -4049,100 +4062,8 @@
     cityBlock(b);
   }
 
-  // ---- southern backdrop beyond 33rd Street ----
-  static Block beyond(int i) {
-    Block b;
-    b.id = 900 + i;
-    b.i = i;
-    b.n = ST_LO - 1;
-    b.special = BK_CITY;
-    b.x0 = avX(i) + avHW(i);
-    b.x1 = avX(i + 1) - avHW(i + 1);
-    b.z0 = stZ(b.n + 1) + 6;
-    b.z1 = stZ(b.n) - 6;
-    b.pad = {{{b.x0, b.z0}, {b.x1, b.z0}, {b.x1, b.z1}, {b.x0, b.z1}}};
-    return b;
-  }
-  // Between the last avenue and the water at both ends of the map: a strip of park with a path and a railing on the quay.
-  void riverEnd(bool west, float x0, float x1, float z0, float z1) {
-    const float inner = west ? avX(A12) - 13 : avX(A1) + 8, s = west ? 1.f : -1.f;
-    MB m = mb();
-    Rng r((int)(x0 + z0));
-    const float step = 10.f;
-    for (float z = z0; z < z1 - .01f; z += step) {
-      float zn = std::min(z1, z + step);
-      float qa = west ? westShoreX(z) : eastShoreX(z), qb = west ? westShoreX(zn) : eastShoreX(zn);
-      Poly p = west ? Poly{{qa, z}, {inner, z}, {inner, zn}, {qb, zn}} : Poly{{inner, z}, {qa, z}, {qb, zn}, {inner, zn}};
-      padPoly(p, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
-      if (!farView) solidPoly(p, RIVERBED, CURB, SF_CONCRETE);
-      m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
-      if (west)
-        m.quad({qa, RIVERBED, z}, {qb, RIVERBED, zn}, {qb, CURB, zn}, {qa, CURB, z});
-      else
-        m.quad({qb, RIVERBED, zn}, {qa, RIVERBED, z}, {qa, CURB, z}, {qb, CURB, zn});
-      float qm = (qa + qb) * .5f;
-      float la = std::min(qm + s * 5, west ? inner - 3.4f : inner + 3.4f), lb = std::max(qm + s * 5, west ? inner - 3.4f : inner + 3.4f);
-      if (lb - la > 1.f) lawn(la, lb, z, zn, CURB + .02f);
-      vec3 ra{qa + s * .4f, CURB, z}, rb{qb + s * .4f, CURB, zn};
-      if (farView) {
-        m.st = S(0x3c4a4a, M_METAL, .5f, 0, .3f);
-        for (float y : {.4f, .72f, 1.03f}) strut(m, ra + vec3{0, y, 0}, rb + vec3{0, y, 0}, .08f, .06f);
-      } else
-        tileRun(PR_RIVER_RAIL, ra, rb, 2.5f);
-    }
-    for (float z = z0 + 6; z < z1 - 4; z += 9) {
-      float q = west ? westShoreX(z) : eastShoreX(z);
-      float gx0 = std::min(q + s * 8, west ? inner - 6 : inner + 6), gx1 = std::max(q + s * 8, west ? inner - 6 : inner + 6);
-      if (gx1 - gx0 > 1.f) grove(r.r(gx0, gx1), CURB, z + r.r(-2, 2), r.r(7, 11), fall(r), (int)(z + x0) & 1023, !farView);
-    }
-    if (!farView) {
-      for (float z = z0 + 12; z < z1 - 24; z += 26) {
-        float q = west ? westShoreX(z) : eastShoreX(z);
-        prop(PR_LAMP, {q + s * 4.4f, CURB, z}, west ? PI : 0);
-        prop(PR_BENCH, {q + s * 1.7f, CURB, z + 8}, west ? -PI / 2 : PI / 2);
-      }
-    }
-  }
-  void edge(bool north, int i, float x0, float x1, float z0, float z1) {
-    if (north) return headland(i, x0, x1, z0, z1);
-    float rx0 = i < 0 ? avX(A12) - 13 : x0, rx1 = i + 1 >= AV_N ? avX(A1) + 8 : x1;
-    roads(rx0, rx1, z0, z1);
-    const float road = stZ(ST_LO);
-    MB m = mb();
-    Block b = beyond(i);
-    if (i < 0 || i + 1 >= AV_N)
-      riverEnd(i < 0, x0, x1, z0, z1);
-    else {
-      auto lots = plan(b);
-      if (farView) pavement(b.pad[0], {}, 0, false);
-      sidewalkLife(b, lots);
-      for (auto &l : lots) {
-        if (l.tier.empty())
-          openGround(l, b.id);
-        else
-          raise(l, b.id);
-      }
-    }
-    Rng r(b.id * 3);
-    float zb = z1 - 22;
-    float bx0 = i < 0 ? std::max(westShoreX(zb + 11) + 4.f, avX(A12) - 24.f) : x0;
-    float bx1 = i + 1 >= AV_N ? std::min(eastShoreX(zb + 11) - 4.f, avX(A1) + 24.f) : x1;
-    if (bx1 - bx0 < 12.f) return;
-    const float sw = (bx1 - bx0) / std::max(1.f, roundf((bx1 - bx0) / 22)), bw = sw - 1;
-    for (float x = bx0; x < bx1 - 1; x += sw) {
-      float h = 14 + r.r(0, 24) + centre(x, road) * 70;
-      m.st = S(rgb(0x8a7c6a) * r.r(.7f, 1.2f), M_FACADE, .9f, 0, r.i(5) / 8.f);
-      for (float q : {zb, zb + 22}) {
-        MB w = facade({q > zb ? x : x + bw, 0, q}, {q > zb ? 1.f : -1.f, 0, 0}, {0, 0, q > zb ? 1.f : -1.f});
-        w.st = m.st;
-        float u = r.i(60) * 64.f;
-        w.quadUV({0, 0, 0}, {bw, 0, 0}, {bw, h, 0}, {0, h, 0}, {u, 3.4f, u + bw + 1.4f, h + 3.4f});
-      }
-      m.bbox({x, 0, zb}, {x + bw, h, zb + 22}, 48 | 4 | 8);
-      m.st = S(0x5e5850, M_ROOF, .95f);
-      m.quad({x, h, zb + 22}, {x + bw, h, zb + 22}, {x + bw, h, zb}, {x, h, zb});
-      if (!farView) solidBox({x, 0, zb}, {x + bw, h, zb + 22}, SF_CONCRETE);
-    }
+  void edge(bool north, int n, float x0, float x1, float z0, float z1) {
+    headland(north, n, x0, x1, z0, z1);
   }
   void edgeNear(bool north, int i, float x0, float x1, float z0, float z1) { edge(north, i, x0, x1, z0, z1); }
   void edgeFar(bool north, int i, float x0, float x1, float z0, float z1) {

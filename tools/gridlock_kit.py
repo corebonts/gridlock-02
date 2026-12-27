@@ -29,7 +29,7 @@ AV_SHORT = ["12AV", "11AV", "10AV", "9AV", "8AV", "7AV", "6AV", "5AV", "MAD", "P
 AV_X0 = -440.0
 AV_P = 176.0
 ST_P = 76.0
-ST_LO = 33
+ST_LO = 24
 ST_HI = 72
 
 BWAY_A = (264.0, -912.0)
@@ -61,14 +61,22 @@ def bway_x(z: float) -> float:
     return BWAY_A[0] + (BWAY_B[0] - BWAY_A[0]) * (z - BWAY_A[1]) / (BWAY_B[1] - BWAY_A[1])
 
 
-def north_inset(st: int) -> int:
-    # Must match streetInset() in roadmap.inl. A block needs its northern corners.
+def street_inset(st: int) -> int:
+    # Must match streetInset() in roadmap.inl. Both ends of a block must fit the taper.
+    if st < 33: return min(4, (33 - st) // 2)
     return 0 if st <= 65 else 1 if st <= 68 else 2 if st <= 70 else 4
 
 
 def valid_block(i: int, n: int) -> bool:
-    inset = north_inset(n + 1)
+    inset = max(street_inset(n), street_inset(n + 1))
     return ST_LO <= n < ST_HI and inset <= i < 13 - inset
+
+
+def south_bank(z: float, east: bool) -> float:
+    t = max(0., min(1., (z - st_z(32)) / (st_z(19) - st_z(32))))
+    width = .45 * math.sqrt(1 - t*t) + .55 * (1 - t*t*(3 - 2*t))
+    bend = (65*math.sin(11*t + .8) + 28*math.sin(26*t) if east else 58*math.sin(13*t) - 42*math.sin(25*t))
+    return 590 + ((1909.68524 if east else -478) - 590)*width + math.sin(math.pi*t)*bend
 
 
 def north_bank(z: float, east: bool) -> float:
@@ -108,6 +116,9 @@ def district_of(i: int, n: int) -> str:
     if 4 <= i <= 6 and 59 <= n < 66:
         return "CENTRAL PARK"
     if n >= 68: return "HAMILTON HEIGHTS"
+    if 29 <= n <= 33 and 7 <= i < 10: return "LANTERN DISTRICT"
+    if 29 <= n <= 33 and i < 3: return "HUDSON FREIGHT"
+    if n < 33: return "SOUTH VILLAGE"
     if n > 59:
         return "UPPER SIDE"
     if cx < av_x(4):
@@ -543,13 +554,23 @@ inline void buildArt(CarBuildT &b) {{
 
 def cmd_scaffold_vignette(args):
     validate_slug(args.slug)
-    zones = {"block": "VZ_BLOCK", "park": "VZ_PARK", "shore": "VZ_SHORE", "east": "VZ_EAST", "jersey": "VZ_JERSEY", "north": "VZ_NORTH"}
+    zones = {"block": "VZ_BLOCK", "park": "VZ_PARK", "shore": "VZ_SHORE", "east": "VZ_EAST", "jersey": "VZ_JERSEY", "north": "VZ_NORTH", "south": "VZ_SOUTH"}
+    if args.zone == "south":
+        if not st_z(33) <= args.z < st_z(19):
+            raise SystemExit("ERROR: Outside the southern headland.")
+        west, east = south_bank(args.z, False), south_bank(args.z, True)
+        # Tiles own their northern edge and exclude their southern edge.
+        row = math.ceil(47 - args.z / ST_P) - 1
+        inset = street_inset(row)
+        if not west <= args.x < east or (row >= ST_LO and av_x(inset) <= args.x < av_x(13-inset)):
+            raise SystemExit("ERROR: South anchor must be on the shore or in the park, outside the street grid.")
+        print(f"Southern banks at z={args.z}: {west:.2f} .. {east:.2f}")
     if args.zone == "north":
         if not st_z(78) <= args.z < st_z(65):
             raise SystemExit("ERROR: Outside the northern headland.")
         west, east = north_bank(args.z, False), north_bank(args.z, True)
         row = math.floor(47 - args.z / ST_P)
-        inset = north_inset(row + 1)
+        inset = street_inset(row + 1)
         if not west <= args.x <= east or (row < ST_HI and av_x(inset) <= args.x < av_x(13-inset)):
             raise SystemExit("ERROR: North anchor must be on the shore or in the woods, outside the street grid.")
         print(f"Northern banks at z={args.z}: {west:.2f} .. {east:.2f}")
@@ -698,7 +719,7 @@ def main():
 
     p_chk = sub.add_parser("check-block", help="Inspect exact coordinates & conflicts for a block")
     p_chk.add_argument("av", help="Avenue (e.g. A10, A6, APARK)")
-    p_chk.add_argument("st", type=int, help="Street number (33..59)")
+    p_chk.add_argument("st", type=int, help="Street number (24..71)")
     p_chk.set_defaults(func=cmd_check_block)
 
     p_sc = sub.add_parser("scaffold", help="Generate a new 1-file extension & register it")
@@ -718,7 +739,7 @@ def main():
     p_sv.add_argument("--name", required=True)
     p_sv.set_defaults(func=cmd_scaffold_vehicle)
 
-    p_sg = sc_sub.add_parser("vignette", help="Scaffold a new street/park/pier/NJ/north vignette")
+    p_sg = sc_sub.add_parser("vignette", help="Scaffold a new street/park/pier/NJ/north/south vignette")
     p_sg.add_argument("slug")
     p_sg.add_argument("--zone", default="block")
     p_sg.add_argument("--x", type=float, required=True)

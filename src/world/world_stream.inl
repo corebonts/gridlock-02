@@ -70,7 +70,7 @@ struct Slots {
 
 struct World {
   static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, DROP_R_DAMAGED = 420, SWAP = .7f;
-  static const int GX = 512 + NJ_EXTENSION / 8, GZ = 345 + NORTH_EXTENSION / 8;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
+  static const int GX = 512 + NJ_EXTENSION / 8, GZ = 345 + (NORTH_EXTENSION + SOUTH_EXTENSION) / 8;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
                                         // one look melts into the other
   std::vector<Solid> sol;
   std::vector<Rail> rails;
@@ -281,7 +281,7 @@ struct World {
   void listTiles() {
     for (auto &b : gMap.block)
       if (b.special != BK_PARK) addTile(TK_BLOCK, b.id, 0, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
-    for (int n = ST_LO; n < ST_FULL; n++) {
+    for (int n = ST_SOUTH; n < ST_FULL; n++) {
       // Traffic requires a live tile under each parked vehicle. Include the full pier decks.
       float west = SHORE_W - 90, north = stZ(n + 1);
       switch (n) {
@@ -305,10 +305,6 @@ struct World {
     }
     for (int j = 0; j < 4; j++)
       for (int i = 0; i < 4; i++) addTile(TK_PARK, i, j, avX(A8) + 132 * i, avX(A8) + 132 * (i + 1), -912 - 127.f * (4 - j), -912 - 127.f * (3 - j));
-    for (int i = -1; i < AV_N; i++) {
-      float x0 = i < 0 ? SHORE_W - 60 : avX(i), x1 = i + 1 < AV_N ? avX(i + 1) : SHORE_E + 52;
-      addTile(TK_EDGE_S, i, 0, x0, x1, stZ(ST_LO), stZ(ST_LO) + 110);
-    }
     for (int i = 0; i < 13; i++) {
       float x1 = BR_X0 - i * 100.f;
       addTile(TK_BRIDGE, i, 0, std::max(x1 - 100, BR_X2), x1, BR_Z - 40, BR_Z + 40);
@@ -342,6 +338,21 @@ struct World {
         if (n < ST_HI && i >= k && i < AV_N - 1 - k) continue;
         if (avX(i + 1) <= sw || avX(i) >= se) continue;
         addTile(TK_EDGE_N, n, i, avX(i), avX(i + 1), zb, za);
+      }
+    }
+    // One row per cross street. Omit complete city blocks and open water.
+    for (int n = ST_SOUTH; n > ST_POINT; --n) {
+      int k = streetInset(n - 1);
+      float z0 = stZ(n), z1 = stZ(n - 1), sw = MAP_X1, se = MAP_X0;
+      for (int j = 0; j <= 20; ++j) {
+        float z = lerp(z0, z1, j / 20.f);
+        sw = std::min(sw, westShoreX(z));
+        se = std::max(se, eastShoreX(z));
+      }
+      for (int i = -1; i < AV_N; ++i) {
+        if (n > ST_LO && i >= k && i < AV_N - 1 - k) continue;
+        if (avX(i + 1) <= sw || avX(i) >= se) continue;
+        addTile(TK_EDGE_S, n, i, avX(i), avX(i + 1), z0, z1);
       }
     }
     addTile(TK_WATER, 0, 0, MAP_X0 - 1500, MAP_X1 + 1500, MAP_Z0 - 1500, MAP_Z1 + 1500);

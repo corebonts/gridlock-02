@@ -485,7 +485,7 @@
           w.st = S(0x23272a, M_PLAIN, .3f);
           float x0 = L * i / n, x1 = L * (i + 1) / n;
           w.quad({x0, 0, 0}, {x1, 0, 0}, {x1, 3.05f, 0}, {x0, 3.05f, 0});
-          w.st = S(shops()[(seed + i * 5) % shops().size()].bg, M_PLAIN, .6f);
+          w.st = S(shops()[shopIndex(seed + i * 5)].bg, M_PLAIN, .6f);
           w.quad({x0, 3.05f, .05f}, {x1, 3.05f, .05f}, {x1, 4, .05f}, {x0, 4, .05f});
         }
         w.st = S(trim, M_STONE, .8f, 0, .5f);
@@ -493,7 +493,7 @@
         return;
       }
       for (int i = 0; i < n; i++)
-        k.storefront(w, L * i / n, L / n, (seed + i * 5) % (int)shops().size(), h, trim, r, false, (i ? 0 : open & 1) | (i < n - 1 ? 0 : open & 2));
+        k.storefront(w, L * i / n, L / n, shopIndex(seed + i * 5), h, trim, r, false, (i ? 0 : open & 1) | (i < n - 1 ? 0 : open & 2));
       m.st = S(trim, M_STONE, .8f, 0, .5f);
       w.st = m.st;
       w.bbox({0, h - .12f, -.35f}, {L, h + .1f, .2f}, 16);

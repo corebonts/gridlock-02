@@ -5752,7 +5752,7 @@
   // The Jersey side ends at a highway noise wall: concrete panels between posts that step with the ground, creeper and paint on some of them. The two roads
   // that meet it are closed off.
   void noiseWall(const Rect &t, bool fine) {
-    const float X = MAP_X0 - 6, Z0 = NJ_Z0 - 4, Z1 = MAP_Z1 + 4;
+    const float X = MAP_X0 - 6, Z0 = NJ_Z0 - 4, Z1 = NJ_Z1 + 4;
     struct Run {
       vec2 a, b;
     };
@@ -5998,17 +5998,9 @@
       m.st = S(0x7a7464, M_METAL, .6f);
       for (float z : {BZ - 12, BZ + 12}) lathe(m, {x, 94, z}, {0, 1, 0}, {{1.4f, 0}, {.9f, 5}, {.05f, 14}}, 6);
     }
-    for (int i = 0; i < 240; i++) {
-      float x = r.r(-440, 1860), z = r.r(1250, 2900), u = 1 - std::min(1.f, fabsf(x - 700) / 1300),
-            h = r.r(16, 44) + (r.chance(.18f) ? u * r.r(20, 150) : 0), w = r.r(26, 60), d = r.r(26, 60);
-      m.st = S(rgb(r.chance(.5f) ? 0x8a6a58 : 0xa09684) * r.r(.75f, 1.1f), M_FACADE, .9f, 0, r.i(8) / 8.f);
-      m.bbox({x, 0, z}, {x + w, h, z + d}, 4);
-    }
-    m.st = S(0x55555a, M_ASPHALT, .9f);
-    for (float z = 1174.f; z < 3000.f; z += 60.f) {
-      float zn = std::min(3000.f, z + 60.f);
-      m.quad({westShoreX(zn), -.05f, zn}, {eastShoreX(zn), -.05f, zn}, {eastShoreX(z), -.05f, z}, {westShoreX(z), -.05f, z});
-    }
+    // Close the distant NJ waterfront beyond the last detailed land tile.
+    m.st = S(0x70695e, M_STONE, .94f);
+    m.quad({NJ_SHORE, RIVERBED, 1200}, {NJ_SHORE, NJ_LOW, 1200}, {NJ_SHORE, NJ_LOW, 3000}, {NJ_SHORE, RIVERBED, 3000});
   }
 
   // ---- the East River front ----
@@ -6517,15 +6509,15 @@
       for (float z = -3600; z < 3000; z += 200) {
         // Only skip squares completely inland. Keep a single 10 m wave grid
         // across the new channel, including the former gap between the rivers.
-        if (x >= SHORE_W && x + 200 <= SHORE_E && z >= stZ(ST_FULL)) continue;
-        bool detailed = z >= -2800 && z < 1200 && x >= -1400 && x < 2400;
+        if (x >= SHORE_W && x + 200 <= SHORE_E && z >= stZ(ST_FULL) && z + 200 <= stZ(32)) continue;
+        bool detailed = z >= -2800 && z < MAP_Z1 + 200 && x >= -1400 && x < 2400;
         float step = detailed ? 10.f : 200.f;
         for (float ix = x; ix < x + 200; ix += step)
           for (float iz = z; iz < z + 200; iz += step) {
             // Never emit river surface quads inland of Manhattan's Hudson shore (prevents water slicing into the Manhattan tunnel bore).
-            if (iz >= stZ(ST_FULL) && ix >= SHORE_W && ix + step <= SHORE_E) continue;
+            if (iz >= stZ(ST_FULL) && iz + step <= stZ(32) && ix >= SHORE_W && ix + step <= SHORE_E) continue;
             float qx1 = ix + step;
-            if (iz >= stZ(ST_FULL) && ix < SHORE_W && qx1 > SHORE_W) qx1 = SHORE_W;
+            if (iz >= stZ(ST_FULL) && iz + step <= stZ(32) && ix < SHORE_W && qx1 > SHORE_W) qx1 = SHORE_W;
             // Cut river surface out of the NJ Tunnel Quay & open-cut portal ramp so water never pokes through the descending road.
             if (ix >= NJ_SHORE - 40.f && ix < TUN_NJ_X1 && iz + step > TUN_NJ_Z0 && iz < TUN_NJ_Z1) {
               if (iz < TUN_NJ_Z0)

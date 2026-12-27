@@ -2070,6 +2070,41 @@ static int runHeadless(const Options &opt) {
     }
     if (auditLauncher()) rc = 1;
     if (auditAirfields(pw, ph, baseScale)) rc = 1;
+    // Check both directions through the former southern boundary and the
+    // navigable channel beyond the tip, independent of the landmark audit.
+    {
+      int blocks = 0, errors = 0;
+      for (const Block &b : gMap.block) {
+        if (b.n >= ST_SOUTH) continue;
+        ++blocks;
+        if (gMap.blockAt((b.x0 + b.x1) * .5f, (b.z0 + b.z1) * .5f) != &b || b.pad.empty()) ++errors;
+        for (float z : {b.z0, b.z1})
+          if (inRiver(b.x0, z) || inRiver(b.x1, z)) ++errors;
+      }
+      vec3 downtown{avX(A7) + 40, 0, stZ(24)}, market{avX(A5) + 40, 0, stZ(33)};
+      if (gMap.route(market, downtown).empty() || gMap.route(downtown, market).empty()) ++errors;
+      if (blocks != 77 || MAP_Z1 < stZ(ST_POINT) + 100) ++errors;
+      for (const auto &w : coastalWays())
+        for (vec2 p : w.p)
+          if (p.y >= stZ(ST_SOUTH) && inRiver(p.x, p.y)) ++errors;
+      // Check actual streamed collision at the depot aisle, pavilion, last
+      // street and plaza. These raised surfaces cannot pass on bare terrain.
+      const vec3 ground[] = {{-172, CURB + .025f, 1178}, {1054.5f, CURB + .025f, 1254}, downtown, {SOUTH_X + 9, .08f, 2056}};
+      for (vec3 p : ground) {
+        W.stream(p, {0, 0, 0}, true);
+        float y = W.ground(p.x, p.z, 1.2f).y;
+        if (fabsf(y - p.y) > .04f || inRiver(p.x, p.z)) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "SOUTH ground (%.1f, %.1f) got %.2f expected %.2f", p.x, p.z, y, p.y);
+          ++errors;
+        }
+      }
+      float channel = stZ(ST_POINT) + 55;
+      for (float x = -640; x < 1940; x += 10)
+        if (waterY(x, channel) != WATER_Y || terrainY(x, channel) != RIVERBED) ++errors;
+      __android_log_print(errors ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "Gridlock02",
+                          "SOUTH GRID %s blocks=%d errors=%d", errors ? "FAIL" : "PASS", blocks, errors);
+      if (errors) rc = 1;
+    }
     // Palisade Under-River Tunnel, Maintenance Complex, Caisson Skate Park & Secret Tape audit
     {
       int tf = 0;

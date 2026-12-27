@@ -363,7 +363,7 @@ inline float Traffic::density(int id) const {
   };
   float day = .30f + .42f * smooth(5.5f, 7.5f, h) * smooth(24.5f, 20, h) + .28f * peak(8.6f, 2.4f) + .34f * peak(17.6f, 3.2f);
   if (ds == DS_THEATER) day = std::max(day, .85f * smooth(17, 19, h) + .9f * smooth(1.8f, .3f, h));
-  static const float per[] = {4.0f, 5.4f, 5.2f, 5.2f, 5.0f, 4.2f, 4.0f, 3.7f, 0, 2.0f, 3.0f, 0, 3.2f, 0, 0, 2.6f};
+  static const float per[] = {4.0f, 5.4f, 5.2f, 5.2f, 5.0f, 4.2f, 4.0f, 3.7f, 0, 2.0f, 3.0f, 0, 3.2f, 0, 0, 2.6f, 4.5f, 3.2f, 3.5f, 0};
   static_assert(sizeof(per) / sizeof(*per) == sizeof(DS_NAME) / sizeof(*DS_NAME));
   float k = per[ds];
   if (q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;

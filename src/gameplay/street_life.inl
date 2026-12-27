@@ -136,7 +136,7 @@ struct WalkNet {
   std::vector<Node> node;
   std::vector<Link> link;
   static constexpr float CELL = 40;
-  static const int CX = 100 + NJ_EXTENSION / 40, CZ = 66 + NORTH_EXTENSION / 40;
+  static const int CX = 100 + NJ_EXTENSION / 40, CZ = 66 + (NORTH_EXTENSION + SOUTH_EXTENSION) / 40;
   std::vector<std::vector<int>> cell;
   struct Corner {
     int n;
@@ -467,7 +467,7 @@ struct WalkNet {
     }
     // Connect trail mouths to already-built paths and pavement. Reuse an
     // existing junction for coincident endpoints to avoid zero-length links.
-    for (auto &w : northWays()) {
+    for (auto &w : coastalWays()) {
       auto on = [](vec2 q) { return vec3{q.x, terrainY(q.x,q.y) + .02f, q.y}; };
       auto end = [&](vec2 q) {
         vec3 p = on(q);
@@ -1258,12 +1258,14 @@ struct Life {
       a = hourly(h, .74f, .74f, .40f);
     else
       switch (districtAt(p)) {
+        case DS_LANTERN:
         case DS_THEATER:
           a = hourly(h, .85f, 1.f, .38f);
           break;
         case DS_MIDTOWN:
           a = hourly(h, .95f, .75f, .20f);
           break;
+        case DS_FREIGHT:
         case DS_GARMENT:
           a = hourly(h, .88f, .6f, .16f);
           break;
@@ -1273,6 +1275,7 @@ struct Life {
         case DS_TURTLE:
           a = hourly(h, .52f, .46f, .14f);
           break;
+        case DS_SOUTH:
         case DS_HAMILTON:
         case DS_UPPER:
           a = hourly(h, .56f, .5f, .14f);
@@ -1280,6 +1283,7 @@ struct Life {
         case DS_HELLS:
           a = hourly(h, .50f, .56f, .20f);
           break;
+        case DS_BATTERY:
         case DS_NORTHWOOD:
         case DS_PARK:
           a = hourly(h, .62f, .4f, .07f);

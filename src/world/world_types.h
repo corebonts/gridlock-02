@@ -190,6 +190,7 @@ struct Shop {
   const char *neon;
   unsigned neonCol;
   char interior = 's';
+  int district = -1; // -1 for citywide shops
 };
 
 // Street furniture that repeats is drawn as instances and can be knocked flying. The prototypes are built at the origin, facing +x, once at start-up.
@@ -490,7 +491,7 @@ struct DamageSnapshot {
 // One set of sampled paths for rendering, the pedestrian graph and the map.
 // The carriage drive joins Seventh to Fifth. Footpaths branch to the two
 // esplanades, the lookout, the lantern and the fishing pier.
-inline const std::vector<KitWay> &northWays() {
+inline const std::vector<KitWay> &coastalWays() {
   static const std::vector<KitWay> ways = [] {
     std::vector<KitWay> out;
     auto curve = [&](float width, bool road, std::vector<vec2> p) {
@@ -528,6 +529,28 @@ inline const std::vector<KitWay> &northWays() {
       curve(4, false, {{avX(k)-10,z}, {westShoreX(z)+17,z}});
       curve(4, false, {{avX(AV_N-1-k)+10,z}, {eastShoreX(z)-17,z}});
     }
+    // Battery Park. A low waterfront drive frames a broad common, with a
+    // continuous promenade and a fork around the mariners' monument.
+    curve(8.4f, true, {{440,1753}, {440,1800}, {382,1878}, {410,1948}, {504,1980}, {590,1990},
+                       {714,1977}, {806,1936}, {846,1866}, {792,1798}, {792,1753}});
+    for (bool east : {false,true}) {
+      KitWay walk{4.6f, false, {}};
+      for (float z = stZ(ST_SOUTH); z <= 2080; z += 2)
+        walk.p.push_back({east ? eastShoreX(z) - 13 : westShoreX(z) + 13, z});
+      out.push_back(std::move(walk));
+    }
+    curve(4.6f, false, {{westShoreX(2080)+13,2080}, {524,2102}, {SOUTH_X,2108}, {670,2102}, {eastShoreX(2080)-13,2080}});
+    for (int n : {31,29,27,25}) {
+      float z = stZ(n);
+      int k = streetInset(n);
+      curve(4, false, {{avX(k)-10,z}, {westShoreX(z)+13,z}});
+      curve(4, false, {{avX(AV_N-1-k)+10,z}, {eastShoreX(z)-13,z}});
+    }
+    curve(4, false, {{382,1878}, {312,1850}, {westShoreX(1840)+13,1840}});
+    curve(4, false, {{846,1866}, {960,1905}, {eastShoreX(1920)-13,1920}});
+    curve(5, false, {{616,1756}, {637,1840}, {590,1930}, {590,1990}});
+    for (float side : {-1.f,1.f})
+      curve(4, false, {{590,1990}, {590+side*7,2032}, {590+side*10,2056}, {590+side*6,2082}, {590,2108}});
     return out;
   }();
   return ways;

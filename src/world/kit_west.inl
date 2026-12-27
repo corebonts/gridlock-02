@@ -337,7 +337,7 @@
     int n = std::max(1, (int)roundf((x1 - x0) / 9.5f));
     for (int i = 0; i < n; i++) {
       float sw = (x1 - x0) / n;
-      storefront(m, x0 + i * sw, sw, (seed * 5 + i * 7) % (int)shops().size(), h, 0x5a5650, r, r.chance(.08f), (i ? 0 : open & 1) | (i < n - 1 ? 0 : open & 2));
+      storefront(m, x0 + i * sw, sw, shopIndex(seed * 5 + i * 7), h, 0x5a5650, r, r.chance(.08f), (i ? 0 : open & 1) | (i < n - 1 ? 0 : open & 2));
     }
   }
   void wLamp(vec3 p, vec3 c, float r) { lights.push_back({p, c, r, {0, 0, 0}, 0}); }

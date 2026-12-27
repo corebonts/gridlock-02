@@ -113,29 +113,32 @@ struct Chart {
   void build() {
     auto C = [](unsigned h, float a = 1) { return Ink::C(h, a); };
     const float FAR = 4200;
-    const vec4 road = C(ROAD), walk = C(WALK), dim = C(0x403e46);
-    // the land, with curved riverbanks, streets in it and blocks laid on top; beyond the edge of play the grid goes on, fainter
+    const vec4 road = C(ROAD), walk = C(WALK);
+    // the land, with curved riverbanks, streets in it and blocks laid on top
     for (float z = -FAR; z < FAR; z += 40.f) {
       float zn = std::min(FAR, z + 40.f);
       fill({{queensShoreX(z), z}, {FAR, z}, {FAR, zn}, {queensShoreX(zn), zn}}, C(0x3f3d44));
     }
-    for (float z = stZ(ST_TIP); z < FAR;) {
-      float zn = std::min(FAR, z + (z < stZ(ST_FULL) ? 9.5f : 40.f));
+    for (float z = stZ(ST_TIP); z < stZ(ST_POINT);) {
+      float zn = std::min(stZ(ST_POINT), z + 9.5f);
       Poly bank{{westShoreX(z), z}, {eastShoreX(z), z}, {eastShoreX(zn), zn}, {westShoreX(zn), zn}};
       if (z == stZ(ST_TIP)) bank.erase(bank.begin());
-      fill(bank, z < stZ(ST_FULL) ? C(GREEN) : C(0x5b5860));
+      if (zn == stZ(ST_POINT)) bank.pop_back();
+      fill(bank, z < stZ(ST_FULL) || z >= stZ(ST_SOUTH) ? C(GREEN) : C(0x5b5860));
       z = zn;
     }
-    for (int n = ST_FULL; n <= ST_HI; ++n) {
+    for (int n = ST_LO; n <= ST_HI; ++n) {
+      if (n > ST_SOUTH && n < ST_FULL) continue;
       int a = streetInset(n), b = AV_N-1-a;
       rect(avX(a)-avHW(a), stZ(n)-stHW(n), avX(b)+avHW(b), stZ(n)+stHW(n), road);
-      if (n < ST_HI) {
-        a = streetInset(n+1);
+      if (n < ST_HI && n != ST_SOUTH) {
+        a = blockInset(n);
         b = AV_N-1-a;
         rect(avX(a)-avHW(a), stZ(n+1), avX(b)+avHW(b), stZ(n), road);
       }
     }
-    for (auto &w : northWays()) band(w.p, w.w*.5f, .8f, w.road ? road : C(0xab956a));
+    disc(SOUTH_X,2056,18,walk);
+    for (auto &w : coastalWays()) band(w.p, w.w*.5f, .8f, w.road ? road : C(0xab956a));
     disc(TIP_X,-2300,6,C(0xe4d6ad));
     rect(1072,-2283,1101,-2277,C(0x997851));
     rect(500,-2126,520,-2114,walk);
@@ -147,18 +150,12 @@ struct Chart {
     }
     // Northern Hudson basalt shoal islet
     disc(SHOAL_X, SHOAL_Z, SHOAL_RX, C(0x5d624d), SHOAL_RZ);
-    for (float z = stZ(ST_FULL) - 6; z < stZ(ST_LO) + 6; z += 24.f) {
-      float zn = std::min(stZ(ST_LO) + 6, z + 24.f);
+    for (float z = stZ(ST_FULL) - 6; z < stZ(ST_SOUTH) + 6; z += 24.f) {
+      float zn = std::min(stZ(ST_SOUTH) + 6, z + 24.f);
       fill({{westShoreX(z), z}, {eastShoreX(z), z}, {eastShoreX(zn), zn}, {westShoreX(zn), zn}}, road);
       fill({{westShoreX(z), z}, {avX(A12) - 13, z}, {avX(A12) - 13, zn}, {westShoreX(zn), zn}}, walk);
     }
-    for (int i = -1; i < AV_N; i++)
-      for (int k = 21; k < ST_LO; k++) {
-        float x0 = i < 0 ? SHORE_W + 6 : avX(i) + 9, x1 = i + 1 < AV_N ? avX(i + 1) - 9 : SHORE_E - 24;
-        if (x0 > x1 || (i >= A8 && i < A5 && k >= 59)) continue;
-        rect(x0, stZ(k + 1) + 6, x1, stZ(k) - 6, dim);
-      }
-    rect(avX(A1) + 8, stZ(ST_FULL) - 6, EDR_X - EDR_HW, stZ(ST_LO) + 6, C(0x44424a));
+    rect(avX(A1) + 8, stZ(ST_FULL) - 6, EDR_X - EDR_HW, stZ(ST_SOUTH) + 6, C(0x44424a));
     for (int k : {65, 59, 42, 34}) rect(avX(A1), stZ(k) - 9, EDR_X, stZ(k) + 9, road);
     rect(PARK_X0, PARK_Z0, PARK_X1, PARK_Z1, C(GREEN));
     disc(POND.x, POND.y, POND_R, C(WATER));
@@ -206,7 +203,7 @@ struct Chart {
       float o = 9.f * i;
       std::vector<vec2> bw, be, bq, bn;
       for (float z = -FAR; z <= FAR;) {
-        if (z > stZ(ST_TIP)) {
+        if (z > stZ(ST_TIP) && z < stZ(ST_POINT)) {
           bw.push_back({westShoreX(z) - o, z});
           be.push_back({eastShoreX(z) + o, z});
         }
@@ -216,11 +213,13 @@ struct Chart {
                    : (z > TUN_NJ_Z0 - o && z < TUN_NJ_Z1 + o) ? TUN_NJ_X1
                                                         : njShoreX(z);
         bn.push_back({nx + o, z});
-        z += (z >= stZ(ST_TIP) - 20.f && z < stZ(ST_FULL)) ? 12.f : 45.f;
+        z += ((z >= stZ(ST_TIP) - 20.f && z < stZ(ST_FULL)) || (z >= stZ(ST_SOUTH) && z < stZ(ST_POINT))) ? 12.f : 45.f;
       }
+      bw.push_back({SOUTH_X, stZ(ST_POINT) + o});
       std::reverse(bw.begin(), bw.end());
       bw.push_back({TIP_X, stZ(ST_TIP) - o});
       bw.insert(bw.end(), be.begin(), be.end());
+      bw.push_back(bw.front());
       band(bw, .7f, .5f, c);
       band(bq, .7f, .5f, c);
       band(bn, .7f, .5f, c);
@@ -469,7 +468,7 @@ struct Chart {
     arrays(rao, rbo);
     std::vector<V>().swap(vb);
     auto mid = [](int i, int k) { return vec2{avX(i) + AV_P * .5f, stZ(k) - ST_P * .5f}; };
-    marks = {{"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
+    marks = {{"BATTERY POINT", {SOUTH_X,2056}, 0}, {"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
              {"NORTHWOOD LOOKOUT", {510,-2120}, 1}, {"TIMES SQUARE", {bwayX(150), 150}, 0}, {"CENTRAL PARK", {520, -1105}, 0},       {"GRAND TERMINAL", mid(APARK, 42), 0},
              {"EMPIRE TOWER", mid(A6, 33), 0},       {"THE GARDEN", mid(A8, 33), 0},          {"HUDSON BRIDGE", {-880, BR_Z - 34}, 0},
              {"PALISADE TUNNEL", {-880, TUN_Z - 30}, 0},
@@ -1166,6 +1165,7 @@ struct Chart {
     static const D ds[] = {
         {"HELL'S KITCHEN", {-60, -330}}, {"THEATER DISTRICT", {440, -228}}, {"GARMENT DISTRICT", {330, 720}},    {"MIDTOWN", {790, 114}},
         {"MIDTOWN EAST", {1300, -420}},  {"TURTLE BAY", {1580, 114}},       {"PALISADE HEIGHTS", {-1600, -520}}, {"HUDSON PIERS", {-420, 560}},
+        {"HUDSON FREIGHT", {-138,1160}}, {"LANTERN DISTRICT", {1060,1160}}, {"SOUTH VILLAGE", {648,1540}}, {"BATTERY PROMENADE", {616,1860}},
         {"HAMILTON HEIGHTS", {680,-1770}}, {"NORTHWOOD PARK", {680,-2040}},
         {"MURRAY HILL", {1320, 800}},    {"UPPER WEST SIDE", {-88, -1180}}, {"UPPER EAST SIDE", {1320, -1180}},  {"PALISADE NORTH", {-1600, -1240}},
         {"PALISADE AIRPARK", {-2060, 110}}, {"SOUTH PORT", {-1230, 880}}};
@@ -1191,7 +1191,7 @@ struct Chart {
     }
     int each = k > .8f ? 2 : k > .42f ? 4 : 6;
     bool all = k > .30f;
-    for (int n_ = ST_HI; n_ > ST_LO; n_--) {
+    for (int n_ = ST_HI; n_ >= ST_LO; n_--) {
       bool wide = stHW(n_) > 7;
       if (!all && !wide && n_ % 5) continue;
       for (int i = n_ % 2; i < AV_N - 1; i += each)

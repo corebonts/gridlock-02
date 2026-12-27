@@ -7,7 +7,7 @@
 //  To register a new vignette, add ONE line below:
 //    GRIDLOCK_EXT_VIGNETTE(slug, ZONE, anchorX, anchorZ, radius)
 //
-//  Zones: VZ_BLOCK, VZ_PARK, VZ_SHORE, VZ_EAST, VZ_JERSEY, VZ_NORTH
+//  Zones: VZ_BLOCK, VZ_PARK, VZ_SHORE, VZ_EAST, VZ_JERSEY, VZ_NORTH, VZ_SOUTH
 //  Use `python3 tools/gridlock_kit.py scaffold vignette <slug> ...`
 // ============================================================================
 GRIDLOCK_EXT_VIGNETTE(last_move, VZ_PARK, 484.00f, -1039.00f, 7.0f)
@@ -32,3 +32,4 @@ GRIDLOCK_EXT_VIGNETTE(turnpike_dispatch, VZ_JERSEY, -2050.00f, -851.00f, 88.0f)
 GRIDLOCK_EXT_VIGNETTE(south_breakwater, VZ_SHORE, -566.00f, 1058.00f, 48.0f)
 GRIDLOCK_EXT_VIGNETTE(ginkgo_point, VZ_EAST, 1905.00f, 1054.00f, 38.0f)
 GRIDLOCK_EXT_VIGNETTE(palisade_shaft, VZ_JERSEY, -1278.00f, 1047.00f, 12.0f)
+GRIDLOCK_EXT_VIGNETTE(battery_point, VZ_SOUTH, 590.00f, 2056.00f, 22.0f)

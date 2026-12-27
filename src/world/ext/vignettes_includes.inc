@@ -21,3 +21,4 @@
 #include "world/ext/vig_south_breakwater.inl"
 #include "world/ext/vig_ginkgo_point.inl"
 #include "world/ext/vig_palisade_shaft.inl"
+#include "world/ext/vig_battery_point.inl"

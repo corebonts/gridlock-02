@@ -28,8 +28,10 @@ Grab the latest pre-built binaries directly from GitHub Releases (automatically 
 - **Gamepad-first UX**: Auto-detects connected controllers and dynamically switches all HUD keycaps, mission hints, control sheets, and menu prompts between gamepad and keyboard/mouse.
 - **Auto-show/hide Touch OSD**: Touching the screen during gameplay smoothly reveals a multi-touch virtual gamepad (floating left thumbstick, drag-to-look camera, and context-aware action buttons for on-foot, vehicles, BMX, skateboard, and replay); pressing any gamepad button or moving a stick immediately hides it.
 - **THPS-style skating & trigger vehicles**: On skateboards, you auto-cruise at constant speed, hold `A` to crouch & speed up (release to ollie), and brake/stop with `LT` or Left Stick Down. On cars, motorcycles, and BMX, `RT` / `LT` handle acceleration and braking, keeping Left Stick Y free for wheelie/manual balance and air flips.
-- **Flyable Fall 2002 aircraft**: Three planes — the easy Hudson 172 trainer, nimble Falcon S-300, and rocket-armed Viper F-16A — operate from Hudson Municipal on the Manhattan waterfront and Palisade Airfield in New Jersey, each with three marked bays, runway markings, and auto-takeoff flight handling (see **Controls → Flying**).
-- **Structural damage** starts at the point of impact. Blasts can open a corner, expose the floors or bring down unsupported sections. Falling panels, beams and columns can hit the player and vehicles. Landmark cores and the Hudson Bridge roadway stay in place while outer sections can fall away.
+- **Flyable Fall 2002 aircraft & paragliding**: Three planes — the easy Hudson 172 trainer, nimble Falcon S-300, and rocket-armed Viper F-16A — operate from Hudson Municipal on the Manhattan waterfront and Palisade Airfield in New Jersey, with hangars, ground support vehicles (`Fuel Tanker`, `Air Tug`), and flight side quests. You can bail out mid-air (leaving unmanned planes to crash) or deploy a paraglider when jumping off skyscrapers and high drops (see **Controls → Flying & Paragliding**).
+- **Playable watercraft & marinas**: Five player-scaled boats (jet ski, runabout, skiff, sailboat, and rowboat) launch from Hudson Boat Basin, NJ Palisade Marina, the northern NJ cove, and Central Park Pond with 3D harbor swells and waves.
+- **Structural damage & sandbox mayhem**: Damage starts at the point of impact — blasts from the Viper jet, handheld Viper rocket launcher (with optional gamepad free aim and police helicopter lock-on), satchel charges, and NYC gas/steam mains can breach walls, expose floors, or bring down unsupported sections. Falling panels, beams, and columns can hit the player and vehicles, while landmark cores and the Hudson Bridge roadway stay intact. Action replays capture jet strikes and building collapses with clip browsing.
+- **Dynamic weather & expanded districts**: Includes an `AS IT COMES` dynamic weather cycle, northern Manhattan blocks (`Lincoln Arts Plaza`, `North Gallery`), and a connected NJ industrial waterfront (`Port Palisade`, `Bergen Iron & Foundry`, `Palisade Air Cargo`, `Hudson Fuel Terminal`, `Palisade Aggregate`).
 - **Performance options** (in **Options**, saved to `save.txt`):
   - **Show FPS**: Live FPS, frame time (`ms`), and dynamic render scale overlay.
   - **FPS limit**: `30`, `40`, `60` (default), `90`, `120`, or `UNLIMITED` (vsync off), with precision frame pacing and per-target GPU budgets.
@@ -43,16 +45,19 @@ src/
   gridlock.cpp          # Main gameplay/UI/host translation unit
   core/                 # core.h/core.cpp + math, GLES 3.2 renderer/shaders, signage, road map
   world/                # world_kit.h/world_kit.cpp (cached TU: props, blocks, landmarks, bridge/NJ)
-                        # + world_types.h, world_stream.inl (tile streaming & EventBus), airfield.inl (runways & bays)
-                        # + ext/ (1-file landmark/shop/vignette registries, land_kit.inl, world_ext_api.h, lm_*.inl, vig_ext_api.inl)
+                        # + world_types.h, world_stream.inl (tile streaming & EventBus),
+                        #   destruction.inl, structure.inl, fracture_geometry.inl, fracture_runtime.inl
+                        # + ext/ (1-file landmark/shop/vignette registries, land_kit.inl, airfield.inl,
+                        #   industrial_kit.inl, world_ext_api.h, lm_*.inl, vig_ext_api.inl)
   entities/             # characters.h/characters.cpp (cached TU: skeletons, outfits, clips)
                         # vehicle_types.h/vehicle_art.cpp (cached TU: procedural car & bike meshes)
                         # + vehicles.inl (garage, hero, fx, ragdoll)
-                        # + ext/ (1-line vehicle registry, veh_ext_api.h, veh_*.inl, airframe.inl)
+                        # + ext/ (1-line vehicle registry, veh_ext_api.h, veh_*.inl, airframe.inl, watercraft.inl)
   audio/                # audio_dsp.h/audio_dsp.cpp (cached TU: SFX, synth, radio, mixer)
                         # + audio.inl (game audio hooks & Ears)
   gameplay/             # driving/crash/bikes, AI drivers, street life, police, skating,
-                        # player, replay/camera, traffic, places/pickups, missions, airports/flight
+                        # player, replay/camera, traffic, places/pickups, missions,
+                        # airports/flight, marinas/boating
   ui/                   # 2D SDF Ink renderer, HUD, city plan/minimap, saves, front end, loading_preview.h
   app/                  # game loop & frame pacer
 android/
@@ -63,6 +68,7 @@ linux/
   compat_gl.h           # Dynamic GLES 3.2 / EGL loader (zero -dev packages required)
   compat_audio.h        # Dynamic SDL2 float audio driver + offline headless mixer pump
   linux_main.cpp        # Unified headed (SDL2) + headless (Mesa EGL Pbuffer) host & smoke test
+  flight_checks.inl     # Headless flight, paraglider, rocket & aircraft verification suite
   build.sh              # Parallel incremental dev/release/ASan+UBSan Linux build script
 ```
 
@@ -147,13 +153,13 @@ Progress is saved in `~/.local/share/gridlock-02/save.txt`.
 | Tab | Show all controls |
 | Esc | Pause |
 
-### Flying
+### Flying & Paragliding
 
 Find **Hudson Municipal** on the Manhattan waterfront near West 42nd Street or **Palisade Airfield** off River Road in New Jersey. Follow the causeway to the three marked bays at the south end of either runway. The Hudson 172 is the easiest plane to learn. The Falcon S-300 turns faster and the Viper F-16A carries unlimited rockets.
 
 | Action | Keyboard and mouse | Controller or touch |
 | --- | --- | --- |
-| Enter or exit when stopped | F | Y |
+| Enter, exit, or bail out mid-air | F | Y |
 | Accelerate / slow down | W / S | RT / LT |
 | Turn | A / D | Left stick horizontal |
 | Climb / dive | Down / Up arrow | Pull back / push forward |
@@ -162,3 +168,7 @@ Find **Hudson Municipal** on the Manhattan waterfront near West 42nd Street or *
 | Fire Viper rockets | Hold left mouse | Hold RB |
 
 Hold the accelerator for automatic takeoff, then pull back to climb over the skyline. Release the controls to level off and maintain speed. For landing, line up with the dashed centerline, slow down, and descend gently with wings level. Brake after touchdown. The fighter fires four rockets per second without reloading. Blasts can damage your own aircraft.
+
+**Paragliding**: Bail out of an aircraft mid-air (`F` / `Y`) or jump from a skyscraper/high drop and press `Space` (`A` on gamepad) to deploy the paraglider. Bank with `A`/`D` (Left Stick), speed up with `W`, flare to land with `S` or `Space` (hold `A` on gamepad), or cut away mid-air with `F` (`Y`).
+
+**Watercraft**: Board moored boats at Hudson Boat Basin, NJ Palisade Marina, the northern NJ cove, or Central Park Pond with `F` (`Y`). Steer and throttle like a car, sound the horn on motorboats with `H` (`B`), and step onto a dock or swim with `F` (`Y`).

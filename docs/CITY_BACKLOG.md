@@ -40,6 +40,8 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | L15 | Metropolitan General Hospital | `A3, 37` |
 | L16 | East Side Steam | `A2, 37` |
 | L17 | Piece Goods Row | `A9, 37` |
+| L18 | Lincoln Arts Plaza | `A10, 62` |
+| L19 | North Gallery | `A5, 62` |
 
 ---
 
@@ -78,6 +80,13 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | G6 | **Boulevard East Chrome Diner** | `jersey`, `(-1455, -210)` | **Medium** | Classic 1950s Jersey stainless-steel & burgundy neon roadside diner (`"PALISADE STAR DINER — OPEN 24 HRS"`) with warm glowing windows and parking bollards. |
 | G7 | **Hell's Kitchen Corner Flower & News Kiosk** | `block`, `(96, 18)` | **Easy** | Vibrant sidewalk awning stall bursting with autumn flower buckets, stacked newspapers, and warm string light. |
 | G8 | **Garment District Loading Dock & Rail Spot** | `block`, `(210, 570)` | **Easy** | Concrete loading dock ledge, yellow safety bollards, stacked fabric crates, and a grindable steel handrail. |
+
+### Completed vignettes
+
+| Slug | Zone & Anchor `(x, z)` | What It Adds |
+| --- | --- | --- |
+| `last_move` | `park`, `(484, -1039)` | Central Park chess tables & bronze memorial sculpture (*Note: shift G1 pavilion anchor if adding nearby*). |
+| `night_shift` | `jersey`, `(-1264, 588)` | NJ waterfront brick dispatch & 24-hour coffee stop with sawtooth roof and grindable ledge. |
 
 ---
 
@@ -135,15 +144,15 @@ All five sites are built. Delivery jobs and patient transport remain proposals f
 - **Garment District** — Put fabric wholesalers, freight elevators, visible sewing rooms, loading docks and rolling garment racks along delivery routes. Add double-parked vans, scaffolding, industrial signs and steam vents.
 - **Midtown** — Add an Art Deco cinema with changing marquees, a department store, a classical courthouse, an accessible grand hotel lobby and a rooftop restaurant. Use the existing East Side Clocktower as a navigation and photo landmark. Explore a climbable construction crane.
 - **Central Park** — Build on G1 and G2 with a carousel, carriage rides, a zoo entrance, bronze statues with named plaques, a stone underpass and leaf piles that scatter under wheels.
-- **Waterfront and airfields** — Expand G4 with a fishing pier, seafood restaurant, lighthouse, dry dock, boat repair yard and coin binoculars. Detail the old rail gantries. Give the runways distinct hangars, ground equipment and staffed dispatch desks. Reserve a green-patina harbor monument for a possible southern expansion.
+- **Waterfront and airfields** — Playable small watercraft (`jetski`, `runabout`, `skiff`, `sailboat`, `rowboat`), Hudson/NJ marinas, upgraded airfields with hangars, ground support vehicles (`fueltruck`, `airtug`), and flight side quests are built. Next: expand G4 with a fishing pier, seafood restaurant, lighthouse, dry dock, boat repair yard, and coin binoculars; detail the old rail gantries and reserve a green-patina harbor monument for a possible southern expansion.
 
 ### Palisade industrial waterfront
 
-Expand the existing NJ export terminal around its cranes and containers. Preserve Lorraine’s vehicle drop-off and access to River Road.
+The connected NJ industrial waterfront is now built with the reusable `industrial_kit.inl` (Port Palisade weigh station & gate, Bergen Iron & Foundry sawtooth factory, Palisade Air Cargo bays, Hudson Fuel Terminal, Palisade Aggregate quarry, and Con-Power Station 37 East River fuel barge wharf) while preserving Lorraine’s drop-off and River Road access.
 
-1. Add sawtooth-roof brick factories, drive-through warehouses, loading platforms, container shortcuts and ramps. Test a continuous BMX line and a truck route through the yard.
-2. Add oil tanks, overhead pipes, electrical substations, a scrap yard with a car crusher, a weigh station, cargo loaders and a dockworkers’ diner.
-3. Bring in night shifts under floodlights, freight tracks and a moving locomotive. Use the yard for pursuits, drifting, stunt jumps and smuggling jobs.
+Remaining proposals for the yard:
+1. Add a scrap yard with a car crusher, cargo loaders, and a dockworkers’ diner alongside container shortcuts and dedicated BMX/truck lines.
+2. Bring in night shifts under floodlights, freight tracks, and a moving locomotive. Use the yard for pursuits, drifting, stunt jumps, and smuggling jobs.
 
 ## 6. Shops, side missions and rewards
 

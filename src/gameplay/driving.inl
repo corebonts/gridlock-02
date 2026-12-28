@@ -1336,10 +1336,14 @@ static void driveCar(Shell &b, float dt) {
   c.thr = damp(c.thr, fabsf(thr), 12, dt);
   c.v.y -= CAR_G * dt;
   c.shiftT = std::max(0.f, c.shiftT - dt);
-  // steering: as much lock as the tyres can use at this speed, quicker back to the middle, and into a slide by itself
+  // Keep the normal steering assist on entry. Once the rear wheels unlock,
+  // let the driver steer the exit until the tyres are tracking again.
   float wb = s.axF - s.axR, V = sqrtf(sp * sp + side * side), beta = V > 3 && c.gear > 0 ? atan2f(side, sp) * sat((V - 3) / 5) : 0,
         lock = std::min(s.steer, atanf(wb * CAR_G * s.grip * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
-  if (sp > 3) want = clampf(want + clampf(beta * .62f, -.42f, .42f), -s.steer, s.steer);
+  const float rearSlip = side - dot(c.w, b.Y) * s.axR;
+  if (c.driver != DR_PLAYER || V < 3 || fabsf(rearSlip) < .5f) c.handSlide = false;
+  const bool recovering = c.handSlide && !c.in.hand;
+  if (sp > 3 && !recovering) want = clampf(want + clampf(beta * .62f, -.42f, .42f), -s.steer, s.steer);
   float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
   c.steer = damp(c.steer, want, quick, dt);
   // engine and automatic gearbox
@@ -1501,10 +1505,18 @@ static void driveCar(Shell &b, float dt) {
   }
   auto yaw = [&](float r) { c.w -= b.Y * r; };
   float turn = -dot(c.w, b.Y);
-  if (down >= 2) {  // the arcade part: the handbrake throws the tail round, and slides catch themselves unless the player keeps asking for them
-    const float ds = c.in.steer * (sp < -1.f ? -1.f : 1.f);
-    if (c.in.hand && V > 4 && turn * ds < 1.7f) yaw(ds * 4.2f * f.hand * sat(V / 9) * dt);
-    if (!c.in.hand && V > 4) {
+  if (down >= 2) {
+    if (c.in.hand && V > 4) {
+      const float ds = c.in.steer * (sp < -1.f ? -1.f : 1.f);
+      c.handSlide = c.driver == DR_PLAYER && (c.contact[2] || c.contact[3]);
+      if (turn * ds < 1.7f) yaw(ds * 4.2f * f.hand * sat(V / 9) * dt);
+    } else if (recovering) {
+      // Damp spin toward the driver's requested turn rate. Fade steering
+      // through broadside so the assist changes sign smoothly in reverse.
+      const float steer = c.in.steer * clampf(sp / 4.f, -1.f, 1.f);
+      const float rate = steer * CAR_G * s.grip * wet / std::max(V, 8.f);
+      yaw((rate - turn) * std::min(1.f, 9.f * dt));
+    } else if (V > 4) {
       const bool past = fabsf(beta) > 1.62f;
       const float al = past ? beta - sgn(beta) * PI : beta;  // past broadside he swings on round, tail first, instead of back
       yaw(clampf(al, -.8f, .8f) * 4.2f * sat(V / 12) * dt);

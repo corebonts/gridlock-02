@@ -26,7 +26,7 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
   - `entities/characters.h` (214L)
   - `world/world_kit.h` (121L)
 - **`src/entities/vehicle_art.cpp`** (5433L) — vehicle specs, skins, LOD meshes, ext registry
-  - `entities/vehicle_types.h` (437L)
+  - `entities/vehicle_types.h` (438L)
   - `entities/ext/airframe.inl` (77L)
   - `entities/ext/watercraft.inl` (481L)
 - **`src/gridlock.cpp`** (42L) — main unity entry TU (gameplay, UI, platform main)
@@ -36,7 +36,7 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
   - `entities/vehicles.inl` (1502L)
   - `audio/audio.inl` (907L)
   - `world/destruction.inl` (1186L)  _(includes: `world/structure.inl` (350L), `world/fracture_runtime.inl` (529L))_
-  - `gameplay/driving.inl` (4569L)  _(includes: `gameplay/flight.inl` (183L), `gameplay/boating.inl` (275L))_
+  - `gameplay/driving.inl` (4581L)  _(includes: `gameplay/flight.inl` (183L), `gameplay/boating.inl` (275L))_
   - `gameplay/ai_drivers.inl` (810L)
   - `gameplay/street_life.inl` (4511L)
   - `gameplay/police.inl` (195L)
@@ -64,7 +64,7 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
 | `src/audio/audio_dsp.cpp` | 5057 | `L738` a talking machine, `L1953` drums, `L2216` basses, `L2315` bowed, blown and sung, `L2546` CRATE: breaks, a lazy bass, horns, `L2908` LA CANDELA, `L3259` CHATTER, `L3592` on the air, `L4738` things that happen by chance, `L4850` boom box and car radio |
 | `src/world/kit_props.inl` | 4909 | `L1` collision, `L112` small building blocks, `L189` street furniture, `L190` shape helpers, `L296` Sheet, `L2472` CarSpec, `L2994` BStyle, `L4322` the layout |
 | `src/world/kit_east.inl` | 4763 | `L1` the East Side landmarks and Central, `L49` massing, `L403` street level of a tower, `L722` printed art, `L1503` the cathedral, `L2553` the silver tower on stilts with its, `L3048` the concert hall, the needle beside, `L3574` trees, `L3941` the Saucer, `L4496` the edge |
-| `src/gameplay/driving.inl` | 4569 | `L2` 9. DRIVING AND CRASHING, `L457` bending, `L916` impulses, `L1894` one tick of every vehicle, `L2225` the rider comes off, `L2426` both wheels, `L2934` in the air, `L3388` on its own, `L3774` people in and on vehicles, `L4166` drawing vehicles from a snapshot |
+| `src/gameplay/driving.inl` | 4581 | `L2` 9. DRIVING AND CRASHING, `L457` bending, `L916` impulses, `L1906` one tick of every vehicle, `L2237` the rider comes off, `L2438` both wheels, `L2946` in the air, `L3400` on its own, `L3786` people in and on vehicles, `L4178` drawing vehicles from a snapshot |
 | `src/gameplay/street_life.inl` | 4511 | `L2` 11. STREET LIFE, `L121` where people walk, `L1254` who is about, and how they get around, `L1803` walking, `L2119` changes of heart, `L2459` being hit, `L3135` what he is about, `L3538` move, `L3659` pigeons, `L4318` traffic |
 | `src/world/kit_blocks.inl` | 4178 | `L1` city blocks, `L473` the street, `L545` corner posts and signals, `L789` the plan, `L1280` the ground floor, cut into modules, `L1530` ground floor modules, each x0..x0+w, `L2216` upper floors, roofs and lots withou, `L3005` the layout of every sidewalk, `L3247` pavement, `L3552` the block party's own block |
 | `src/core/renderer.inl` | 4067 | `L3` 2. RENDERER, `L294` scene shaders, `L557` rain lying on the ground. x, `L765` rooms behind glass, `L854` moving pictures on the big screens. u, `L1129` lighting, `L1172` helper, particle and post shaders, `L3455` geometry, `L3593` shadows, `L3635` profiling, and the resolution the m |

@@ -160,6 +160,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
                             // velocity and spin of the centre of mass, world frame
   float steer = 0, rpm = 900, thr = 0, spin[4] = {}, susp[4] = {SUSP_REST, SUSP_REST, SUSP_REST, SUSP_REST}, slip[4] = {};
   bool contact[4] = {};
+  bool handSlide = false;  // player handbrake slide, until the rear axle grips again
   int gear = 1;
   float lean = 0;  // spin: wheel angle in radians; susp: 0 hanging .. 1 bottomed out
   float health = 1, fuel = 1, burn = 0, hitT = 9;

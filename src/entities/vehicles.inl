@@ -1072,6 +1072,7 @@ struct Blip {
   bool edge;
   const char *name;
   bool done = false;
+  const char *initials = nullptr;
 };  // edge: stays on the rim of the radar when it is far away; name: shown on the big map, may be null; done: cleared/won state
 struct Dash {
   std::vector<Blip> blips;

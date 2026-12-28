@@ -1,11 +1,11 @@
 // ============================================================================
 //  18. MISSIONS
-//      Twelve jobs that lead into one another, and the machinery they share:
+//      The story jobs, and the machinery they share:
 //      the cast, talking scenes, mission cars, computer rivals and races.
 // ============================================================================
 
-enum CastId { C_DEX, C_MINA, C_MURRAY, C_LORRAINE, C_MO, C_VIC, C_CHIP, C_LOTT, C_BEA, C_DOT, C_FAY, C_FARE, C_ROLES };
-static const char *CAST_NAME[C_ROLES] = {"DEX", "MINA", "MURRAY", "LORRAINE", "MO", "VIC LAZLO", "CHIP", "PRESTON LOTT", "BEA", "DOT", "FAY", "FARE"};
+enum CastId { C_DEX, C_MINA, C_MURRAY, C_LORRAINE, C_MO, C_VIC, C_CHIP, C_LOTT, C_BEA, C_DOT, C_FAY, C_FARE, C_RUTH, C_GUS, C_ROLES };
+static const char *CAST_NAME[C_ROLES] = {"DEX", "MINA", "MURRAY", "LORRAINE", "MO", "VIC LAZLO", "CHIP", "PRESTON LOTT", "BEA", "DOT", "FAY", "FARE", "RUTH VEGA", "GUS MARINO"};
 static Look castLook(int who, uint32_t seed = 0) {
   Rng r(100 + who);
   if (who == C_FARE) {
@@ -21,6 +21,31 @@ static Look castLook(int who, uint32_t seed = 0) {
   l.shoeT = 1;
   l.sole = rgb(0x1c1a18);
   switch (who) {
+    case C_RUTH:
+      l.fem = l.glasses = l.open = true;
+      l.skin = rgb(0xb77b5c);
+      l.topT = 3;
+      l.top = rgb(0x254469);
+      l.top2 = rgb(0xe4ddca);
+      l.hairT = 5;
+      l.hair = rgb(0x271815);
+      l.pants = rgb(0x342f32);
+      l.wear = WR_CAMERA | WR_POUCH;
+      l.bagC = l.trim = rgb(0x433830);
+      break;
+    case C_GUS:
+      l.skin = rgb(0xcf9472);
+      l.topT = 2;
+      l.top = rgb(0x87392e);
+      l.hatT = 1;
+      l.hat = l.trim = rgb(0x275838);
+      l.hairT = 8;
+      l.hair = rgb(0xa19788);
+      l.beard = 3;
+      l.belly = .9f;
+      l.pants = rgb(0x403831);
+      l.wear = WR_APRON;
+      break;
     case C_MINA:
       l.fem = true;
       l.skin = rgb(0xb07a54);
@@ -238,6 +263,14 @@ struct CastMember {
     n.talk = talking ? 1.f : 0;
     const Skel sk = npcSkel(n, look, s);
     drawPerson(b, sk, look, lodFor(d));
+    if (who == C_RUTH && d < 14) {
+      MB pager(b.out);
+      pager.X = mAt(sk.j[J_PELVIS], n.yaw);
+      pager.st = S(0x202126, M_PLAIN, .4f);
+      pager.roundBox({.08f, .025f, -.178f}, {.052f, .034f, .019f}, .006f);
+      pager.st = S(0x9ca57c, M_GLOW, .3f, .16f);
+      pager.box({.09f, .03f, -.198f}, {.03f, .014f, .002f});
+    }
     fx.feet(sk, d);
   }
 };
@@ -361,6 +394,7 @@ struct Def {
   const char *call;
 };
 // ---- the jobs: who gives them, where he stands, what must be done before ----
+static const vec3 GLOBE{1584, 1, 368}, DINER{118, 1, -86}, CHANNEL9{-176, 1, 67};
 static const Def DEF[] = {
     {"BLOCK PARTY", C_MINA, {-38, 1, 8.4f}, -PI / 2, {-1, -1, -1}, 100, true, nullptr},
     {"MURRAY'S BIG YELLOW HEART",
@@ -451,8 +485,42 @@ static const Def DEF[] = {
      25000,
      false,
      "Dex, it's Mina. Lott has papers. Bulldozers on Monday: our block is a nine-floor garage. Everyone is here. Come home."},
+    {"PAPER TRAIL", C_RUTH, GLOBE, PI/2, {0,-1,-1}, 600, false,
+     "Ruth Vega, Daily Globe. Bring your board to 42nd. I've got three envelopes and one deadline."},
+    {"COMPANY CAR", C_RUTH, GLOBE, PI/2, {12,-1,-1}, 1800, false,
+     "Our inspector just expensed two lunches at opposite ends of town. Let's see where he has dinner."},
+    {"NO COMMENT", C_RUTH, GLOBE, PI/2, {13,-1,-1}, 3500, false,
+     "Bring a steady hand to the Globe. My editor wants pictures. I want his job."},
+    {"HANDLE WITH CARE", C_GUS, DINER, PI/2, {0,-1,-1}, 800, false,
+     "Gus at Ninth Market. You drive stick? Never mind. Coffee's on me at the Moonlight."},
+    {"COLD STORAGE", C_GUS, DINER, PI/2, {15,-1,-1}, 2400, false,
+     "Found my shipping records. Somebody's keeping my missing load on ice in Jersey."},
+    {"MARKET PRICE", C_GUS, DINER, PI/2, {16,-1,-1}, 4500, false,
+     "The contractor's moving the books. Get to the diner before those papers go in the river."},
+    {"BREAKING NEWS", C_RUTH, CHANNEL9, PI/2, {14,17,-1}, 10000, false,
+     "Gus has the bills. I have the negatives. Channel 9 has five minutes before the weather. Meet us at the tower."},
 };
 static const int DEF_N = sizeof DEF / sizeof *DEF;
+struct Contact {
+  const char *initials;
+  unsigned color;
+};
+static Contact contact(int m) {
+  if (m == 18) return {"9", 0xce302e};
+  switch (DEF[m].who) {
+    case C_MINA: return {"MI", 0xf3b22b};
+    case C_MURRAY: return {"MU", 0xffe536};
+    case C_LORRAINE: return {"L", 0x873cc2};
+    case C_MO: return {"MO", 0xff842a};
+    case C_VIC: return {"V", 0xff80b5};
+    case C_BEA: return {"B", 0xcfadff};
+    case C_CHIP: return {"C", 0xffad12};
+    case C_RUTH: return {"R", 0x2266cf};
+    case C_GUS: return {"G", 0x147044};
+    default: return {"?", 0xffffff};
+  }
+}
+static const char *contactName(int m) { return m == 18 ? "CHANNEL 9" : CAST_NAME[DEF[m].who]; }
 // Places the jobs use.
 static const vec3 AT_POUND{-184, 1, 121}, AT_MURRAY{-82.6f, 1, 26}, AT_GT{301, 1, -299.3f}, AT_COINS{-174.5f, 1, 124}, AT_OFFICE{1131, 1, -90},
     AT_BINGO{-101.5f, 1, -300}, AT_LIMO{136, 1, 117}, AT_BUS{-1651, 41, 172}, DECK_END{-698, 19, 46}, AT_TURN{-1560, 41, -440}, AT_CLIFF{-1384, 44, -440},
@@ -481,6 +549,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
 
 struct Missions {
   enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, AIR_COURIER, FLIGHT_SCHOOL, DELIVERY, FIREFIGHTER };
+  static_assert(DEF_N <= TAXI, "Story IDs overlap side jobs");
   static int vehicleJob(const Vehicle &c) {
     switch (c.kind) {
       case VK_CAB: return TAXI;
@@ -765,6 +834,9 @@ struct Missions {
       enter = true;
       cnt = 0;
       failed = -1;
+      failT = 0;
+      for (auto &h : host) h.on = false;
+      if (gDash.pinOn && near2(gDash.pin, DEF[m].at, 2)) gDash.pinOn = false;
       for (auto &n : num) n = 0;
       for (int i = 1; i < 8; i++) act[i].on = false;
       for (auto &c : car) c = Slot();
@@ -811,6 +883,8 @@ struct Missions {
     return i;
   }  // one of Lott's Boot Boys, on guard until roused
   void clean() {
+    if (cur >= 12 && cur < DEF_N)
+      for (auto &a : act) a.on = false;
     police.callOff();
     goons.clear();
     for (auto &s : car) {
@@ -929,6 +1003,7 @@ struct Missions {
     snd.play(SX_PASSED, .75f);
     if (last) say(d.who, last);
     if (m == 11 && !again) finale();
+    if (m == 18 && !again) park(VK_WAGON, 0x164431);
     clean();
     cur = -1;
     story = false;
@@ -948,7 +1023,8 @@ struct Missions {
       failT = 25;
     }
   }
-  bool open(int m) const {
+  bool available(int m) const {
+    if (m < 0 || m >= DEF_N || (done >> m & 1)) return false;
     if (m && !(done & 1)) return false;
     for (int n : DEF[m].need)
       if (n >= 0 && !(done >> n & 1)) return false;
@@ -1112,13 +1188,23 @@ struct Missions {
   uint32_t beaten = 0, raced = 0, flights = 0;
   int airJobs = 0;
   std::string where;
+  void coldFront(float dt);
   void script(float dt);
   void side(float dt);
   void offers(float dt);
   void idle(float dt);
   void sideBegin(int kind, int n = 0);
+  void cancelStory() {
+    if (!story || cur < 0) return;
+    save.m = -1;
+    for (auto &a : act) a.on = false;
+    after = nullptr;
+    gDash.line.clear();
+    quit("JOB CANCELLED");
+  }
   void quit(const std::string &why) {
     clean();
+    story = false;
     cur = -1;
     restT = 2;
     if (!why.empty()) gDash.say(why, shift ? "Earned $" + commas(shift) : "", 0xffc020, 3);
@@ -1261,6 +1347,26 @@ struct Missions {
     };
     for (auto &a : act) cast(a);
     for (auto &a : host) cast(a);
+    if (!replay.on && cur == 12 && st == 1 && gDash.goalOn && len(gDash.goal - v.eye) < 70) {
+      MB letter(b.out);
+      vec3 p = gDash.goal;
+      p.y = W.ground(p.x, p.z, .3f).y;
+      if (cnt == 2) R.inst(&W.propMesh[PR_NEWS_BUNDLES], mTrans(p));
+      letter.X = mAt(p + vec3{0, .7f + .06f * sinf(s.t * 3), 0}, s.t);
+      letter.st = S(0xf3cb84, M_GLOW, .7f, .32f);
+      letter.box({}, {.02f, .17f, .28f});
+      letter.st = S(0x993628, M_PLAIN);
+      letter.box({0, 0, -.16f}, {.022f, .17f, .025f});
+      letter.st = S(0xfff6d8, M_PLAIN);
+      letter.box({0, 0, .04f}, {.023f, .06f, .11f});
+    }
+    if (!replay.on && (cur == 14 || (cur == 18 && st >= 3)) && aboard(0) && s.veh == car[0].i) {
+      const auto &ride = s.veh_[s.veh];
+      if (ride.kind >= 0 && ride.gen == car[0].gen && len(ride.p - v.eye) < 30) {
+        const Look &l = cur == 14 ? act[0].look : act[2].look;
+        drawPerson(b, passengerSkel(ride, l, 1), l, 1);
+      }
+    }
     if (!replay.on && deadline > 0 && (cur == FIREFIGHTER || (cur == DELIVERY && st == 0)) && len(mark[0] - v.eye) < 70) {
       MB prop(b.out);
       prop.X = mTrans(onLand(mark[0]));
@@ -1321,13 +1427,14 @@ static int safehouseSummonRide(vec3 nearPos, bool cycleNext) {
   return missions.deliverOwnedRide(nearPos, cycleNext, "SAFEHOUSE GARAGE");
 }
 static bool gStory = true;  // gStory: the first call comes by itself
-// ---- the twelve jobs, stage by stage ----
+// ---- story jobs, stage by stage ----
 // Each case runs every tick while its stage lasts; `fresh` is true on the first one.
 void Missions::script(float dt) {
   // How many stars a job may cost, how firmly they hold on to him, and how much of the traffic stays: races, films and errands are left alone, and a chase
   // needs some road.
-  static const float CAP[DEF_N] = {0, 1, 1, 0, 0, 0, 1, 2, 2, 0, 0, 4}, GRIP[DEF_N] = {1, 6, 5, 1, 1, 1, 3, 6, 6, 1, 1, 5},
-                     EASE[DEF_N] = {1, .45f, .5f, .45f, .4f, 1, 1, .45f, .4f, .35f, 1, .45f};
+  static const float CAP[DEF_N] = {0, 1, 1, 0, 0, 0, 1, 2, 2, 0, 0, 4, 0, 0, 1, 0, 1, 2, 2};
+  static const float GRIP[DEF_N] = {1, 6, 5, 1, 1, 1, 3, 6, 6, 1, 1, 5, 1, 1, 3, 1, 2, 4, 4};
+  static const float EASE[DEF_N] = {1, .45f, .5f, .45f, .4f, 1, 1, .45f, .4f, .35f, 1, .45f, .65f, .55f, .45f, .4f, .5f, .3f, .3f};
   police.cap = (cur == 1 && st != 2) || (cur == 2 && (st < 2 || (st == 2 && t < 15))) || (cur == 7 && (st < 5 || num[2] > 0)) ||
                        (cur == 8 && (st < 3 || num[4] > 1)) || (cur == 11 && (st < 2 || (st == 2 && num[5] == 0) || (st == 4 && num[2] > 0)))
                    ? 0.f
@@ -1336,6 +1443,7 @@ void Missions::script(float dt) {
   traffic.ease = (cur == 4 && hero.p.x < -300) || (cur == 9 && hero.p.x < -60) ? .1f : EASE[cur];
   const vec3 yellow = rgb(0xf5c518), boot = rgb(0xe0b010);
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
+  if (cur >= 12) return coldFront(dt);
   switch (cur) {
     case 0:  // skate the block: a flip, the rail, a combo
       if (len(flat(hero.p)) > 170) {
@@ -2392,7 +2500,10 @@ void Missions::script(float dt) {
       break;
   }
 }
+#include "cold_front.inl"
+
 // ---- work for anybody, any time: cab fares, police work, races, laps, tricks and the export list ----
+
 struct RaceDef {
   const char *name;
   int kind;
@@ -3226,20 +3337,17 @@ void Missions::side(float dt) {
 // Nothing is running: people who have work stand about, phones ring, and whatever he sits in may be worth a living.
 void Missions::offers(float dt) {
   for (int m = 0; m < DEF_N; m++) {
-    if (!open(m) || (done >> m & 1)) {
+    if (!available(m)) {
       if (host[m].on && !(cur == m)) host[m].on = false;
       continue;
     }
     const Def &d = DEF[m];
-    if (m && !(told >> m & 1)) {
-      if (callT <= 0 && restT <= 0 && gDash.line.empty()) {
-        told |= 1u << m;
-        phone(m == 1 ? C_MINA : d.who, d.call);
-        callT = 14;
-      }
-      continue;
+    if (m && !(told >> m & 1) && callT <= 0 && restT <= 0 && gDash.line.empty()) {
+      told |= 1u << m;
+      phone(m == 1 ? C_MINA : d.who, d.call);
+      callT = 14;
     }
-    gDash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
+    const Contact id = contact(m);
     float D = len(flat(d.at - hero.p));
     if (D > 150) {
       host[m].on = false;
@@ -3248,7 +3356,7 @@ void Missions::offers(float dt) {
     if (!Driver::loaded(d.at)) continue;
     vec3 p = onLand(d.at);
     if (d.phone) {
-      beacons.add(p, .9f, 0xffc030);
+      beacons.add(p, .9f, id.color);
       if (m && D < 60 && (bell += dt) > 3.2f) {
         bell = 0;
         noiseAt(SX_PHONE, p + vec3{0, 1.4f, 0}, .7f);
@@ -3258,12 +3366,16 @@ void Missions::offers(float dt) {
       host[m].step(dt);
       vec3 w = hero.p - host[m].p;
       if (D < 9) host[m].face = atan2f(w.z, w.x);
-      beacons.add(host[m].p + yawDir(d.yaw) * 1.5f, .9f, 0xffc030);
+      beacons.add(host[m].p + yawDir(d.yaw) * 1.5f, .9f, id.color);
     }
     bool free_ = hero.mode == PM_FOOT || (hero.mode == PM_BOARD && sk8.st == SK_GROUND) || hero.riding();
     vec3 spot = d.phone ? p : p + yawDir(d.yaw) * 1.5f;
-    if (!free_ || restT > 0) continue;
+    if (!free_ || restT > 0 || hero.dead || hero.busted || places.busy()) continue;
     if (near2(spot, hero.p, hero.riding() ? 5.f : 1.7f) && len(hero.v) < (hero.riding() ? 1.5f : 6.f)) {
+      if (m >= 12 && hero.riding()) {
+        gDash.hint("Step out to meet the contact", .3f);
+        continue;
+      }
       if (d.phone && m) {
         gDash.hint("E: answer the phone", .2f);
         if (!gKeys.act || hero.veh >= 0) continue;
@@ -3493,6 +3605,14 @@ void Missions::step(float dt) {
     side(dt);
   else
     idle(dt);
+  // Publish after transitions, including a pass or failure on this very tick.
+  if (cur < 0)
+    for (int m = 0; m < DEF_N; ++m)
+      if (available(m)) {
+        static std::string labels[DEF_N];
+        if (labels[m].empty()) labels[m] = fmt("%s   %s   $%s", contactName(m), DEF[m].name, commas(DEF[m].pay).c_str());
+        gDash.blips.push_back({DEF[m].at, contact(m).color, BI_MISSION, true, labels[m].c_str(), false, contact(m).initials});
+      }
   if (police.cap <= 0 && hero.heat > 0) police.clear();
   if (face && gDash.goalOn && !talking()) {
     face = false;

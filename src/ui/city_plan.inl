@@ -716,7 +716,10 @@ struct Chart {
             : b.done                ? Ink::C(Ink::PAPER, .75f * a)
             : pale(b.col)           ? dark
                                     : Ink::C(Ink::PAPER, a);
-    ink.icon(iconOf(b.icon), x, y, sz * .74f, fg);
+    if (b.initials)
+      ink.text(FN_CAPS, sz * (b.initials[1] ? .62f : .83f), x, y, fg, b.initials, 0);
+    else
+      ink.icon(iconOf(b.icon), x, y, sz * .74f, fg);
     if (b.done) {
       float bx = x + sz * .44f, by = y - sz * .44f;
       ink.disc(bx, by, sz * .30f, Ink::C(0x24b458, a), sz * .07f, dark);
@@ -768,6 +771,7 @@ struct Chart {
     ink.ring(cx, cy, r - 1, 5, Ink::C(0, .20f));
     ink.ring(cx, cy, r + 2.2f, 4.6f, Ink::C(Ink::NIGHT));
     ink.ring(cx, cy, r + 3.4f, 1.3f, Ink::C(Ink::CAB, .95f));
+    std::vector<vec2> contacts;
     auto show = [&](const Blip &b, bool rim, float sz) {
       vec2 q = e.to({b.p.x, b.p.z}), d = q - e.mid;
       float L = len(d), R_ = r - sz * .34f;
@@ -775,12 +779,24 @@ struct Chart {
         if (!rim) return;
         q = e.mid + d * (R_ / L);
       }
+      if (b.initials) {
+        // Search alternately clockwise and anticlockwise along the rim.
+        float angle = atan2f(d.y, d.x);
+        for (int i = 1; i <= 24; ++i) {
+          bool free = true;
+          for (vec2 p : contacts) if (len(q - p) < 27) free = false;
+          if (free) break;
+          float a = angle + (i % 2 ? 1 : -1) * ((i+1)/2) * 28.f / R_;
+          q = e.mid + vec2{cosf(a), sinf(a)} * R_;
+        }
+        contacts.push_back(q);
+      }
       blip(q.x, q.y, b, t, sz * (L > R_ ? .88f : 1), L > R_ ? 0 : b.p.y - s.pos.y);
     };
     for (auto &b : fixed)
       if (len(flat(b.p - s.pos)) < zoom * 1.5f) show(b, b.edge, 15);
     for (auto &b : gDash.blips)
-      if (b.icon != BI_COP) show(b, b.edge, b.icon == BI_DOT ? 13 : 16);
+      if (b.icon != BI_COP && !b.initials) show(b, b.edge, b.icon == BI_DOT ? 13 : 16);
     for (auto &b : gDash.blips)
       if (b.icon == BI_COP) show(b, b.edge, 14);
     if (gDash.pinOn) {
@@ -790,6 +806,8 @@ struct Chart {
       k.ol = 1.8f;
       ink.icon(IC_PIN, q.x, q.y - 7, 20, Ink::C(0xff5fa8), k);
     }
+    for (auto &b : gDash.blips)
+      if (b.initials) show(b, true, 22);
     if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, true, 18);
     vec2 n_ = norm(vec2{-cosf(-PI / 2 - e.a), sinf(-PI / 2 - e.a)});
     float na = -PI / 2 + e.a;
@@ -1166,6 +1184,10 @@ struct Chart {
         for (auto &b : fixed) near(b);
         for (auto &b : gDash.blips)
           if (b.icon != BI_COP) near(b);
+        // Match the hover priority when a contact overlaps another icon.
+        bd = 15;
+        for (auto &b : gDash.blips)
+          if (b.initials) near(b);
         p.y = CasinoCity::contains(p) ? NJ_Y : std::max(0.f, W.ground(p.x, p.z, 200).y);
         gDash.pin = p;
         gDash.pinOn = true;
@@ -1341,7 +1363,9 @@ struct Chart {
       }
     };
     for (auto &b : fixed) show(b, 18);
-    for (auto &b : gDash.blips) show(b, 18);
+    for (auto &b : gDash.blips) if (!b.initials) show(b, 18);
+    hd = 15;
+    for (auto &b : gDash.blips) if (b.initials) show(b, 23);
     if (travelHover >= 0 && travelHover < (int)dests.size()) {
       vec2 q = eye.to({dests[travelHover].blipP.x, dests[travelHover].blipP.z});
       if (q.x > -30 && q.y > -30 && q.x < W_ + 30 && q.y < H + 30) {

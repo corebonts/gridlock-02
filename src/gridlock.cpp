@@ -4,7 +4,7 @@
 //  Originally created by Bijan Bowen's Claude Opus 5.6 test.
 //  Midtown Manhattan in the fall of 2002, a suspension bridge and a piece of New
 //  Jersey. Steal any car, ride motorcycles and BMX bikes, skate the old block,
-//  wreck soft-body cars, run from the police, or work through twelve jobs.
+//  wreck soft-body cars, run from the police, or work through nineteen story jobs.
 //
 //  4-TU build: core.cpp, audio_dsp.cpp, world_kit.cpp, and this entry TU.
 // ============================================================================

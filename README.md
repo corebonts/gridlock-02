@@ -1,6 +1,6 @@
 # GRIDLOCK '02 (Android)
 
-New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Midtown, cross the bridge into New Jersey, or take off from Hudson Municipal or Palisade Airfield. There are twelve jobs to play through and a whole city to explore between them.
+New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Midtown, cross the bridge into New Jersey, or take off from Hudson Municipal or Palisade Airfield. There are nineteen story jobs to play through and a whole city to explore between them.
 
 <p align="center">
   <a href="hells-kitchen.jpg"><img src="hells-kitchen.jpg" width="49%" alt="Skating toward a block party in Hell’s Kitchen"></a>
@@ -154,6 +154,12 @@ You keep your original apartment and every place you buy. Green houses unlock qu
 | Lexington House | $15,000 |
 | Ashford Hall | $24,000 |
 | Fifth Avenue Court | $40,000 |
+
+### Cold Front
+
+After **Block Party**, choose **MU** for Murray, **R** for Ruth Vega at the Daily Globe, or **G** for Gus Marino at the Moonlight Diner. Hover over a contact on the city map to see the job and reward, then set a pin. Meet Ruth and Gus on foot. Pause and choose **Cancel Job** twice to leave a job between scenes.
+
+Finish both investigations to unlock **9** at Manhattan Broadcast Tower. You can play either investigation and the crossover before or after **The Lot**. Check **Stats → Missions & Activities** for each storyline’s progress.
 
 ### Vehicle side jobs
 

@@ -300,9 +300,13 @@ struct Front {
   };
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
-    if (!title)
-      return {{"RESUME", 0}, {"MAP", 1},     {"CONTROLS", 2},
-              {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
+    if (!title) {
+      std::vector<std::pair<const char *, int>> choices = {{"RESUME", 0}, {"MAP", 1}, {"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4}};
+      if (missions.story && missions.cur >= 0 && !missions.talking() && !places.busy())
+        choices.push_back({asked && sel == 5 ? "CANCEL JOB?" : "CANCEL JOB", 8});
+      choices.push_back({!asked || sel != (int)choices.size() ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5});
+      return choices;
+    }
     if (saves.held.begun()) return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
     return {{"PLAY", 0}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
   }
@@ -312,7 +316,7 @@ struct Front {
     if (id == 6) return Saves::line(saves.held);
     if (!asked) return "";
     if (id == 7) return "The new game takes the place of the saved one.";
-    if (id == 5 && !title)
+    if (id == 5 && !title && sel == (int)items().size() - 1)
       return saves.lost          ? "The save file cannot be written on this device."
              : missions.cur >= 0 ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
@@ -440,6 +444,13 @@ struct Front {
             break;
           case 4:
             go(OPTIONS);
+            break;
+          case 8:
+            if (asked) {
+              missions.cancelStory();
+              return RESUME;
+            }
+            asked = true;
             break;
           case 6:
             saves.resume();
@@ -811,12 +822,17 @@ struct Front {
       cell(1, 3, y + 96, 52, "Air couriers", fmt("%d", missions.airJobs));
       cell(0, 4, y + 96, 52, "Garage fleet", fmt("%d", (int)missions.owns.size()));
       cell(1, 4, y + 96, 52, "Money spent", money(places.spent));
-      int nextJob = 0;
-      while (nextJob < DEF_N && (missions.done >> nextJob & 1)) nextJob++;
-      std::string footMsg = nextJob >= DEF_N ? "All 12 story jobs complete. The block stays." : fmt("Next job: %s", DEF[nextJob].name);
+      std::string footMsg = "Available";
+      for (int m = 0; m < DEF_N; ++m)
+        if (missions.available(m)) footMsg += std::string("     ") + contactName(m);
+      if (p.jobs == DEF_N) footMsg = "All story jobs complete. The block stays.";
+      auto countJobs = [](int from, int n) { return __builtin_popcount((missions.done >> from) & ((1u << n) - 1)); };
+      std::string arcs = fmt("Main %d/12     Daily Globe %d/3     Ninth Market %d/3     Channel 9 %d/1",
+                             countJobs(0,12), countJobs(12,3), countJobs(15,3), countJobs(18,1));
       ink.box(x + 28, y + 362, w - 56, 48, 8, C(0x24222a));
       ink.stripes(x + 28, y + 362, 8, 48, 0, 10, C(Ink::CAB), C(Ink::NIGHT));
-      ink.fit(FN_BODY, 18, x + 48, y + 386, C(Ink::PAPER), footMsg, w - 104);
+      ink.fit(FN_BODY, 16, x + 48, y + 377, C(Ink::PAPER), footMsg, w - 104);
+      ink.fit(FN_CAPS, 13, x + 48, y + 397, C(Ink::CAB), arcs, w - 104);
     } else {
       double totalWay = 0;
       for (double m : tally.way) totalWay += m;

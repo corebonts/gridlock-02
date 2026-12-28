@@ -100,7 +100,12 @@ static int auditAirfields(int pw, int ph, float scale) {
   legacy.set("spots", old, SPOT_N);
   const auto original = missions.beaten;
   missions.beaten = (uint32_t)old;
-  if (old != 255 || chart.travelDests().size() != 9) ++failures;
+  auto skateStops = [] {
+    auto stops = chart.travelDests();
+    stops.erase(std::remove_if(stops.begin(), stops.end(), [](const auto &d) { return d.icon != BI_SKATE; }), stops.end());
+    return stops;
+  };
+  if (old != 255 || skateStops().size() != 8) ++failures;
   for (int i = 0; i < 2; ++i) {
     Kit near, far;
     near.airfield(i, true);
@@ -108,9 +113,9 @@ static int auditAirfields(int pw, int ph, float scale) {
     auto p = AIRFIELD[i];
     W.stream(p, {}, true);
     missions.beaten |= 1u << (8 + i);
-    auto dests = chart.travelDests();
+    auto dests = skateStops();
     vec3 landing = onLand(AIR_SPOT[i]);
-    if (dests.size() != size_t(10 + i) || len(dests.back().landP - AIR_SPOT[i]) > .01f ||
+    if (dests.size() != size_t(9 + i) || len(dests.back().landP - AIR_SPOT[i]) > .01f ||
         fabsf(landing.y - p.y) > .05f || !Player::roomAt(landing) || near.rails.empty()) ++failures;
     if (near.mesh.i.size() > 45000 * 3 || far.mesh.i.size() > 6000 * 3 || near.sol.size() > 250 || near.lights.size() > 24) ++failures;
     for (int z = -175; z <= 175; z += 5)

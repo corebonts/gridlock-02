@@ -79,6 +79,7 @@ struct Kit : KitData {
   void paintEast();
   void paintJersey();
   void paintExt();
+  void vignette(const ExtVignetteDesc &v, bool fine);
 
   void blockNear(const Block &b);
   void blockFar(const Block &b);

@@ -681,8 +681,8 @@ def cmd_verify(args):
         inspect_targets.append(("landmark", args.landmark))
     if args.vehicle:
         inspect_targets.append(("vehicle", args.vehicle))
-    if args.vignette:
-        inspect_targets.append(("vignette", args.vignette))
+    for slug in args.vignette:
+        inspect_targets.append(("vignette", slug))
     if args.all:
         for d in parse_ext_landmarks():
             inspect_targets.append(("landmark", d["slug"]))
@@ -763,7 +763,7 @@ def main():
     p_ver = sub.add_parser("verify", help="Build, audit, smoke-test & render PNG contact sheets")
     p_ver.add_argument("--landmark", default="")
     p_ver.add_argument("--vehicle", default="")
-    p_ver.add_argument("--vignette", default="")
+    p_ver.add_argument("--vignette", action="append", default=[], help="Vignette to inspect (repeat for multiple sites)")
     p_ver.add_argument("--all", action="store_true")
     p_ver.add_argument("--asan", action="store_true")
     p_ver.add_argument("--android", action="store_true")

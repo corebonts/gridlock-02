@@ -1774,6 +1774,8 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
   return writePpmScreenshot(path, pw, ph);
 }
 
+#include "casino_checks.inl"
+
 static int auditLandmarkCell(const ExtLandmarkDesc &d, const std::string &outDir, int pw, int ph, float scale) {
   int rc = 0;
   const Block *blk = nullptr;
@@ -2068,6 +2070,8 @@ static int runHeadless(const Options &opt) {
     for (int k = VK_EXT_FIRST; k < VK_N; k++) {
       if (auditVehicle(k, "", pw, ph, baseScale) != 0) rc = 1;
     }
+    if (auditCasinoRoads()) rc = 1;
+    if (auditCasinoSites()) rc = 1;
     if (auditLauncher()) rc = 1;
     if (auditAirfields(pw, ph, baseScale)) rc = 1;
     // Check both directions through the former southern boundary and the
@@ -2245,12 +2249,16 @@ static int runHeadless(const Options &opt) {
     } else {
       const std::string dir = opt.outDir.empty() ? ("/tmp/gridlock-inspect/" + opt.inspectVignette) : opt.outDir;
       ensureDir(dir);
-      // Piers can be built over the riverbed. Inspect from above the deck.
-      const float gy = inRiver(v->x, v->z) ? CURB : terrainY(v->x, v->z);
-      const float dist = std::max(10.f, v->r * 1.8f);
-      renderInspectShot(dir + "/day.ppm", {v->x - dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 14.5f, pw, ph, baseScale);
-      renderInspectShot(dir + "/dusk.ppm", {v->x + dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 18.5f, pw, ph, baseScale);
-      renderInspectShot(dir + "/aerial.ppm", {v->x, gy + dist * 1.3f, v->z + dist * 1.1f}, {v->x, gy + 1.0f, v->z}, 12.0f, pw, ph, baseScale);
+      if (CasinoCity::contains({v->x, NJ_Y, v->z})) {
+        if (!inspectCasinoSite(*v, dir, pw, ph, baseScale)) rc = 1;
+      } else {
+        // Piers can be built over the riverbed. Inspect from above the deck.
+        const float gy = inRiver(v->x, v->z) ? CURB : terrainY(v->x, v->z);
+        const float dist = std::max(10.f, v->r * 1.8f);
+        renderInspectShot(dir + "/day.ppm", {v->x - dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 14.5f, pw, ph, baseScale);
+        renderInspectShot(dir + "/dusk.ppm", {v->x + dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 18.5f, pw, ph, baseScale);
+        renderInspectShot(dir + "/aerial.ppm", {v->x, gy + dist * 1.3f, v->z + dist * 1.1f}, {v->x, gy + 1.0f, v->z}, 12.0f, pw, ph, baseScale);
+      }
     }
   }
 

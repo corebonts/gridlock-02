@@ -356,6 +356,10 @@ struct World {
       }
     }
     addTile(TK_WATER, 0, 0, MAP_X0 - 1500, MAP_X1 + 1500, MAP_Z0 - 1500, MAP_Z1 + 1500);
+    // Append the northern plateau and waterfront without renumbering existing tiles.
+    for (int j = -NJ_NORTH_ROWS; j < 0; ++j)
+      for (int i = -5; i < 4; ++i)
+        addTile(TK_JERSEY, i, j, NJ_OLD_EDGE + 175.f * i, NJ_OLD_EDGE + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
   }
   static void buildNear(const Tile &t, Kit &k) {
     switch (t.kind) {

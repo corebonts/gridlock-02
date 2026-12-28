@@ -366,6 +366,10 @@ inline float Traffic::density(int id) const {
   static const float per[] = {4.0f, 5.4f, 5.2f, 5.2f, 5.0f, 4.2f, 4.0f, 3.7f, 0, 2.0f, 3.0f, 0, 3.2f, 0, 0, 2.6f, 4.5f, 3.2f, 3.5f, 0};
   static_assert(sizeof(per) / sizeof(*per) == sizeof(DS_NAME) / sizeof(*DS_NAME));
   float k = per[ds];
+  if (CasinoCity::contains(m)) {
+    day = std::max(day, .83f * (smooth(16, 20, h) + smooth(3, 1, h)));
+    k = 3.8f;
+  }
   if (q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;
   if (q.kind == RK_BROADWAY) k *= 1.05f;
   if (l.spd > 16) k = std::min(k, 3.4f);
@@ -410,7 +414,11 @@ inline int Traffic::kindFor(int id) {
   if (q.kind == RK_JERSEY) {
     const vec3 mid = l.p[l.p.size() / 2];
     const bool indZone = mid.x < NJ_OLD_EDGE + 10.f || mid.z > 420.f || mid.x > NJ_TOP;
-    if (indZone) {
+    if (CasinoCity::contains(mid) || (mid.z < -1330 && mid.x > NJ_TOP)) {
+      w[VK_CAB] *= 5;
+      w[VK_LIMO] *= h >= 17 || h < 3 ? 9 : 4;
+      w[VK_TRUCK] *= .45f;
+    } else if (indZone) {
       w[VK_TRUCK] *= work ? 2.6f : 1.7f;
       w[VK_VAN] *= work ? 1.8f : 1.3f;
       w[VK_FUELTRUCK] = std::max(w[VK_FUELTRUCK], work ? 3.5f : 1.8f);

@@ -412,6 +412,25 @@ struct WalkNet {
       std::vector<float> rz{560.f - 9.f, 560.f + 9.f, 860.f - 9.f, 860.f + 9.f};
       stops(RIVER_RD + NJ_HW + 1.4f, 474.f, 980.f, NJ_LOW + .02f, PIER, -1.0f, 1.0f, rz, 3, 9350);
     }
+    // Continue the pavement network across North Bluff Road. Include the
+    // shopping passage as a route between the two long sides of its block.
+    namespace cc = CasinoCity;
+    for (int j = 0; j <= cc::NZ; ++j)
+      for (int i = 0; i < cc::NX; ++i) {
+        if (j == cc::NZ && i < cc::NX - 2) continue;
+        float a = cc::X[i] + NJ_HW, b = cc::X[i+1] - NJ_HW, c = cc::Z[j] + NJ_HW;
+        float d = (j == cc::NZ ? NJ_ST_N[1] : cc::Z[j+1]) - NJ_HW;
+        loop({{a,c}, {b,c}, {b,d}, {a,d}}, 2.5f, 4.5f, NY, 9400 + j*cc::NX + i, TOWN);
+        if (j < cc::NZ && cc::plan[j][i] == cc::Arcade) {
+          float x = (a+b)*.5f;
+          vec3 north{x,NY,c+2.5f}, south{x,NY,d-2.5f};
+          int n = nearest(north, 1), s = nearest(south, 1);
+          if (n >= 0 && s >= 0) {
+            int from = split(n, north), to = split(s, south);
+            join(from, to, PLAZA, -2.5f, 2.5f);
+          }
+        }
+      }
     crossings();
     for (int k = 0; k < (int)link.size(); k += 2)
       if (link[k].kind == CROSS && link[k].p.x < NJ_SHORE && link[k].nd >= 0 && len(gMap.node[link[k].nd].p - link[k].p) > 24) link[k].nd = link[k + 1].nd = -1;

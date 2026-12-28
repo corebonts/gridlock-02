@@ -289,6 +289,25 @@ static const char *NJ_AV_NAME[3] = {"BOULEVARD EAST", "PALISADE AV", "BERGENLINE
 static const float NJ_ST[10] = {-1060, -900, BR_Z, -600, -440, -280, -120, 40, 200, 400};
 static const float NJ_ST_N[2] = {-1220, -1350};
 static const float NJ_HW = 6.5f, RIVER_RD = -1300;
+static constexpr int NJ_NORTH_ROWS = 5;
+static constexpr float NJ_TILE_NORTH = -1500 - 135 * NJ_NORTH_ROWS;
+
+// River Road continues north out of Hudson Cove. Shift gently onto the
+// cliff shelf, climb once, then sweep west onto the plateau at street level.
+inline const std::vector<vec3> &casinoClimb() {
+  static const std::vector<vec3> p = [] {
+    Tracer t({RIVER_RD, -1330}, -PI / 2);
+    const float bend = acosf(.8f);
+    t.run(30).turn(-bend, 115).turn(bend, 115).run(344).turn(-PI / 2, 48).run(26 - NJ_HW);
+    t.p.back() = {NJ_AV[0] + NJ_HW, 0, -1890};  // exact seam with the junction
+    t.p.push_back({NJ_AV[0], 0, -1890});
+    return t.climb(NJ_LOW, NJ_Y, [](vec3 q, float) {
+      return smooth(-1450, -1480, q.z) * smooth(-1830, -1800, q.z);
+    });
+  }();
+  return p;
+}
+
 static const float YARD_X = -1150, YARD_Z0 = 470, YARD_Z1 = 700, OIL_X = -1190, OIL_Z0 = 770, OIL_Z1 = 990, PIT_X0 = -1812, PIT_X1 = -1580,
                    PIT_Z0 = 452, PIT_Z1 = 760, PIT_Y = 26, EDR_X = 1895,
                    EDR_HW = 7.4f;               // the export terminal & refinery wharf landfills; the quarry; the drive along the East River
@@ -441,8 +460,8 @@ extern const std::vector<vec3> NJ_TRACK;  // gates of the motocross course, in o
 // Jersey land that is not simply flat, on two grids: the cliff strip every 2 m and the quarry every metre. Meshes use the same points and diagonals, so wheels
 // meet what the eye sees.
 struct NjLand {
-  static constexpr float CX0 = -1386, CZ0 = -1500;
-  static const int CX = 41, CZ = 1351, PX = 233, PZ = 309;
+  static constexpr float CX0 = -1386, CZ0 = NJ_TILE_NORTH - 1;  // keep the existing even 2 m grid
+  static const int CX = 41, CZ = int((1200 - CZ0) / 2) + 1, PX = 233, PZ = 309;
   std::vector<float> cliff, pit, rut;  // rut: distance from the middle of the dirt track
   static float tri(const std::vector<float> &g, int nx, int nz, float u, float v) {
     int i = std::max(0, std::min(nx - 2, (int)floorf(u))), j = std::max(0, std::min(nz - 2, (int)floorf(v)));
@@ -474,11 +493,13 @@ struct NjLand {
       if (rs[i].x < -1340 && rs[i].z > rs[sh1].z) sh1 = i;
       if (rs[i].x > -1343 && rs[i].x < -1317 && rs[i].z < rs[sh2].z + (rs[sh2].x < -1343 ? 1e4f : 0)) sh2 = i;
     }
+    const auto &ascent = casinoClimb();
     const float S0 = NJ_HW + 1.7f;  // the level shelf the road needs
     auto blendRoad = [&](const std::vector<vec3> &rd, size_t c1, size_t c2, float x, float z, float y) {
       float W = 1 / 36.f, H = y * W;
       size_t cut[4] = {0, c1, c2, rd.size() - 1};
       for (int k = 0; k < 3; k++) {
+        if (cut[k] == cut[k + 1]) continue;
         float bd = 1e9f, by = 0;
         for (size_t q = cut[k]; q < cut[k + 1]; q++) {
           vec3 a = rd[q], e = rd[q + 1] - a;
@@ -490,6 +511,9 @@ struct NjLand {
             by = a.y + e.y * t;
           }
         }
+        // The new road has only one leg. Provide a continuous shelf under
+        // both shoulders and blend the embankment back into the cliff.
+        if (!c1 && !c2) return lerp(by - .04f, y, smooth(NJ_HW + 3.5f, 30.f, sqrtf(bd)));
         float d = std::max(0.f, sqrtf(bd) - S0), w = sat(1.4f - d / 40) / (d * d + .0004f);
         W += w;
         H += w * by;
@@ -500,6 +524,8 @@ struct NjLand {
     for (int j = 0; j < CZ; j++)
       for (int i = 0; i < CX; i++) {
         float x = CX0 + i * 2, z = CZ0 + j * 2, y = talus(x, z);
+        if (z >= ascent.back().z - 30 && z <= ascent.front().z + 30 && x > CX0)
+          y = blendRoad(ascent, 0, 0, x, z, y);
         if (z > -80 && z < 230 && x > brink(z)) y = blendRoad(r, h1, h2, x, z, y);
         if (z > 790 && z < 1055 && x > brink(z)) y = blendRoad(rs, sh1, sh2, x, z, y);
         if (x > -1308) y = NJ_LOW;
@@ -649,6 +675,7 @@ enum Special {
 #undef GRIDLOCK_EXT_LANDMARK
 };
 #include "world/ext/world_ext_api.h"
+#include "core/casino_city.inl"
 enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER, DS_HAMILTON, DS_NORTHWOOD, DS_EAST_RIVER, DS_TUNNEL, DS_LANTERN, DS_FREIGHT, DS_SOUTH, DS_BATTERY };
 static const char *DS_NAME[] = {"HELL'S KITCHEN", "THEATER DISTRICT", "GARMENT DISTRICT",     "MIDTOWN",       "MIDTOWN EAST", "TURTLE BAY", "UPPER SIDE",
                                 "HUDSON PIERS",   "CENTRAL PARK",     "PALISADE HEIGHTS, NJ", "HUDSON BRIDGE", "HUDSON RIVER",
@@ -1310,6 +1337,25 @@ struct RoadMap {
       }
       int seq[5] = {e[0], e[1], e[2], e[3], end};
       for (int k = 0; k < 4; k++) addRoad("EAST RIVER DR", RK_STREET, {node[seq[k]].p, node[seq[k + 1]].p}, EDR_HW, two, two, 17.f, seq[k], seq[k + 1]);
+    }
+    // Append the bluff streets after the original roads to preserve road IDs.
+    {
+      namespace cc = CasinoCity;
+      int gridNJ[cc::NZ + 1][cc::NX + 1];
+      auto street = [&](const char *name, int a, int b, float speed) {
+        addRoad(name, RK_JERSEY, {node[a].p, node[b].p}, NJ_HW, one, one, speed, a, b);
+      };
+      for (int j = 0; j <= cc::NZ; ++j)
+        for (int i = 0; i <= cc::NX; ++i) {
+          int id = gridNJ[j][i] = addNode({cc::X[i], NJ_Y, cc::Z[j]}, NJ_HW + 1, NJ_HW + 1, cc::signal(i, j));
+          if (i) street(cc::streets[j], gridNJ[j][i - 1], id, j == 1 ? 14.f : 11.f);
+          if (j) street(cc::avenues[i], gridNJ[j - 1][i], id, 12.f);
+        }
+      addRoad("OCEAN CITY DR", RK_JERSEY, casinoClimb(), NJ_HW, one, one, 14.f, rN, gridNJ[1][cc::NX]);
+      for (int i = 0; i < 3; ++i) street(NJ_AV_NAME[i], gridNJ[cc::NZ][cc::NX - i], njN[i][1], 13.f);
+      int west = addNode({cc::X[1], NJ_Y, cc::airportZ}, 7, 7, false);
+      street(cc::avenues[1], gridNJ[cc::NZ][1], west, 13.f);
+      street(cc::avenues[1], west, apN, 13.f);
     }
     connect();
     bin.assign(BX * BZ, {});

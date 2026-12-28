@@ -2440,7 +2440,7 @@
   // ---- cliff and bank ----
   // Upright basalt columns in front of the brink: six-sided posts whose tops step down toward the river.
   void columns(const Rect &t, bool fine) {
-    float z0 = std::max(t.z0, -1500.f), z1 = std::min(t.z1, 1200.f);
+    float z0 = std::max(t.z0, NJ_TILE_NORTH), z1 = std::min(t.z1, 1200.f);
     const float step = fine ? 2.3f : 3.9f;
     for (float z = floorf(z0 / step) * step; z < z1; z += step) {
       if (z < z0) continue;
@@ -2484,6 +2484,10 @@
   }
   static float cliffFace(float z) { return fabsf(terrainY(brink(z) + 4.2f, z) - NJ_Y); }  // how far the land has fallen just east of the brink
   static bool hitsRoad(float x, float z, float r) {
+    if (z >= -1920 && z <= -1300) {
+      static const Way climb(casinoClimb());
+      return climb.dist({x, 0, z}) < NJ_HW + r;
+    }
     if (z >= -90 && z <= 240) {
       static const Way w(cliffRoad());
       if (w.dist({x, 0, z}) < NJ_HW + r) return true;
@@ -2502,8 +2506,12 @@
       return hitsRoad(x, z, .6f) ? y - .14f : y;
     };
     const float g0 = NjLand::CZ0 + 2 * floorf((z0 - NjLand::CZ0) * .5f), g1 = NjLand::CZ0 + 2 * ceilf((z1 - NjLand::CZ0) * .5f);
+    // Keep the shelf under the highway even on distant tiles. A 9 m
+    // triangle can bridge the inside edge of a bend and cover the asphalt.
+    const bool ascentTile = z0 < -1330 && z1 > -1920;
+    const bool detailed = fine || ascentTile;
     ground_mesh(
-        xa, xb, fine ? g0 : z0, fine ? g1 : z1, fine ? 39 : 13, fine ? (int)roundf((g1 - g0) * .5f) : 15,
+        xa, xb, detailed ? g0 : z0, detailed ? g1 : z1, detailed ? 39 : 13, detailed ? (int)roundf((g1 - g0) * .5f) : 15,
         [&](float x, float z) {
           if (x < NJ_TOP + 1 && fabsf(z - BR_Z) < BR_OUT + .3f) return std::min(H(x, z), NJ_Y - .08f);
           return x < NjLand::CX0 + .5f ? NJ_Y : H(x, z);
@@ -2523,8 +2531,9 @@
         }
       }
     }  // retaining wall behind River Road
-    // north & south cliff roads and their retaining walls
-    auto buildCliffRoad = [&](const std::vector<vec3> &pts, float joinZ, const char *railName) {
+    // Cliff roads and their retaining walls. The waterfront continuation
+    // joins River Road end-on, unlike the two older T-junctions.
+    auto buildCliffRoad = [&](const std::vector<vec3> &pts, float joinZ, const char *railName, bool ascent = false) {
       Way w(pts);
       size_t n = w.p.size() - 1;
       const Finish st = S(0x8a7e70, M_STONE, .95f, 0, .7f), cp = S(0xa89c8a, M_STONE, .85f, 0, 1);
@@ -2535,23 +2544,30 @@
       };
       for (size_t i = 0; i < n; i++) {
         vec3 a = w.p[i], b = w.p[i + 1], c = (a + b) * .5f;
-        if (!t.has(c.x, c.z) || c.x < NJ_AV[0] + NJ_HW || c.x > RIVER_RD - NJ_HW + .5f) {
+        if (!t.has(c.x, c.z) || c.x < NJ_AV[0] + NJ_HW || (!ascent && c.x > RIVER_RD - NJ_HW + .5f)) {
           flush(0);
           flush(1);
           continue;
         }
-        ribbon(w, i, i + 1, -NJ_HW, NJ_HW, .006f, S(0x434345, M_ASPHALT, .9f));
+        // Run the asphalt under the inside lip of each guard wall.
+        const float edge = NJ_HW + (ascent && c.x >= NjLand::CX0 ? .4f : 0.f);
+        ribbon(w, i, i + 1, -edge, edge, .006f, S(0x434345, M_ASPHALT, .9f));
+        if (ascent && fine) {
+          // Overlap wedge ends across the outer edge of the curves.
+          const float grow = i == 0 || i + 2 == n ? 0.f : .24f;
+          slope(a, b, NJ_HW, .24f, .006f, SF_ASPHALT, false, grow);
+        }
         if (c.x < NjLand::CX0) continue;
         for (int e = 0; e < 2; e++) {
           float s = e ? 1 : -1;
           vec3 q0 = w.off(i, s * (NJ_HW + .55f)), q1 = w.off(i + 1, s * (NJ_HW + .55f)), out = c + (w.s[i] + w.s[i + 1]) * (.5f * s * (NJ_HW + 4.5f));
           float y = terrainY(out.x, out.z);
-          if (c.x > -1312 && fabsf(c.z - joinZ) < 14) {
+          if (c.x > -1312 && fabsf(c.z - joinZ) < (ascent ? 28 : 14)) {
             if (fine) flush(e);
             continue;
           }
           bool up = y > c.y + 1.2f, dn = y < c.y - .5f;
-          float h = up ? std::min(y - c.y + .4f, 3.2f) : dn || w.s[i].y != 0 ? .85f : .3f;
+          float h = ascent ? .92f : up ? std::min(y - c.y + .4f, 3.2f) : dn || w.s[i].y != 0 ? .85f : .3f;
           Way g({q0, q1});
           wall(g, 0, 1, 0, .5f, -1.2f, h, st, cp);
           if (!fine) continue;
@@ -2568,10 +2584,10 @@
       if (fine) {
         auto in = [&](float s) {
           vec3 c = w.at(s);
-          return t.has(c.x, c.z) && c.x > NJ_AV[0] + 12 && c.x < RIVER_RD - 12;
+          return t.has(c.x, c.z) && c.x > NJ_AV[0] + 12 && (ascent || c.x < RIVER_RD - 12);
         };
         for (float s = 10; s < w.len_ - 12; s += 6)
-          if (in(s) && in(s + 6)) {
+          if (ascent ? in(s + 3) : in(s) && in(s + 6)) {
             for (float o : {-.14f, .14f}) stripe(w, s, s + 6, o, .1f, 0xd8a81c);
             for (float o : {-6.1f, 6.1f}) stripe(w, s, s + 6, o, .09f, 0xe0dccf);
           }
@@ -2580,8 +2596,22 @@
             vec3 d, c = w.at(s, &d);
             vec3 r = norm(vec3{-d.z, 0, d.x});
             vec3 q = c + r * (NJ_HW + .55f);
-            prop(PR_LAMP, {q.x, c.y - .1f, q.z}, atan2f(-r.z, -r.x));
+            prop(PR_LAMP, {q.x, c.y + (ascent ? .92f : -.1f), q.z}, atan2f(-r.z, -r.x));
           }
+        if (ascent) {
+          for (int i = 0; i < 2; ++i) {
+            const float s = i ? w.len_ - 136.f : 71.f;
+            if (!in(s)) continue;
+            vec3 d, c = w.at(s, &d);
+            vec3 f = norm(flat(d)) * (i ? -1.f : 1.f), r{-f.z, 0, f.x};
+            vec3 q = c + r * (NJ_HW + .55f);
+            MB m = mb();
+            m.st = S(0x98a0a4, M_METAL, .48f);
+            m.cyl(q, q + vec3{0, 3.75f, 0}, .085f, .085f, 8);
+            roadSignBoard(q - f * .2f - r * .55f + vec3{0, 2.4f, 0}, r * 4.2f, 1.4f, tRoad[5 + i]);
+          }
+          return;
+        }
         for (float s : {w.len_ * .30f, w.len_ * .55f})
           if (in(s)) {
             vec3 d, c = w.at(s, &d), r = norm(vec3{-d.z, 0, d.x}), q = c + r * (NJ_HW + .2f);
@@ -2595,6 +2625,7 @@
     };
     if (t.meets(-1430, -1290, -60, 230)) buildCliffRoad(cliffRoad(), -40.f, "Cliff Road Wall");
     if (t.meets(-1430, -1290, 795, 1045)) buildCliffRoad(cliffRoadSouth(), 1018.f, "South Cliff Wall");
+    if (ascentTile) buildCliffRoad(casinoClimb(), -1330.f, "Casino City Drive", true);
     // low bank: river road, its verges and the bulkhead
     float sz0 = z0, sz1 = z1;
     const float R = RIVER_RD;
@@ -2608,11 +2639,12 @@
     };
     const float ZN = -1330, ZS = 1026;
     const Finish gr = S(0x687a40, M_GRASS, .95f), pv = S(0xaca496, M_SIDEWALK, .9f);
-    street_(t, {R, NJ_LOW, ZN - 7}, {R, NJ_LOW, ZS + 7}, NJ_HW, {-40, 560, 860, 1018}, fine);
-    strip_(-1308, NJ_SHORE, -3000, ZN - 7, gr, NJ_LOW);
+    street_(t, {R, NJ_LOW, ZN}, {R, NJ_LOW, ZS + 7}, NJ_HW, {-40, 560, 860, 1018}, fine);
+    strip_(-1308, NJ_SHORE, -3000, -1450, gr, NJ_LOW);
+    strip_(-1308, NJ_SHORE, -1450, ZN, gr, NJ_LOW - .04f);
     strip_(-1308, NJ_SHORE, ZS + 7, 3000, gr, NJ_LOW);
-    strip_(-1308, R - NJ_HW, ZN - 7, ZS + 7, gr, NJ_LOW);
-    strip_(R + NJ_HW, NJ_SHORE, ZN - 7, YARD_Z0, gr, NJ_LOW - .01f);
+    strip_(-1308, R - NJ_HW, ZN, ZS + 7, gr, NJ_LOW);
+    strip_(R + NJ_HW, NJ_SHORE, ZN, YARD_Z0, gr, NJ_LOW - .01f);
     // Leave open-cut gap (z = 1007..1030) for Palisade Tunnel NJ portal approach ramp.
     strip_(R + NJ_HW, NJ_SHORE, YARD_Z0, 1007.f, S(0x4c4c4e, M_ASPHALT, .95f), NJ_LOW);
     strip_(R + NJ_HW, NJ_SHORE, 1030.f, ZS + 7, S(0x4c4c4e, M_ASPHALT, .95f), NJ_LOW);
@@ -2651,11 +2683,12 @@
       vec3 c0 = rd + vec3{0, .022f, 0};
       uint32_t ci = m.vert(c0, {0, 1, 0}, {c0.x, -c0.z});
       uint32_t base = (uint32_t)m.out->v.size();
-      for (int i = 0; i < n; i++) {
-        vec3 p = c0 + yawDir(2 * PI * i / n) * 13;
+      // Retain a half-circle pullout on the water side, clear of through lanes.
+      for (int i = 0; i <= n / 2; i++) {
+        vec3 p = c0 + yawDir(2 * PI * i / n - PI * .5f) * 13;
         m.vert(p, {0, 1, 0}, {p.x, -p.z});
       }
-      for (int i = 0; i < n; i++) m.tri(base + i, ci, base + (i + 1) % n);
+      for (int i = 0; i < n / 2; i++) m.tri(base + i, ci, base + i + 1);
       // Sloped concrete boat launch ramp descending into the northern Hudson cove
       vec3 ra{-1282.f, NJ_LOW + .02f, -1312.f}, rb{-1258.f, WATER_Y - .35f, -1312.f};
       Way lw({ra, rb});
@@ -2669,13 +2702,13 @@
         solidBox({-1270.f, RIVERBED, -1325.f}, {-1236.f, dockY, -1320.f}, SF_WOOD);
         slope({-1277.f, NJ_LOW, -1322.5f}, {-1269.f, dockY, -1322.5f}, 2.2f, .4f, .02f, SF_WOOD);
         std::vector<vec3> g;
-        for (int i = 0; i <= 14; i++) g.push_back(rd + yawDir(-PI * .85f + PI * .85f * i / 14) * 13.3f);
+        for (int i = 0; i <= 7; i++) g.push_back(rd + yawDir(-PI * .425f + PI * .425f * i / 7) * 13.3f);
         for (size_t i = 0; i + 1 < g.size(); i++)
           prop(PR_TIMBER_RAIL, (g[i] + g[i + 1]) * .5f, atan2f(g[i + 1].z - g[i].z, g[i + 1].x - g[i].x));
         prop(PR_PICNIC, {-1284.f, NJ_LOW, -1344.f}, 0);
         prop(PR_PICNIC, {-1284.f, NJ_LOW, -1352.f}, 0);
         prop(PR_BENCH, rd + vec3{8, 0, -15.5f}, -PI / 2);
-        prop(PR_LAMP, rd + vec3{0, 0, -14.4f}, PI / 2);
+        prop(PR_LAMP, rd + vec3{2, 0, -14.4f}, PI / 2);
         prop(PR_TRASH, rd + vec3{11, 0, -13.5f}, 0);
       }
     }
@@ -4094,6 +4127,8 @@
     }
   }
 
+#include "world/ext/casino_blocks.inl"
+
   // ---- everything on one tile of the Jersey side ----
   void jersey(const Rect &t, bool fine) {
     const float Y = NJ_Y, HW = NJ_HW, xe = NjLand::CX0, ZN = NJ_ST[0] - HW, ZS = NJ_ST[9] + HW;
@@ -4101,6 +4136,11 @@
       // Western NJ Plateau: Palisade Airfield + Palisade Airpark Industrial District + Northern Reservoir Turnaround.
       noiseWall(t, fine);
       std::vector<Rect> ground{t};
+      if (t.z0 < CasinoCity::airportZ + HW) casinoStreets(t, fine, ground);
+      if (t.z1 <= -1500) {
+        for (Rect r : ground) grass(r.x0, r.x1, r.z0, r.z1, Y);
+        return;
+      }
       const vec3 field = AIRFIELD[1];
       cutGround(ground, {field.x - 42, field.x + 42, field.z - 180, field.z + 180});
       cutGround(ground, {field.x - 96, field.x - 42, field.z - 165, field.z + 165});
@@ -4119,7 +4159,9 @@
       for (float z : {NJ_ST[8], NJ_ST[9], IND_ST_S})
         street_(t, {AIRPORT_RD + HW, Y, z}, {NJ_OLD_EDGE, Y, z}, HW, {AIRPORT_RD}, fine, &ground);
       // Wooded buffers along the outer perimeter & northern hills (strictly clear of industrial lots & roads)
-      woods(t, MAP_X0 + 12, AIRPORT_RD - 30, -1390, BR_Z - 48, Y, 25, fine);
+      woods(t, MAP_X0 + 12, CasinoCity::X[1] - 16, -1390, BR_Z - 48, Y, 25, fine);
+      woods(t, CasinoCity::X[1] + 16, AIRPORT_RD - 30, -1390, CasinoCity::airportZ - 15, Y, 20, fine);
+      woods(t, CasinoCity::X[1] - 16, AIRPORT_RD - 30, CasinoCity::airportZ + 15, BR_Z - 48, Y, 25, fine);
       woods(t, AIRPORT_RD + 30, NJ_OLD_EDGE - 10, -1390, -1120, Y, 25, fine);
       woods(t, MAP_X0 + 12, IND_WEST_X - 24, BR_Z + 45, 1080, Y, 20, fine);
       woods(t, IND_WEST_X - 10, NJ_OLD_EDGE - 10, IND_ST_S + 28, 1080, Y, 24, fine);
@@ -4320,7 +4362,12 @@
     const float ZN_EXT = NJ_ST_N[1] - HW;  // -1356.5: north edge of playable Palisade North streets
     MB m = mb();
     const Finish pave = S(0xb0a99c, M_SIDEWALK, .92f);
-    grass(t.x0, px1, t.z0, std::min(t.z1, ZN_EXT), Y);
+    if (t.z0 < ZN_EXT) {
+      std::vector<Rect> ground{{t.x0, px1, t.z0, std::min(t.z1, ZN_EXT)}};
+      casinoStreets(t, fine, ground);
+      for (Rect r : ground) grass(r.x0, r.x1, r.z0, r.z1, Y);
+      if (t.z1 <= ZN_EXT) return;
+    }
     if (t.z1 > ZS) {
       std::vector<Rect> ground{{t.x0, px1, std::max(t.z0, ZS), t.z1}};
       cutGround(ground, {PIT_X0, PIT_X1, PIT_Z0, PIT_Z1});
@@ -4336,7 +4383,7 @@
         m.quad({-1747, Y + .02f, 405}, {-1735, Y + .02f, 412}, {-1733.5f, Y + .02f, 400}, {-1746.5f, Y + .02f, 400});
       }
     }
-    woods(t, -1960, -1392, -1500, ZN_EXT - 5, Y, 12, fine);
+    woods(t, -1960, NJ_AV[2] - 15, -1390, ZN_EXT - 5, Y, 12, fine);
     woods(t, -1960, -1435, IND_ST_S + 20, 1200, Y, 13, fine);
     woods(t, -1405, -1388, 845, 1180, Y, 13, fine);
     woods(t, -1560, -1438, ZS + 10, 478, Y, 12, fine);
@@ -5752,7 +5799,7 @@
   // The Jersey side ends at a highway noise wall: concrete panels between posts that step with the ground, creeper and paint on some of them. The two roads
   // that meet it are closed off.
   void noiseWall(const Rect &t, bool fine) {
-    const float X = MAP_X0 - 6, Z0 = NJ_Z0 - 4, Z1 = NJ_Z1 + 4;
+    const float X = MAP_X0 - 6, Z0 = NJ_TILE_NORTH + 35, Z1 = NJ_Z1 + 4;
     struct Run {
       vec2 a, b;
     };
@@ -5810,17 +5857,17 @@
         }
     };
     q(-4200, NJ_OLD_EDGE - 875, -3000, 3000, NJ_Y);
-    q(NJ_OLD_EDGE - 875, NJ_OLD_EDGE, -3000, -1500, NJ_Y);
+    q(NJ_OLD_EDGE - 875, NJ_OLD_EDGE, -3000, NJ_TILE_NORTH, NJ_Y);
     q(NJ_OLD_EDGE - 875, NJ_OLD_EDGE, 1200, 3000, NJ_Y);
-    q(-1960, -1378, -3000, -1500, NJ_Y);
+    q(-1960, -1378, -3000, NJ_TILE_NORTH, NJ_Y);
     q(-1960, -1378, 1200, 3000, NJ_Y);
     m.st = S(0x687a40, M_GRASS, .95f);
-    q(-1378, NJ_SHORE, -3000, -1500, NJ_LOW);
-    m.quad({NJ_SHORE, RIVERBED, -3000}, {NJ_SHORE, NJ_LOW, -3000}, {NJ_SHORE, NJ_LOW, -1500}, {NJ_SHORE, RIVERBED, -1500});
+    q(-1378, NJ_SHORE, -3000, NJ_TILE_NORTH, NJ_LOW);
+    m.quad({NJ_SHORE, RIVERBED, -3000}, {NJ_SHORE, NJ_LOW, -3000}, {NJ_SHORE, NJ_LOW, NJ_TILE_NORTH}, {NJ_SHORE, RIVERBED, NJ_TILE_NORTH});
     q(-1378, NJ_SHORE, 1200, 3000, NJ_LOW);
     Rng r(2002);
     for (int s = 0; s < 2; s++)
-      for (float z = s ? 1200.f : -3000; z < (s ? 3000.f : -1500); z += 26) {
+      for (float z = s ? 1200.f : -3000; z < (s ? 3000.f : NJ_TILE_NORTH); z += 26) {
         float x = -1374 + r.r(-4, 4), h = r.r(-4, 1);
         m.st = S(rgb(0x6f665e) * r.r(.7f, 1.1f), M_ROCK, .95f);
         m.bbox({x - 6, 2, z}, {x + r.r(2, 8), NJ_Y + h, z + 26.2f}, 4);
@@ -5875,7 +5922,7 @@
       m.crown(q + vec3{0, h * .3f, 0}, {h, h * .6f, h * 1.2f}, rgb(fall(r)) * .62f, q.z);
     }
     for (int i = 0; i < 520; i++) {
-      float x = r.r(-1950, -1330), z = (i & 1 ? 1 : -1) * r.r(1210, 2300) - (i & 1 ? 0 : 300), h = r.r(9, 16);
+      float x = r.r(-1950, -1330), z = i & 1 ? r.r(1210, 2300) : r.r(-2800, NJ_TILE_NORTH - 10), h = r.r(9, 16);
       m.crown({x, (x > -1375 ? 12 : NJ_Y) + h * .5f, z}, {h * .55f, h * .55f, h * .55f}, rgb(fall(r)) * .8f, x);
     }
     // refinery to the south-west: tanks, columns, striped stacks
@@ -6236,6 +6283,7 @@
   }
   inline static vec4 tStop;
   void paintJersey() {
+    paintBluff();
     for (int i = 0; i < 2; i++)
       tAirfield[i] = gAtlas.add(512, 96, [i](Paint &p) {
         p.all(0x173052);
@@ -6485,6 +6533,14 @@
       p.all(0x5a2a8a);
       p.text("QUIKTAG", F_HELV, 46, 130, 40, 0xffffff, 230);
     });
+    for (int i = 0; i < 2; ++i)
+      tRoad[5 + i] = A.add(384, 128, [i](Paint &p) {
+        p.all(0x125437);
+        p.frame(0xf4f4e8, 4, 4);
+        arrow(p, 0xf4f4e8, 43, 64, 24, PI / 2);
+        p.text(i ? "OCEAN CITY" : "CASINO CITY", F_COND, 49, 219, 81, 0xf4f4e8, 286);
+        p.text(i ? "BOARDWALK" : "HOTELS", F_HELV, 24, 219, 34, 0xffda73, 272);
+      });
     tStars = A.add(270, 500, [](Paint &p) {
       for (int i = 0; i < 13; i++) p.fill(i & 1 ? 0xf0ece2 : 0xb0202c, i * 270.f / 13, 0, 270 / 13.f + .5f, 500);
       float cw = 270 * 7 / 13.f, ch = 200;
@@ -6723,4 +6779,12 @@
       addHomes({NJ_AV[2] + HW, NJ_AV[1] - HW, za, zb}, 64 + k);
       addHomes({-1960, NJ_AV[2] - HW, za, zb}, 66 + k, 8);
     }
+    // Visitor bays flank the drive-through aisle of each resort garage.
+    for (int j = 0; j < CasinoCity::NZ; ++j)
+      for (int i = 0; i < CasinoCity::NX; ++i) {
+        auto b = CasinoCity::lot(i,j);
+        if (b.use != CasinoCity::Garage) continue;
+        for (float d : {-29.f, 29.f})
+          addCarPark({b.cx()+d-20, b.cx()+d+20, b.z0, b.z1}, y, .38f, 290 + i*10 + j + int(d), 10, {b.cz()-44, b.cz()+44});
+      }
   }

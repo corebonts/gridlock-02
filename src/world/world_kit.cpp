@@ -77,6 +77,11 @@ void Kit::paintExt() {
   k->paintExtLandmarks();
 }
 
+// Isolate a registered site from the surrounding streamed terrain for audits.
+void Kit::vignette(const ExtVignetteDesc &v, bool fine) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->extVignettesIn(v.zone, v.x, v.x + .01f, v.z, v.z + .01f, fine);
+}
 void Kit::blockNear(const Block &b) {
   gridlock_kit_impl::KitCall k(*this);
   k->blockNear(b);

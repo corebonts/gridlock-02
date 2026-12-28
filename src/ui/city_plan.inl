@@ -272,9 +272,9 @@ struct Chart {
     rect(-1292, 466, -1274, 518, C(0x35333a));
     rect(-1288, 712, -1254, 756, C(0xd0a49a));  // Portside DIY Skate Plaza
     std::vector<vec2> edge;
-    for (float z = -1700; z <= 1500; z += 12) edge.push_back({brink(z), z});
+    for (float z = NJ_TILE_NORTH; z <= 1500; z += 12) edge.push_back({brink(z), z});
     for (size_t i = 0; i + 1 < edge.size(); i++) fill({{-FAR, edge[i].y}, edge[i], edge[i + 1], {-FAR, edge[i + 1].y}}, C(LAND));
-    rect(-FAR, -FAR, NJ_TOP, -1690, C(LAND));
+    rect(-FAR, -FAR, NJ_TOP, NJ_TILE_NORTH + 10, C(LAND));
     rect(-FAR, 1490, NJ_TOP, FAR, C(LAND));
     band(edge, 1.6f, 1.1f, C(0x8c7f6c));
     for (size_t i = 0; i < edge.size(); i++)
@@ -322,6 +322,39 @@ struct Chart {
       band(t, 3.4f, 1, C(0x4e4130));
     }
     rect(-1310, -1240, RIVER_RD + 8, -1000, C(0x4f5146));
+    namespace cc = CasinoCity;
+    rect(cc::X[0] - 75, NJ_TILE_NORTH + 35, NjLand::CX0, cc::Z[0] - 8, C(GREEN));
+    rect(cc::X[4], cc::Z[cc::NZ], cc::X[cc::NX], NJ_ST_N[1], C(GREEN));
+    for (int j = 0; j < cc::NZ; ++j)
+      for (int i = 0; i < cc::NX; ++i) {
+        auto b = cc::lot(i,j);
+        const float u = b.cx(), v = b.cz(), w = (b.x1-b.x0)*.39f;
+        rect(b.x0,b.z0,b.x1,b.z1,C(0x38363d));
+        auto footprint = [&](float dx, float dz, float rx, float rz, unsigned col = 0x292831) {
+          rect(u+dx-rx, v+dz-rz, u+dx+rx, v+dz+rz, C(col));
+        };
+        switch (b.use) {
+          case cc::Garden:
+            for (float x : {-1.f,1.f}) for (float z : {-1.f,1.f}) footprint(x*w*.63f,z*28,w*.48f,20,GREEN);
+            break;
+          case cc::Clock: disc(u,v,22,C(0x86745e)); disc(u,v,15,C(WATER)); break;
+          case cc::Garage: footprint(0,0,47,28); break;
+          case cc::Hotel: footprint(0,0,w,35); break;
+          case cc::MotorInn: footprint(-14,-14,31,9); footprint(0,41,w,9); footprint(35,22,12,5); break;
+          case cc::Shops:
+            for (float x : {-1.f,1.f}) {
+              footprint(x*w*.62f,0,w*.48f,21);
+              for (float z : {-44.f,44.f}) footprint(x*w*.62f,z,w*.48f,8);
+            }
+            break;
+          case cc::Arcade: for (float x : {-31.f,31.f}) footprint(x,0,24,34); break;
+          case cc::Gateway: footprint(0,8,36,19); break;
+          case cc::Theatre: footprint(0,0,53,36); break;
+          default:
+            footprint(0,b.use == cc::Imperial ? 5 : -5,65,38,0x594738);
+            footprint(0,b.use == cc::Imperial ? -39 : 39,14,7,0x9b8054);
+        }
+      }
     // roads over it all, so that none is thinner than a line can be
     for (int pass = 0; pass < 2; pass++)
       for (auto &r : gMap.road) {
@@ -469,7 +502,11 @@ struct Chart {
     arrays(rao, rbo);
     std::vector<V>().swap(vb);
     auto mid = [](int i, int k) { return vec2{avX(i) + AV_P * .5f, stZ(k) - ST_P * .5f}; };
-    marks = {{"BATTERY POINT", {SOUTH_X,2056}, 0}, {"BATTERY BANKS", {728, 1864}, 1}, {"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
+    marks = {{"THE IMPERIAL", {-2017.5f,-1856}, 0}, {"GOLDEN CAVALIER", {-1832.5f,-1920}, 1},
+             {"ROYAL MARINER", {-1650,-1920}, 1}, {"LUCKY SEVEN PLAZA", {-1832.5f,-1822.5f}, 1},
+             {"CASINO ARCADE", {-1650,-1856}, 1}, {"STARLIGHT THEATRE", {-2210,-1920}, 1},
+             {"VISITOR CENTER", {-1490,-1822.5f}, 1}, {"HUDSON VISTA", {-1401,-1687.5f}, 1}, {"OCEAN CITY", {-1262,-1162}, 1},
+             {"BATTERY POINT", {SOUTH_X,2056}, 0}, {"BATTERY BANKS", {728, 1864}, 1}, {"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},
              {"NORTHWOOD LOOKOUT", {510,-2120}, 1}, {"TIMES SQUARE", {bwayX(150), 150}, 0}, {"CENTRAL PARK", {520, -1105}, 0},       {"GRAND TERMINAL", mid(APARK, 42), 0},
              {"EMPIRE TOWER", mid(A6, 33), 0},       {"THE GARDEN", mid(A8, 33), 0},          {"HUDSON BRIDGE", {-880, BR_Z - 34}, 0},
              {"PALISADE TUNNEL", {-880, TUN_Z - 30}, 0},
@@ -1072,7 +1109,7 @@ struct Chart {
         for (auto &b : fixed) near(b);
         for (auto &b : gDash.blips)
           if (b.icon != BI_COP) near(b);
-        p.y = std::max(0.f, W.ground(p.x, p.z, 200).y);
+        p.y = CasinoCity::contains(p) ? NJ_Y : std::max(0.f, W.ground(p.x, p.z, 200).y);
         gDash.pin = p;
         gDash.pinOn = true;
         flash = "PIN SET";
@@ -1169,7 +1206,7 @@ struct Chart {
         {"HUDSON FREIGHT", {-138,1160}}, {"LANTERN DISTRICT", {1060,1160}}, {"SOUTH VILLAGE", {648,1540}}, {"BATTERY PROMENADE", {616,1860}},
         {"HAMILTON HEIGHTS", {680,-1770}}, {"NORTHWOOD PARK", {680,-2040}},
         {"MURRAY HILL", {1320, 800}},    {"UPPER WEST SIDE", {-88, -1180}}, {"UPPER EAST SIDE", {1320, -1180}},  {"PALISADE NORTH", {-1600, -1240}},
-        {"PALISADE AIRPARK", {-2060, 110}}, {"SOUTH PORT", {-1230, 880}}};
+        {"CASINO CITY", {-1960, -1690}}, {"PALISADE AIRPARK", {-2060, 110}}, {"SOUTH PORT", {-1230, 880}}};
     for (int i = 0; i < 2; i++)
       name(FN_CAPS, 14, {AIRFIELD[i].x, AIRFIELD[i].z}, Ink::C(Ink::CAB), i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", 0, .02f, 3, true);
     for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
@@ -1202,7 +1239,18 @@ struct Chart {
     for (int i = 0; i < 3; i++)
       for (float z : {-1010.f, -350.f, 300.f}) road({NJ_AV[i], z}, NJ_AV_NAME[i], NJ_HW, -PI / 2, .04f);
     for (auto &r : gMap.road)
-      if (r.kind == RK_JERSEY && k > .55f && fabsf(r.p[0].z - r.p.back().z) < 1) road({(r.p[0].x + r.p.back().x) * .5f, r.p[0].z}, r.name, NJ_HW, 0, .02f);
+      if (r.kind == RK_JERSEY && k > .55f && fabsf(r.p[0].z - r.p.back().z) < 1) {
+        const vec3 mid = (r.p[0] + r.p.back()) * .5f;
+        if (CasinoCity::contains(mid) && k < 1.3f) {
+          // Two labels along each kilometre-long street at district zoom.
+          const auto &x = CasinoCity::X;
+          if (!((mid.x > x[1] && mid.x < x[2]) || (mid.x > x[4] && mid.x < x[5]))) continue;
+        }
+        road({mid.x, mid.z}, r.name, NJ_HW, 0, .02f);
+      }
+    for (int i = 0; i <= CasinoCity::NX; ++i)
+      road({CasinoCity::X[i], -1687.5f}, CasinoCity::avenues[i], NJ_HW, -PI / 2, .04f);
+    road({-1346, -1785}, "OCEAN CITY DR", NJ_HW, -PI / 2, .04f);
     for (float z : {-600.f, 430.f, 920.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
     for (float z : {(BR_Z + AIRFIELD[1].z) * .5f, 300.f}) road({AIRPORT_RD, z}, "AIRPORT RD", NJ_HW, -PI / 2, .04f);
     road({-1880.f, IND_ST_S}, "FOUNDRY BLVD", NJ_HW, 0, .02f);
@@ -1257,7 +1305,7 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    const float wy = w.x < njShoreX(w.y) ? NJ_Y
+    const float wy = w.x < njShoreX(w.y) ? terrainY(w.x,w.y)
                    : (fabsf(w.y - BR_Z) < 16 && w.x < BR_X0) ? std::max(5.f, bridgeY(w.x))
                    : (inRiver(w.x,w.y) && !onFill(w.x, w.y)) ? WATER_Y
                                                                    : 0.f;
@@ -1300,7 +1348,7 @@ struct Chart {
       ink.text(FN_STEN, 46, 36, 48, Ink::C(Ink::NIGHT), "THE MAP", -1);
     }
     const char *st = gMap.nameAt(w3);
-    std::string here = DS_NAME[districtAt(w3)];
+    std::string here = CasinoCity::contains(w3) ? "CASINO CITY, NJ" : DS_NAME[districtAt(w3)];
     if (*st) here += std::string("   ") + st;
     Ink::Fx sh;
     sh.ol = 1.6f;

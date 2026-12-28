@@ -474,10 +474,10 @@ struct Ears {
                 6, dt);
     o.fall = (dive + (own && s.mode == PM_BIKE ? .35f * sat((sp - 9) / 40) * sat((sp - 9) / 40) : 0)) * cold;
     if (s.mode == PM_SWIM && !paused) {
-      strokeT -= dt * (.55f + sp * .5f);
+      strokeT -= dt * (.55f + sp * .28f);
       if (strokeT < 0) {
         strokeT = .80f;
-        snd.push({SX_STROKE, -1, .20f + .10f * sat(sp / 2), r.r(-.3f, .3f), r.r(.9f, 1.12f) * slow, 0, 0, true});
+        snd.push({SX_STROKE, -1, .20f + .12f * sat(sp / 6.f), r.r(-.3f, .3f), r.r(.9f, 1.12f) * slow, 0, 0, true});
       }
     }
     snd.post.send();

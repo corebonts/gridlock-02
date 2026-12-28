@@ -802,15 +802,18 @@ struct Player {
     float wl = len(w);
     bool fast = in.down[K_MANUAL] && windedT <= 0 && wl > .1f;
     if (fast) {
-      hero.stamina -= dt / 10;
-      if (hero.stamina <= 0) windedT = 3;
+      hero.stamina -= dt / 14;
+      if (hero.stamina <= 0) {
+        hero.stamina = 0;
+        windedT = 2.5f;
+      }
     } else
-      hero.stamina = std::min(1.f, hero.stamina + dt / 14);
+      hero.stamina = std::min(1.f, hero.stamina + dt / 9);
     windedT -= dt;
-    const float top = fast ? 3.3f : 2.1f;
-    if (wl > .1f) hero.yaw = lerpAng(hero.yaw, atan2f(w.z, w.x), 1 - expf(-4 * dt));
+    const float top = fast ? 6.8f : 4.2f;
+    if (wl > .1f) hero.yaw = lerpAng(hero.yaw, atan2f(w.z, w.x), 1 - expf(-6.5f * dt));
     vec3 to = yawDir(hero.yaw) * (wl > .1f ? top : 0);
-    hv = damp(hv, to, 2.4f, dt);
+    hv = damp(hv, to, 4.2f, dt);
     float wy = waterY(hero.p.x, hero.p.z), rest = wy - (wl > .1f ? 1.27f : 1.36f) + .03f * sinf(clock * 1.7f);
     vec3 p = hero.p + hv * dt, n;
     W.collide(p, .30f, .35f, 1.5f, n);
@@ -824,7 +827,7 @@ struct Player {
     p.y = std::max(hero.p.y + vy * dt, W.ground(p.x, p.z, hero.p.y + .4f).y);
     hero.v = (p - hero.p) / dt;
     hero.p = p;
-    phase += dt * (wl > .1f ? (fast ? 7.2f : 5.0f) : 3);
+    phase += dt * (wl > .1f ? (fast ? 9.5f : 6.4f) : 3.2f);
     actT += dt;
     if (meetCars()) return;
     float g = W.ground(p.x, p.z, p.y + .5f).y;
@@ -2573,8 +2576,8 @@ struct Player {
     q[KP_Y] = lerp(.88f, 1.26f, v);
     q[KP_TILT] = lerp(.12f, 1.38f, v);
     q[KP_BEND] = lerp(.05f, -.14f, v);
-    q[KP_HTW] = .16f * s * v;
-    q[KP_STW] = -.42f * c * v;
+    q[KP_HTW] = -.14f * s * v;
+    q[KP_STW] = -.36f * s * v;
     q[KP_SIDE] = 0;
     float kl = sinf(a * 3) * .13f, wl = .5f + .5f * sinf(tread);
     q[KP_LX] = lerp(.08f - .16f * wl, -.86f, v);
@@ -2587,10 +2590,10 @@ struct Player {
     q[KP_RP] = q[KP_LP];
     q[KP_LOOK] = lerp(.05f, -.25f, v);
     auto arm = [&](int o, float t) {
-      float up = sinf(t), fw = cosf(t);
-      q[o] = lerp(.26f + .06f * sinf(tread * 1.3f + o), up > 0 ? -.10f - .22f * up : .16f - .30f * up, v);
-      q[o + 1] = lerp(-.16f, .12f + .42f * fw, v);
-      q[o + 2] = lerp(.30f + .10f * cosf(tread * 1.3f), .10f + .12f * std::max(0.f, up), v);
+      float up = -sinf(t), fw = cosf(t);
+      q[o] = lerp(.26f + .06f * sinf(tread * 1.3f + o), .04f - (up > 0 ? .30f : .40f) * up, v);
+      q[o + 1] = lerp(-.16f, .14f + .44f * fw, v);
+      q[o + 2] = lerp(.30f + .10f * cosf(tread * 1.3f), .12f + (up > 0 ? .16f : .06f) * up, v);
     };
     arm(KP_AX, a);
     arm(KP_BX, a + PI);

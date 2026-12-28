@@ -41,3 +41,12 @@ Inside `buildArt(CarBuildT &b)`:
 - Rear (`-x`, outward normal `-x`): `(-x, y0, -z), (-x, y0, +z), (-x, y1, +z), (-x, y1, -z)`
 - Roof (`+y`, outward normal `+y`): `(x0, y, +z), (x1, y, +z), (x1, y, -z), (x0, y, -z)`
 - Offset decals by `0.006f` outside the body surface to prevent Z-fighting!
+
+## Non-Road Craft Builders (Included by `src/entities/vehicle_art.cpp`)
+
+For aircraft and small player-usable boats (`VC_BOAT`), reuse the shared builders instead of hand-coding hulls/wings:
+- **Aircraft (`src/entities/ext/airframe.inl`)**:
+  - `template <class Builder> void buildAircraft(Builder& b, const VehSpec& s, bool jet, bool trainer)` — builds fuselage, swept/straight wings with nav lights, cockpit canopy, tail surfaces, jet exhaust or spinning propeller (`VP_BUMP_F`), and tricycle gear (`VP_BUMP_R`).
+- **Watercraft (`src/entities/ext/watercraft.inl`)**:
+  - `template <class Builder> void buildWatercraft(Builder& b, const VehSpec& s, int kind)` — local axes have `x = 0` center (`-L/2` stern .. `+L/2` bow), `y = 0` waterline, `+z` starboard. `kind`: `0` jetski, `1` runabout, `2` skiff, `3` sailboat, `4` rowboat.
+  - Reusable helpers in the same file: `wcSmallHull(...)`, `wcOutboard(...)`, `wcSteeringHelm(...)`, `wcLifeRing(...)`, `wcHardware(...)`.

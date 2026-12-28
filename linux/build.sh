@@ -3,6 +3,8 @@ set -euo pipefail
 
 MODE="dev"
 CLEAN=0
+USE_CCACHE=1
+CHECK_TU=""
 CXX="${CXX:-g++}"
 
 while [ "$#" -gt 0 ]; do
@@ -11,6 +13,16 @@ while [ "$#" -gt 0 ]; do
     --release) MODE="release" ;;
     --asan) MODE="asan" ;;
     --clean) CLEAN=1 ;;
+    --no-ccache) USE_CCACHE=0 ;;
+    --check)
+      shift
+      if [ "$#" -eq 0 ]; then
+        echo "ERROR: --check requires a TU argument (core|audio_dsp|world_kit|characters|vehicle_art|gridlock)" >&2
+        exit 1
+      fi
+      CHECK_TU="$1"
+      ;;
+    --check=*) CHECK_TU="${1#--check=}" ;;
     --cxx)
       shift
       if [ "$#" -eq 0 ]; then
@@ -21,16 +33,18 @@ while [ "$#" -gt 0 ]; do
       ;;
     --cxx=*) CXX="${1#--cxx=}" ;;
     -h|--help)
-      echo "Usage: $0 [--dev | --release | --asan] [--clean] [--cxx <compiler>]"
-      echo "  --dev      Fast incremental dev build (-O1) [default]"
-      echo "  --release  Optimized release build (-O3)"
-      echo "  --asan     Debug build with AddressSanitizer + UBSan"
-      echo "  --clean    Clean cached object files for the selected mode before building"
-      echo "  --cxx CC   Select C++ compiler (default: g++ or \$CXX)"
+      echo "Usage: $0 [--dev | --release | --asan] [--clean] [--no-ccache] [--check <tu>] [--cxx <compiler>]"
+      echo "  --dev        Fast incremental dev build (-O1) [default]"
+      echo "  --release    Optimized release build (-O3)"
+      echo "  --asan       Debug build with AddressSanitizer + UBSan"
+      echo "  --clean      Clean cached object files for the selected mode before building"
+      echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
+      echo "  --check TU   Run -fsyntax-only on one TU (core|audio_dsp|world_kit|characters|vehicle_art|gridlock)"
+      echo "  --cxx CC     Select C++ compiler (default: g++ or \$CXX)"
       exit 0
       ;;
     *)
-      echo "Unknown option: $1 (use --dev, --release, --asan, --clean, --cxx, or --help)" >&2
+      echo "Unknown option: $1 (use --dev, --release, --asan, --clean, --no-ccache, --check, --cxx, or --help)" >&2
       exit 1
       ;;
   esac
@@ -40,6 +54,11 @@ done
 if ! command -v "$CXX" >/dev/null 2>&1; then
   echo "ERROR: compiler '$CXX' not found in PATH" >&2
   exit 1
+fi
+
+CC_PREFIX=()
+if [ "$USE_CCACHE" -eq 1 ] && command -v ccache >/dev/null 2>&1; then
+  CC_PREFIX=(ccache)
 fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -115,6 +134,26 @@ for pair in "characters:src/entities/characters.cpp" "vehicle_art:src/entities/v
 done
 TUS+=("gridlock:$ROOT_DIR/src/gridlock.cpp")
 
+if [ -n "$CHECK_TU" ]; then
+  CHECK_SRC=""
+  for entry in "${TUS[@]}"; do
+    name="${entry%%:*}"
+    src="${entry#*:}"
+    if [ "$name" = "$CHECK_TU" ]; then
+      CHECK_SRC="$src"
+      break
+    fi
+  done
+  if [ -z "$CHECK_SRC" ]; then
+    echo "ERROR: unknown TU '$CHECK_TU' (valid: core|audio_dsp|world_kit|characters|vehicle_art|gridlock)" >&2
+    exit 1
+  fi
+  echo "==> Syntax check [$CHECK_TU] with $CXX..."
+  "${CC_PREFIX[@]}" "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -fsyntax-only "$CHECK_SRC"
+  echo "==> OK [$CHECK_TU]"
+  exit 0
+fi
+
 needs_compile() {
   local src="$1" obj="$2" dep="$3"
   python3 - "$src" "$obj" "$dep" <<'PY'
@@ -157,7 +196,7 @@ sys.exit(1)
 PY
 }
 
-echo "==> Compiling Linux host [$MODE_LABEL] with $CXX (${#TUS[@]} TUs)..."
+echo "==> Compiling Linux host [$MODE_LABEL] with ${CC_PREFIX[*]:+${CC_PREFIX[*]} }$CXX (${#TUS[@]} TUs)..."
 PIDS=()
 NAMES=()
 OBJS=()
@@ -171,7 +210,7 @@ for entry in "${TUS[@]}"; do
   OBJS+=("$obj")
   if needs_compile "$src" "$obj" "$dep"; then
     echo "    [cc] $name.o"
-    "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -MMD -MF "$dep" -c "$src" -o "$obj" &
+    "${CC_PREFIX[@]}" "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -MMD -MF "$dep" -c "$src" -o "$obj" &
     PIDS+=($!)
     NAMES+=("$name")
     REBUILT=1

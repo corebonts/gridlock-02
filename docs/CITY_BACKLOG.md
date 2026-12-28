@@ -42,6 +42,13 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | L17 | Piece Goods Row | `A9, 37` |
 | L18 | Lincoln Arts Plaza | `A10, 62` |
 | L19 | North Gallery | `A5, 62` |
+| — | Hamilton Hall (`hamilton_hall`) | `A6, 69` |
+| — | Lantern Market (`lantern_market`) | `A5, 33` (3×1) |
+| — | Hudson Freight (`hudson_freight`) | `A11, 33` (2×1) |
+| — | Palisade Tunnel (`jersey_tunnel`) | `A12, 33` |
+| — | Jade Court (`jade_court`) | `AMAD, 30` |
+| — | Pacific Imports (`pacific_imports`) | `A11, 31` |
+| — | South Banks Plaza (`south_banks`) | `APARK, 26` |
 
 ---
 
@@ -49,18 +56,20 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 
 | # | Vehicle | Base Chassis | Difficulty | Visual & Gameplay Flavor |
 | --- | --- | --- | --- | --- |
-| V1 | **Metro Post Mail Van** (`mailvan`) | `van` | **Easy** | Crisp white boxy postal step-van with navy & crimson horizontal stripes, `"METRO POST * US MAIL"` decals, right-side sliding door look, work-hours boost. |
+| V1 | `[DONE]` **Metro Post Mail Van** (`mailvan`, `VK_MAILVAN`) | `van` | **Easy** | Crisp white boxy postal step-van with navy & crimson horizontal stripes, `"METRO POST * US MAIL"` decals, right-side sliding door look, work-hours boost. |
 | V2 | **Channel 9 Live News Van** (`newsvan`) | `van` | **Easy** | White/navy/gold `"CITY NEWS 9 * LIVE TRUCK"` van with roof-mounted parabolic satellite dish, telescoping mast, and rooftop amber beacon. |
 | V3 | **Chiller's Ice Cream Truck** (`icecream`) | `van` | **Easy** | Cream & sky-blue striped vending truck with side serving window awning, giant rooftop soft-serve cone sculpture, `"CHILLER'S SOFT SERVE"` sign. |
 | V4 | **Checker Classic Cab** (`classic_cab`) | `sedan` | **Easy** | Retro 1980s yellow cab with classic black-and-white checkered waist band, chrome bumpers, vintage roof medallion, rare nostalgic Midtown spawn. |
-| V5 | **Suburban Woodie Wagon** (`wagon`) | `suv` | **Easy** | Long-roof 1990s family station wagon with warm woodgrain side panels (`M_WOOD`), roof luggage rack, boosted spawn in Palisade Heights NJ & bridge. |
+| V5 | `[DONE]` **Suburban Woodie Wagon** (`wagon`, `VK_WAGON`) | `suv` | **Easy** | Long-roof 1990s family station wagon with warm woodgrain side panels (`M_WOOD`), roof luggage rack, boosted spawn in Palisade Heights NJ & bridge. |
 | V6 | **Metro Fire Engine (Engine 48 Pumper)** (`firetruck`) | `truck` | **Medium** | Glossy FDNY-style red pumper truck (`0xb3141b`) with white cab roof, chrome bumper, side hose reels, rooftop aluminum ladder, red/white lightbar, `hasSiren = true`. |
 | V7 | **Armored Bullion Truck** (`armored`) | `truck` | **Medium** | Heavy dark-navy & steel riveted cash-transit truck (`"ATLAS ARMORED"`), barred slit windows, rear step, high mass (`6800 kg`), Midtown/Bank District boost. |
 | V8 | **Midtown Tow Truck** (`towtruck`) | `truck` | **Medium** | Yellow/black `"BOROUGH TOWING 24HR"` flatbed/boom wrecker with amber roof lightbar, rear A-frame boom, and twin work floodlamps. |
-| V9 | **Con-Power Utility Bucket Truck** (`bucket_truck`) | `truck` | **Medium** | Bright safety-orange & blue NYC utility truck with folded fiberglass cherry-picker boom on roof, side tool lockers, and amber beacon. |
-| V10 | **90s Hell's Kitchen Street Coupe** (`street_coupe`) | `compact` | **Medium** | Low-slung tuned 90s hatchback/coupe with rear wing, twin exhausts, dark alloy wheels (`WPR_EXOTIC`), brisk handling, Hell's Kitchen & NJ night boost. |
-| V11 | **Worksite Pickup Truck** (`pickup`) | `suv` | **Medium** | Classic boxy 90s pickup with open rear cargo bed, wooden bed crates & toolbox, rugged bumper, boosted in NJ, Piers, and Garment District. |
+| V9 | `[DONE]` **Con-Power Utility Bucket Truck** (`bucket_truck`, `VK_BUCKET_TRUCK`) | `truck` | **Medium** | Bright safety-orange & blue NYC utility truck with folded fiberglass cherry-picker boom on roof, side tool lockers, and amber beacon. |
+| V10 | `[DONE]` **90s Hell's Kitchen Street Coupe** (`coupe`, `VK_COUPE`) | `compact` | **Medium** | Low-slung tuned 90s hatchback/coupe with rear wing, twin exhausts, dark alloy wheels (`WPR_EXOTIC`), brisk handling, Hell's Kitchen & NJ night boost. |
+| V11 | `[DONE]` **Worksite Pickup Truck** (`pickup`, `VK_PICKUP`) | `suv` | **Medium** | Classic boxy 90s pickup with open rear cargo bed, wooden bed crates & toolbox, rugged bumper, boosted in NJ, Piers, and Garment District. |
 | V12 | **City Sanitation Compactor** (`garbagetruck`) | `truck` | **Hard** | White & forest-green `"DEPT. OF SANITATION"` heavy rear-loader compactor truck with angled hopper tail, boosted at night & early morning (`nightMult = 2.5f`). |
+
+*Other completed extension vehicles in `src/entities/ext/vehicles_registry.inc`: `ambulance` (`VK_AMBULANCE`), `hudson` (`VK_HUDSON`), `falcon` (`VK_FALCON`), `viper` (`VK_VIPER`), `jetski` (`VK_JETSKI`), `runabout` (`VK_RUNABOUT`), `skiff` (`VK_SKIFF`), `sailboat` (`VK_SAILBOAT`), `rowboat` (`VK_ROWBOAT`), `fueltruck` (`VK_FUELTRUCK`), and `airtug` (`VK_AIRTUG`).*
 
 ### Ready-to-Paste Prompts (Vehicles)
 - **Easy (`V2`)**: *"Follow `.agents/skills/gridlock-add-vehicle/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to add **Channel 9 Live News Van** (`newsvan`, base `van`): white body with navy/yellow `"CITY NEWS 9 — EYEWITNESS LIVE"` decals, a roof-mounted white satellite dish + folded mast, and balanced Midtown/Theater traffic weights. Run `python3 tools/gridlock_kit.py verify --vehicle newsvan --asan`."*
@@ -83,16 +92,21 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 
 ### Completed vignettes
 
-| Slug | Zone & Anchor `(x, z)` | What It Adds |
-| --- | --- | --- |
-| `last_move` | `park`, `(484, -1039)` | Central Park chess tables & bronze memorial sculpture (*Note: shift G1 pavilion anchor if adding nearby*). |
-| `night_shift` | `jersey`, `(-1264, 588)` | NJ waterfront brick dispatch & 24-hour coffee stop with sawtooth roof and grindable ledge. |
+All 35 entries registered in `src/world/ext/vignettes_registry.inc`:
+
+| Group / Zone | Completed Slugs |
+| --- | --- |
+| **Central Park (`VZ_PARK`)** | `last_move` (`(484, -1039)` — chess tables & bronze memorial; *shift G1 pavilion anchor if adding nearby*). |
+| **North Manhattan (`VZ_NORTH`)** | `north_point`, `anglers_landing`, `northwood_lookout`. |
+| **South / Battery / Harbor (`VZ_SOUTH`, `VZ_SHORE`, `VZ_EAST`)** | `south_breakwater` (`VZ_SHORE`), `ginkgo_point` (`VZ_EAST`), `battery_point`, `battery_skate`, `liberty_island`. |
+| **NJ Waterfront, Tunnel & Industrial (`VZ_JERSEY`)** | `night_shift`, `palisade_shaft`, `hudson_chemicals`, `cold_storage`, `bergen_steel`, `precast`, `meadow_scrap`, `cargo_transfer`, `fuel_rack`, `rail_transfer`, `freight_line`, `melting_shop`, `box_depot`, `reclamation`, `batch_yard`, `turnpike_dispatch`. |
+| **Ocean City & Casino City (`VZ_JERSEY`)** | `ocean_city_boardwalk`, `casino_gateway`, `casino_arcade`, `casino_skate`, `hudson_vista`, `imperial`, `royal_mariner`, `golden_cavalier`, `starlight_theatre`, `lucky_seven`. |
 
 ---
 
 ## 4. One-Line Fall 2002 NYC Storefront Shops (`shops_ext.inc`)
 
-Add any of these in 10 seconds with `python3 tools/gridlock_kit.py scaffold shop ...`:
+Add any of these in 10 seconds with `python3 tools/gridlock_kit.py scaffold shop ...` (21 extension shops are already registered in `src/world/ext/shops_ext.inc` across Hell's Kitchen, Midtown, Theater, Garment, Lantern Market, and Casino Arcade; none of S1–S10 below are added yet):
 
 | # | Shop Name | Subtitle | Interior | Vibe |
 | --- | --- | --- | --- | --- |
@@ -144,7 +158,8 @@ All five sites are built. Delivery jobs and patient transport remain proposals f
 - **Garment District** — Put fabric wholesalers, freight elevators, visible sewing rooms, loading docks and rolling garment racks along delivery routes. Add double-parked vans, scaffolding, industrial signs and steam vents.
 - **Midtown** — Add an Art Deco cinema with changing marquees, a department store, a classical courthouse, an accessible grand hotel lobby and a rooftop restaurant. Use the existing East Side Clocktower as a navigation and photo landmark. Explore a climbable construction crane.
 - **Central Park** — Build on G1 and G2 with a carousel, carriage rides, a zoo entrance, bronze statues with named plaques, a stone underpass and leaf piles that scatter under wheels.
-- **Waterfront and airfields** — Playable small watercraft (`jetski`, `runabout`, `skiff`, `sailboat`, `rowboat`), Hudson/NJ marinas, upgraded airfields with hangars, ground support vehicles (`fueltruck`, `airtug`), and flight side quests are built. Next: expand G4 with a fishing pier, seafood restaurant, lighthouse, dry dock, boat repair yard, and coin binoculars; detail the old rail gantries and reserve a green-patina harbor monument for a possible southern expansion.
+- **Waterfront and airfields** — Playable small watercraft (`jetski`, `runabout`, `skiff`, `sailboat`, `rowboat`), Hudson/NJ marinas, upgraded airfields with hangars, ground support vehicles (`fueltruck`, `airtug`), flight side quests, **Liberty Island** (`vig_liberty_island.inl`), and **Ocean City Boardwalk** (`vig_ocean_city_boardwalk.inl`) are **`[DONE]`**. Next: expand G4 with a fishing pier, seafood restaurant, lighthouse, dry dock, boat repair yard, and coin binoculars; detail the old rail gantries.
+- **Completed district expansions** — **`[DONE]`** North Manhattan (`DS_HAMILTON`, `DS_NORTHWOOD`, Hamilton Hall, north vignettes), South Manhattan to 24th St & Battery Point (`DS_LANTERN`, `DS_FREIGHT`, `DS_SOUTH`, `DS_BATTERY`, Jade Court, South Banks Plaza, Battery skatepark), **Palisade under-river tunnel** (`kit_tunnel.inl`, `lm_jersey_tunnel.inl`, `vig_palisade_shaft.inl`), and **Casino City on the Palisades** (`casino_city.inl`, `casino_blocks.inl`, `casino_hotel.inl`).
 
 ### Palisade industrial waterfront
 
@@ -214,9 +229,9 @@ Prioritize twelve additions. Reuse section 2 designs where indicated.
 
 | Group | Vehicles | Suggested behavior |
 | --- | --- | --- |
-| Public services | Fire pumper V6, sanitation truck V12, postal van V1, school bus | Emergency response, dawn collection, mail rounds and school hours |
+| Public services | Fire pumper V6, sanitation truck V12, postal van V1 `[DONE]`, school bus | Emergency response, dawn collection, mail rounds and school hours |
 | Commercial | Tow truck V8, delivery step van, armored truck V7, news van V2 | Breakdown calls, loading zones, bank stops and major incidents |
-| Neighborhood | Pickup V11, wagon V5, minivan, ice cream truck V3 | Worksites, NJ family traffic and occasional vendor stops |
+| Neighborhood | Pickup V11 `[DONE]`, wagon V5 `[DONE]`, minivan, ice cream truck V3 | Worksites, NJ family traffic and occasional vendor stops |
 
 Later candidates include a forklift, riding mower, stretch SUV limousine, street sweeper, cement mixer, dump truck, car transporter, bulldozer, golf cart, police and passenger helicopters, drivable tugboat and passenger ferry. Hide rare parked vehicles at particular locations and times.
 
@@ -244,8 +259,7 @@ Extend existing prop reactions such as hydrant geysers, glass shards and electri
 2. Add rideable trains with walkable interiors, maintenance tunnels, abandoned platforms and hidden tokens.
 3. Connect stations to courier jobs, underground pursuits and exploration challenges.
 
-### Hudson tunnel and future bridge
+### Hudson tunnel `[DONE]` and future bridge
 
-Prioritize a road tunnel as the second Hudson crossing. Connect it to the existing bridge route to form a Manhattan–NJ driving circuit. Use tiled walls, sodium lamps, toll booths, ventilation buildings, emergency pull-offs, maintenance passages and echoing traffic. Design a pursuit route that remains playable in congestion.
-
-Consider an East River bridge when a Queens-inspired destination is in scope. Check shore approaches, navigation clearance and traffic routing before selecting either crossing.
+- **`[DONE]` Palisade under-river road tunnel**: Built in `src/world/kit_tunnel.inl`, `src/world/ext/lm_jersey_tunnel.inl`, and `src/world/ext/vig_palisade_shaft.inl` (with widened deck, divider caps, dry road, underground combat, and Caisson skate park). Future polish can add toll booths, maintenance passages, and echoing traffic.
+- **Open**: East River bridge when a Queens-inspired destination is in scope. Check shore approaches, navigation clearance, and traffic routing before selecting the crossing.

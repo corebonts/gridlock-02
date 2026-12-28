@@ -26,28 +26,41 @@ Shops automatically generate painted signs, window neon, awnings, and furnished 
    python3 tools/gridlock_kit.py verify
    ```
 
-## Option B: Add a Localized Street / Park / Pier / NJ Vignette
+## Option B: Add a Localized Street / Park / Pier / NJ / North / South Vignette
 
-Use vignettes for small environmental storytelling spots without replacing a full city block:
-- `block`: sidewalk corners, pocket plazas, alley skate spots
-- `park`: Central Park (`x: 277..779, z: -1420..-926`) pavilions, chess tables, sculptures
-- `shore`: Hudson Piers & promenade (`x: -700..-440`)
-- `east`: East River Promenade (`x: 1850..1908`)
-- `jersey`: Palisade Heights NJ (`x: -1960..-1200`) diners, overlooks, roadside spots
+Use vignettes for small environmental storytelling spots without replacing a full city block. All 7 `VigZone` values (defined in `src/world/ext/world_ext_api.h`):
+- `block` (`VZ_BLOCK`): sidewalk corners, pocket plazas, alley skate spots
+- `park` (`VZ_PARK`): Central Park (`x: 277..779, z: -1420..-926`) pavilions, chess tables, sculptures
+- `shore` (`VZ_SHORE`): Hudson Piers & promenade (`x: -700..-440`)
+- `east` (`VZ_EAST`): East River Promenade (`x: 1850..1908`)
+- `jersey` (`VZ_JERSEY`): Palisade Heights NJ, industrial waterfront, Casino City & Ocean City (`x: -2450..-1200`)
+- `north` (`VZ_NORTH`): Northern Manhattan, Hamilton & Northwood shoreline (`z <= stZ(68)`)
+- `south` (`VZ_SOUTH`): Battery Point, Battery skatepark & Liberty Island (`z >= stZ(ST_LO)`)
 
 ### Steps
-1. Pick safe open coordinates (away from road centerlines and building walls).
+1. Probe ground elevation and check for open clearance (away from road centerlines and building walls):
+   ```sh
+   python3 tools/gridlock_kit.py probe <X> <Z>
+   ```
+   Check `docs/WORLD_COORDS.md` for district boundaries before choosing coordinates.
 2. Scaffold:
    ```sh
-   python3 tools/gridlock_kit.py scaffold vignette <slug> --zone <block|park|shore|east|jersey> --x <X> --z <Z> --radius <R>
+   python3 tools/gridlock_kit.py scaffold vignette <slug> --zone <block|park|shore|east|jersey|north|south> --x <X> --z <Z> --radius <R>
    ```
 3. Edit `src/world/ext/vig_<slug>.inl`:
    - Keep all atlas UVs `inline static vec4`.
-   - Use `terrainY(ax, az)` for ground elevation (essential in Central Park & NJ hills!).
-   - Use `LandKit` helpers (`extGrindLedge`, `extPlanter`, `extBox`, `extCanopy`, `extWarmLight`) + `prop(PR_...)` + `sign(...)`.
+   - Use `terrainY(ax, az)` for ground elevation (essential in Central Park, North/South hills, and NJ!).
+   - For **water-level or pier vignettes** where terrain dips near/under `WATER_Y`, clamp with `fmaxf(terrainY(ax, az), 0.5f)` (or match the pier apron height) and extend deck foundation solids down to `RIVERBED` (e.g., `solidPoly(p, RIVERBED, y, SF_CONCRETE)`) so players cannot clip underneath.
+   - Use `LandKit` helpers (`extGrindLedge`, `extPlanter`, `extBox`, `extCanopy`, `extWarmLight`), `industrial_kit.inl` helpers where appropriate, plus `prop(PR_...)` and `sign(...)`.
    - Gate props and fine details behind `if (nr)`.
 4. Verify & visually inspect:
    ```sh
-   python3 tools/gridlock_kit.py verify --vignette <slug>
+   python3 tools/gridlock_kit.py audit-static
+   python3 tools/gridlock_kit.py verify --no-build --vignette <slug> --summary
    ```
-   Open `/tmp/gridlock-inspect/<slug>/contact_sheet.png` to confirm ground alignment, proportions, and zero clipping.
+   For custom multi-angle views or before/after look-dev diffs, use `tools/shot.py`:
+   ```sh
+   python3 tools/shot.py capture --spec shots.json
+   python3 tools/shot.py compare --before before.png --after after.png --out diff.png
+   ```
+   Inspect `/tmp/gridlock-inspect/<slug>/contact_sheet.png` (or your `shot.py` sheet) to confirm ground/waterline alignment, proportions, and zero clipping.

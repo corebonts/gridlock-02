@@ -32,10 +32,36 @@
    - `save.txt` holds player progress and options (`src/ui/saves.inl`). Never rename, remove, or change the meaning of existing keys, and never reorder or change the enum values or bitmask indices stored in saves (built-in `VK_*`/`BK_*`, jobs, guns, tapes, jumps, races, spots, wanted vehicles, lessons, rides, etc.).
    - Add new fields with safe defaults so old saves load; missing keys fall back to defaults and unknown keys are skipped. Any unavoidable format change needs a `Saves::VERSION` bump plus migration of older saves, not invalidation.
 
+## Fast Commands & Efficiency Rules
+
+- **Orient before searching**: Read `docs/CODE_MAP.md` and `docs/WORLD_COORDS.md` first (refresh via `python3 tools/gen_index.py`) before grepping large `.inl` monoliths. Read targeted 250–400-line slices, never whole 4k–6k files.
+- **Canonical Linux & audit commands**:
+  ```sh
+  ./linux/build.sh --check <tu>                                      # fast -fsyntax-only single-TU check
+  ./linux/build.sh --dev                                             # incremental -O1 build (or --asan); auto-ccache
+  python3 tools/gridlock_kit.py audit-static                         # static header/atlas/save safety audit
+  python3 tools/gridlock_kit.py verify --no-build --only <suite> --summary
+  python3 tools/gridlock_kit.py probe <X> <Z>                        # ground height & district check
+  python3 tools/gridlock_kit.py check-blocks A11:41 A9:48 --compact  # batch block check
+  python3 tools/shot.py capture --spec shots.json                    # single-startup multi-shot PNG + contact sheet
+  python3 tools/shot.py compare --before A.png --after B.png --out diff.png
+  ./tools/run_game_test.sh <test.cpp> [--dev|--asan]                 # standalone #define GAME_TEST probe
+  ```
+  `<suite>` for `--only`: `landmarks|vehicles|casino|airfields|launcher|south|tunnel|all`.
+- **Android deploy (`PKG=com.gridlock02.app`)**:
+  ```sh
+  ./android/deploy.sh --tailscale --dev         # or --connect <host:port> --dev (--check-only, --skip-build, --logcat [sec])
+  ```
+  Preflights ADB before building and fails fast in ≤3s if unreachable — ask the user for the current wireless `host:port` instead of port-scanning.
+- **Search tools**: Prefer `grep -rn` / `git grep -n` (check if `rg` is installed before assuming it), and cap output with `| head -n 60`.
+- **Token & time hygiene**: Run builds synchronously — never redirect to `/tmp/*.log` and poll with `tail`/`ps`. Never fork `linux_main.cpp` to `/tmp`, never hand-write PIL PPM→PNG scripts (use `tools/shot.py`), and do not spawn full-context forked subagents on overlapping files.
+
 ## Workflows & References
 
-- **Adding a Landmark**: Read `.agents/skills/gridlock-add-landmark/SKILL.md` (and reference example `src/world/ext/lm_clinton_firehouse.inl`).
-- **Adding a Vehicle**: Read `.agents/skills/gridlock-add-vehicle/SKILL.md` (and reference example `src/entities/ext/veh_ambulance.inl`).
-- **Adding a Shop or Vignette**: Read `.agents/skills/gridlock-add-vignette/SKILL.md` (and `src/world/ext/shops_ext.inc`).
-- **Art, Colors, Materials & Scale**: Read [`docs/ATMOSPHERE_AND_STYLE.md`](docs/ATMOSPHERE_AND_STYLE.md).
-- **Pre-vetted Ideas to Build**: Read [`docs/CITY_BACKLOG.md`](docs/CITY_BACKLOG.md).
+- **Adding a Landmark**: `.agents/skills/gridlock-add-landmark/SKILL.md` (example: `src/world/ext/lm_clinton_firehouse.inl`).
+- **Adding a Vehicle**: `.agents/skills/gridlock-add-vehicle/SKILL.md` (example: `src/entities/ext/veh_ambulance.inl`).
+- **Adding a Shop or Vignette**: `.agents/skills/gridlock-add-vignette/SKILL.md` (and `src/world/ext/shops_ext.inc`).
+- **Extending Districts / Islands / Tunnels**: `.agents/skills/gridlock-extend-district/SKILL.md` (7-file geography sync checklist).
+- **Verify, Screenshots & Android Deploy**: `.agents/skills/gridlock-verify-and-deploy/SKILL.md`.
+- **Core Engine, Renderer, Destruction & Saves**: `.agents/skills/gridlock-core-and-destruction/SKILL.md`.
+- **Maps & Style**: [`docs/CODE_MAP.md`](docs/CODE_MAP.md), [`docs/WORLD_COORDS.md`](docs/WORLD_COORDS.md), [`docs/ATMOSPHERE_AND_STYLE.md`](docs/ATMOSPHERE_AND_STYLE.md), [`docs/CITY_BACKLOG.md`](docs/CITY_BACKLOG.md).

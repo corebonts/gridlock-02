@@ -3,23 +3,31 @@ set -euo pipefail
 
 MODE="release"
 CLEAN=0
+USE_CCACHE=1
 for arg in "$@"; do
   case "$arg" in
     --dev) MODE="dev" ;;
     --clean) CLEAN=1 ;;
+    --no-ccache) USE_CCACHE=0 ;;
     -h|--help)
-      echo "Usage: $0 [--dev] [--clean]"
-      echo "  (default)  Release ARM64 AOT build (-O3 -flto=thin)"
-      echo "  --dev      Fast incremental dev build (-O1, no LTO)"
-      echo "  --clean    Clean cached object files for the selected mode before building"
+      echo "Usage: $0 [--dev] [--clean] [--no-ccache]"
+      echo "  (default)    Release ARM64 AOT build (-O3 -flto=thin)"
+      echo "  --dev        Fast incremental dev build (-O1, no LTO)"
+      echo "  --clean      Clean cached object files for the selected mode before building"
+      echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
       exit 0
       ;;
     *)
-      echo "Unknown option: $arg (use --dev, --clean, or --help)" >&2
+      echo "Unknown option: $arg (use --dev, --clean, --no-ccache, or --help)" >&2
       exit 1
       ;;
   esac
 done
+
+CC_PREFIX=()
+if [ "$USE_CCACHE" -eq 1 ] && command -v ccache >/dev/null 2>&1; then
+  CC_PREFIX=(ccache)
+fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT_DIR/android"
@@ -137,7 +145,7 @@ for entry in "${TUS[@]}"; do
   OBJS+=("$obj")
   if needs_compile "$src" "$obj" "$dep"; then
     echo "    [cc] $name.o"
-    "$CLANG" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -MMD -MF "$dep" -c "$src" -o "$obj" &
+    "${CC_PREFIX[@]}" "$CLANG" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -MMD -MF "$dep" -c "$src" -o "$obj" &
     PIDS+=($!)
     NAMES+=("$name")
     REBUILT=1

@@ -180,6 +180,7 @@ struct Options {
   bool checkReplay = false;
   bool testDestruction = false;
   bool dumpAtlasStats = false;
+  bool dumpWorldJson = false;
   bool profileInit = false;
   bool noAudio = false;
   int frames = 30;
@@ -189,19 +190,141 @@ struct Options {
   float inspectHour = 14.5f;
   bool hasInspectPoint = false;
   vec3 inspectEye{0, 0, 0}, inspectLook{0, 0, 0};
+  std::vector<vec2> probePoints;
   std::string inspectLandmark;
   std::string inspectVehicle;
   std::string inspectVignette;
+  std::string inspectBatch;
+  std::string verifySuite;
   std::string outDir;
   std::string screenshot;
   std::string fontsDir;
 };
+
+static bool parseVec2Arg(const char *s, vec2 &out) {
+  float x = 0, z = 0;
+  if (sscanf(s, "%f,%f", &x, &z) != 2) return false;
+  out = {x, z};
+  return true;
+}
 
 static bool parseVec3Arg(const char *s, vec3 &out) {
   float x = 0, y = 0, z = 0;
   if (sscanf(s, "%f,%f,%f", &x, &y, &z) != 3) return false;
   out = {x, y, z};
   return true;
+}
+
+static std::string trimCopy(const std::string &s) {
+  size_t a = 0, b = s.size();
+  while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) a++;
+  while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) b--;
+  return s.substr(a, b - a);
+}
+
+static bool validateVerifySuite(const std::string &csv) {
+  static const char *const kValid[] = {"landmarks", "vehicles", "casino", "airfields", "launcher", "south", "tunnel", "all"};
+  if (csv.empty()) return false;
+  size_t pos = 0;
+  bool sawAny = false;
+  while (pos <= csv.size()) {
+    size_t comma = csv.find(',', pos);
+    std::string tok = trimCopy((comma == std::string::npos) ? csv.substr(pos) : csv.substr(pos, comma - pos));
+    if (!tok.empty()) {
+      sawAny = true;
+      bool ok = false;
+      for (const char *v : kValid) {
+        if (tok == v) {
+          ok = true;
+          break;
+        }
+      }
+      if (!ok) {
+        fprintf(stderr, "Unknown --verify-suite entry: '%s' (valid: landmarks,vehicles,casino,airfields,launcher,south,tunnel,all)\n", tok.c_str());
+        return false;
+      }
+    }
+    if (comma == std::string::npos) break;
+    pos = comma + 1;
+  }
+  if (!sawAny) {
+    fprintf(stderr, "--verify-suite requires at least one suite name\n");
+    return false;
+  }
+  return true;
+}
+
+static bool suiteEnabled(const std::string &csv, const char *name) {
+  if (csv.empty() || csv == "all") return true;
+  size_t pos = 0;
+  while (pos <= csv.size()) {
+    size_t comma = csv.find(',', pos);
+    std::string tok = trimCopy((comma == std::string::npos) ? csv.substr(pos) : csv.substr(pos, comma - pos));
+    if (tok == "all" || tok == name) return true;
+    if (comma == std::string::npos) break;
+    pos = comma + 1;
+  }
+  return false;
+}
+
+static std::string jsonEscape(const char *s) {
+  std::string out;
+  if (!s) return out;
+  for (const unsigned char *p = (const unsigned char *)s; *p; ++p) {
+    switch (*p) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (*p < 0x20) {
+          char buf[8];
+          snprintf(buf, sizeof(buf), "\\u%04x", *p);
+          out += buf;
+        } else {
+          out += (char)*p;
+        }
+        break;
+    }
+  }
+  return out;
+}
+
+static double finiteOr(double v, double fallback = 0.0) {
+  return std::isfinite(v) ? v : fallback;
+}
+
+static const char *specialBlockName(int s) {
+  switch (s) {
+    case BK_CITY: return "city";
+    case BK_SKATE: return "skate";
+    case BK_TIMES: return "times";
+    case BK_EMPIRE: return "empire";
+    case BK_HERALD: return "herald";
+    case BK_GARDEN: return "garden";
+    case BK_POST: return "post";
+    case BK_BRYANT: return "bryant";
+    case BK_ROCK: return "rock";
+    case BK_MOMA: return "moma";
+    case BK_PATRICK: return "patrick";
+    case BK_CENTRAL: return "central";
+    case BK_CHRYSLER: return "chrysler";
+    case BK_CITICORP: return "citicorp";
+    case BK_PLAZA: return "plaza";
+    case BK_CARNEGIE: return "carnegie";
+    case BK_PORTAUTH: return "portauth";
+    case BK_JAVITS: return "javits";
+    case BK_LEVER: return "lever";
+    case BK_CIRCLE: return "circle";
+    case BK_PARK: return "park";
+    case BK_HELMSLEY: return "helmsley";
+    default:
+      if (const ExtLandmarkDesc *d = extLandmarkBySpecial(s)) return d->slug;
+      return "unknown";
+  }
 }
 
 static bool parseArgs(int argc, char **argv, Options &opt) {
@@ -222,6 +345,14 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       opt.noAudio = true;
     } else if (strcmp(a, "--verify-all-ext") == 0) {
       opt.verifyAllExt = true;
+    } else if (strcmp(a, "--verify-suite") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      if (!validateVerifySuite(v)) return false;
+      opt.verifySuite = v;
+      opt.verifyAllExt = true;
+      opt.headless = true;
+      opt.noAudio = true;
     } else if (strcmp(a, "--check-replay") == 0) {
       opt.checkReplay = true;
       opt.headless = true;
@@ -232,6 +363,23 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       opt.noAudio = true;
     } else if (strcmp(a, "--dump-atlas-stats") == 0) {
       opt.dumpAtlasStats = true;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--dump-world-json") == 0) {
+      opt.dumpWorldJson = true;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--inspect-batch") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      opt.inspectBatch = v;
+      opt.headless = true;
+      opt.noAudio = true;
+    } else if (strcmp(a, "--probe-point") == 0) {
+      const char *v = needVal(a);
+      vec2 pt{};
+      if (!v || !parseVec2Arg(v, pt)) return false;
+      opt.probePoints.push_back(pt);
       opt.headless = true;
       opt.noAudio = true;
     } else if (strcmp(a, "--profile-init") == 0) {
@@ -308,14 +456,23 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
           "  --scale S           Render scale override (e.g. 0.5)\n"
           "  --screenshot PATH   Save final headless frame as binary P6 .ppm\n"
           "  --verify-all-ext    Audit all registered extension landmarks, vehicles, vignettes\n"
+          "  --verify-suite CSV  Run a subset of --verify-all-ext suites:\n"
+          "                      landmarks,vehicles,casino,airfields,launcher,south,tunnel,all\n"
+          "  --check-replay      Verify replay camera/playback in headless mode\n"
+          "  --test-destruction  Run destruction verification suite & render shots to --out-dir\n"
           "  --inspect-landmark SLUG  Audit & render 3 angles of an extension landmark to --out-dir\n"
           "  --inspect-vehicle SLUG   Audit, physics-test & render 4 angles of a vehicle to --out-dir\n"
           "  --inspect-vignette SLUG  Render 3 angles of a registered vignette to --out-dir\n"
+          "  --inspect-batch PATH     Render pipe-delimited manifest shots in one session to --out-dir\n"
+          "                           (name|ex,ey,ez|lx,ly,lz|hour|fov|rain|fog|hero)\n"
           "  --inspect-point X,Y,Z    Render headless shot from eye X,Y,Z (use with --look & --screenshot)\n"
+          "  --probe-point X,Z   Query world/tile/solid JSON at X,Z (repeatable)\n"
+          "  --dump-world-json   Dump road grid, shorelines, special blocks & ext slugs as JSON\n"
           "  --look X,Y,Z        Camera look-at target for --inspect-point\n"
           "  --hour H            Time of day (0..24) for --inspect-point\n"
           "  --out-dir DIR       Output directory for --inspect-* shots\n"
           "  --dump-atlas-stats  Print procedural texture atlas page usage\n"
+          "  --profile-init      Print initialization timing breakdown\n"
           "  --no-audio          Disable hardware audio output\n"
           "  --fonts DIR         Path to fonts directory\n",
           argv[0]);
@@ -1746,14 +1903,17 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   return rc;
 }
 
-static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float hour, int pw, int ph, float scale, bool includeHero = false) {
+static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float hour, int pw, int ph, float scale,
+                              bool includeHero = false, float fov = 0.90f, float rain = 0.0f, float fog = 0.0f) {
   gEnv.hour = hour;
-  gEnv.rain = gEnv.wet = gEnv.fog = 0.0f;
+  gEnv.rain = rain;
+  gEnv.wet = rain > 0.0f ? rain * 0.7f : 0.0f;
+  gEnv.fog = fog;
   W.stream(at, {0, 0, 0}, true);
   View v;
   v.eye = eye;
   v.at = at;
-  v.fov = 0.90f;
+  v.fov = fov;
   R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
   R.insts.clear();
   R.lights.clear();
@@ -2061,22 +2221,153 @@ static int runHeadless(const Options &opt) {
                         gAtlas.lastPages, gAtlas.lastCy, Atlas::N, 100.0f * gAtlas.lastCy / Atlas::N);
   }
 
-  if (opt.verifyAllExt) {
-    __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== VERIFY ALL EXTENSIONS (landmarks=%d vehicles=%d vignettes=%d) ===",
-                        EXT_LANDMARK_N, VK_N - VK_EXT_FIRST, EXT_VIGNETTE_N);
-    for (int i = 0; i < EXT_LANDMARK_N; i++) {
-      if (auditLandmark(EXT_LANDMARKS[i], "", pw, ph, baseScale) != 0) rc = 1;
+  if (opt.dumpWorldJson) {
+    printf("WORLD_JSON_BEGIN\n");
+    printf("{\n");
+    printf("  \"av_x\": [");
+    for (int i = 0; i < AV_N; i++) printf("%s%.3f", i ? ", " : "", avX(i));
+    printf("],\n");
+    printf("  \"av_names\": [");
+    for (int i = 0; i < AV_N; i++) printf("%s\"%s\"", i ? ", " : "", jsonEscape(AV_NAME[i]).c_str());
+    printf("],\n");
+    printf("  \"st_lo\": %d,\n", ST_LO);
+    printf("  \"st_hi\": %d,\n", ST_HI);
+    printf("  \"st_p\": %.3f,\n", ST_P);
+    printf("  \"av_p\": %.3f,\n", AV_P);
+    printf("  \"av_x0\": %.3f,\n", AV_X0);
+
+    printf("  \"north_bank_samples\": [");
+    bool first = true;
+    const float nzStart = stZ(ST_FULL), nzEnd = stZ(ST_TIP);
+    float lastNz = nzStart + 100.0f;
+    for (float z = nzStart; z >= nzEnd; z -= 25.0f) {
+      printf("%s[%.3f, %.3f, %.3f]", first ? "" : ", ", z, finiteOr(northWestBank(z)), finiteOr(northEastBank(z)));
+      first = false;
+      lastNz = z;
     }
+    if (lastNz > nzEnd + 0.5f) {
+      printf("%s[%.3f, %.3f, %.3f]", first ? "" : ", ", nzEnd, finiteOr(northWestBank(nzEnd)), finiteOr(northEastBank(nzEnd)));
+    }
+    printf("],\n");
+
+    printf("  \"south_bank_samples\": [");
+    first = true;
+    const float szStart = stZ(32), szEnd = stZ(ST_POINT);
+    float lastSz = szStart - 100.0f;
+    for (float z = szStart; z <= szEnd; z += 25.0f) {
+      printf("%s[%.3f, %.3f, %.3f]", first ? "" : ", ", z, finiteOr(southBank(z, false)), finiteOr(southBank(z, true)));
+      first = false;
+      lastSz = z;
+    }
+    if (lastSz < szEnd - 0.5f) {
+      printf("%s[%.3f, %.3f, %.3f]", first ? "" : ", ", szEnd, finiteOr(southBank(szEnd, false)), finiteOr(southBank(szEnd, true)));
+    }
+    printf("],\n");
+
+    printf("  \"special_blocks\": {");
+    first = true;
+    for (const auto &b : gMap.block) {
+      if (b.special != BK_CITY && b.special < BK_EXT_START) {
+        char key[32];
+        snprintf(key, sizeof(key), "%d:%d", b.i, b.n);
+        printf("%s\"%s\": \"%s\"", first ? "" : ", ", key, jsonEscape(specialBlockName(b.special)).c_str());
+        first = false;
+      }
+    }
+    printf("},\n");
+
+    printf("  \"ext_landmarks\": [");
+    for (int i = 0; i < EXT_LANDMARK_N; i++) printf("%s\"%s\"", i ? ", " : "", jsonEscape(EXT_LANDMARKS[i].slug).c_str());
+    printf("],\n");
+
+    printf("  \"ext_vignettes\": [");
+    for (int i = 0; i < EXT_VIGNETTE_N; i++) printf("%s\"%s\"", i ? ", " : "", jsonEscape(EXT_VIGNETTES[i].slug).c_str());
+    printf("],\n");
+
+    printf("  \"ext_vehicles\": [");
+    first = true;
     for (int k = VK_EXT_FIRST; k < VK_N; k++) {
-      if (auditVehicle(k, "", pw, ph, baseScale) != 0) rc = 1;
+      printf("%s\"%s\"", first ? "" : ", ", jsonEscape(vehSlug(k)).c_str());
+      first = false;
     }
-    if (auditCasinoRoads()) rc = 1;
-    if (auditCasinoSites()) rc = 1;
-    if (auditLauncher()) rc = 1;
-    if (auditAirfields(pw, ph, baseScale)) rc = 1;
+    printf("]\n");
+    printf("}\n");
+    printf("WORLD_JSON_END\n");
+    fflush(stdout);
+  }
+
+  for (const vec2 &pt : opt.probePoints) {
+    const float x = pt.x, z = pt.y;
+    const float ty = terrainY(x, z);
+    const vec3 qp{x, ty, z};
+    const bool inWat = (waterY(x, z) > -100.0f);
+    const bool inTun = inUnderRiverTunnel(qp) || inTunnelOpenCut(x, z);
+    const char *dsName = DS_NAME[districtAt(qp)];
+    W.stream({x, std::max(ty, 0.0f), z}, {0, 0, 0}, true);
+
+    const Tile *bestTile = nullptr;
+    for (const auto &t : W.tile) {
+      if (t->state != Tile::LIVE) continue;
+      if (x < t->x0 || x > t->x1 || z < t->z0 || z > t->z1) continue;
+      if (!bestTile || (bestTile->kind == TK_WATER && t->kind != TK_WATER) ||
+          (bestTile->kind != TK_BLOCK && t->kind == TK_BLOCK)) {
+        bestTile = t.get();
+      }
+    }
+
+    int tx = bestTile ? bestTile->a : -1;
+    int tz = bestTile ? bestTile->b : -1;
+    int nSolids = bestTile ? bestTile->nsol : 0;
+    float maxSolY = 0.0f;
+    if (bestTile && bestTile->nsol > 0) {
+      bool init = false;
+      for (int i = bestTile->sol0; i < bestTile->sol0 + bestTile->nsol; i++) {
+        if (!init || W.sol[i].yb > maxSolY) {
+          maxSolY = W.sol[i].yb;
+          init = true;
+        }
+      }
+    }
+    printf("PROBE_JSON: {\"x\":%.3f,\"z\":%.3f,\"terrainY\":%.3f,\"district\":\"%s\",\"inWater\":%s,\"inTunnel\":%s,\"tile\":[%d,%d],\"solids\":%d,\"maxSolidY\":%.3f}\n",
+           finiteOr(x), finiteOr(z), finiteOr(ty), jsonEscape(dsName).c_str(), inWat ? "true" : "false", inTun ? "true" : "false",
+           tx, tz, nSolids, finiteOr(maxSolY));
+    fflush(stdout);
+  }
+
+  if (opt.verifyAllExt) {
+    const bool runLandmarks = suiteEnabled(opt.verifySuite, "landmarks");
+    const bool runVehicles = suiteEnabled(opt.verifySuite, "vehicles");
+    const bool runCasino = suiteEnabled(opt.verifySuite, "casino");
+    const bool runLauncher = suiteEnabled(opt.verifySuite, "launcher");
+    const bool runAirfields = suiteEnabled(opt.verifySuite, "airfields");
+    const bool runSouth = suiteEnabled(opt.verifySuite, "south");
+    const bool runTunnel = suiteEnabled(opt.verifySuite, "tunnel");
+    const char *suiteLabel = opt.verifySuite.empty() ? "all" : opt.verifySuite.c_str();
+    __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== VERIFY ALL EXTENSIONS [suite=%s] (landmarks=%d vehicles=%d vignettes=%d) ===",
+                        suiteLabel, EXT_LANDMARK_N, VK_N - VK_EXT_FIRST, EXT_VIGNETTE_N);
+    if (runLandmarks) {
+      for (int i = 0; i < EXT_LANDMARK_N; i++) {
+        if (auditLandmark(EXT_LANDMARKS[i], "", pw, ph, baseScale) != 0) rc = 1;
+      }
+    }
+    if (runVehicles) {
+      for (int k = VK_EXT_FIRST; k < VK_N; k++) {
+        if (auditVehicle(k, "", pw, ph, baseScale) != 0) rc = 1;
+      }
+    }
+    if (runCasino) {
+      if (auditCasinoRoads()) rc = 1;
+      if (auditCasinoSites()) rc = 1;
+    }
+    if (runLauncher) {
+      if (auditLauncher()) rc = 1;
+    }
+    if (runAirfields) {
+      if (auditAirfields(pw, ph, baseScale)) rc = 1;
+    }
     // Check both directions through the former southern boundary and the
     // navigable channel beyond the tip, independent of the landmark audit.
-    {
+    if (runSouth) {
       int blocks = 0, errors = 0;
       for (const Block &b : gMap.block) {
         if (b.n >= ST_SOUTH) continue;
@@ -2110,7 +2401,7 @@ static int runHeadless(const Options &opt) {
       if (errors) rc = 1;
     }
     // Palisade Under-River Tunnel, Maintenance Complex, Caisson Skate Park & Secret Tape audit
-    {
+    if (runTunnel) {
       int tf = 0;
       auto routeW = gMap.route({avX(A5) + 40.f, 0, stZ(33)}, {RIVER_RD, NJ_LOW, 860.f});
       auto routeE = gMap.route({RIVER_RD, NJ_LOW, 860.f}, {avX(A5) + 40.f, 0, stZ(33)});
@@ -2252,13 +2543,64 @@ static int runHeadless(const Options &opt) {
       if (CasinoCity::contains({v->x, NJ_Y, v->z})) {
         if (!inspectCasinoSite(*v, dir, pw, ph, baseScale)) rc = 1;
       } else {
-        // Piers can be built over the riverbed. Inspect from above the deck.
-        const float gy = inRiver(v->x, v->z) ? CURB : terrainY(v->x, v->z);
+        // Piers/islands/waterfront sites may sit over water or riverbed; floor at 0.5 m.
+        const float rawGy = terrainY(v->x, v->z);
+        const float gy = rawGy < 0.0f ? fmaxf(rawGy, 0.5f) : rawGy;
         const float dist = std::max(10.f, v->r * 1.8f);
         renderInspectShot(dir + "/day.ppm", {v->x - dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 14.5f, pw, ph, baseScale);
         renderInspectShot(dir + "/dusk.ppm", {v->x + dist, gy + 3.5f, v->z + dist}, {v->x, gy + 1.8f, v->z}, 18.5f, pw, ph, baseScale);
         renderInspectShot(dir + "/aerial.ppm", {v->x, gy + dist * 1.3f, v->z + dist * 1.1f}, {v->x, gy + 1.0f, v->z}, 12.0f, pw, ph, baseScale);
       }
+    }
+  }
+
+  if (!opt.inspectBatch.empty()) {
+    const std::string dir = opt.outDir.empty() ? "/tmp/gridlock-inspect/batch" : opt.outDir;
+    ensureDir(dir);
+    FILE *mf = fopen(opt.inspectBatch.c_str(), "rb");
+    if (!mf) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Failed to open --inspect-batch manifest: %s", opt.inspectBatch.c_str());
+      rc = 1;
+    } else {
+      char lineBuf[2048];
+      int lineNo = 0;
+      while (fgets(lineBuf, sizeof(lineBuf), mf)) {
+        lineNo++;
+        std::string line = trimCopy(lineBuf);
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> fields;
+        size_t pos = 0;
+        while (pos <= line.size()) {
+          size_t sep = line.find('|', pos);
+          fields.push_back(trimCopy((sep == std::string::npos) ? line.substr(pos) : line.substr(pos, sep - pos)));
+          if (sep == std::string::npos) break;
+          pos = sep + 1;
+        }
+        if (fields.size() < 3 || fields[0].empty()) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Batch manifest line %d invalid (need name|eye|look): %s", lineNo, line.c_str());
+          rc = 1;
+          continue;
+        }
+        vec3 eye{}, look{};
+        if (!parseVec3Arg(fields[1].c_str(), eye) || !parseVec3Arg(fields[2].c_str(), look)) {
+          __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "Batch manifest line %d invalid vec3: %s", lineNo, line.c_str());
+          rc = 1;
+          continue;
+        }
+        float hour = (fields.size() > 3 && !fields[3].empty()) ? clampf((float)atof(fields[3].c_str()), 0.0f, 23.99f) : 14.0f;
+        float fov = (fields.size() > 4 && !fields[4].empty()) ? (float)atof(fields[4].c_str()) : 0.90f;
+        float rain = (fields.size() > 5 && !fields[5].empty()) ? (float)atof(fields[5].c_str()) : 0.0f;
+        float fog = (fields.size() > 6 && !fields[6].empty()) ? (float)atof(fields[6].c_str()) : 0.0f;
+        int heroFlag = (fields.size() > 7 && !fields[7].empty()) ? atoi(fields[7].c_str()) : 0;
+        const std::string outPath = dir + "/" + fields[0] + ".ppm";
+        if (!renderInspectShot(outPath, eye, look, hour, pw, ph, baseScale, heroFlag != 0, fov, rain, fog)) {
+          rc = 1;
+        } else {
+          printf("BATCH SHOT READY: %s\n", outPath.c_str());
+          fflush(stdout);
+        }
+      }
+      fclose(mf);
     }
   }
 
@@ -2277,8 +2619,9 @@ static int runHeadless(const Options &opt) {
     if (drainGlErrors("check-replay") != 0) rc = 1;
   }
 
-  const bool didInspect = opt.verifyAllExt || opt.checkReplay || opt.testDestruction || opt.dumpAtlasStats || !opt.inspectLandmark.empty() || !opt.inspectVehicle.empty() ||
-                          !opt.inspectVignette.empty() || opt.hasInspectPoint;
+  const bool didInspect = opt.verifyAllExt || opt.checkReplay || opt.testDestruction || opt.dumpAtlasStats || opt.dumpWorldJson ||
+                          !opt.probePoints.empty() || !opt.inspectLandmark.empty() || !opt.inspectVehicle.empty() ||
+                          !opt.inspectVignette.empty() || !opt.inspectBatch.empty() || opt.hasInspectPoint;
 
   if (opt.smokeTest) {
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== SMOKE TEST START (%dx%d scale=%.2f) ===", pw, ph, baseScale);

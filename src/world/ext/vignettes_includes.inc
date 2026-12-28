@@ -31,3 +31,4 @@
 #include "world/ext/vig_casino_arcade.inl"
 #include "world/ext/vig_casino_gateway.inl"
 #include "world/ext/vig_hudson_vista.inl"
+#include "world/ext/vig_liberty_island.inl"

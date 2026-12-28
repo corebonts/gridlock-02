@@ -23,6 +23,7 @@
 #include "world/ext/vig_palisade_shaft.inl"
 #include "world/ext/vig_battery_point.inl"
 #include "world/ext/vig_battery_skate.inl"
+#include "world/ext/vig_ocean_city_boardwalk.inl"
 #include "world/ext/vig_imperial.inl"
 #include "world/ext/vig_royal_mariner.inl"
 #include "world/ext/vig_golden_cavalier.inl"

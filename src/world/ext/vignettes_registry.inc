@@ -34,6 +34,8 @@ GRIDLOCK_EXT_VIGNETTE(ginkgo_point, VZ_EAST, 1905.00f, 1054.00f, 38.0f)
 GRIDLOCK_EXT_VIGNETTE(palisade_shaft, VZ_JERSEY, -1278.00f, 1047.00f, 12.0f)
 GRIDLOCK_EXT_VIGNETTE(battery_point, VZ_SOUTH, 590.00f, 2056.00f, 22.0f)
 GRIDLOCK_EXT_VIGNETTE(battery_skate, VZ_SOUTH, 728.00f, 1864.00f, 28.0f)
+// Anchor on the landward shop row. Jersey's easternmost tile ends at x = -1260.
+GRIDLOCK_EXT_VIGNETTE(ocean_city_boardwalk, VZ_JERSEY, -1262.00f, -1162.00f, 75.0f)
 GRIDLOCK_EXT_VIGNETTE(imperial, VZ_JERSEY, -2017.50f, -1822.50f, 68.0f)
 GRIDLOCK_EXT_VIGNETTE(royal_mariner, VZ_JERSEY, -1650.00f, -1957.50f, 64.0f)
 GRIDLOCK_EXT_VIGNETTE(golden_cavalier, VZ_JERSEY, -1832.50f, -1957.50f, 62.0f)

@@ -73,7 +73,7 @@ struct Hull {
                                     : e == 1 ? .68f
                                              : .20f),
                               e == 0 ? .95f : .62f),
-                cz = k == 0 || k == LZ - 1 ? std::min(sz * .72f, .46f) : .22f, cy = j == 2 ? std::min(sy * .60f, .55f) : .16f;
+                cz = k == 0 || k == LZ - 1 ? std::min(sz * .72f, .46f) : .22f, cy = j == 2 ? std::min(sy * .60f, .55f) : j == 0 ? .05f : .16f;
           lo[n0] = {i < 3 ? -.12f : -cx, -cy, k < 2 ? -.14f : -cz};
           hi[n0] = {i > 3 ? .12f : cx, j == 0 ? .22f : j == 2 && e == 1 && !tall ? .44f : .26f, k < 2 ? cz : .14f};
           give[n0] = e == 0 ? 1 : e == 1 ? .7f : j == 2 ? .5f : .34f;
@@ -138,8 +138,9 @@ struct Shell {
     O = v.p;
     G = O + Y * v.s().cgY;
     const float ramMass = (v.modBits & MOD_RAM) ? 1.45f : 1.0f;
-    im = 1 / (v.s().mass * ramMass);
-    vec3 d = h->invI * (1.f / ramMass);
+    const float bikeMass = (v.s().cls != VC_CAR && v.driver == DR_NONE) ? (v.s().cls == VC_BICYCLE ? .22f : .62f) : 1.0f;
+    im = 1 / (v.s().mass * ramMass * bikeMass);
+    vec3 d = h->invI * (1.f / (ramMass * bikeMass));
     i0 = X * (d.x * X.x) + Y * (d.y * Y.x) + Z * (d.z * Z.x);
     i1 = X * (d.x * X.y) + Y * (d.y * Y.y) + Z * (d.z * Z.y);
     i2 = X * (d.x * X.z) + Y * (d.y * Y.z) + Z * (d.z * Z.z);
@@ -332,7 +333,7 @@ struct Contacts {
           n = norm(flat(s.G - p));
           d = .3f;
         }
-        add(s, nullptr, p, n, d, h.skin[k], -1, .42f);
+        add(s, nullptr, p, n, d, h.skin[k], -1, s.Y.y > .65f && n.y > .85f ? .18f : .42f);
       }
     near.clear();
     float R = h.R;
@@ -441,13 +442,14 @@ struct Contacts {
         }
         if (!q.inside(lq, q.turnIn(p.vel(w) - q.vel(w)), 0, n, d, false, over, under)) continue;
         n = q.X * n.x + q.Y * n.y + q.Z * n.z;
-        const bool push = level && fabsf(n.y) < .65f;
+        const bool bikePair = (a.c->s().cls == VC_CAR) != (b.c->s().cls == VC_CAR);
+        const bool push = (level || bikePair) && fabsf(n.y) < .65f;
         if (push) n = norm(vec3{n.x, 0, n.z});
         if (side)
           add(a, &b, w, -n, d, -1, nd, .25f);
         else
           add(a, &b, w, n, d, nd, -1, .25f);
-        if (push)
+        if (level && push)
           hit.back().level = true, hit.back().mid = (std::max(w.y - over, w.y - lq.y + q.h->low) + std::min(w.y + under, w.y - lq.y + q.roof(lq.x))) * .5f;
       }
     }
@@ -955,7 +957,8 @@ static void resolve(std::vector<Hit> &hits, float dt) {
       h.part = b ? .5f : 1;
       continue;
     }
-    float ya = ca ? a.h->yield : 1e9f, yb = cb ? b->h->yield : 1e9f;
+    float ya = ca ? a.h->yield : a.c->s().mass * (a.c->driver == DR_NONE ? 1.5f : 3.2f),
+          yb = cb ? b->h->yield : b ? b->c->s().mass * (b->c->driver == DR_NONE ? 1.5f : 3.2f) : 1e9f;
     if (ca && cb) {
       const float A = ya, B = yb;
       if (fabsf(dot(h.n, a.Z)) > .7f) ya = std::min(A, B * 3.5f);
@@ -1325,7 +1328,8 @@ static void driveCar(Shell &b, float dt) {
   const VehSpec &s = c.s();
   const Feel &f = feelOf(c.kind);
   const float m = s.mass, sp = dot(c.v, b.X), side = dot(c.v, b.Z), a = fabsf(sp), T = suspTravel(c.kind);
-  bool dead = c.wrecked || c.health <= 0 || c.wetT > 1.5f;
+  const bool burnLimp = !c.wrecked && c.health <= 0 && c.fireT < 2.5f && c.driver == DR_PLAYER && c.wetT <= 1.5f;
+  bool dead = c.wrecked || (c.health <= 0 && !burnLimp) || c.wetT > 1.5f;
   vec3 up{0, 1, 0};
   float thr = dead ? 0 : c.in.thr, brk = c.in.brk;
   if (thr < 0 && sp > 1.2f) {
@@ -1386,8 +1390,8 @@ static void driveCar(Shell &b, float dt) {
     } else if (c.gear > 1 && a < gearTop(s, f, c.gear - 1) * turboTop * (thr > .8f ? .72f : .5f))
       c.gear--;
   }
-  float fine = lerp(.5f, 1.f, sat((c.health - .08f) / .45f));
-  if (c.health < .25f && fmodf(gTime * 1.7f + c.id, 1.f) < .22f) fine *= .3f;  // a hurt engine loses power, then stutters
+  float fine = burnLimp ? .45f : lerp(.65f, 1.f, sat((c.health - .05f) / .35f));
+  if (!burnLimp && c.health < .18f && fmodf(gTime * 1.7f + c.id, 1.f) < .22f) fine *= .55f;  // a hurt engine loses power, then stutters
   float push = 0;
   if (thr != 0 && c.shiftT <= 0 && x < 1.03f) {
     float q = std::max(x, .3f);
@@ -1409,7 +1413,13 @@ static void driveCar(Shell &b, float dt) {
     if (!s.hasWheel(w) || c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
     // A single steering wheel carries the entire front axle load.
     N0[w] = m * CAR_G * (w < 2 ? -s.axR : s.axF) / wb * s.axleShare(w);
-    hub[w] = b.world(wheelHub(c.kind, w, 0, bent ? c.d : nullptr));
+    vec3 locHub = wheelHub(c.kind, w, 0, bent && c.driver != DR_PLAYER ? c.d : nullptr);
+    if (bent && c.driver == DR_PLAYER) {
+      vec3 off = latticeAt(s, c.d, locHub);
+      locHub.x += clampf(off.x * .35f, -.12f, .12f);
+      locHub.z += clampf(off.z * .35f, -.12f, .12f);
+    }
+    hub[w] = b.world(locHub);
     g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f);
     if (!inUnderRiverTunnel(hub[w]) && !inTunnelOpenCut(hub[w].x, hub[w].z) && g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
@@ -1442,10 +1452,13 @@ static void driveCar(Shell &b, float dt) {
     if (z > T * .85f && c.susp[w] < .8f && vd > slam) slam = vd, slamP = hub[w] - b.O;
     c.susp[w] = clampf(z / T, 0, 1.45f);  // past its stop the wheel goes up into the arch, not into the road
     bool front = w < 2;
-    float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
+    const bool me = c.driver == DR_PLAYER;
+    const float effToe = me ? (front ? clampf(c.toe[w] * .22f, -.055f, .055f) : clampf(c.toe[w] * .10f, -.025f, .025f)) : clampf(c.toe[w] * .55f, -.16f, .16f);
+    float st = (front ? c.steer : 0) + effToe, cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / CAR_G / dt, over = N[w] / N0[w],
-          mu = s.grip * tireGrip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = s.grip * tireGrip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (1.04f - .06f * std::min(over, 3.f)) *
+               (1 - (me ? .55f : .90f) * fabsf(effToe)),
           F = mu * N[w];
     float drive = push * (front ? s.drive : 1 - s.drive) * s.axleShare(w);
     float stop = brk * s.brake * N[w] + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
@@ -1509,7 +1522,7 @@ static void driveCar(Shell &b, float dt) {
     float full = 0;
     const vec3 l = b.turnIn(slamP);
     dent(c, -1, l + vec3{0, .1f, 0}, {0, 1, 0}, clampf((slam - 6) * .022f, 0, .20f), full);
-    c.health = std::max(0.f, c.health - (slam - 6) * (slam - 6) * .0022f);
+    c.health = std::max(0.f, c.health - (slam - 6) * (slam - 6) * .0022f * (c.driver == DR_PLAYER ? .5f : 1.f));
     fx.sparks(b.O + slamP, c.v * .5f, 10);
     fx.dust(b.O + slamP, c.v * .2f, .3f);
     noiseAt(SX_CRASH, b.G, clampf(slam * .035f, .2f, .55f), .8f);
@@ -1649,12 +1662,19 @@ static void shed(Vehicle &c, float bang, vec3 out) {
   test(VP_GLASS_R, gr, 9, .17f);
   test(VP_GLASS_L, gl, 9, .11f);
   test(VP_GLASS_RT, gt, 9, .11f);
-  if (bang > 15)
+  const bool me = c.driver == DR_PLAYER;
+  if (bang > (me ? 26.f : 16.f) && (!me || c.health < .35f || bang > 34.f)) {
+    const float modBonus = (me && (c.modBits & (MOD_RAM | MOD_SUSP))) ? .04f : 0.f;
     for (int w = 0; w < 4; w++) {
-      if (!c.s().hasWheel(w)) continue;
+      if (!c.s().hasWheel(w) || (c.broken >> (VP_WHEEL_FL + w) & 1)) continue;
       vec3 h = wheelHub(c.kind, w, SUSP_REST, nullptr);
-      if (len(latticeAt(c.s(), c.d, h)) > .34f + .16f * nodeNoise(c.gen, w, 7)) tearOff(c, VP_WHEEL_FL + w, out + c.right() * (w & 1 ? 2.f : -2.f));
+      const float lim = (me ? .27f : .34f) + (me ? .05f : .14f) * nodeNoise(c.gen, w, 7) + modBonus;
+      if (len(latticeAt(c.s(), c.d, h)) > lim) {
+        tearOff(c, VP_WHEEL_FL + w, out + c.right() * (w & 1 ? 2.f : -2.f));
+        if (me) break;
+      }
     }
+  }
 }
 // What a hard hit leaves behind: flakes of paint and trim, crumbs on the road, a radiator that bursts and a horn that will not stop.
 static void scatter(Vehicle &c, vec3 at, vec3 v, float bang) {
@@ -1680,9 +1700,12 @@ static void aftermath(Vehicle &c) {
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
   float hard = c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
+  if (c.driver == DR_PLAYER) hard *= .48f;
   if ((c.modBits & MOD_RAM) && s.local(s.at).x > c.s().half.x * .20f) hard *= .55f;
   if (s.work > .02f && !c.wrecked) {
-    c.health = std::max(0.f, c.health - s.work / 760 * hard);
+    float dmg = s.work / 760 * hard;
+    if (c.driver == DR_PLAYER) dmg = std::min(dmg, .34f);
+    c.health = std::max(0.f, c.health - dmg);
     c.blame = by;
   }
   if (s.bang > 1.6f) {
@@ -1924,6 +1947,7 @@ inline void Garage::blast(vec3 at, int i, int by, float power, bool destruct) {
 // ---- one tick of every vehicle -----------------------------------------------
 static void bikeWrite(const Vehicle &c, VehS &o);
 static void bikeStep(Vehicle &c, float dt);  // motorcycles and bicycles, in the bikes module
+static void bikeWake(Vehicle &c);            // knocks a parked unoccupied bike straight into tumble on impact
 struct Crash {
   std::vector<Shell> sh;
   std::vector<int> act;
@@ -2004,15 +2028,16 @@ inline void Garage::step(float dt) {
       }
       size_t from = hits.size();
       crash.con.pair(a, b);
-      if (on_[o.id]) continue;
+      if (on_[o.id] || hits.size() == from) continue;
       float hard = 0;
       for (size_t q = from; q < hits.size(); q++) hard = std::max(hard, -dot(a.vel(hits[q].p) - o.v, hits[q].n));
-      if (hard > .22f) {
+      if (hard > .05f || (o.mode == VM_PARKED && len(a.c->v) > .4f)) {
         if (o.mode == VM_RAIL) {
           o.lane = -1;
           o.in = VehCtl();
           o.in.brk = 1;
         }
+        if (o.mode == VM_PARKED && o.s().cls != VC_CAR && o.driver == DR_NONE) bikeWake(o);
         o.mode = VM_SIM;
         o.idle = 0;
         b.pose(o);
@@ -2052,8 +2077,17 @@ inline void Garage::solve(float dt) {
           c.v = {0, 0, 0};
         }
       }
-    } else
-      c.p += s.move;
+    } else {
+      c.p += (c.v - s.v0) * dt + s.move;
+      if (c.driver == DR_NONE) {
+        float l = len(c.w);
+        if (l > 14) {
+          c.w *= 14 / l;
+          l = 14;
+        }
+        if (l > 1e-4f) c.q = qnorm(qmul(qaxis(c.w / l, l * dt), c.q));
+      }
+    }
     if (car && c.soft) bendStep(c, s.turnIn(c.v - s.v0), dt);
     suffer(s, s.foe >= 0 ? v[s.foe].driver : c.driver);
     debris.kick(s);
@@ -3613,12 +3647,21 @@ struct BikeSim {  // one tick of one bike
       b.gen = c.gen;
       b.yaw = b.cam = c.yaw();
       b.s = dot(c.v, F());
+      b.vl = dot(c.v, Rt());
+      b.vy = c.v.y;
       b.lastV = c.v;
       b.lastP = c.p;
       b.lastQ = c.q;
       b.comp[0] = BIKE_SAG * g.susF;
       b.comp[1] = BIKE_SAG * g.susR;
       b.crank = PI;
+      if (c.driver < 0 && len(c.v) > .6f) {
+        b.mode = BM_TUMBLE;
+        b.sleep = 0;
+        if (len(c.w) < .5f) c.w = F() * (sgn(b.vl != 0 ? b.vl : 1.f) * 3.5f);
+      } else if (c.driver >= 0 && (fabsf(b.vl) > 3.2f || fabsf(b.vy) > 2.5f || len(c.w) > 3.5f)) {
+        thrown(len(c.v), "Knocked off!", {0, 1, 0}, len(c.w) > .5f ? c.w : F() * (sgn(b.vl != 0 ? b.vl : 1.f) * 4));
+      }
     }
     if (len(c.p - b.lastP) > 2 || fabsf(c.q.x * b.lastQ.x + c.q.y * b.lastQ.y + c.q.z * b.lastQ.z + c.q.w * b.lastQ.w) < .9995f) {
       b.yaw = c.yaw();
@@ -3641,7 +3684,12 @@ struct BikeSim {  // one tick of one bike
         b.s += dot(dv, F());
         b.vl += dot(dv, Rt());
         b.vy += dv.y;
-        if (bikeThrows(c, dv) || len(c.w - b.lastW) > 4) thrown(len(dv), "Knocked off!", {0, 1, 0}, len(c.w) > .5f ? c.w : F() * (sgn(dot(dv, Rt())) * 4));
+        if (c.driver < 0 && (len(dv) > .8f || len(c.w - b.lastW) > 2.5f)) {
+          b.mode = BM_TUMBLE;
+          b.sleep = 0;
+          if (len(c.w) < .8f) c.w = F() * (sgn(dot(dv, Rt()) != 0 ? dot(dv, Rt()) : 1.f) * 3.5f);
+        } else if (bikeThrows(c, dv) || len(c.w - b.lastW) > 4)
+          thrown(len(dv), "Knocked off!", {0, 1, 0}, len(c.w) > .5f ? c.w : F() * (sgn(dot(dv, Rt())) * 4));
       }
     }  // somebody hit it
     if (b.mode == BM_TUMBLE && c.driver >= 0) {
@@ -3731,6 +3779,22 @@ struct BikeSim {  // one tick of one bike
 static void bikeStep(Vehicle &c, float dt) {
   BikeSim(c, gBikes[c.id], dt).run();
   if (gBikeIn.id == c.id) memset(gBikeIn.in.hit, 0, sizeof gBikeIn.in.hit);
+}
+static void bikeWake(Vehicle &c) {
+  Bike &b = gBikes[c.id];
+  if (b.gen != c.gen) {
+    b = Bike();
+    b.gen = c.gen;
+    b.yaw = b.cam = c.yaw();
+    b.lastP = c.p;
+    b.lastQ = c.q;
+    b.lastV = c.v;
+    b.lastW = c.w;
+    b.crank = PI;
+  }
+  b.mode = BM_TUMBLE;
+  b.sleep = 0;
+  b.still = 0;
 }
 static int bikeFlags(const Vehicle &c) {  // Snap::flags for whoever rides it
   const Bike &b = gBikes[c.id];

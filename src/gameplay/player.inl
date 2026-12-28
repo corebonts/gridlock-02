@@ -1240,7 +1240,7 @@ struct Player {
       gEvents.push(EV_PED_HIT, at, 6, npc, by);
       noiseAt(SX_PUNCH, at, .5f, .8f);
     } else if (car >= 0) {
-      cars.hurt(car, at, d, dmg * .09f, by);
+      cars.hurt(car, at, d, dmg * (car == hero.veh ? .055f : .09f), by);
       if (by == 0) softSpot(car, at, d);
       fx.sparks(at, d * -3, 7);
       noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
@@ -2254,8 +2254,8 @@ struct Player {
         Vehicle &c = cars.v[hero.veh];
         const float jolt = e.mag * (c.s().mass > 4000 ? .55f : 1);
         shake = std::max(shake, sat(jolt / 16));
-        if (jolt > 8) hero.hurt((jolt - 8) * .008f);
-        if (hero.mode == PM_CAR && jolt > 27 && dot(c.local(e.p), vec3{1, 0, 0}) > 0) {
+        if (jolt > 12) hero.hurt((jolt - 12) * .005f);
+        if (hero.mode == PM_CAR && jolt > 38 && dot(c.local(e.p), vec3{1, 0, 0}) > 0) {
           c.broken |= 1u << VP_GLASS_F;
           sk = headFirst(seated(c, look), c.right());
           fx.shards(c.at({c.s().half.x * .3f, c.s().cy + c.s().half.y * .6f, 0}), c.fwd() * 6, 40);
@@ -4156,11 +4156,11 @@ void Police::drive(int i, float dt) {
     m.pilot.prey = hero.veh;
     m.pilot.side = i & 1 ? 1.f : -1.f;
     const float g = fmodf(m.t, 9);
-    m.pilot.way = m.law && st <= 2        ? (m.rank == 0 && g > 6.5f ? Pilot::RAM
+    m.pilot.way = m.law && st <= 2        ? (m.rank == 0 && g > 7.5f ? Pilot::RAM
                                              : m.rank == 1           ? Pilot::BESIDE
                                                                      : Pilot::BEHIND)
-                  : m.rank == 0           ? (g > 3 ? Pilot::RAM : Pilot::BEHIND)
-                  : m.rank == 1           ? (g < 6 ? Pilot::BESIDE : Pilot::RAM)
+                  : m.rank == 0           ? (g > (st >= 5 ? 3.f : 5.f) ? Pilot::RAM : Pilot::BEHIND)
+                  : m.rank == 1           ? (g < (st >= 5 ? 6.f : 7.f) ? Pilot::BESIDE : Pilot::RAM)
                   : m.rank == 2 && st > 4 ? Pilot::AHEAD
                   : g < 4.5f              ? Pilot::RAM
                                           : Pilot::BEHIND;
@@ -4581,6 +4581,12 @@ void Police::puncture(int car, int w) {
     holes[car] = 0;
   }
   if (holes[car] >> w & 1) return;
+  if (c.driver == DR_PLAYER && (c.modBits & MOD_TIRES) && r.chance(.65f)) {
+    vec3 p = c.at(wheelHub(c.kind, w, .4f, nullptr));
+    fx.sparks(p, c.v * -.25f + vec3{0, 1.2f, 0}, 5);
+    noiseAt(SX_CLANK, p, .45f, 1.35f);
+    return;
+  }
   holes[car] |= 1 << w;
   c.health = std::min(c.health, .97f);
   vec3 p = c.at(wheelHub(c.kind, w, .4f, nullptr));
@@ -4623,12 +4629,12 @@ void Police::tyres(float dt) {
         }
       const float v = len(c.v);
       if (v < .5f) continue;
-      c.in.steer = clampf(c.in.steer + pull * .07f + .05f * n * sinf(gTime * 11 + c.id), -1, 1);
-      if (v > 28 - 3.f * n) {
+      c.in.steer = clampf(c.in.steer + pull * .045f + .025f * n * sinf(gTime * 11 + c.id), -1, 1);
+      if (v > 34 - 2.2f * n) {
         c.in.thr = std::min(c.in.thr, 0.f);
-        c.v -= c.v * (dt * 1.1f * n / v);
+        c.v -= c.v * (dt * .85f * n / v);
       } else
-        c.in.thr *= 1 - .08f * n;
+        c.in.thr *= 1 - .05f * n;
       if (v > 4 && fmodf(gTime + c.id * .01f, .07f) < dt)
         for (int w = 0; w < 4; w++)
           if (holes[c.id] >> w & 1) {

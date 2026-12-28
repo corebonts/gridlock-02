@@ -480,7 +480,22 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, AIR_COURIER, FLIGHT_SCHOOL };
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, AIR_COURIER, FLIGHT_SCHOOL, DELIVERY, FIREFIGHTER };
+  static int vehicleJob(const Vehicle &c) {
+    switch (c.kind) {
+      case VK_CAB: return TAXI;
+      case VK_POLICE: return VIGIL;
+      case VK_VAN:
+      case VK_MAILVAN:
+      case VK_TRUCK: return DELIVERY;
+      case VK_FIRETRUCK: return FIREFIGHTER;
+      default: return c.s().cls == VC_AIRCRAFT ? AIR_COURIER : -1;
+    }
+  }
+  bool roadShift() const { return cur == TAXI || cur == VIGIL || cur == DELIVERY || cur == FIREFIGHTER; }
+  float deadline = 0, progress = 0;
+  bool dispatchStop(const Vehicle &c, float minDist, float maxDist);
+  void dispatch(float dt);
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -1175,6 +1190,25 @@ struct Missions {
     };
     for (auto &a : act) cast(a);
     for (auto &a : host) cast(a);
+    if (!replay.on && deadline > 0 && (cur == FIREFIGHTER || (cur == DELIVERY && st == 0)) && len(mark[0] - v.eye) < 70) {
+      MB prop(b.out);
+      prop.X = mTrans(onLand(mark[0]));
+      if (cur == DELIVERY) {
+        prop.st = S(0xb18452, M_PLAIN, .9f);
+        prop.box({0, .22f, 0}, {.32f, .22f, .24f});
+        prop.st = S(0xd0aa73, M_PLAIN, .4f);
+        prop.box({0, .22f, 0}, {.05f, .223f, .243f});
+        prop.st = S(0xeee7d2, M_PLAIN, .85f);
+        prop.box({.18f, .442f, .1f}, {.08f, .002f, .055f});
+      } else {
+        // A curbside trash fire, with tied bags beneath the flames.
+        prop.st = S(0x24252a, M_PLAIN, .45f);
+        for (vec3 p : {vec3{-.32f, 0, .1f}, vec3{.3f, 0, .12f}, vec3{0, 0, -.3f}}) {
+          prop.ball(p + vec3{0, .32f, 0}, {.36f, .37f, .34f}, 8, 5);
+          prop.cyl(p + vec3{0, .64f, 0}, p + vec3{.04f, .76f, 0}, .04f, .1f, 6);
+        }
+      }
+    }
     places.draw(b, s, v);
   }
 };
@@ -2380,6 +2414,7 @@ vec3 Missions::kerb(vec3 c, float r0, float r1) {
   return {0, -1e6f, 0};
 }
 void Missions::sideBegin(int kind, int n) {
+  deadline = progress = 0;
   clean();
   cur = kind;
   story = false;
@@ -2419,11 +2454,6 @@ void Missions::taxi(float dt) {
   }
   num[7] = 0;
   nurse(.6f);
-  if (gKeys.act && t > .5f) {
-    gKeys.act = false;
-    quit("END OF SHIFT");
-    return;
-  }
   gDash.countName = "FARES";
   gDash.count = streak;
   gDash.countMax = 0;
@@ -2459,7 +2489,7 @@ void Missions::taxi(float dt) {
       a.on = false;
       return;
     }
-    goal(a.home, "Pick up the fare. E: end the shift", 2);
+    goal(a.home, "Pick up the fare. [E] End shift", 2);
     if (d < 9 && len(hero.v) < 1.2f) {
       a.walk(c->at({-.4f, 0, c->local(a.p).z > 0 ? 1.5f : -1.5f}), 2.4f);
       if (d < 2.6f) {
@@ -2469,6 +2499,13 @@ void Missions::taxi(float dt) {
       }
     }
   } else {
+    if (st == 2) {
+      if (t > 3) {
+        a.on = false;
+        next(0);
+      }
+      return;
+    }
     if (fresh) {
       const Lane *l = nullptr;
       for (int k = 0; k < 200; k++) {
@@ -2495,7 +2532,7 @@ void Missions::taxi(float dt) {
     }
     num[0] -= dt;
     gDash.timer = std::max(0.f, num[0]);
-    goal(mark[0], "Drive to " + where, 3);
+    goal(mark[0], "Drive to " + where + ". [E] End shift", 3);
     if (num[2] - c->health > .06f) {
       num[2] = c->health;
       num[1] *= .85f;
@@ -2510,7 +2547,7 @@ void Missions::taxi(float dt) {
       next(2);
       return;
     }
-    if (st == 1 && at(mark[0], 7) && len(hero.v) < 1.2f) {
+    if (at(mark[0], 7) && len(hero.v) < 1.2f) {
       streak++;
       long d = (long)(num[1] * (1 + .15f * std::min(streak, 10)) + num[0] * .6f);
       shift += d;
@@ -2519,10 +2556,6 @@ void Missions::taxi(float dt) {
       a.walk(a.p + c->right() * 16, 1.6f, true);
       snd.play(SX_DOOR);
       next(2);
-    }
-    if (st == 2 && t > 3) {
-      a.on = false;
-      next(0);
     }
   }
 }
@@ -2546,11 +2579,6 @@ void Missions::vigil(float dt) {
     return;
   }
   num[7] = 0;
-  if (gKeys.act && t > .5f) {
-    gKeys.act = false;
-    quit("BADGE RETURNED");
-    return;
-  }
   if (st == 0) {
     if (fresh) {
       car[0] = Slot();
@@ -2620,7 +2648,7 @@ void Missions::vigil(float dt) {
       }
     }
     drv[0].drive(*q, mark[0], {0, 0, 0}, (14.f + std::min(level, 8) * .8f) * (len(fw) > 110 ? .55f : 1.f), true, dt);
-    goal(q->p, "Ram the suspect's car, or box it in. E: hand in the badge", 1.5f);
+    goal(q->p, "Ram the suspect's car, or box it in. [E] End shift", 1.5f);
     gDash.meter = sat((q->health - .5f) * 2);
     gDash.meterName = "SUSPECT";
     if (num[0] <= 0) {
@@ -2855,7 +2883,7 @@ void Missions::airCourier(float dt) {
     vec3 dir = norm(nextP - target);
     beacons.addRing(target, 18.f, dir, 0xffc830);
     if (wp == 0) beacons.addRing(wps[dest][1], 14.f, norm(AIRFIELD[dest] - wps[dest][1]), 0x7a6828);
-    goal(target, fmt("Fly through waypoint %d/2 toward %s. E: end shift", wp + 1, toName), 18, false);
+    goal(target, fmt("Fly through waypoint %d/2 toward %s. [E] End shift", wp + 1, toName), 18, false);
     if (len(c->p - target) < 22.f) {
       num[4] = (float)(wp + 1);
       snd.play(SX_CHECKPOINT, .75f);
@@ -2863,7 +2891,7 @@ void Missions::airCourier(float dt) {
   } else {
     vec3 runP = AIRFIELD[dest];
     beacons.add(runP, 12.f, 0x5fe07a);
-    goal(runP, fmt("Land and slow down on %s runway. E: end shift", toName), 12, false);
+    goal(runP, fmt("Land and slow down on %s runway. [E] End shift", toName), 12, false);
     vec3 rel = c->p - runP;
     bool onStrip = !c->airborne && fabsf(rel.x) < 44.f && fabsf(rel.z) < 182.f && fabsf(rel.y) < 3.5f;
     if (onStrip && len(c->v) < 7.f) {
@@ -2953,8 +2981,115 @@ void Missions::flightSchool(float dt) {
   }
 }
 
+// Pick a curb beside an outbound lane. Check the actual drive before starting
+// the clock, since the nearest block can be a long way around a one-way street.
+bool Missions::dispatchStop(const Vehicle &c, float minDist, float maxDist) {
+  std::vector<int> lanes;
+  gMap.around(hero.p, maxDist, lanes);
+  for (int tries = 0; tries < 100 && !lanes.empty(); ++tries) {
+    int id = lanes[r.i((int)lanes.size())];
+    const Lane &lane = gMap.lane[id];
+    if (lane.right >= 0 || lane.len < 38) continue;
+    const Road &road = gMap.road[lane.road];
+    if (road.kind == RK_BRIDGE || road.kind == RK_TUNNEL) continue;
+    vec3 dir;
+    vec3 p = gMap.at(id, lane.len * .5f, &dir);
+    float d = len(flat(p - hero.p));
+    if (d < minDist || d > maxDist) continue;
+    auto route = gMap.route(hero.p, p, c.fwd());
+    if (route.empty()) continue;
+    float distance = 0;
+    for (size_t i = 1; i < route.size(); ++i) distance += len(route[i] - route[i - 1]);
+    if (distance > maxDist * 2.5f) continue;
+    const auto &offsets = lane.n0 == road.n0 ? road.fwd : road.back;
+    mark[0] = p + vec3{-dir.z, 0, dir.x} * (road.hw - offsets[lane.idx]);
+    mark[0].y += .5f;
+    where = road.name;
+    deadline = 35 + distance / 6;
+    return true;
+  }
+  return false;
+}
+
+void Missions::dispatch(float dt) {
+  const bool fire = cur == FIREFIGHTER;
+  Vehicle *c = mine();
+  if (deadline > 0 && (deadline -= dt) <= 0) {
+    quit(fire ? "CALL REASSIGNED" : "DELIVERY EXPIRED");
+    return;
+  }
+  if (!c || c->wrecked || vehicleJob(*c) != cur) {
+    if (!fire) progress = 0;
+    if ((num[7] += dt) > 8) quit("END OF SHIFT");
+    else noGoal(fire ? "Get back in a fire engine" : "Get back in a delivery van or box truck");
+    return;
+  }
+  num[7] = 0;
+  bool pickup = !fire && st == 0;
+  if (deadline <= 0) {
+    if ((!fresh && fmodf(t, 1) >= dt) || !dispatchStop(*c, pickup ? 65 : 180, pickup ? 230 : 520)) {
+      noGoal("Drive to a city street for the next call. [E] End shift");
+      return;
+    }
+    progress = 0;
+    snd.play(SX_PAGER, .5f);
+  }
+  gDash.timer = deadline;
+  gDash.countName = fire ? "FIRES" : "DROPS";
+  gDash.count = streak;
+  gDash.countMax = 0;
+  bool near = at(mark[0], fire ? 16 : 9);
+  bool stopped = near && len(hero.v) < 1.2f && c->up().y > .6f;
+  if (fire) {
+    goal(mark[0], near ? "Stop and hold SPACE to spray" : "Fire on " + where + ". [E] End shift", 2, !near);
+    gDash.meterName = "FIRE";
+    gDash.meter = 1 - progress;
+    if (!at(mark[0], 140)) return;
+    vec3 target = onLand(mark[0]) + vec3{0, .35f, 0};
+    if (fmodf(t, .05f) < dt) {
+      float size = 1 - progress * .8f;
+      fx.fire(target + vec3{r.r(-.6f, .6f), .2f, r.r(-.6f, .6f)}, {0, 3 * size, 0}, 2 * size, .75f);
+      fx.smoke(target + vec3{0, 1, 0}, {0, 3, 0}, 2.4f, size, 2.5f);
+    }
+    if (!stopped || !c->in.hand) return;
+    vec3 nozzle = c->at({-.43f, 3.05f, 0});
+    fx.burst(nozzle, (target - nozzle) * 2 + vec3{0, 2.45f, 0}, 3, .7f, {.7f, .9f, 1}, .9f, .08f, Fx::DROP, 9.8f, .8f);
+    if ((progress += dt / 4) < 1) return;
+    fx.splash(target, .7f);
+  } else {
+    goal(mark[0], (pickup ? "Stop to collect on " : "Stop to deliver on ") + where + ". [E] End shift", 3);
+    progress = stopped ? progress + dt : 0;
+    if (near) {
+      gDash.meterName = pickup ? "LOADING" : "UNLOADING";
+      gDash.meter = sat(progress);
+    }
+    if (progress < 1) return;
+    snd.play(SX_DOOR);
+    if (pickup) {
+      deadline = 0;
+      next(1);
+      return;
+    }
+  }
+  ++streak;
+  long pay = (fire ? 180 : 90) + 15 * std::min(streak, 10) + (long)deadline;
+  shift += pay;
+  places.pay(pay, fire ? "Fire out" : "Package delivered");
+  deadline = 0;
+  next(0);
+}
+
 void Missions::side(float dt) {
+  if (gKeys.act && roadShift()) {
+    gKeys.act = false;
+    quit(cur == VIGIL ? "BADGE RETURNED" : "END OF SHIFT");
+    return;
+  }
   switch (cur) {
+    case DELIVERY:
+    case FIREFIGHTER:
+      dispatch(dt);
+      break;
     case TAXI:
       taxi(dt);
       break;
@@ -3138,16 +3273,18 @@ void Missions::idle(float dt) {
       return;
     }
   }
-  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE || c->s().cls == VC_AIRCRAFT) && !c->wrecked && restT <= 0) {
+  int job = c && !c->wrecked ? vehicleJob(*c) : -1;
+  if (job >= 0 && restT <= 0 && !places.busy() && !hero.dead && !hero.busted) {
     giftT = giftT < 0 ? 0 : giftT + dt;
     if (giftT < 7)
-      gDash.hint(c->kind == VK_CAB     ? "E: start a taxi shift"
-                 : c->kind == VK_POLICE ? "E: answer police calls"
-                                        : "E: start Air Courier charter",
-                 .2f);
+      gDash.hint(job == TAXI ? "E: start a taxi shift"
+                 : job == VIGIL ? "E: answer police calls"
+                 : job == DELIVERY ? "E: start package delivery"
+                 : job == FIREFIGHTER ? "E: answer fire calls"
+                 : "E: start Air Courier charter", .2f);
     if (gKeys.act) {
       gKeys.act = false;
-      sideBegin(c->kind == VK_CAB ? TAXI : c->kind == VK_POLICE ? VIGIL : AIR_COURIER);
+      sideBegin(job);
       if (cur == VIGIL) level = 0;
       return;
     }
@@ -3225,7 +3362,7 @@ void Missions::step(float dt) {
   }
   police.cap = cur < 0 ? 5.f : 0.f;
   police.grip = 1;
-  traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
+  traffic.ease = cur == STREET ? .2f : roadShift() ? .45f : 1.f;
   fresh = enter;
   enter = false;
   pull = -1;

@@ -241,7 +241,7 @@ static const KeySheet &keySheet(int g) {
        IC_CAR,
        {{"W", "Gas"}, {"S", "Brake"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"F", "Get out"}, {"B", "Radio"}, {"M", "Map"}, {"H", "Horn"}},
        {{"DRIVE", {{"W", "Gas"}, {"S", "Brake, reverse"}, {"A D", "Steer"}, {"SPACE", "Handbrake"}, {"V", "Look back"}, {"MOUSE", "Look around"}}},
-        {"CAR", {{"F", "Get out, bail at speed"}, {"H", "Horn, siren in a patrol car"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood view"}}},
+        {"CAR", {{"F", "Get out, bail at speed"}, {"E", "Start or end a side job"}, {"H", "Horn or siren"}, {"R", "Back on the wheels"}, {"C", "Chase, far, hood view"}}},
         DIAL}},
       {"IN THE WATER",
        IC_SWIM,
@@ -407,6 +407,10 @@ struct Hud {
     return before.size() == 1 && isKey(before, "press") && !isdigit((unsigned char)w[0]);
   }
   static std::string gpKey(const std::string &k) {
+    if (gTouchOsdAlpha > .25f && hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_CAR) {
+      if (k == "E") return "USE";
+      if (k == "SPACE") return "DRIFT";
+    }
     if (!gGamepadActive) return k;
     const bool foot = hero.mode == PM_FOOT || hero.mode == PM_SWIM || hero.mode == PM_GLIDE;
     const bool board = hero.mode == PM_BOARD;

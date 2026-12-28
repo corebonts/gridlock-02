@@ -139,6 +139,17 @@ Progress is saved in `~/.local/share/gridlock-02/save.txt`.
 | **D-Pad** | Up/Down weapons, Left replay, Right camera | Up radio, Down camera, Left replay, Right flip car | Up music, Down camera, Left replay, Right reset |
 | **Select / Start** | City map / Pause | City map / Pause | City map / Pause |
 
+### Vehicle side jobs
+
+In free roam, get behind the wheel and press **E** (gamepad **X / Square**, touch **USE**) to start a shift. Getting in alone leaves you off duty. Press the same button again to clock out and keep the cash you earned.
+
+| Vehicle | Shift | How to earn cash |
+| --- | --- | --- |
+| Yellow cab | Taxi | Stop for a fare, then get the passenger to the destination on time. Collisions cost you tips. |
+| Police car | Vigilante | Chase the marked suspect and box in or ram their car. |
+| Van, mail van or box truck | Package delivery | Stop for a second at each marked pickup and drop-off before time runs out. |
+| Engine 48 pumper | Firefighter | Park within 16 metres of the fire and hold the handbrake (**Space**, gamepad **A / Cross**, touch **DRIFT**) for four seconds to put it out. |
+
 ### Skitching
 
 Skate up behind a driven car in the same direction at a similar speed. Tap **LB / E** (touch **TOW**) to grab its bumper. You can tap up to half a second early or hold as you approach. Steer left and right to keep your grip through turns.

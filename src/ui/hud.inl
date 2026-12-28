@@ -1549,8 +1549,9 @@ struct Hud {
     }
     modeT += dt;
     stillT = len(s.vel) > .4f ? 0 : stillT + dt;
-    // while people talk to him there is only the picture, the bars of a film and the words
-    sceneA = damp(sceneA, missions.talking() ? 1.f : 0.f, missions.talking() ? 12 : 7, dt);
+    // while people talk to him or a newly bought house is shown there is only the picture, the bars of a film and the words
+    const bool cine = missions.talking() || places.homeTour();
+    sceneA = damp(sceneA, cine ? 1.f : 0.f, cine ? 12 : 7, dt);
     if (sceneA > .01f) {
       const float b = H * .085f * sceneA;
       ink.box(0, 0, ink.W, b, 0, C(0));
@@ -1560,6 +1561,22 @@ struct Hud {
         const char *m = "Next";
         float x = ink.W - 40 - ink.width(FN_BODY, 17, m);
         Ink::Dim d(ink, sat(sceneA * 2 - 1));
+        ink.text(FN_BODY, 17, x, H - b * .5f, C(Ink::PAPER), m);
+        ink.key(x - 7 - ink.keyW("SPACE", 13), H - b * .5f, "SPACE", 13);
+        return;
+      }
+      if (places.homeTour()) {
+        const auto &h = HOMES[places.tourHome];
+        const float a = sat(places.tourT / .6f) * sat((Places::HOME_TOUR_DUR - places.tourT) / .45f);
+        Ink::Dim d(ink, a * sat(sceneA * 2 - 1));
+        const float slide = 18.f * (1.f - smooth(0.f, .65f, places.tourT));
+        const float lx = 44.f - slide, ly = H - b - 24.f;
+        ink.text(FN_STEN, 40, lx, ly - 26.f, C(HOME_GREEN), h.name, -1, ol(2.6f, Ink::NIGHT, 2));
+        Fx sub = ol(1.8f, Ink::NIGHT, 1);
+        sub.track = .06f;
+        ink.text(FN_CAPS, 15, lx + 2.f, ly + 4.f, C(Ink::PAPER, .92f), "KEYS IN HAND  *  QUICK TRAVEL & SAFE HOUSE UNLOCKED", -1, sub);
+        const char *m = "Skip";
+        float x = ink.W - 40 - ink.width(FN_BODY, 17, m);
         ink.text(FN_BODY, 17, x, H - b * .5f, C(Ink::PAPER), m);
         ink.key(x - 7 - ink.keyW("SPACE", 13), H - b * .5f, "SPACE", 13);
         return;

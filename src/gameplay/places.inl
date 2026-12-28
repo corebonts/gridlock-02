@@ -287,18 +287,24 @@ struct Residence {
   vec3 p;
   float yaw;
   long price;
+  float depth = 8.f;
+  float focusY = 9.f;
+  float outD = 18.f;
+  float sideR = 26.f;
+  float y0 = 7.f;
+  float y1 = 22.f;
   std::string listing = std::string(name) + "  $" + commas(price);
   vec3 arrival() const { return p + yawDir(yaw) * 2.6f; }
 };
 static const Residence HOMES[] = {
-    {"HOME", {54.6f, 1, -11.2f}, PI / 2, 0},
-    {"HELL'S KITCHEN FLAT", {-188, 1, 237.8f}, -PI / 2, 1500},
-    {"228 EAST 40TH FLAT", {1754.9f, 1, 541.8f}, -PI / 2, 3500},
-    {"BERGENLINE HOUSE", {-1655.3f, NJ_Y + 1, -1049}, -PI / 2, 6000},
-    {"PALISADE HOUSE", {-1491.4f, NJ_Y + 1, 29}, PI / 2, 9500},
-    {"LEXINGTON HOUSE", {1408, 1, -1631}, PI / 2, 15000},
-    {"ASHFORD HALL", {176, 1, -1251}, PI / 2, 24000},
-    {"FIFTH AVENUE COURT", {880, 1, -1403}, PI / 2, 40000},
+    {"HOME", {54.6f, 1, -11.2f}, PI / 2, 0, 8.f, 9.f, 18.f, 26.f, 7.f, 22.f},
+    {"HELL'S KITCHEN FLAT", {-188, 1, 237.8f}, -PI / 2, 1500, 8.f, 11.f, 17.f, 26.f, 6.5f, 23.f},
+    {"228 EAST 40TH FLAT", {1754.9f, 1, 541.8f}, -PI / 2, 3500, 10.f, 18.f, 19.f, 32.f, 8.5f, 34.f},
+    {"BERGENLINE HOUSE", {-1655.3f, NJ_Y + 1, -1049}, -PI / 2, 6000, 9.f, 5.f, 20.f, 24.f, 5.5f, 15.f},
+    {"PALISADE HOUSE", {-1491.4f, NJ_Y + 1, 29}, PI / 2, 9500, 9.f, 5.f, 20.f, 24.f, 5.5f, 15.f},
+    {"LEXINGTON HOUSE", {1408, 1, -1631}, PI / 2, 15000, 30.f, 10.5f, 24.f, 52.f, 11.f, 30.f},
+    {"ASHFORD HALL", {176, 1, -1251}, PI / 2, 24000, 30.f, 12.f, 24.f, 52.f, 11.f, 32.f},
+    {"FIFTH AVENUE COURT", {880, 1, -1403}, PI / 2, 40000, 30.f, 11.5f, 24.f, 52.f, 11.f, 32.f},
 };
 static constexpr int HOME_N = sizeof HOMES / sizeof *HOMES;
 static_assert(HOME_N <= 64, "home ownership fits in a save set");
@@ -837,7 +843,7 @@ struct Places {
     }
   }
   float dark() const { return dipT < 0 ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
-  bool busy() const { return spray >= 0 || tuneOpen || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
+  bool busy() const { return spray >= 0 || tuneOpen || homeTour() || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
 
   void closeTune() {
     if (!tuneOpen) return;
@@ -1098,10 +1104,46 @@ struct Places {
   bool full(int kind) const {
     return kind == PU_FOOD || kind == PU_MEDKIT ? hero.hp > .99f : kind == PU_ARMOR ? hero.armor > .99f : kind == PU_BRIBE ? hero.heat <= 0 : false;
   }
+  static constexpr float HOME_TOUR_DUR = 6.2f;
   uint64_t deeds = 0;
-  int lastHome = 0, offer = -1, menuHome = -1;
-  float offerUntil = 0;
+  int lastHome = 0, offer = -1, menuHome = -1, tourHome = -1;
+  float offerUntil = 0, tourT = 0, tourBack = 1.f;
   bool ownsHome(int i) const { return i == 0 || (deeds >> i & 1); }
+  bool homeTour() const { return tourHome >= 0 && tourHome < HOME_N; }
+  void startHomeTour(int i) {
+    if (i < 0 || i >= HOME_N) return;
+    tourHome = i;
+    tourT = 0;
+  }
+
+  void homeTourView(int i, float t, View &v) const {
+    const auto &h = HOMES[i];
+    const vec3 base = onLand(h.p);
+    const vec3 fwd = yawDir(h.yaw);
+    const vec3 rt = rightOf(fwd);
+    const float u = sat(t / HOME_TOUR_DUR);
+    const float s = lerp(u, smooth(0.f, 1.f, u), .65f);
+    const float ang = lerp(-1.10f, 1.10f, s);
+    const float out = (.55f + .45f * cosf(ang)) * h.outD;
+    const float lat = sinf(ang) * h.sideR;
+    const float ey = base.y + lerp(h.y0, h.y1, smooth(0.f, 1.f, u));
+    vec3 at = base - fwd * h.depth + vec3{0, h.focusY + 1.2f * s, 0};
+    vec3 eye = base + fwd * out + rt * lat;
+    eye.y = ey;
+    vec3 probe = base + fwd * 2.5f + vec3{0, std::max(3.f, h.y0 * .5f), 0};
+    vec3 d = eye - probe;
+    float L = len(d);
+    if (L > 1.f) {
+      float hit = W.ray(probe, d / L, L + .6f, false);
+      if (hit < L + .6f) eye = probe + (d / L) * std::max(3.f, hit - .6f);
+    }
+    eye.y = std::max(eye.y, W.ground(eye.x, eye.z, eye.y + 1.5f).y + 1.5f);
+    v = View();
+    v.eye = eye;
+    v.at = at;
+    v.fov = lerp(.96f, .88f, s);
+    v.fade = sat(t / .35f) * sat((HOME_TOUR_DUR - t) / .35f);
+  }
 
   void useHome(int i) {
     const auto &h = HOMES[i];
@@ -1122,7 +1164,8 @@ struct Places {
         offer = -1;
         if (spend(h.price)) {
           deeds |= 1ull << i;
-          gDash.say(h.name, "Keys in hand. Quick travel unlocked.", HOME_GREEN, 3);
+          lastHome = i;
+          startHomeTour(i);
         }
         return;
       }
@@ -1163,20 +1206,33 @@ struct Places {
       const auto &h = HOMES[i];
       bool nearby = len2(flat(h.p - hero.p)) < 90 * 90;
       vec3 p = nearby ? onLand(h.p) : h.p;
-      if (nearby && up && hero.veh < 0 && spray < 0 && dipT < 0 && near2(p, hero.p, 1.5f)) {
+      if (nearby && up && hero.veh < 0 && spray < 0 && dipT < 0 && !homeTour() && near2(p, hero.p, 1.5f)) {
         at = i;
         useHome(i);
       }
       bool owned = ownsHome(i);
       unsigned col = owned ? HOME_GREEN : SALE_GOLD;
       gDash.blip(h.p, col, owned ? BI_HOME : BI_FOR_SALE, false, owned ? h.name : h.listing.c_str());
-      if (nearby) beacons.add(p, .7f, col, false);
+      if (nearby && !homeTour()) beacons.add(p, .7f, col, false);
     }
     if (offer != at) offer = -1;
   }
 
   void step(float dt) {
     clock += dt;
+    if (homeTour()) {
+      tourT += dt;
+      const bool skip = tourT > .55f && (gKeys.ok || gKeys.act);
+      gKeys.ok = gKeys.act = false;
+      if (skip) tourT = std::max(tourT, HOME_TOUR_DUR - .32f);
+      if (hero.dead || hero.busted || tourT >= HOME_TOUR_DUR) {
+        tourHome = -1;
+        tourT = 0;
+        tourBack = 0;
+      }
+    } else if (tourBack < 1.f) {
+      tourBack = std::min(1.f, tourBack + dt);
+    }
     if (dipT >= 0) {
       float a = dipT;
       dipT += dt;
@@ -1647,9 +1703,15 @@ struct Places {
       if (near_(c.p, 60)) R.inst(&mesh[PU_CASH], mTrans(c.p) * mYaw(c.t * 2));
     beacons.draw(b, v, s.t);
   }
-  // The television camera beside a unique jump.
+  // The panoramic house showcase and the television camera beside a unique jump.
   void film(View &v) const {
     if (dipT >= 0) v.fade *= 1 - dark();
+    if (homeTour()) {
+      homeTourView(tourHome, tourT, v);
+      if (dipT >= 0) v.fade *= 1 - dark();
+      return;
+    }
+    if (tourBack < .28f) v.fade *= sat(tourBack / .28f);
     if (!camOn || fly < 0) return;
     vec3 at = game_at();
     float d = len(at - camAt);

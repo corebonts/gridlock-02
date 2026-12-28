@@ -137,6 +137,9 @@ struct FreeroamStunts {
     for (int i = 0; i < SPEED_TRAP_N; i++) n += speedStars[i];
     return n;
   }
+  static unsigned starCol(int stars) {
+    return stars >= 3 ? 0xffd24a : stars == 2 ? 0xd8e2ec : stars == 1 ? 0xe89448 : 0x42b8ff;
+  }
   bool boardDone(int i) const { return i >= 0 && i < SMASH_BOARD_N && ((boardsMask >> i) & 1ull) != 0; }
   int fastTravelCost() const { return std::max(0, 500 - 20 * boardsSmashed); }
 
@@ -271,13 +274,14 @@ struct FreeroamStunts {
     std::string sub = t.name;
     if (stars > 0) {
       sub += std::string("  -  ") + tier;
+      if (stars < 3) sub += fmt("  (%.0f MPH for %s)", t.star[stars], stars == 1 ? "**" : "***");
       if (newPB) sub += "  -  NEW PB!";
       if (payout > 0) sub += "  +$" + commas(payout);
     } else {
       sub += fmt("  (need %.0f MPH for *)", t.star[0]);
       if (newPB) sub += "  -  NEW PB!";
     }
-    unsigned col = stars == 3 ? 0xffd24a : stars == 2 ? 0xd8e2ec : stars == 1 ? 0xe89448 : 0x6ec8ff;
+    unsigned col = starCol(stars);
     gDash.say(head, sub, col, 3.8f);
 
     if (hero.riding()) {
@@ -341,11 +345,11 @@ struct FreeroamStunts {
       if (wreckT <= 0.f) wreckCnt = 0;
     }
 
-    // Blips for City Map & radar
+    // Blips for City Map & radar (blue = 0*, bronze = 1*, silver = 2*, gold + check = 3*)
     for (int i = 0; i < SPEED_TRAP_N; i++) {
       const SpeedTrap &t = SPEED_TRAPS[i];
-      const bool gold = speedStars[i] >= 3;
-      gDash.blip(t.p, gold ? 0xffd24a : 0x42b8ff, BI_SPEED, false, t.name, gold);
+      const int stars = speedStars[i];
+      gDash.blip(t.p, starCol(stars), BI_SPEED, false, t.name, stars >= 3);
     }
     for (int i = 0; i < SMASH_BOARD_N; i++) {
       const bool done = boardDone(i);
@@ -486,9 +490,9 @@ struct FreeroamStunts {
         }
       }
 
-      // Subtle dashed amber/white road gate line across the roadway
+      // Subtle dashed road gate line across the roadway, colored by best star tier
       const float beat = .55f + .25f * sinf(t * 4.f + i);
-      const vec3 gateCol = speedStars[i] >= 3 ? rgb(0xffd24a) : rgb(0x52c8ff);
+      const vec3 gateCol = rgb(starCol(speedStars[i]));
       b.X = mat4();
       b.st = S(gateCol, M_GLOW, .45f, .42f * beat);
       const float hw = st.isTunnel ? st.halfW - 1.0f : st.halfW - .4f;

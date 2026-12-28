@@ -1243,7 +1243,7 @@ struct Chart {
       for (auto &q : leg)
         if (q.first == b.icon) return;
       leg.push_back({b.icon, what[b.icon]});
-      lc.push_back(b.col);
+      lc.push_back(b.icon == BI_SPEED ? 0x42b8ff : b.col);
     };
     if (gDash.goalOn) note({gDash.goal, 0xffc531, BI_GOAL, true, nullptr});
     for (auto &b : gDash.blips)
@@ -1405,24 +1405,65 @@ struct Chart {
       }
     }
     const bool hoverTravel = hover && (hover->icon == BI_HOME || (hover->icon == BI_SKATE && hover->done));
+    int hoverTrap = -1;
+    if (hover && hover->icon == BI_SPEED && hover->name) {
+      for (int i = 0; i < SPEED_TRAP_N; i++)
+        if (std::strcmp(SPEED_TRAPS[i].name, hover->name) == 0) {
+          hoverTrap = i;
+          break;
+        }
+    }
     if (hover) {
       float nw = ink.width(FN_CAPS, 14, hover->name);
       float cw = hover->done ? ink.width(FN_CAPS, 11.5f, "CLEARED") + 28 : 0;
       const std::string ttag = std::string(gGamepadActive ? "[X] " : "[F] ") + "TRAVEL";
       float tw_ = (hoverTravel && !blocked) ? ink.width(FN_CAPS, 11.5f, ttag) + 18 : 0;
-      float hw = nw + cw + tw_ + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
-      ink.box(hx, cur.y - 38, hw, 25, 5, Ink::C(Ink::CAB));
-      ink.text(FN_CAPS, 14, hx + 11, cur.y - 25.5f, Ink::C(Ink::NIGHT), hover->name);
+      float sw = hoverTrap >= 0 ? 52.f : 0.f;
+      std::string pbTxt, nextTxt, tiersTxt;
+      float row2W = 0.f;
+      if (hoverTrap >= 0) {
+        const SpeedTrap &st = SPEED_TRAPS[hoverTrap];
+        const int stars = freeroam.speedStars[hoverTrap];
+        const float pb = freeroam.speedBest[hoverTrap];
+        pbTxt = pb >= 1.f ? fmt("PB %.0f MPH", pb) : "NO RUN YET";
+        nextTxt = stars < 3 ? fmt("NEXT: %.0f MPH", st.star[stars]) : "GOLD";
+        tiersTxt = fmt("(%.0f/%.0f/%.0f)", st.star[0], st.star[1], st.star[2]);
+        row2W = ink.width(FN_CAPS, 11.5f, pbTxt) + 12.f + ink.width(FN_CAPS, 11.5f, nextTxt) + 8.f + ink.width(FN_CAPS, 11.f, tiersTxt) + 22.f;
+      }
+      float hw = std::max(nw + sw + cw + tw_ + 22, row2W), hx = clampf(cur.x + 18, 8, W_ - hw - 8);
+      float hy = hoverTrap >= 0 ? clampf(cur.y - 52, 8, H - 56) : cur.y - 38;
+      ink.box(hx, hy, hw, 25, 5, Ink::C(Ink::CAB));
+      ink.text(FN_CAPS, 14, hx + 11, hy + 12.5f, Ink::C(Ink::NIGHT), hover->name);
       float px = hx + 11 + nw + 8;
+      if (hoverTrap >= 0) {
+        const int stars = freeroam.speedStars[hoverTrap];
+        const unsigned sc = FreeroamStunts::starCol(stars);
+        ink.box(px, hy + 3.5f, sw - 8, 18, 4, Ink::C(Ink::NIGHT));
+        for (int k = 0; k < 3; k++)
+          ink.icon(IC_STAR, px + 9.f + k * 13.f, hy + 12.5f, 11.f, Ink::C(k < stars ? sc : 0x524f5a));
+        px += sw;
+      }
       if (hover->done) {
-        ink.box(px, cur.y - 34.5f, cw - 8, 18, 4, Ink::C(0x1e8f48));
-        ink.icon(IC_CHECK, px + 9, cur.y - 25.5f, 10, Ink::C(Ink::PAPER));
-        ink.text(FN_CAPS, 11.5f, px + 17, cur.y - 25.5f, Ink::C(Ink::PAPER), "CLEARED");
+        ink.box(px, hy + 3.5f, cw - 8, 18, 4, Ink::C(0x1e8f48));
+        ink.icon(IC_CHECK, px + 9, hy + 12.5f, 10, Ink::C(Ink::PAPER));
+        ink.text(FN_CAPS, 11.5f, px + 17, hy + 12.5f, Ink::C(Ink::PAPER), "CLEARED");
         px += cw;
       }
       if (tw_ > 0) {
-        ink.box(px, cur.y - 34.5f, tw_ - 8, 18, 4, Ink::C(Ink::NIGHT));
-        ink.text(FN_CAPS, 11.5f, px + 5, cur.y - 25.5f, Ink::C(Ink::CAB), ttag);
+        ink.box(px, hy + 3.5f, tw_ - 8, 18, 4, Ink::C(Ink::NIGHT));
+        ink.text(FN_CAPS, 11.5f, px + 5, hy + 12.5f, Ink::C(Ink::CAB), ttag);
+      }
+      if (hoverTrap >= 0) {
+        const int stars = freeroam.speedStars[hoverTrap];
+        const unsigned nextCol = stars < 3 ? FreeroamStunts::starCol(stars + 1) : 0xffd24a;
+        const float y2 = hy + 27.f;
+        ink.box(hx, y2, hw, 21, 5, Ink::C(Ink::NIGHT, .94f), {0, 0, 0, -1}, 1.f, Ink::C(Ink::CAB, .45f));
+        float rx = hx + 11.f;
+        ink.text(FN_CAPS, 11.5f, rx, y2 + 10.5f, Ink::C(Ink::PAPER), pbTxt);
+        rx += ink.width(FN_CAPS, 11.5f, pbTxt) + 12.f;
+        ink.text(FN_CAPS, 11.5f, rx, y2 + 10.5f, Ink::C(nextCol), nextTxt);
+        rx += ink.width(FN_CAPS, 11.5f, nextTxt) + 8.f;
+        ink.text(FN_CAPS, 11.f, rx, y2 + 10.5f, Ink::C(0xb0aa9e), tiersTxt);
       }
     }
     ink.side(0, 0, 210, H, Ink::C(Ink::NIGHT, .42f), Ink::C(Ink::NIGHT, 0));

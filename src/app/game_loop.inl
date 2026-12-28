@@ -215,7 +215,8 @@ struct Game {
       if (!c.on) continue;
       if (traffic.slot[c.id]) had[c.id] = c.gen;
       if (traffic.slot[c.id] || c.id == hero.veh || c.id == player.target) continue;
-      bool own = missions.gift.i == c.id && missions.gift.gen == c.gen;
+      bool own = (missions.gift.i == c.id && missions.gift.gen == c.gen) ||
+                 (missions.delivered.i == c.id && missions.delivered.gen == c.gen);
       auto is = [&](int car, uint32_t gen) { own |= car == c.id && gen == c.gen; };
       for (auto &q : police.u)
         if (q.on) is(q.car, q.gen);
@@ -443,6 +444,38 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }  // the title, the pause menu and the big map
+    if (mode == PLAY && places.tuneOpen) {
+      const int nOpt = Places::TUNE_ITEM_N + 1;
+      if (pressed(K_UP)) {
+        places.tuneSel = (places.tuneSel + nOpt - 1) % nOpt;
+        snd.play(SX_CLICK, .45f);
+      }
+      if (pressed(K_DOWN)) {
+        places.tuneSel = (places.tuneSel + 1) % nOpt;
+        snd.play(SX_CLICK, .45f);
+      }
+      static const Key numKeys[6] = {K_1, K_2, K_3, K_4, K_5, K_6};
+      for (int i = 0; i < 6; i++)
+        if (pressed(numKeys[i])) {
+          places.tuneSel = i;
+          places.tuneBuy(i);
+        }
+      const bool mv = front.moved, ck = front.click;
+      front.moved = front.click = false;
+      const int hit = hud.tuneBoxAt(front.mouse);
+      if (mv && hit >= 0) places.tuneSel = hit;
+      if (ck && hit >= 0) {
+        places.tuneSel = hit;
+        places.tuneBuy(hit);
+      }
+      if (pressed(K_OK) || pressed(K_OLLIE)) places.tuneBuy(places.tuneSel);
+      if (pressed(K_PAUSE) || pressed(K_ENTER)) {
+        snd.play(SX_CLICK, .5f, 0, .85f);
+        places.closeTune();
+      }
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     const bool stunt = in.down[K_OLLIE] || (hero.mode == PM_BOARD ? sk8.st != SK_GROUND || sk8.charging
                                                                   : hero.mode == PM_BIKE && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL);
     if (mode == PLAY && in.hit[K_METHOD] && !stunt && !hero.dead && !hero.busted) {

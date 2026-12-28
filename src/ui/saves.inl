@@ -22,6 +22,11 @@ struct SaveData {
   bool gone = false, asked = false, pinned = false, secretTape = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false, showFps = false;
   int gain = 2, sky = 0, fpsLimit = 2, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited
+  // Pillar 2 freeroam stunts, smash boards & street tuning (append-only, safe zero defaults)
+  int speedStars[SPEED_TRAP_N] = {};
+  float speedBest[SPEED_TRAP_N] = {};
+  uint64_t boards = 0;
+  int rideMods[32] = {};
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -80,6 +85,10 @@ struct SaveData {
     v.num("show_fps", showFps, 0, 1);
     v.num("fps_limit", fpsLimit, 0, 5);
     v.row("camera", view, 2, 0, 2);
+    v.row("speed_stars", speedStars, SPEED_TRAP_N, 0, 3);
+    v.row("speed_best", speedBest, SPEED_TRAP_N, 0, 400);
+    v.set("boards", boards, SMASH_BOARD_N);
+    v.row("ride_mods", rideMods, 32, 0, 65535);
   }
   // What fits by itself but not together.
   void mend() {

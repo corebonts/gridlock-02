@@ -538,7 +538,10 @@ struct Missions {
   float ring = 0;
   Look dex;
 
-  void init() { places.init(); }
+  void init() {
+    places.init();
+    freeroam.init();
+  }
   // ---- what the scripts are written with ----
   void next(int s = -1) {
     st = s < 0 ? st + 1 : s;
@@ -836,18 +839,84 @@ struct Missions {
   }
   void park(int kind, unsigned col) {
     owns.push_back({kind, col});
+    ownMods.push_back(0);
     fetch(owns.size() - 1);
   }  // his from now on, and outside home
   void fetch(size_t i) {
-    pick = i;
-    garage = owns[i].first;
-    garageCol = owns[i].second;
+    if (owns.empty()) return;
+    if (ownMods.size() < owns.size()) ownMods.resize(owns.size(), 0);
+    pick = i % owns.size();
+    garage = owns[pick].first;
+    garageCol = owns[pick].second;
+    garageMod = ownMods[pick];
     giftGone = false;
     if (gift.i >= 0 && cars.v[gift.i].on && cars.v[gift.i].gen == gift.gen) {
       cars.v[gift.i].mission = false;
       if (gift.i != hero.veh) cars.remove(gift.i);
     }
     gift = Slot();
+  }
+  static void applyModToVeh(Vehicle &c, uint16_t packed) {
+    c.modBits = unpackModBits(packed);
+    c.boughtMods = c.modBits;
+    c.wheelStyle = unpackWheelStyle(packed);
+  }
+  int deliverOwnedRide(vec3 nearPos, bool cycleNext, const char *bannerTitle = "MURRAY'S DELIVERY") {
+    if (owns.empty()) return -1;
+    if (ownMods.size() < owns.size()) ownMods.resize(owns.size(), 0);
+    if (cycleNext && owns.size() > 1) {
+      pick = (pick + 1) % owns.size();
+    } else if (pick >= owns.size()) {
+      pick = 0;
+    }
+    garage = owns[pick].first;
+    garageCol = owns[pick].second;
+    garageMod = ownMods[pick];
+
+    // Remove previous delivered car if unoccupied
+    if (delivered.i >= 0 && cars.v[delivered.i].on && cars.v[delivered.i].gen == delivered.gen) {
+      cars.v[delivered.i].mission = false;
+      if (delivered.i != hero.veh) cars.remove(delivered.i);
+    }
+    delivered = Slot();
+
+    // Find nearest clear roadside lane
+    vec3 sp = nearPos;
+    float yaw = hero.yaw;
+    float ls = 0.f;
+    int l = gMap.nearest(nearPos, &ls, {0, 0, 0}, false, 65.f);
+    if (l >= 0) {
+      vec3 ldir{1, 0, 0};
+      vec3 lp = gMap.at(l, ls, &ldir);
+      // Offset slightly toward the curb side of the lane if possible, without clipping buildings
+      vec3 rt{-ldir.z, 0, ldir.x};
+      sp = lp;
+      if (len(flat(lp - nearPos)) < 5.f) sp = lp + ldir * 6.f;
+      yaw = atan2f(ldir.z, ldir.x);
+      (void)rt;
+    } else {
+      sp = nearPos + yawDir(hero.yaw) * 6.5f;
+    }
+    if (!W.pool.empty()) W.stream(sp, {0, 0, 0}, true);
+    sp = onLand(sp + vec3{0, 1.5f, 0});
+
+    // Clear nearby unoccupied non-mission vehicles so delivery lands cleanly
+    const float clearR = VEH[garage].half.x + 2.8f;
+    for (auto &c : cars.v) {
+      if (c.on && c.driver < 0 && c.id != hero.veh && !c.mission && len(flat(c.p - sp)) < clearR) cars.remove(c.id);
+    }
+    int id = cars.spawn(garage, sp, yaw, VM_PARKED, rgb(garageCol));
+    if (id >= 0) {
+      Vehicle &v = cars.v[id];
+      v.mission = true;
+      applyModToVeh(v, garageMod);
+      delivered = {id, v.gen};
+      snd.play(SX_DOOR, .65f);
+      if (bannerTitle && *bannerTitle) {
+        gDash.say(bannerTitle, std::string(VEH[garage].name) + " waiting curbside.", 0x5fe07a, 3.0f);
+      }
+    }
+    return id;
   }
   void pass(const char *last = nullptr) {
     save.m = -1;
@@ -1025,11 +1094,13 @@ struct Missions {
   CastMember host[DEF_N];
   uint32_t told = 0;
   float callT = 0, awake = -1, bell = 0, rangT = -9, giftT = 0;
-  Slot gift;
+  Slot gift, delivered;
   bool giftGone = false;
   int bought = 0, garage = VK_SPORT;
   unsigned garageCol = 0xd8201a;
+  uint16_t garageMod = 0;
   std::vector<std::pair<int, unsigned>> owns;
+  std::vector<uint16_t> ownMods;
   size_t pick = 0;
   bool pitched = false;
   float roll = -1;
@@ -1210,9 +1281,45 @@ struct Missions {
       }
     }
     places.draw(b, s, v);
+    freeroam.draw(b, v, s.t);
   }
 };
 static Missions missions;
+static void syncOwnedTune(const Vehicle &c, unsigned hexCol, bool updateCol) {
+  if (missions.owns.empty()) return;
+  if (missions.ownMods.size() < missions.owns.size()) missions.ownMods.resize(missions.owns.size(), 0);
+  int idx = -1;
+  const bool isSlot = (c.id == missions.gift.i && c.gen == missions.gift.gen) ||
+                      (c.id == missions.delivered.i && c.gen == missions.delivered.gen);
+  if (isSlot && missions.pick < missions.owns.size() && missions.owns[missions.pick].first == c.kind) {
+    idx = (int)missions.pick;
+  } else if (missions.pick < missions.owns.size() && missions.owns[missions.pick].first == c.kind) {
+    idx = (int)missions.pick;
+  } else {
+    for (size_t i = 0; i < missions.owns.size(); i++)
+      if (missions.owns[i].first == c.kind) {
+        idx = (int)i;
+        break;
+      }
+  }
+  if (idx < 0) return;
+  const uint16_t packed = packRideMod(c.modBits, c.wheelStyle);
+  missions.ownMods[idx] = packed;
+  if (updateCol) missions.owns[idx].second = hexCol;
+  if ((size_t)idx == missions.pick) {
+    missions.garageMod = packed;
+    if (updateCol) missions.garageCol = hexCol;
+  }
+}
+static int safehouseOwnedCount() { return (int)missions.owns.size(); }
+static const char *safehouseNextRideName() {
+  if (missions.owns.empty()) return "";
+  size_t idx = missions.owns.size() > 1 ? (missions.pick + 1) % missions.owns.size() : missions.pick % missions.owns.size();
+  return VEH[missions.owns[idx].first].name;
+}
+static int safehouseSummonRide(vec3 nearPos, bool cycleNext) {
+  return missions.deliverOwnedRide(nearPos, cycleNext, "SAFEHOUSE GARAGE");
+}
 static bool gStory = true;  // gStory: the first call comes by itself
 // ---- the twelve jobs, stage by stage ----
 // Each case runs every tick while its stage lasts; `fresh` is true on the first one.
@@ -3299,6 +3406,7 @@ void Missions::step(float dt) {
   restT = std::max(0.f, restT - dt);
   callT = std::max(0.f, callT - dt);
   places.step(dt);
+  freeroam.step(dt, cur < 0);
   sceneStep(dt);
   if (!call.empty()) {
     call.front().t -= dt;
@@ -3326,6 +3434,7 @@ void Missions::step(float dt) {
       int i = cars.spawn(garage, onLand(at_), big ? PI / 2 : -.35f, VM_PARKED, rgb(garageCol));
       if (i >= 0) {
         cars.v[i].mission = true;
+        if (!owns.empty()) applyModToVeh(cars.v[i], garageMod);
         gift = {i, cars.v[i].gen};
       }
     }
@@ -3342,6 +3451,15 @@ void Missions::step(float dt) {
     if (g && (!owns.empty() || !(done & 2)))
       gDash.blip(g->p, garageCol == 0x0c0d10 || garageCol == 0x17181c ? 0xc8ccd4 : garageCol, BI_CAR, false,
                  !owns.empty() ? "Your ride" : "Somebody's Vesper GT");
+  }
+  if (delivered.i >= 0) {
+    Vehicle *dv = cars.v[delivered.i].on && cars.v[delivered.i].gen == delivered.gen ? &cars.v[delivered.i] : nullptr;
+    if (!dv || dv->driver >= 0 || len(flat(dv->p - hero.p)) > 180.f) {
+      if (dv) dv->mission = false;
+      delivered = Slot();
+    } else {
+      gDash.blip(dv->p, garageCol == 0x0c0d10 || garageCol == 0x17181c ? 0xc8ccd4 : garageCol, BI_CAR, false, "Your ride");
+    }
   }
   if (roll >= 0 && (roll += dt) > 90) roll = -1;
   if (cur < 0 && (done >> 11 & 1)) {

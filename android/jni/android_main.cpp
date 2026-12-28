@@ -479,7 +479,7 @@ struct Engine {
     if (any) in.any = true;
 
     // Menu / map touch & mouse pointer forwarding
-    if (game.mode == Game::TITLE || game.mode == Game::PAUSE) {
+    if (game.mode == Game::TITLE || game.mode == Game::PAUSE || places.tuneOpen) {
       if (wh != 0) front.wheel += wh;
       if (pMoved) front.point(px, py);
       front.press = pPress;
@@ -506,7 +506,7 @@ struct Engine {
     if (mR) nextDown[K_AIM] = true;
 
     // 2. Context-aware Gamepad mapping
-    const bool inMenu = (game.mode == Game::TITLE || game.mode == Game::PAUSE);
+    const bool inMenu = (game.mode == Game::TITLE || game.mode == Game::PAUSE || places.tuneOpen);
     const bool inReplay = (game.mode == Game::REPLAY);
     const bool onBoard = (hero.mode == PM_BOARD);
     const bool inCar = (hero.mode == PM_CAR);

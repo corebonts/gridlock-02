@@ -2122,13 +2122,16 @@ static void stuntStep(float dt) {
     int m = sk8.cb.mult;
     sk8.bank();
     sk8.rec.valid = false;
-    if (hero.mode == PM_CAR && v >= 200) {
-      hero.cash += v / 10;
-      if (m > 1) {
-        sk8.banner.clear();
-        gDash.say(fmt("STYLE x%d", m), "+$" + commas(v / 10), 0x7ae0ff, 2.6f);
-      }
-      snd.play(SX_CASH, .4f);
+    const bool motorized = hero.mode == PM_CAR || (hero.mode == PM_BIKE && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_MOTO);
+    if (motorized && v >= 150) {
+      long payout = std::min(5000L, std::max(25L, v / 15));
+      hero.cash += payout;
+      gEvents.push(EV_CASH, hero.p, (float)payout, -1, 0);
+      sk8.banner.clear();
+      gDash.say("SKILL CHAIN BANKED  +$" + commas(payout),
+                m > 1 ? fmt("%s PTS  (x%d)", commas(v).c_str(), m) : fmt("%s PTS", commas(v).c_str()),
+                0x7af08a, 2.8f);
+      snd.play(SX_CASH, .5f);
     }
     gEvents.push(EV_TRICK, hero.p, (float)v, hero.veh, 0);
   }

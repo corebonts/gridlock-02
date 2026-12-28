@@ -25,6 +25,7 @@
 #include "gameplay/replay_camera.inl"
 #include "gameplay/traffic.inl"
 #include "gameplay/places.inl"
+#include "gameplay/freeroam_stunts.inl"
 #include "gameplay/missions.inl"
 #include "ui/ink.inl"
 #include "ui/hud.inl"

@@ -1781,5 +1781,102 @@ struct Hud {
     if (!r.rec.title.empty()) ink.fit(FN_MARK, z, mid ? W_ * .5f : (x0 + x1) * .5f, my, C(0xfff4d6), r.rec.title, room, 0);
     sheet(GU_TAPE, helpA);
   }
+
+  // ---- No Questions Street Tuning Bay overlay ----
+  struct TuneBox {
+    float x, y, w, h;
+  };
+  TuneBox tuneBoxes[Places::TUNE_ITEM_N + 1] = {};
+  int tuneBoxAt(vec2 p) const {
+    for (int i = 0; i <= Places::TUNE_ITEM_N; i++) {
+      const auto &b = tuneBoxes[i];
+      if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) return i;
+    }
+    return -1;
+  }
+  void tuningBay(float dt) {
+    (void)dt;
+    if (!places.tuneOpen || hero.veh < 0 || !cars.v[hero.veh].on) return;
+    const Vehicle &c = cars.v[hero.veh];
+    const float pw = 408.f, ph = 468.f;
+    const float px = 28.f, py = std::max(72.f, (ink.H - ph) * .5f);
+
+    ink.plate(px, py, pw, ph, .90f, 9);
+    ink.box(px, py, pw, 6, 3, C(Ink::CAB));
+    ink.text(FN_STEN, 25, px + 18, py + 28, C(Ink::CAB), "NO QUESTIONS TUNING BAY");
+    ink.checkRow(px + 18, py + 44, pw - 36, 4.f, .85f);
+
+    ink.fit(FN_CAPS, 15, px + 18, py + 66, C(Ink::PAPER), std::string("RIDE: ") + c.s().name, pw * .56f);
+    ink.text(FN_DIN, 18, px + pw - 18, py + 66, C(0x7af08a), "$" + commas(hero.cash), 1);
+
+    struct RowDef {
+      const char *key;
+      const char *name;
+      const char *desc;
+      long price;
+      uint8_t bit;
+    };
+    const std::string rimDesc = std::string("Current: ") + wheelStyleName(c.wheelStyle) + "  (cycles styles)";
+    const RowDef rows[Places::TUNE_ITEM_N] = {
+        {"1", "RESPRAY & REPAIR",  "New paint, full mend & clears police heat", 100,  0},
+        {"2", "TURBO & ECU TUNE",  "+18% engine pull  *  +15% top speed",       3500, MOD_TURBO},
+        {"3", "SPORT TIRES",       "+14% tire grip  *  crisper turn-in",        2000, MOD_TIRES},
+        {"4", "REINFORCED RAM",    "+45% ram mass  *  -45% frontal damage",     3000, MOD_RAM},
+        {"5", "SPORT SUSPENSION",  "Stiffer cornering  *  cleaner landings",    1800, MOD_SUSP},
+        {"6", "CUSTOM WHEEL RIMS", rimDesc.c_str(),                             800,  0},
+    };
+
+    float y = py + 86.f;
+    const float rowH = 46.f;
+    for (int i = 0; i < Places::TUNE_ITEM_N; i++) {
+      const bool sel = places.tuneSel == i;
+      const auto &r = rows[i];
+      tuneBoxes[i] = {px + 12.f, y, pw - 24.f, rowH - 4.f};
+      ink.box(px + 12.f, y, pw - 24.f, rowH - 4.f, 6, C(sel ? Ink::CAB : 0x22202a, sel ? .96f : .76f));
+      ink.key(px + 20.f, y + (rowH - 4.f) * .5f, r.key, 12.5f, sel ? Ink::PAPER : Ink::CAB);
+
+      const unsigned fg = sel ? Ink::NIGHT : Ink::PAPER;
+      const unsigned subCol = sel ? 0x26221c : 0xb8b2a6;
+      ink.fit(FN_CAPS, 15.f, px + 54.f, y + 14.f, C(fg), r.name, pw - 165.f);
+      ink.fit(FN_BODY, 12.5f, px + 54.f, y + 30.f, C(subCol), r.desc, pw - 155.f);
+
+      std::string badge;
+      unsigned bCol = sel ? Ink::NIGHT : Ink::CAB;
+      if (r.bit != 0) {
+        const bool on = (c.modBits & r.bit) != 0;
+        const bool bought = (c.boughtMods & r.bit) != 0;
+        if (on) {
+          badge = "INSTALLED";
+          bCol = sel ? 0x105e2a : 0x5fe07a;
+        } else if (bought) {
+          badge = "OFF (FREE)";
+          bCol = sel ? 0x3b352a : 0x9aa4b0;
+        } else {
+          badge = "$" + commas(r.price);
+          bCol = hero.cash >= r.price ? (sel ? Ink::NIGHT : 0x7af08a) : (sel ? 0x8a1c18 : 0xff6b5a);
+        }
+      } else if (i == 5) {
+        badge = c.s().cls != VC_CAR ? "CARS ONLY" : "$800";
+        bCol = c.s().cls != VC_CAR ? 0x8a8a92 : (hero.cash >= 800 ? (sel ? Ink::NIGHT : 0x7af08a) : (sel ? 0x8a1c18 : 0xff6b5a));
+      } else {
+        badge = "$100";
+        bCol = sel ? Ink::NIGHT : 0x7af08a;
+      }
+      ink.text(FN_CAPS, 14.f, px + pw - 22.f, y + (rowH - 4.f) * .5f, C(bCol), badge, 1);
+      y += rowH;
+    }
+
+    const bool exitSel = places.tuneSel == Places::TUNE_ITEM_N;
+    tuneBoxes[Places::TUNE_ITEM_N] = {px + 12.f, y + 4.f, pw - 24.f, 34.f};
+    ink.box(px + 12.f, y + 4.f, pw - 24.f, 34.f, 6, C(exitSel ? Ink::CAB : 0x2a242c, exitSel ? .96f : .80f));
+    ink.text(FN_CAPS, 14.5f, px + pw * .5f, y + 21.f, C(exitSel ? Ink::NIGHT : Ink::PAPER), "DRIVE OUT  (ESC)", 0);
+
+    if (places.tuneMsgT > 0.f && !places.tuneMsg.empty()) {
+      ink.fit(FN_CAPS, 14.f, px + pw * .5f, py + ph - 22.f, C(0x7af08a), places.tuneMsg, pw - 28.f, 0);
+    } else {
+      const char *foot = gGamepadActive ? "D-PAD / A: SELECT   *   B: EXIT BAY" : "1-6 OR ARROWS + ENTER: SELECT   *   ESC: EXIT";
+      ink.fit(FN_BODY, 13.f, px + pw * .5f, py + ph - 22.f, C(0xcac4b8), foot, pw - 28.f, 0);
+    }
+  }
 };
 static Hud hud;

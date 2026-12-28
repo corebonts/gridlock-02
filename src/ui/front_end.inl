@@ -383,9 +383,13 @@ struct Front {
       vec2 m{clampf((float)(in.down[K_RIGHT] - in.down[K_LEFT]) + in.lx, -1.f, 1.f),
              clampf((float)(in.down[K_DOWN] - in.down[K_UP]) - in.ly, -1.f, 1.f)};
       float zm = clampf((float)(in.down[K_ACT] - in.down[K_Q]) + (in.rt - in.lt), -1.f, 1.f);
-      int s = chart.steer(dt, m, zm, wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE], in.hit[K_ENTER], in.hit[K_T]);
+      int s = chart.steer(dt, m, zm, wh, mouse, mv, press, ck, in.hit[K_OK] || in.hit[K_OLLIE], in.hit[K_ENTER], in.hit[K_T], in.hit[K_V]);
       if (s == 3) {
         snd.play(SX_TAPE, .4f, 0, 1.3f);
+        return RESUME;
+      }
+      if (s == 8) {
+        missions.deliverOwnedRide(hero.p, false, "MURRAY'S DELIVERY");
         return RESUME;
       }
       if (s == 7) {
@@ -1021,6 +1025,7 @@ void main() {
     if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
     if (play) {
       saves.mark();
+      if (places.tuneOpen) hud.tuningBay(dt);
       hud.ending();
     }
     if (tape) hud.tape(replay, dt);
@@ -1083,7 +1088,7 @@ std::array<long, 10> Saves::marks() const {
           (long)(missions.best * 100),
           w,
           places.tapes + places.secretTapes * 1000L,
-          places.jumps,
+          places.jumps + freeroam.totalSpeedStars() * 1000L + freeroam.boardsSmashed * 100000L,
           places.spent};
 }
 SaveData Saves::take() const {
@@ -1145,6 +1150,12 @@ SaveData Saves::take() const {
   d.pinned = gDash.pinOn;
   d.pin[0] = gDash.pin.x;
   d.pin[1] = gDash.pin.z;
+  for (int i = 0; i < SPEED_TRAP_N; i++) {
+    d.speedStars[i] = freeroam.speedStars[i];
+    d.speedBest[i] = freeroam.speedBest[i];
+  }
+  d.boards = freeroam.boardsMask;
+  for (int i = 0; i < 32; i++) d.rideMods[i] = i < (int)M.ownMods.size() ? (int)M.ownMods[i] : 0;
   d.mend();
   return d;
 }
@@ -1182,11 +1193,23 @@ void Saves::apply(const SaveData &d) {
     if (d.list >> q.kind & 1) M.wanted.push_back(q.kind);
   if (M.gift.i >= 0 && cars.v[M.gift.i].on && cars.v[M.gift.i].gen == M.gift.gen) cars.remove(M.gift.i);
   M.gift = Missions::Slot();
+  if (M.delivered.i >= 0 && cars.v[M.delivered.i].on && cars.v[M.delivered.i].gen == M.delivered.gen) cars.remove(M.delivered.i);
+  M.delivered = Missions::Slot();
   M.owns = d.rides;
+  M.ownMods.assign(d.rides.size(), 0);
+  for (size_t i = 0; i < d.rides.size() && i < 32; i++) M.ownMods[i] = (uint16_t)d.rideMods[i];
   M.pick = d.rides.empty() ? 0 : (size_t)d.pick;
   M.garage = d.rides.empty() ? (int)VK_SPORT : d.rides[M.pick].first;
   M.garageCol = d.rides.empty() ? 0xd8201a : d.rides[M.pick].second;
+  M.garageMod = d.rides.empty() ? (uint16_t)0 : M.ownMods[M.pick];
   M.giftGone = d.gone && d.rides.empty();
+  freeroam.resetProgress();
+  for (int i = 0; i < SPEED_TRAP_N; i++) {
+    freeroam.speedStars[i] = d.speedStars[i];
+    freeroam.speedBest[i] = d.speedBest[i];
+  }
+  freeroam.boardsMask = d.boards;
+  freeroam.boardsSmashed = __builtin_popcountll(d.boards & ((1ull << SMASH_BOARD_N) - 1ull));
   places.tapes = places.jumps = places.rage = 0;
   for (int i = 0; i < TAPE_N; i++) places.tapes += places.tape[i] = d.tapes >> i & 1;
   places.secretTapes = 0;
@@ -1195,6 +1218,11 @@ void Saves::apply(const SaveData &d) {
   for (float &b : places.back) b = 0;
   places.coins.clear();
   places.spray = places.fly = -1;
+  places.tuneOpen = false;
+  places.tuneBooth = -1;
+  places.tuneSel = 0;
+  places.tuneMsg.clear();
+  places.tuneMsgT = 0;
   places.dipT = places.landT = -1;
   places.dipDo = nullptr;
   places.freebie = places.camOn = places.wasUp = false;

@@ -3346,7 +3346,7 @@ struct CarBuild {
 };
 
 // ---- wheels ----
-enum WheelStyle { WS_COVER, WS_POLICE, WS_FIVE, WS_MULTI, WS_AERO, WS_MUSCLE, WS_EXOTIC, WS_SIX, WS_TRUCK, WS_LIMO, WS_BUS, WS_N };
+// WheelStyle enum lives in vehicle_types.h so tuning & rendering share it.
 // Centred on the hub, outer face towards +z. lod 0 near, 1 middle, 2 near but spinning too fast to see the spokes.
 static void buildWheel(Mesh &o, float R_, float W, int st, int lod) {
   static const float ra[WS_N] = {.60f, .60f, .64f, .66f, .60f, .60f, .70f, .62f, .56f, .60f, .60f};
@@ -3572,6 +3572,7 @@ void CarArt::init(const std::function<void()> &pump) {
       Mesh crk[8], shd[8];
     };
     std::vector<Out> out(VK_N);
+    Mesh customW[WS_N][3];
     auto buildAll = [&] {
       artParallel(VK_N, [&](int k) {
         if (!isCarKind(k)) return;
@@ -3637,6 +3638,8 @@ void CarArt::init(const std::function<void()> &pump) {
           }
         }
       });
+      for (int ws = 0; ws < WS_N; ws++)
+        for (int l = 0; l < 3; l++) buildWheel(customW[ws][l], CUSTOM_WHEEL_REF_R, CUSTOM_WHEEL_REF_W, ws, l);
     };
     if (pump) {
       std::atomic<bool> done{false};
@@ -3652,6 +3655,8 @@ void CarArt::init(const std::function<void()> &pump) {
     } else {
       buildAll();
     }
+    for (int ws = 0; ws < WS_N; ws++)
+      for (int l = 0; l < 3; l++) customWheel[ws][l].upload(customW[ws][l]);
     for (int k = 0; k < VK_N; k++) {
       if (!isCarKind(k)) continue;
       Out &q = out[k];

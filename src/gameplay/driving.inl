@@ -137,8 +137,9 @@ struct Shell {
     Z = v.right();
     O = v.p;
     G = O + Y * v.s().cgY;
-    im = 1 / v.s().mass;
-    vec3 d = h->invI;
+    const float ramMass = (v.modBits & MOD_RAM) ? 1.45f : 1.0f;
+    im = 1 / (v.s().mass * ramMass);
+    vec3 d = h->invI * (1.f / ramMass);
     i0 = X * (d.x * X.x) + Y * (d.y * Y.x) + Z * (d.z * Z.x);
     i1 = X * (d.x * X.y) + Y * (d.y * Y.y) + Z * (d.z * Z.y);
     i2 = X * (d.x * X.z) + Y * (d.y * Y.z) + Z * (d.z * Z.z);
@@ -964,11 +965,13 @@ static void resolve(std::vector<Hit> &hits, float dt) {
     h.part = b ? yb / (ya + yb) : 1;
     float full = 0, took = 0;
     const vec3 la = a.local(h.p), ma = a.turnIn(h.n), lb = b ? b->local(h.p) : la, mb = b ? b->turnIn(-h.n) : ma;
-    if (ca) took += dent(*a.c, h.na, la, ma, h.depth * h.part, full);
-    if (cb) took += dent(*b->c, h.nb, lb, mb, h.depth * (1 - h.part), full);
+    const float ramDentA = ((a.c->modBits & MOD_RAM) && (la.x > a.c->s().half.x * .20f || ma.x < -.35f)) ? .55f : 1.f;
+    const float ramDentB = (b && (b->c->modBits & MOD_RAM) && (lb.x > b->c->s().half.x * .20f || mb.x < -.35f)) ? .55f : 1.f;
+    if (ca) took += dent(*a.c, h.na, la, ma, h.depth * h.part * ramDentA, full);
+    if (cb) took += dent(*b->c, h.nb, lb, mb, h.depth * (1 - h.part) * ramDentB, full);
     if (ca && cb && h.depth - took > .02f) {
-      took += dent(*a.c, h.na, la, ma, h.depth - took, full);
-      if (h.depth - took > .02f) took += dent(*b->c, h.nb, lb, mb, h.depth - took, full);
+      took += dent(*a.c, h.na, la, ma, (h.depth - took) * ramDentA, full);
+      if (h.depth - took > .02f) took += dent(*b->c, h.nb, lb, mb, (h.depth - took) * ramDentB, full);
     }  // what one of them cannot take any more the other one has to
     h.left = h.depth - took;
     if (h.left < .03f)
@@ -1338,13 +1341,20 @@ static void driveCar(Shell &b, float dt) {
   c.shiftT = std::max(0.f, c.shiftT - dt);
   // Keep the normal steering assist on entry. Once the rear wheels unlock,
   // let the driver steer the exit until the tyres are tracking again.
+  const bool hasTurbo = (c.modBits & MOD_TURBO) != 0;
+  const bool hasTires = (c.modBits & MOD_TIRES) != 0;
+  const bool hasSusp = (c.modBits & MOD_SUSP) != 0;
+  const float turboTop = hasTurbo ? 1.15f : 1.0f;
+  const float turboPull = hasTurbo ? 1.18f : 1.0f;
+  const float tireGrip = hasTires ? 1.14f : 1.0f;
+  const float suspLean = hasSusp ? f.lean * 0.65f : f.lean;
   float wb = s.axF - s.axR, V = sqrtf(sp * sp + side * side), beta = V > 3 && c.gear > 0 ? atan2f(side, sp) * sat((V - 3) / 5) : 0,
-        lock = std::min(s.steer, atanf(wb * CAR_G * s.grip * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
+        lock = std::min(s.steer, atanf(wb * CAR_G * s.grip * tireGrip * 1.12f / std::max(a * a, 1.f)) + .055f), want = c.in.steer * lock;
   const float rearSlip = side - dot(c.w, b.Y) * s.axR;
   if (c.driver != DR_PLAYER || V < 3 || fabsf(rearSlip) < .5f) c.handSlide = false;
   const bool recovering = c.handSlide && !c.in.hand;
   if (sp > 3 && !recovering) want = clampf(want + clampf(beta * .62f, -.42f, .42f), -s.steer, s.steer);
-  float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn;
+  float quick = (fabsf(want) < fabsf(c.steer) || want * c.steer < 0 ? 11 : 6.5f) * f.turn * (hasTires ? 1.12f : 1.0f);
   c.steer = damp(c.steer, want, quick, dt);
   // engine and automatic gearbox
   float fwd = 0;
@@ -1363,12 +1373,17 @@ static void driveCar(Shell &b, float dt) {
     c.gear = 0;
   else if (c.gear < 1)
     c.gear = 1;
-  float vg = rev ? 9.5f : gearTop(s, f, c.gear), x = fabsf(fwd) / vg;
+  float baseVg = rev ? 9.5f : gearTop(s, f, c.gear);
+  float vg = rev ? 9.5f : baseVg * turboTop, x = fabsf(fwd) / vg;
   if (!rev && c.shiftT <= 0) {
     if (x > .95f && c.gear < f.gears && a > vg * .7f) {
       c.gear++;
-      c.shiftT = .17f;
-    } else if (c.gear > 1 && a < gearTop(s, f, c.gear - 1) * (thr > .8f ? .72f : .5f))
+      c.shiftT = hasTurbo ? .14f : .17f;
+      if (hasTurbo && c.driver == DR_PLAYER && len(b.G - hero.p) < 40) {
+        fx.burst(b.world({-s.half.x - .08f, s.cy - s.half.y + .16f, s.half.z * .55f}), c.v * .3f - b.X * 3.5f, 3, 1.4f, {1.f, .55f, .18f}, .18f, .05f, Fx::SPARK, 0, .18f);
+        noiseAt(SX_SPRAY, b.G, .16f, 1.65f);
+      }
+    } else if (c.gear > 1 && a < gearTop(s, f, c.gear - 1) * turboTop * (thr > .8f ? .72f : .5f))
       c.gear--;
   }
   float fine = lerp(.5f, 1.f, sat((c.health - .08f) / .45f));
@@ -1376,7 +1391,7 @@ static void driveCar(Shell &b, float dt) {
   float push = 0;
   if (thr != 0 && c.shiftT <= 0 && x < 1.03f) {
     float q = std::max(x, .3f);
-    push = s.power * f.pull * 1000 * (.72f + .9f * q - .75f * q * q) / (.87f * vg) * thr * fine * (rev ? .55f : 1);
+    push = s.power * f.pull * turboPull * 1000 * (.72f + .9f * q - .75f * q * q) / (.87f * baseVg) * thr * fine * (rev ? .55f : 1);
   }
   float idle = c.kind == VK_BUS || c.kind == VK_TRUCK ? 620 : 850,
         rpm = dead ? 0 : idle + (f.red - idle) * std::max(std::min(x, 1.08f), c.thr * .34f * (x < .35f));
@@ -1417,11 +1432,11 @@ static void driveCar(Shell &b, float dt) {
     }
     c.contact[w] = true;
     down++;
-    float k = N0[w] / (SUSP_REST * T), z = comp[w];
+    float k = N0[w] / (SUSP_REST * T) * (hasSusp ? 1.18f : 1.0f), z = comp[w];
     vec3 gp{hub[w].x, g[w].y, hub[w].z}, n = g[w].n, vc = b.vel(gp);
-    float vd = -dot(vc, n) / std::max(.4f, dot(b.Y, n)), cd = 2 * sqrtf(k * N0[w] / CAR_G) * (vd > 0 ? .30f : .46f);
+    float vd = -dot(vc, n) / std::max(.4f, dot(b.Y, n)), cd = 2 * sqrtf(k * N0[w] / CAR_G) * (vd > 0 ? (hasSusp ? .38f : .30f) : (hasSusp ? .54f : .46f));
     float load = k * z + cd * vd;
-    if (s.hasWheel(w ^ 1)) load += k * .16f * (z - std::max(0.f, comp[w ^ 1]));
+    if (s.hasWheel(w ^ 1)) load += k * (hasSusp ? .26f : .16f) * (z - std::max(0.f, comp[w ^ 1]));
     if (z > T * .9f) load += k * 7 * (z - T * .9f);
     N[w] = clampf(load, 0, N0[w] * 6);
     if (z > T * .85f && c.susp[w] < .8f && vd > slam) slam = vd, slamP = hub[w] - b.O;
@@ -1430,7 +1445,7 @@ static void driveCar(Shell &b, float dt) {
     float st = (front ? c.steer : 0) + c.toe[w], cs = cosf(st), sn = sinf(st);
     vec3 u = norm(projPlane(X * cs + Z * sn, n)), r = cross(u, n);
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / CAR_G / dt, over = N[w] / N0[w],
-          mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
+          mu = s.grip * tireGrip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
     float drive = push * (front ? s.drive : 1 - s.drive) * s.axleShare(w);
     float stop = brk * s.brake * N[w] + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
@@ -1465,7 +1480,7 @@ static void driveCar(Shell &b, float dt) {
     }
     c.spin[w] += c.wv[w] * dt;
     vec3 J = (u * fx_ + r * fy) * dt;
-    b.push(gp + b.Y * (s.cgY * .9f * (1 - f.lean)), J);
+    b.push(gp + b.Y * (s.cgY * .9f * (1 - suspLean)), J);
     b.push(gp, n * (N[w] * dt));
     float mk = sat((sl - 2.4f) / 6) * sat(over * 1.2f);
     c.slip[w] = mk;
@@ -1489,7 +1504,8 @@ static void driveCar(Shell &b, float dt) {
     } else
       c.marking &= ~(1 << w);
   }
-  if (slam > 6.3f && c.hitT > .15f) {  // down hard from a height: the springs go solid, the floor buckles, things shake loose
+  const float slamCut = hasSusp ? 8.6f : 6.3f;
+  if (slam > slamCut && c.hitT > .15f) {  // down hard from a height: the springs go solid, the floor buckles, things shake loose
     float full = 0;
     const vec3 l = b.turnIn(slamP);
     dent(c, -1, l + vec3{0, .1f, 0}, {0, 1, 0}, clampf((slam - 6) * .022f, 0, .20f), full);
@@ -1541,7 +1557,8 @@ static void driveCar(Shell &b, float dt) {
     }
   } else
     c.flipT = std::max(0.f, c.flipT - dt * 2);
-  float cdA = s.power * 1000 * .84f / (s.vmax * s.vmax * s.vmax * m);
+  const float effVmax = s.vmax * turboTop;
+  float cdA = s.power * turboPull * 1000 * .84f / (effVmax * effVmax * effVmax * m);
   c.v -= c.v * (std::min(len(c.v) * cdA, .5f) * dt);
   if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * CAR_G * .5f * dt);
   c.w *= 1 - .25f * dt;
@@ -1663,6 +1680,7 @@ static void aftermath(Vehicle &c) {
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
   float hard = c.kind == VK_BUS || c.kind == VK_TRUCK ? .55f : 1;
+  if ((c.modBits & MOD_RAM) && s.local(s.at).x > c.s().half.x * .20f) hard *= .55f;
   if (s.work > .02f && !c.wrecked) {
     c.health = std::max(0.f, c.health - s.work / 760 * hard);
     c.blame = by;
@@ -1692,7 +1710,7 @@ static void suffer(Shell &s, int by) {
         if (s.bang > 5.5f && c.s().cls == VC_CAR) scatter(c, at, v * .5f + q, s.bang * .8f);
       }
       if (c.kind == VK_BUS && s.bang > 13 && flank) tearOff(c, dot(s.away, s.Z) > 0 ? VP_GLASS_L : VP_GLASS_RT, s.away * -1.f);
-      if (s.foe < 0 && s.bang > 7.5f) gDestruct.onVehicleWallHit(s.at, s.away, s.bang, c.s().mass, by);
+      if (s.foe < 0 && s.bang > 7.5f) gDestruct.onVehicleWallHit(s.at, s.away, s.bang, c.s().mass * ((c.modBits & MOD_RAM) ? 1.45f : 1.f), by);
     }
     if (s.bang > 2.4f || c.hitT > .3f) c.hitV = c.hitT > .3f ? s.bang : std::max(c.hitV, s.bang);
     c.hitT = 0;
@@ -2070,6 +2088,8 @@ inline void Garage::write(Snap &s) const {
     o.loose = c.loose;
     o.lights = c.lights | (c.siren ? VL_SIREN : 0);
     o.driver = (int8_t)c.driver;
+    o.modBits = c.modBits;
+    o.wheelStyle = c.wheelStyle;
     if (isBikeKind(c.kind)) bikeWrite(c, o);
     if (c.s().cls == VC_AIRCRAFT) o.ex[0] = c.airborne && c.p.y > 15;
   }
@@ -2483,11 +2503,15 @@ struct BikeSim {  // one tick of one bike
     if ((b.landT += dt) < .22f && w[0].n.y > .97f && w[1].n.y > .97f && gr) b.vy = std::min(b.vy, .7f);  // the rider soaks up a landing
     // engine, brakes and drag
     const VehCtl &in = c.in;
+    const float bTurboPull = (c.modBits & MOD_TURBO) ? 1.18f : 1.0f;
+    const float bTurboVmax = (c.modBits & MOD_TURBO) ? 1.15f : 1.0f;
+    const float bTireGrip = (c.modBits & MOD_TIRES) ? 1.14f : 1.0f;
+    mu *= bTireGrip;
     float sp = b.s, asp = fabsf(sp), a = 0, dec = 0;
     bool drive = on[1] && c.driver >= 0;
     if (drive && in.thr > 0) {
-      a = std::min(s.power * 1000 / s.mass / std::max(asp, bmx ? 3.f : 5.f), t.accel) * in.thr * std::min(1.f, mu * 1.1f);
-      if (sp > s.vmax) a = 0;
+      a = std::min(s.power * bTurboPull * 1000 / s.mass / std::max(asp, bmx ? 3.f : 5.f), t.accel * bTurboPull) * in.thr * std::min(1.f, mu * 1.1f);
+      if (sp > s.vmax * bTurboVmax) a = 0;
       if (b.man > 0) a *= .45f;
     } else if (drive && in.thr < 0 && sp > -1.6f)
       a = sp > .3f ? 0 : -2.5f;
@@ -2496,7 +2520,8 @@ struct BikeSim {  // one tick of one bike
       a = 0;
       sp = damp(sp, .4f, 6, dt);
     }
-    dec += (bmx ? .18f : in.thr > 0 ? .1f : .9f) + (s.power * 1000 / s.mass / (s.vmax * s.vmax * s.vmax)) * asp * asp;
+    const float bVmax = s.vmax * bTurboVmax;
+    dec += (bmx ? .18f : in.thr > 0 ? .1f : .9f) + (s.power * bTurboPull * 1000 / s.mass / (bVmax * bVmax * bVmax)) * asp * asp;
     if (!burn)
       dec += (in.thr < 0 && sp > .3f ? .5f * s.brake * BG : 0) +
              in.brk * s.brake * BG * mu *
@@ -4484,6 +4509,13 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     // wheels: suspension, steering, spin, and pushed askew by a bent body
     const int ws = id % A.wheels[k];
+    const bool customRim = o.wheelStyle >= 0 && o.wheelStyle < WS_N && A.customWheel[o.wheelStyle][0].n > 0;
+    mat4 wScale;
+    if (customRim) {
+      wScale.m[0] = sp.wheelR / CUSTOM_WHEEL_REF_R;
+      wScale.m[5] = sp.wheelR / CUSTOM_WHEEL_REF_R;
+      wScale.m[10] = sp.wheelW / CUSTOM_WHEEL_REF_W;
+    }
     const float spd = len(hg.v);
     for (int i = 0; i < 4; i++) {
       if (!sp.hasWheel(i) || gone >> (VP_WHEEL_FL + i) & 1) continue;
@@ -4497,15 +4529,18 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         camber = clampf((t.z - b.z) * 1.2f, -.35f, .35f);
         toe += clampf((m.z - q.z) * 1.5f, -.3f, .3f);
       }
-      if (i > 1 && (k == VK_TRUCK || k == VK_BUS) && Z < 60)
-        R.inst(&A.wheel[k][ws][1], X * mTrans(h + vec3{0, 0, (i & 1 ? -1.f : 1.f) * (sp.wheelW + .03f)}) * mQuat(qaxis({0, 0, 1}, -o.spinR)));  // twin tyres
+      const int wlod = Z > 20 ? 1 : spd > 13 ? 2 : 0;
+      const GpuMesh *wm = customRim ? &A.customWheel[o.wheelStyle][wlod] : &A.wheel[k][ws][wlod];
+      const GpuMesh *wmMid = customRim ? &A.customWheel[o.wheelStyle][1] : &A.wheel[k][ws][1];
+      if (i > 1 && (k == VK_TRUCK || k == VK_BUS) && Z < 60) {
+        mat4 tw = X * mTrans(h + vec3{0, 0, (i & 1 ? -1.f : 1.f) * (sp.wheelW + .03f)}) * mQuat(qaxis({0, 0, 1}, -o.spinR));
+        R.inst(wmMid, customRim ? tw * wScale : tw);  // twin tyres
+      }
       if (o.loose >> (VP_WHEEL_FL + i) & 1) camber += .10f * sinf(i < 2 ? o.spinF : o.spinR) + (i & 1 ? .14f : -.14f);
-      R.inst(&A.wheel[k][ws][Z > 20     ? 1
-                             : spd > 13 ? 2
-                                        : 0],
-             X * mTrans(h) *
+      mat4 wmX = X * mTrans(h) *
                  mQuat(qmul(qmul(qaxis({0, 1, 0}, toe), qaxis({1, 0, 0}, camber)),
-                            qmul(qaxis({0, 0, 1}, -(i < 2 ? o.spinF : o.spinR)), i & 1 ? quat() : qaxis({0, 1, 0}, PI)))));
+                            qmul(qaxis({0, 0, 1}, -(i < 2 ? o.spinF : o.spinR)), i & 1 ? quat() : qaxis({0, 1, 0}, PI))));
+      R.inst(wm, customRim ? wmX * wScale : wmX);
     }
     if (l || !ahead) continue;
     const auto &f = A.info[k];

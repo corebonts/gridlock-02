@@ -1098,7 +1098,7 @@ struct LinuxInput {
     if (anyPressed) in.any = true;
     anyPressed = false;
 
-    if (game.mode == Game::TITLE || game.mode == Game::PAUSE) {
+    if (game.mode == Game::TITLE || game.mode == Game::PAUSE || places.tuneOpen) {
       if (accWheel != 0.0f) front.wheel += accWheel;
       accWheel = 0.0f;
       if (ptrMoved) front.point(ptrX, ptrY);
@@ -1134,7 +1134,7 @@ struct LinuxInput {
     if (mouseRight) nextDown[K_AIM] = true;
 
     // 2. Context-aware Gamepad mapping (identical to android_main.cpp)
-    const bool inMenu = (game.mode == Game::TITLE || game.mode == Game::PAUSE);
+    const bool inMenu = (game.mode == Game::TITLE || game.mode == Game::PAUSE || places.tuneOpen);
     const bool inReplay = (game.mode == Game::REPLAY);
     const bool onBoard = (hero.mode == PM_BOARD);
     const bool inCar = (hero.mode == PM_CAR);
@@ -1928,6 +1928,8 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
   cars.draw(s, v);
   traffic.drawSignals(b, v.eye);
   harbor.draw(b, v);
+  places.draw(b, s, v);
+  freeroam.draw(b, v, s.t);
   R.dyn.upload(m, true);
   R.render(v, at, 0, pw, ph);
   glFinish();
@@ -3156,7 +3158,7 @@ static int runHeaded(const Options &opt) {
 
     if (!running) break;
 
-    const bool wantRelMouse = focused && (game.mode == Game::PLAY);
+    const bool wantRelMouse = focused && (game.mode == Game::PLAY) && !places.tuneOpen;
     if (wantRelMouse != relMouse) {
       relMouse = wantRelMouse;
       gSdl.setRelativeMouseMode(relMouse ? 1 : 0);

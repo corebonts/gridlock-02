@@ -144,6 +144,43 @@ struct VehCtl {
   float thr = 0, brk = 0, steer = 0, lean = 0;
   bool hand = false, horn = false, jump = false;
 };  // thr -1..1 (negative reverses), steer -1..1 (positive turns right), lean -1..1 forward/back on two wheels
+enum VehMod : uint8_t {
+  MOD_TURBO = 1,
+  MOD_TIRES = 2,
+  MOD_RAM = 4,
+  MOD_SUSP = 8
+};
+enum WheelStyle {
+  WS_COVER,
+  WS_POLICE,
+  WS_FIVE,
+  WS_MULTI,
+  WS_AERO,
+  WS_MUSCLE,
+  WS_EXOTIC,
+  WS_SIX,
+  WS_TRUCK,
+  WS_LIMO,
+  WS_BUS,
+  WS_N
+};
+inline const char *wheelStyleName(int ws) {
+  static const char *names[WS_N] = {
+      "HUBCAPS",    "STEELIES",  "FIVE-SPOKE", "MULTI-SPOKE", "AERO TURBINE", "MUSCLE MAG",
+      "EXOTIC",     "SIX-SPOKE", "HEAVY DUTY", "WHITEWALL",   "FLEET STEEL"};
+  return (ws >= 0 && ws < WS_N) ? names[ws] : "STOCK";
+}
+inline uint16_t packRideMod(uint8_t modBits, int8_t wheelStyle) {
+  int enc = (wheelStyle >= 0 && wheelStyle < WS_N) ? (int)wheelStyle + 1 : 0;
+  return (uint16_t)((modBits & 0x0fu) | ((uint16_t)(enc & 0xff) << 8));
+}
+inline uint8_t unpackModBits(uint16_t packed) { return (uint8_t)(packed & 0x0fu); }
+inline int8_t unpackWheelStyle(uint16_t packed) {
+  int ws = ((packed >> 8) & 0xff) - 1;
+  return (ws >= 0 && ws < WS_N) ? (int8_t)ws : (int8_t)-1;
+}
+inline constexpr float CUSTOM_WHEEL_REF_R = 0.35f, CUSTOM_WHEEL_REF_W = 0.24f;
+
 enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
 struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits them, and a driverless SIM car that has come to rest goes back to PARKED
   float pitch = 0, bank = 0, cooldown = 0, abandonT = 0;
@@ -183,6 +220,8 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
                          // pin: nodes something is pressing on this tick; blame: the kind of driver who last hurt it
   float boil = 0,
         stuck = 0;  // boil: seconds of steam left in a burst radiator, below 0 once it is empty; stuck: seconds a horn goes on by itself after a crash
+  uint8_t modBits = 0, boughtMods = 0;
+  int8_t wheelStyle = -1;
   const VehSpec &s() const { return VEH[kind]; }
   vec3 dir(vec3 a) const { return qrot(q, a); }
   vec3 at(vec3 a) const { return p + qrot(q, a); }
@@ -212,6 +251,8 @@ struct VehS {
   uint32_t gen = 0, broken = 0, loose = 0;
   int lights = 0;
   int8_t driver = -1;
+  uint8_t modBits = 0;
+  int8_t wheelStyle = -1;
 };
 struct DebS {
   vec3 p;
@@ -245,7 +286,7 @@ struct CarArt {
     GpuMesh body, guts, wheel, part[VP_N];
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], customWheel[WS_N][3], helm, plate[CarSigns::PLATES], livery[VK_N][4], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], crew;
   Mesh shape[VK_N];
   vec3 pivot[VK_N][VP_N], mid[VK_N][VP_N], size[VK_N][VP_N];

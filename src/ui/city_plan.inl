@@ -681,7 +681,8 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT, IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS, IC_SHIELD,
-                            IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS, IC_HOME};
+                            IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS, IC_HOME,
+                            IC_STAR, IC_FLAME};
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
   static bool pale(unsigned c) {
@@ -824,6 +825,7 @@ struct Chart {
     LA_OK,
     LA_TRAVEL,
     LA_CYCLE,
+    LA_DELIVER,
     LA_RESET,
     LA_BACK
   };
@@ -844,8 +846,9 @@ struct Chart {
     bool home;
   };
   std::vector<Box> used, travelBoxes;
-  Box travelPanel{0, 0, 0, 0};
+  Box travelPanel{0, 0, 0, 0}, deliverBox{0, 0, 0, 0};
   int travelHover = -1, travelIdx = -1;
+  bool deliverHover = false;
   static bool inBox(vec2 p, const Box &b) { return p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h; }
   int legendAt(vec2 p) const {
     for (const auto &h : legHits)
@@ -909,6 +912,11 @@ struct Chart {
       const auto &h = HOMES[i];
       if (places.ownsHome(i)) d.push_back({h.name, h.p, h.arrival(), i ? h.yaw : 0.f, BI_HOME, HOME_GREEN, true});
     }
+    // Iconic fast-travel landmarks across Manhattan & NJ
+    d.push_back({"TIMES SQUARE",   {422.f, 1.f, 76.f},     {422.f, 1.f, 76.f},     0.f,      BI_GOAL, 0xffc531, false});
+    d.push_back({"CENTRAL PARK",   {536.f, 2.f, -1040.f},  {536.f, 2.f, -1040.f},  0.f,      BI_GOAL, 0x5fe07a, false});
+    d.push_back({"HUDSON PIERS",   {-676.f, 1.f, 8.f},     {-676.f, 1.f, 8.f},     0.f,      BI_GOAL, 0x4aa8ff, false});
+    d.push_back({"CASINO CITY",    {-1975.f, NJ_Y + 1.f, -1755.f}, {-1975.f, NJ_Y + 1.f, -1755.f}, 0.f, BI_GOAL, 0xff8ad0, false});
     for (int i = 0; i < SPOT_N; i++)
       if (missions.beaten >> i & 1) d.push_back({SPOTS[i].name, SPOTS[i].p, SPOTS[i].p, 0.f, BI_SKATE, 0xff8ad0, false});
     return d;
@@ -938,6 +946,13 @@ struct Chart {
       flashT = 0;
       return false;
     }
+    const long cost = freeroam.fastTravelCost();
+    if (cost > 0 && hero.cash < cost) {
+      flash = fmt("NEED $%ld FOR FAST TRAVEL", cost);
+      flashT = 0;
+      return false;
+    }
+    if (cost > 0) places.spend(cost);
     vec3 land = d.landP;
     float yaw = d.yaw;
     const char *name = d.name;
@@ -981,15 +996,18 @@ struct Chart {
     cur = {ink.W * .5f, ink.H * .5f};
     travelBoxes.clear();
     travelPanel = {0, 0, 0, 0};
+    deliverBox = {0, 0, 0, 0};
     travelHover = travelIdx = -1;
+    deliverHover = false;
     legHits.clear();
     legPress = false;
     legHeld = LA_NONE;
     legHoldT = 0;
   }
   // One frame of handling it. mv: held direction keys; zm: +1 in, -1 out; mouse in canvas units; press is held, click a finished press that did not drag.
-  // Returns: 0 nothing, 1 pin set, 2 pin removed, 3 quick travel started, 4 blocked, 5 cycled travel spot, 6 reset to player, 7 back.
-  int steer(float dt, vec2 mv, float zm, float wheel, vec2 mouse, bool mouseMoved, bool press, bool click, bool ok, bool travel = false, bool cycle = false) {
+  // Returns: 0 nothing, 1 pin set, 2 pin removed, 3 quick travel started, 4 blocked, 5 cycled travel spot, 6 reset to player, 7 back, 8 Murray's delivery.
+  int steer(float dt, vec2 mv, float zm, float wheel, vec2 mouse, bool mouseMoved, bool press, bool click, bool ok, bool travel = false, bool cycle = false,
+            bool deliver = false) {
     openT += dt;
     flashT += dt;
     int snd_ = 0;
@@ -1025,7 +1043,7 @@ struct Chart {
       }
     }
     if (legClick && legRepeatable(legAct) && !legPress) legNudge(legAct);
-    bool lOk = ok, lTravel = travel, lCycle = cycle, lClick = click && !legClick;
+    bool lOk = ok, lTravel = travel, lCycle = cycle, lDeliver = deliver, lClick = click && !legClick;
     bool legBack = false;
     if (legClick) {
       switch (legAct) {
@@ -1037,6 +1055,9 @@ struct Chart {
           break;
         case LA_CYCLE:
           lCycle = true;
+          break;
+        case LA_DELIVER:
+          lDeliver = true;
           break;
         case LA_RESET:
           look = {hero.p.x, hero.p.z};
@@ -1078,6 +1099,20 @@ struct Chart {
         travelHover = i;
         break;
       }
+    deliverHover = inBox(cur, deliverBox);
+    if (lDeliver) {
+      if (const char *why = travelBlock()) {
+        flash = why;
+        flashT = 0;
+        return 4;
+      }
+      if (missions.owns.empty()) {
+        flash = "BUY A RIDE AT MURRAY'S FIRST";
+        flashT = 0;
+        return 4;
+      }
+      return 8;
+    }
     if (lCycle && !dests.empty()) {
       travelIdx = (travelIdx + 1) % (int)dests.size();
       look = {dests[travelIdx].blipP.x, dests[travelIdx].blipP.z};
@@ -1098,6 +1133,19 @@ struct Chart {
         }
     }
     if ((lClick && !moved) || lOk) {
+      if (deliverHover) {
+        if (const char *why = travelBlock()) {
+          flash = why;
+          flashT = 0;
+          return 4;
+        }
+        if (missions.owns.empty()) {
+          flash = "BUY A RIDE AT MURRAY'S FIRST";
+          flashT = 0;
+          return 4;
+        }
+        return 8;
+      }
       if (travelHover >= 0) return travelTo(dests[travelHover]) ? 3 : 4;
       if (lClick && !moved && inBox(cur, travelPanel)) return 0;
       vec2 w = view().back(cur);
@@ -1164,7 +1212,8 @@ struct Chart {
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Story job",   "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary", "Home for sale"};
+                                 "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary", "Home for sale",
+                                 "Speed trap", "Smash board"};
     bool anyDone = false;
     auto note = [&](const Blip &b) {
       if (b.done) anyDone = true;
@@ -1184,13 +1233,17 @@ struct Chart {
     const float lh = 62 + (leg.size() + 1 + extra) * 23.f, ly = 24;
     const auto dests = travelDests();
     const char *blocked = travelBlock();
-    const float tx = 24, ty = 118, tw = 216;
-    const float rowH = std::min(26.f, (H - ty - 62 - 80) / dests.size());
-    const float th = 56 + dests.size() * rowH + (blocked ? 24.f : 8.f);
+    const float tx = 24, ty = 114, tw = 228;
+    const float rowH = std::min(24.f, (H - ty - 62 - 220) / std::max<size_t>(1, dests.size()));
+    const float delH = 30.f;
+    const float th = 58 + dests.size() * rowH + delH + (blocked ? 22.f : 8.f);
     travelPanel = {tx, ty, tw, th};
     travelBoxes.clear();
     for (size_t i = 0; i < dests.size(); i++) travelBoxes.push_back({tx + 8, ty + 46 + i * rowH, tw - 16, rowH});
-    used.push_back({tx - 4, ty - 4, tw + 8, th + 8});
+    deliverBox = {tx + 8, ty + 50 + dests.size() * rowH, tw - 16, delH - 4};
+    // City Mastery card tucked cleanly under Quick Travel
+    const float mx = tx, my = ty + th + 10.f, mw = tw, mh = 116.f;
+    used.push_back({tx - 4, ty - 4, tw + 8, th + mh + 18});
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
     used.push_back({0, 0, 330, 104});
     used.push_back({0, H - 62, W_, 62});
@@ -1364,18 +1417,47 @@ struct Chart {
     sh.ol = 1.6f;
     ink.text(FN_BODY, 17, 36, 92, Ink::C(Ink::PAPER), here, -1, sh);
     ink.plate(tx, ty, tw, th, .84f);
-    ink.text(FN_STEN, 19, tx + 16, ty + 22, Ink::C(Ink::CAB), "QUICK TRAVEL", -1);
-    ink.checkRow(tx + 16, ty + 37, tw - 32, 3.4f, .8f);
+    ink.text(FN_STEN, 18.5f, tx + 14, ty + 22, Ink::C(Ink::CAB), "QUICK TRAVEL", -1);
+    const int ftCost = freeroam.fastTravelCost();
+    ink.text(FN_CAPS, 13.5f, tx + tw - 14, ty + 22, Ink::C(ftCost == 0 ? 0x5fe07a : Ink::PAPER),
+             ftCost == 0 ? "FREE" : fmt("$%d", ftCost), 1);
+    ink.checkRow(tx + 14, ty + 37, tw - 28, 3.4f, .8f);
     for (size_t i = 0; i < dests.size(); i++) {
       const auto &d = dests[i];
       const Box &bx = travelBoxes[i];
       bool hi = (int)i == travelHover;
       float cy = bx.y + bx.h * .5f;
       if (hi) ink.box(bx.x, bx.y + 1, bx.w, bx.h - 2, 5, Ink::C(blocked ? 0x3a3742 : Ink::CAB));
-      blip(tx + 25, cy, {{0, 0, 0}, d.col, d.icon, false, nullptr, false}, t, 14, 0, blocked ? .55f : 1.f);
-      ink.fit(FN_CAPS, 13.5f, tx + 44, cy, Ink::C(hi && !blocked ? Ink::NIGHT : Ink::PAPER, blocked ? .55f : 1.f), d.name, tw - 54);
+      blip(tx + 24, cy, {{0, 0, 0}, d.col, d.icon, false, nullptr, false}, t, 13.5f, 0, blocked ? .55f : 1.f);
+      ink.fit(FN_CAPS, 13.f, tx + 42, cy, Ink::C(hi && !blocked ? Ink::NIGHT : Ink::PAPER, blocked ? .55f : 1.f), d.name, tw - 52);
     }
-    if (blocked) ink.fit(FN_BODY, 13.5f, tx + 16, ty + th - 15, Ink::C(0xff7a6a, .9f), blocked, tw - 28);
+    // Call Murray's Delivery button inside Quick Travel panel
+    {
+      const bool canDel = !blocked && !missions.owns.empty();
+      const bool hi = deliverHover;
+      ink.box(deliverBox.x, deliverBox.y, deliverBox.w, deliverBox.h, 5,
+              Ink::C(hi && canDel ? Ink::CAB : canDel ? 0x1c4a32 : 0x2c2a32, canDel ? .92f : .65f));
+      ink.icon(IC_CAR, deliverBox.x + 15, deliverBox.y + deliverBox.h * .5f, 13.5f, Ink::C(hi && canDel ? Ink::NIGHT : 0x7af08a, canDel ? 1.f : .5f));
+      ink.fit(FN_CAPS, 12.5f, deliverBox.x + 30, deliverBox.y + deliverBox.h * .5f,
+              Ink::C(hi && canDel ? Ink::NIGHT : Ink::PAPER, canDel ? 1.f : .55f),
+              missions.owns.empty() ? "MURRAY'S DELIVERY (NO RIDE)" : "CALL MURRAY'S DELIVERY [V]", deliverBox.w - 36);
+    }
+    if (blocked) ink.fit(FN_BODY, 13.f, tx + 14, ty + th - 14, Ink::C(0xff7a6a, .9f), blocked, tw - 26);
+
+    // City Mastery summary card
+    if (my + mh < H - 62) {
+      ink.plate(mx, my, mw, mh, .84f);
+      ink.text(FN_STEN, 17, mx + 14, my + 19, Ink::C(Ink::CAB), "CITY MASTERY", -1);
+      ink.checkRow(mx + 14, my + 32, mw - 28, 3.f, .8f);
+      auto mrow = [&](float yy_, const char *lbl, const std::string &val, unsigned col) {
+        ink.text(FN_CAPS, 12.f, mx + 14, yy_, Ink::C(0xc8c2b6), lbl);
+        ink.text(FN_DIN, 13.5f, mx + mw - 14, yy_, Ink::C(col), val, 1);
+      };
+      mrow(my + 50, "SPEED TRAPS",  fmt("%d/%d *", freeroam.totalSpeedStars(), SPEED_TRAP_N * 3), 0x42b8ff);
+      mrow(my + 68, "SMASH BOARDS", fmt("%d/%d",   freeroam.boardsSmashed, SMASH_BOARD_N),        0xf5c518);
+      mrow(my + 86, "STUNT JUMPS",  fmt("%d/%d",   places.jumps, JUMP_N),                         0xffc531);
+      mrow(my + 104,"SKATE TAPES",  fmt("%d/%d",   places.tapes, TAPE_N),                         0xff5fa2);
+    }
     ink.plate(lx, ly, lw, lh, .84f);
     ink.text(FN_STEN, 19, lx + 16, ly + 22, Ink::C(Ink::CAB), "LEGEND", -1);
     ink.checkRow(lx + 16, ly + 37, lw - 32, 3.4f, .8f);
@@ -1423,6 +1505,7 @@ struct Chart {
                             LA_OK},
                            {mk7, "Travel spots", LA_CYCLE}};
     if (canTravelCur) keys.push_back({mk6, "Quick travel", LA_TRAVEL});
+    if (!missions.owns.empty()) keys.push_back({"V", "Deliver ride", LA_DELIVER});
     keys.push_back({mk4, "Find me", LA_RESET});
     keys.push_back({mk5, "Back", LA_BACK});
     auto tokAct = [](const std::string &t) {

@@ -118,6 +118,11 @@ struct Beacons {
 static Beacons beacons;
 
 // ---- painted signs of our own ----
+static void paintFreeroamStunts();
+static void syncOwnedTune(const Vehicle &c, unsigned hexCol, bool updateCol);
+static int safehouseOwnedCount();
+static const char *safehouseNextRideName();
+static int safehouseSummonRide(vec3 nearPos, bool cycleNext);
 static vec4 tSpraySign, tSurplus, tTapeLabel, tWanted, tLottSign, tMotors, tHospSign, tApothSign, tCopSign, tRedCross, tGreenCross;
 static void paintPlaces() {
   tSpraySign = gAtlas.add(512, 112, [](Paint &p) {
@@ -193,6 +198,7 @@ static void paintPlaces() {
     p.fill(0x189c54, 48, 22, 32, 84);
     p.fill(0x189c54, 22, 48, 84, 32);
   });
+  paintFreeroamStunts();
 }
 
 // ---- what lies about ----
@@ -451,11 +457,15 @@ struct Places {
   };
   std::vector<Coin> coins;
   Rng r{1977};
-  // the spray shop at work, and the dip to black that hides what must not be seen
+  // the spray shop / street tuning bay at work, and the dip to black that hides what must not be seen
   int spray = -1;
   float sprayT = 0;
   uint32_t sprayed = 0;
   bool freebie = false;
+  bool tuneOpen = false;
+  int tuneBooth = -1, tuneSel = 0;
+  std::string tuneMsg;
+  float tuneMsgT = 0;
   float dipT = -1;
   std::function<void()> dipDo;
   long spent = 0, earned = 0;
@@ -817,7 +827,101 @@ struct Places {
     }
   }
   float dark() const { return dipT < 0 ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
-  bool busy() const { return spray >= 0 || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
+  bool busy() const { return spray >= 0 || tuneOpen || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
+
+  void closeTune() {
+    if (!tuneOpen) return;
+    tuneOpen = false;
+    tuneBooth = -1;
+    if (hero.veh >= 0 && cars.v[hero.veh].on) sprayed = cars.v[hero.veh].gen;
+  }
+
+  static constexpr int TUNE_ITEM_N = 6;
+  static const int *customRimCycle(int &count) {
+    static const int rims[] = {-1, WS_FIVE, WS_MULTI, WS_MUSCLE, WS_AERO, WS_EXOTIC, WS_SIX, WS_LIMO, WS_POLICE, WS_COVER};
+    count = (int)(sizeof(rims) / sizeof(*rims));
+    return rims;
+  }
+  bool tuneBuy(int idx) {
+    if (!tuneOpen || hero.veh < 0 || !cars.v[hero.veh].on) return false;
+    Vehicle &c = cars.v[hero.veh];
+    if (idx == TUNE_ITEM_N) {
+      snd.play(SX_CLICK, .5f, 0, .85f);
+      closeTune();
+      return true;
+    }
+    if (idx == 0) {
+      // 1. Respray & Repair ($100)
+      const long price = std::min(100L, hero.cash);
+      if (price < 100 && hero.cash < 100)
+        gDash.talk("NO QUESTIONS", price > 0 ? "A hundred bucks. You have that much? Fine. I'll take that much." : "No money? No questions.");
+      if (price > 0) spend(price);
+      spray = tuneBooth >= 0 ? tuneBooth : 0;
+      sprayT = 0;
+      tuneOpen = false;
+      tuneBooth = -1;
+      snd.play(SX_SHUTTER, .6f);
+      return true;
+    }
+    if (idx >= 1 && idx <= 4) {
+      static const uint8_t bits[4] = {MOD_TURBO, MOD_TIRES, MOD_RAM, MOD_SUSP};
+      static const long prices[4] = {3500, 2000, 3000, 1800};
+      static const char *names[4] = {"TURBO & ECU TUNE", "SPORT TIRES", "REINFORCED RAM BUMPER", "SPORT SUSPENSION"};
+      const uint8_t bit = bits[idx - 1];
+      const long cost = prices[idx - 1];
+      const bool owned = (c.boughtMods & bit) != 0;
+      if (owned) {
+        c.modBits ^= bit;
+        syncOwnedTune(c, 0, false);
+        snd.play(SX_CLICK, .6f, 0, (c.modBits & bit) ? 1.25f : .85f);
+        tuneMsg = std::string(names[idx - 1]) + ((c.modBits & bit) ? " ENABLED" : " DISABLED");
+        tuneMsgT = 2.4f;
+        return true;
+      }
+      if (!spend(cost)) {
+        tuneMsg = fmt("NEED $%s FOR %s", commas(cost).c_str(), names[idx - 1]);
+        tuneMsgT = 2.4f;
+        return false;
+      }
+      c.modBits |= bit;
+      c.boughtMods |= bit;
+      syncOwnedTune(c, 0, false);
+      snd.play(SX_BELL, .6f, 0, 1.15f);
+      tuneMsg = std::string(names[idx - 1]) + " INSTALLED!";
+      tuneMsgT = 2.8f;
+      return true;
+    }
+    if (idx == 5) {
+      if (c.s().cls != VC_CAR) {
+        tuneMsg = "CUSTOM RIMS ARE FOR FOUR-WHEELERS";
+        tuneMsgT = 2.2f;
+        snd.play(SX_CLICK, .5f, 0, .7f);
+        return false;
+      }
+      int nRims = 0;
+      const int *rims = customRimCycle(nRims);
+      int curPos = 0;
+      for (int i = 0; i < nRims; i++)
+        if (rims[i] == (int)c.wheelStyle) {
+          curPos = i;
+          break;
+        }
+      int nextStyle = rims[(curPos + 1) % nRims];
+      const long cost = nextStyle < 0 ? 0L : 800L;
+      if (cost > 0 && !spend(cost)) {
+        tuneMsg = "NEED $800 FOR CUSTOM RIMS";
+        tuneMsgT = 2.4f;
+        return false;
+      }
+      c.wheelStyle = (int8_t)nextStyle;
+      syncOwnedTune(c, 0, false);
+      snd.play(SX_BELL, .55f, 0, 1.22f);
+      tuneMsg = std::string("RIMS: ") + wheelStyleName(nextStyle);
+      tuneMsgT = 2.6f;
+      return true;
+    }
+    return false;
+  }
 
   static void mend(Vehicle &c) {
     c.health = 1;
@@ -839,6 +943,16 @@ struct Places {
     } hue[] = {{"SALMON REGRET", 0xf08a80}, {"MUSTARD ALIBI", 0xd8a21a},    {"MINT CONDITION", 0x7ad8b0}, {"PLAUSIBLE BLUE", 0x3a6ad0},
                {"GETAWAY GRAY", 0x8a9096},  {"PURPLE TESTIMONY", 0x7a4ab8}, {"HEARING ORANGE", 0xe8641a}, {"BACHELOR BEIGE", 0xc8b48a},
                {"ROOT BEER", 0x5a2e1c},     {"LAWYER GREEN", 0x1f6a48}};
+    if (tuneMsgT > 0) tuneMsgT = std::max(0.f, tuneMsgT - dt);
+    if (tuneOpen) {
+      if (hero.veh < 0 || !cars.v[hero.veh].on || cars.v[hero.veh].wrecked || hero.dead || hero.busted) {
+        closeTune();
+      } else {
+        cars.v[hero.veh].v *= .85f;
+        cars.v[hero.veh].w *= .85f;
+      }
+      return;
+    }
     if (spray < 0) {
       for (int i = 0; i < SPRAY_N; i++) {
         const Booth &s = SPRAY[i];
@@ -846,32 +960,53 @@ struct Places {
         vec3 l = qrot(qaxis({0, 1, 0}, s.yaw), hero.p - s.p);
         if (len(flat(s.p - hero.p)) > 9) sprayed = 0;
         if (hero.veh < 0) {
-          if (fabsf(l.x) < 5.5f && fabsf(l.z) < 3) gDash.hint("Bring a car in. New color, new plates, no questions: $150", .2f);
+          if (fabsf(l.x) < 5.5f && fabsf(l.z) < 3) gDash.hint("Drive in for Respray ($100) & Street Tuning — No Questions.", .2f);
           continue;
         }
         Vehicle &c = cars.v[hero.veh];
-        bool in = l.x < 2.6f && l.x > -4.2f && fabsf(l.z) < 2.3f && fabsf(l.y) < 2;
-        if (!in || sprayed == c.gen || c.s().cls == VC_BICYCLE || c.wrecked) {
+        bool in = l.x < 3.0f && l.x > -4.2f && fabsf(l.z) < 2.5f && fabsf(l.y) < 2;
+        if (!in || c.s().cls == VC_BICYCLE || c.wrecked) {
           if (in && c.s().cls == VC_BICYCLE) gDash.hint("\"We don't do bicycles. Buy it some stickers.\"", .2f);
-          continue;
-        }
-        if (len(c.v) > 1.2f) {
-          c.v *= .985f;
           continue;
         }
         if (c.s().half.x > 3) {
           gDash.hint("\"That does not fit in here, pal. Something smaller.\"", .2f);
           continue;
         }
-        if (!freebie) {
-          const long price = std::min(150L, hero.cash);
-          if (price < 150)
-            gDash.talk("NO QUESTIONS", price > 0 ? "A hundred and fifty. You have that much? Fine. I'll take that much." : "No money? No questions.");
-          spend(price);
+        if (freebie) {
+          if (len(c.v) > 1.2f) {
+            c.v *= .985f;
+            continue;
+          }
+          spray = i;
+          sprayT = 0;
+          snd.play(SX_SHUTTER, .6f);
+          return;
         }
-        spray = i;
-        sprayT = 0;
-        snd.play(SX_SHUTTER, .6f);
+        if (sprayed == c.gen) {
+          gDash.hint("E: Open No Questions Tuning Bay", .2f);
+          if (gKeys.act) {
+            gKeys.act = false;
+            tuneOpen = true;
+            tuneBooth = i;
+            tuneSel = 0;
+            tuneMsg.clear();
+            tuneMsgT = 0;
+            snd.play(SX_CLICK, .6f, 0, 1.15f);
+          }
+          continue;
+        }
+        if (len(c.v) > 1.8f && !gKeys.act) {
+          c.v *= .98f;
+          continue;
+        }
+        gKeys.act = false;
+        tuneOpen = true;
+        tuneBooth = i;
+        tuneSel = 0;
+        tuneMsg.clear();
+        tuneMsgT = 0;
+        snd.play(SX_CLICK, .6f, 0, 1.15f);
       }
       return;
     }
@@ -895,6 +1030,7 @@ struct Places {
       if (freebie) hues = 0;
       mend(c);
       c.col = rgb(hue[hues].c);
+      syncOwnedTune(c, hue[hues].c, true);
       c.p = s.p + f * -.2f;
       c.p.y = W.ground(c.p.x, c.p.z, c.p.y + .5f).y;
       c.q = qaxis({0, 1, 0}, -s.yaw);
@@ -987,7 +1123,17 @@ struct Places {
       gDash.hint((offer == i && clock < offerUntil ? "E: confirm purchase  " : "E: buy  ") + h.listing, .2f);
       return;
     }
-    gDash.hint("E: sleep six hours and start here next time", .2f);
+    const int ownedCars = safehouseOwnedCount();
+    if (ownedCars > 0) {
+      const char *nextName = safehouseNextRideName();
+      gDash.hint(fmt("E: sleep 6h  *  T: %s %s", ownedCars > 1 ? "swap to" : "summon", nextName), .2f);
+      if (gKeys.retry) {
+        gKeys.retry = false;
+        safehouseSummonRide(h.p, ownedCars > 1);
+      }
+    } else {
+      gDash.hint("E: sleep six hours and start here next time", .2f);
+    }
     if (act) dip([this, i] {
       lastHome = i;
       gEnv.hour = fmodf(gEnv.hour + 6, 24.f);

@@ -681,7 +681,7 @@ struct Chart {
   // ---- blips ----
   static int iconOf(int b) {
     static const int k[] = {IC_DOT, IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS, IC_SHIELD,
-                            IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS};
+                            IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS, IC_HOME};
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
   static bool pale(unsigned c) {
@@ -905,7 +905,10 @@ struct Chart {
   }
   static std::vector<TravelDest> travelDests() {
     std::vector<TravelDest> d;
-    d.push_back({SAFE.name, SAFE.p, SAFE.p + yawDir(SAFE.yaw) * 2.6f, 0.f, BI_HOME, 0x5fe07a, true});
+    for (int i = 0; i < HOME_N; ++i) {
+      const auto &h = HOMES[i];
+      if (places.ownsHome(i)) d.push_back({h.name, h.p, h.arrival(), i ? h.yaw : 0.f, BI_HOME, HOME_GREEN, true});
+    }
     for (int i = 0; i < SPOT_N; i++)
       if (missions.beaten >> i & 1) d.push_back({SPOTS[i].name, SPOTS[i].p, SPOTS[i].p, 0.f, BI_SKATE, 0xff8ad0, false});
     return d;
@@ -1161,7 +1164,7 @@ struct Chart {
     std::vector<std::pair<int, std::string>> leg;
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Story job",   "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary"};
+                                 "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary", "Home for sale"};
     bool anyDone = false;
     auto note = [&](const Blip &b) {
       if (b.done) anyDone = true;
@@ -1181,7 +1184,8 @@ struct Chart {
     const float lh = 62 + (leg.size() + 1 + extra) * 23.f, ly = 24;
     const auto dests = travelDests();
     const char *blocked = travelBlock();
-    const float tx = 24, ty = 118, tw = 216, rowH = 26.f;
+    const float tx = 24, ty = 118, tw = 216;
+    const float rowH = std::min(26.f, (H - ty - 62 - 80) / dests.size());
     const float th = 56 + dests.size() * rowH + (blocked ? 24.f : 8.f);
     travelPanel = {tx, ty, tw, th};
     travelBoxes.clear();

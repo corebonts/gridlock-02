@@ -139,6 +139,22 @@ Progress is saved in `~/.local/share/gridlock-02/save.txt`.
 | **D-Pad** | Up/Down weapons, Left replay, Right camera | Up radio, Down camera, Left replay, Right flip car | Up music, Down camera, Left replay, Right reset |
 | **Select / Start** | City map / Pause | City map / Pause | City map / Pause |
 
+### Buying a home
+
+Gold house icons on the city map show properties for sale. Hover for the price. Walk into the gold marker and press **E** (gamepad **X / Square**, touch **USE**) twice within five seconds to buy. Walk away to cancel. Lose any police pursuit first.
+
+You keep your original apartment and every place you buy. Green houses unlock quick travel. Use the marker at any owned home to sleep six hours, restore health and make it your starting point when you continue.
+
+| Property | Price |
+|---|---:|
+| Hell's Kitchen flat | $1,500 |
+| 228 East 40th flat | $3,500 |
+| Bergenline House | $6,000 |
+| Palisade House | $9,500 |
+| Lexington House | $15,000 |
+| Ashford Hall | $24,000 |
+| Fifth Avenue Court | $40,000 |
+
 ### Vehicle side jobs
 
 In free roam, get behind the wheel and press **E** (gamepad **X / Square**, touch **USE**) to start a shift. Getting in alone leaves you off duty. Press the same button again to clock out and keep the cash you earned.

@@ -1123,6 +1123,8 @@ SaveData Saves::take() const {
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
   d.earned = q.earned;
+  d.deeds = places.deeds;
+  d.lastHome = places.lastHome;
   d.spent = places.spent;
   d.damage = q.damage;
   d.stolen = q.stolen;
@@ -1198,6 +1200,9 @@ void Saves::apply(const SaveData &d) {
   places.freebie = places.camOn = places.wasUp = false;
   places.rageT = 0;
   places.rageSum = 0;
+  places.deeds = d.deeds;
+  places.lastHome = d.lastHome;
+  places.offer = -1;
   places.spent = d.spent;
   gDestruct.pendingDamage = 0;
   gDestruct.pendingBuildings = 0;
@@ -1254,10 +1259,11 @@ void Saves::apply(const SaveData &d) {
   hud.weapWas = d.weapon;
   hud.starsWas = 0;
   hud.seeded = false;
-  const vec3 p = SAFE.p + yawDir(SAFE.yaw) * 2.6f;
+  const auto &home = HOMES[places.lastHome];
+  const vec3 p = home.arrival();
   W.stream(p, {0, 0, 0}, true);
   player.fadeT = 0;
-  player.toFoot(Player::freeNear(onLand(p), p.y + .5f), 0);
+  player.toFoot(Player::freeNear(onLand(p), p.y + .5f), places.lastHome ? home.yaw : 0.f);
   player.board = true;
   mcam.yaw = cam.yaw = hero.yaw;
 }

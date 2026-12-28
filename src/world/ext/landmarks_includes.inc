@@ -22,3 +22,6 @@
 #include "world/ext/lm_jade_court.inl"
 #include "world/ext/lm_pacific_imports.inl"
 #include "world/ext/lm_south_banks.inl"
+#include "world/ext/lm_lexington_mansion.inl"
+#include "world/ext/lm_ashford_mansion.inl"
+#include "world/ext/lm_fifth_mansion.inl"

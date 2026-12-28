@@ -274,7 +274,31 @@ static const Booth APOTH[] = {{"HELL'S KITCHEN APOTHECARY", {75.0f, CURB, 114}, 
                               {"BEEKMAN APOTHECARY", {1333.0f, CURB, -570}, PI}};
 static const int APOTH_N = 3;
 static const Booth STALL[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
-static const Booth SAFE{"HOME", {54.6f, 1, -11.2f}, PI / 2}, WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
+// Save IDs are append-only. Zero is the original apartment, always available.
+// The marker is on the walk facing out. Arrivals stand clear of the action ring.
+struct Residence {
+  const char *name;
+  vec3 p;
+  float yaw;
+  long price;
+  std::string listing = std::string(name) + "  $" + commas(price);
+  vec3 arrival() const { return p + yawDir(yaw) * 2.6f; }
+};
+static const Residence HOMES[] = {
+    {"HOME", {54.6f, 1, -11.2f}, PI / 2, 0},
+    {"HELL'S KITCHEN FLAT", {-188, 1, 237.8f}, -PI / 2, 1500},
+    {"228 EAST 40TH FLAT", {1754.9f, 1, 541.8f}, -PI / 2, 3500},
+    {"BERGENLINE HOUSE", {-1655.3f, NJ_Y + 1, -1049}, -PI / 2, 6000},
+    {"PALISADE HOUSE", {-1491.4f, NJ_Y + 1, 29}, PI / 2, 9500},
+    {"LEXINGTON HOUSE", {1408, 1, -1631}, PI / 2, 15000},
+    {"ASHFORD HALL", {176, 1, -1251}, PI / 2, 24000},
+    {"FIFTH AVENUE COURT", {880, 1, -1403}, PI / 2, 40000},
+};
+static constexpr int HOME_N = sizeof HOMES / sizeof *HOMES;
+static_assert(HOME_N <= 64, "home ownership fits in a save set");
+static constexpr unsigned HOME_GREEN = 0x5fe07a, SALE_GOLD = 0xffc531;
+
+static const Booth WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
 
 // Sixty tapes of the skate video Mina shot all summer.
 static const vec3 TAPES[] = {
@@ -928,6 +952,69 @@ struct Places {
   bool full(int kind) const {
     return kind == PU_FOOD || kind == PU_MEDKIT ? hero.hp > .99f : kind == PU_ARMOR ? hero.armor > .99f : kind == PU_BRIBE ? hero.heat <= 0 : false;
   }
+  uint64_t deeds = 0;
+  int lastHome = 0, offer = -1;
+  float offerUntil = 0;
+  bool ownsHome(int i) const { return i == 0 || (deeds >> i & 1); }
+
+  void useHome(int i) {
+    const auto &h = HOMES[i];
+    const bool act = gKeys.act;
+    gKeys.act = false;
+    if (hero.heat > 0) {
+      offer = -1;
+      gDash.hint("Lose the police first.", .2f);
+      return;
+    }
+    if (!ownsHome(i)) {
+      if (hero.cash < h.price) {
+        offer = -1;
+        gDash.hint(h.listing + "  (short $" + commas(h.price - hero.cash) + ")", .2f);
+        return;
+      }
+      if (act && offer == i && clock < offerUntil) {
+        offer = -1;
+        if (spend(h.price)) {
+          deeds |= 1ull << i;
+          gDash.say(h.name, "Keys in hand. Quick travel unlocked.", HOME_GREEN, 3);
+        }
+        return;
+      }
+      if (act) {
+        offer = i;
+        offerUntil = clock + 5;
+      }
+      gDash.hint((offer == i && clock < offerUntil ? "E: confirm purchase  " : "E: buy  ") + h.listing, .2f);
+      return;
+    }
+    gDash.hint("E: sleep six hours and start here next time", .2f);
+    if (act) dip([this, i] {
+      lastHome = i;
+      gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
+      hero.hp = 1;
+      gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
+                "You slept. The city did not.", HOME_GREEN, 3);
+    });
+  }
+
+  void homesStep(bool up) {
+    int at = -1;
+    for (int i = 0; i < HOME_N; ++i) {
+      const auto &h = HOMES[i];
+      bool nearby = len2(flat(h.p - hero.p)) < 90 * 90;
+      vec3 p = nearby ? onLand(h.p) : h.p;
+      if (nearby && up && hero.veh < 0 && spray < 0 && dipT < 0 && near2(p, hero.p, 1.5f)) {
+        at = i;
+        useHome(i);
+      }
+      bool owned = ownsHome(i);
+      unsigned col = owned ? HOME_GREEN : SALE_GOLD;
+      gDash.blip(h.p, col, owned ? BI_HOME : BI_FOR_SALE, false, owned ? h.name : h.listing.c_str());
+      if (nearby) beacons.add(p, .7f, col, false);
+    }
+    if (offer != at) offer = -1;
+  }
+
   void step(float dt) {
     clock += dt;
     if (dipT >= 0) {
@@ -1026,7 +1113,6 @@ struct Places {
     for (int i = 0; i < SPRAY_N; i++) gDash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
     for (int i = 0; i < APOTH_N; i++) gDash.blip(APOTH[i].p, 0xf7f0de, BI_PHARMACY, false, APOTH[i].name);
     for (auto &s : STALL) gDash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
-    gDash.blip(SAFE.p, 0x5fe07a, BI_HOME, false, SAFE.name);
     for (int i = 0; i < JUMP_N; i++) gDash.blip(JUMPS[i].p, 0xffc531, BI_STUNT, false, JUMPS[i].name, jump[i]);
     // parked police cruiser outside each precinct when nearby and clear
     auto tileLoaded = [](vec3 p) {
@@ -1053,26 +1139,7 @@ struct Places {
         }
       }
     }
-    if (len2(flat(SAFE.p - hero.p)) < 90 * 90) {
-      vec3 p = onLand(SAFE.p);
-      beacons.add(p, .7f, 0x5fe07a, false);
-      if (up && hero.veh < 0 && near2(p, hero.p, 1.5f)) {
-        if (hero.heat > 0)
-          gDash.hint("Not with the police behind you. Your landlady has rules.", .2f);
-        else {
-          gDash.hint("E: go upstairs, sleep six hours", .2f);
-          if (gKeys.act) {
-            gKeys.act = false;
-            dip([] {
-              gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
-              hero.hp = 1;
-              gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
-                        "You slept. The city did not.", 0x5fe07a, 3);
-            });
-          }
-        }
-      }
-    }
+    homesStep(up);
     if (up && hero.veh < 0 && (hero.hp < .99f || len(flat(hero.v)) < 1)) {
       int near_ = -1;
       for (auto &tl : W.tile)

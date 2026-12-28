@@ -1060,6 +1060,7 @@ enum BlipIcon {
   BI_SKATE,
   BI_HOME,
   BI_PHARMACY,
+  BI_FOR_SALE,
   BI_N
 };
 struct Blip {

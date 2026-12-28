@@ -9,6 +9,8 @@
 // ============================================================================
 
 struct SaveData {
+  uint64_t deeds = 0;
+  int lastHome = 0;
   uint64_t jobs = 0, guns = 1, tapes = 0, secretTapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
   long cash = 40, earned = 0, spent = 0, damage = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, demolished = 0, airJobs = 0, told[Hud::L_N] = {}, coach[3] = {};
@@ -32,6 +34,8 @@ struct SaveData {
     v.num("murray", bought, 0, STOCK_N);
     v.num("vesper_gone", gone, 0, 1);
     v.num("murray_rang", asked, 0, 1);
+    v.set("homes", deeds, HOME_N);
+    v.num("last_home", lastHome, 0, HOME_N - 1);
     v.set("guns", guns, WP_N);
     v.row("ammo", ammo, WP_N, 0, 999);
     v.num("weapon", weapon, 0, WP_N - 1);
@@ -79,6 +83,7 @@ struct SaveData {
   }
   // What fits by itself but not together.
   void mend() {
+    if (!(deeds >> lastHome & 1)) lastHome = 0;
     guns |= 1;
     for (int i = 0; i < WP_N; i++)
       if (!(guns >> i & 1)) ammo[i] = 0;

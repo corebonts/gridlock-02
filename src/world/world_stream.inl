@@ -1,3 +1,4 @@
+#include "entities/outfit_art.inl"
 // ---- the loaded city ---------------------------------------------------------
 static void paintBikes();
 extern void paintExtCarSigns();
@@ -834,6 +835,7 @@ struct World {
         case 11: paintPlaces(); break;
       }
     });
+    Outfits::paintGear();
     gAtlas.unpremultiplyCpu();
   }
 

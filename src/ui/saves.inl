@@ -9,6 +9,7 @@
 // ============================================================================
 
 struct SaveData {
+  PlayerOutfit outfit;
   uint64_t deeds = 0;
   int lastHome = 0;
   uint64_t jobs = 0, guns = 1, tapes = 0, secretTapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
@@ -89,9 +90,13 @@ struct SaveData {
     v.row("speed_best", speedBest, SPEED_TRAP_N, 0, 400);
     v.set("boards", boards, SMASH_BOARD_N);
     v.row("ride_mods", rideMods, 32, 0, 65535);
+    v.row("outfit_styles", outfit.style, 5, 0, 255);
+    v.row("outfit_colors", outfit.color, 4, 0, 255);
+    v.row("outfit_logos", outfit.logo, 4, 0, 255);
   }
   // What fits by itself but not together.
   void mend() {
+    Outfits::validate(outfit, Outfits::earned(jobs, spots));
     if (!(deeds >> lastHome & 1)) lastHome = 0;
     guns |= 1;
     for (int i = 0; i < WP_N; i++)
@@ -164,6 +169,13 @@ struct SaveIn {
   void num(const char *k, T &v, double lo, double hi) {
     double q;
     if (mine(k) && next(q)) v = (T)std::max(lo, std::min(hi, q));
+  }
+  // Cosmetic IDs must be integral. Invalid IDs retain the legacy default.
+  void row(const char *k, uint8_t *v, int n, double lo, double hi) {
+    if (!mine(k)) return;
+    double q;
+    for (int i=0; i<n && next(q); ++i)
+      if (q>=lo && q<=hi && q==floor(q)) v[i]=(uint8_t)q;
   }
   template <class T>
   void row(const char *k, T *v, int n, double lo, double hi) {

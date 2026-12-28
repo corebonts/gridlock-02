@@ -39,7 +39,9 @@ struct Skel {
 inline constexpr float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
 inline constexpr float DECK_Y = .105f, BOARD_HALF = .405f;
 
+#include "outfit.h"
 struct Look {
+  PlayerOutfit outfit;
   vec3 skin, top, pants, shoe, hair, hat;
   int hatT = 0, topT = 0, hairT = 0, bag = 0;
   float baggy = 1, scale = 1, bulk = 1;
@@ -163,7 +165,7 @@ vec3 restPalm(vec3 fd, vec3 front, vec3 spine, int q);
 Skel solveBody(BodyIn b);
 int lodFor(float dist);
 void drawPerson(MB &m, const Skel &s, const Look &L, int lod);
-void buildBoard(MB &m, vec4 graphic);
+void buildBoard(MB &m, vec4 graphic, int deck = 0);
 Pose restPose();
 float deckRise(float x);
 Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look, vec3 grabPt);
@@ -175,7 +177,7 @@ Skel walkSkelImpl(vec3 p, float yaw, float phase, float speed, float react, floa
 Look citizenLook(Rng &r);
 Look roleLook(int role, Rng &r);
 Look randomLook(Rng &r);
-Look skaterLook();
+Look skaterLook(PlayerOutfit outfit = {});
 PoseKey keyAt(const Clip &c, float t);
 PoseKey mixKey(const PoseKey &a, const PoseKey &b, float t);
 BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, float grip = 0);

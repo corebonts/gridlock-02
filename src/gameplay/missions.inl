@@ -992,14 +992,20 @@ struct Missions {
     }
     return id;
   }
+  void outfitReward(unsigned before) const {
+    if (Outfits::earned(done, beaten) & ~before)
+      gDash.say("WARDROBE UNLOCKED", "New gear at any safe house", 0xffc020, 2.5f);
+  }
   void pass(const char *last = nullptr) {
     save.m = -1;
     const Def &d = DEF[cur];
     int m = cur;
     bool again = done >> m & 1;
+    unsigned before = Outfits::earned(done, beaten);
     done |= 1u << m;
     places.pay(again ? d.pay / 4 : d.pay);
     gDash.say("JOB DONE", std::string(d.name) + (again ? "  (again)  $" : "  $") + commas(again ? d.pay / 4 : d.pay), 0xffc020, 5);
+    outfitReward(before);
     snd.play(SX_PASSED, .75f);
     if (last) say(d.who, last);
     if (m == 11 && !again) finale();
@@ -2987,10 +2993,12 @@ void Missions::tricks(float dt) {
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
     bool first = !(beaten >> cnt & 1);
+    unsigned before = Outfits::earned(done, beaten);
     beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
     gDash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOT_N, commas(p).c_str()), 0xff8ad0, 4);
+    outfitReward(before);
     if (first && __builtin_popcount(beaten) == SPOT_N) places.pay(5000, "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");

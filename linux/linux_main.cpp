@@ -2656,6 +2656,35 @@ static int runHeadless(const Options &opt) {
         float fog = (fields.size() > 6 && !fields[6].empty()) ? (float)atof(fields[6].c_str()) : 0.0f;
         int heroFlag = (fields.size() > 7 && !fields[7].empty()) ? atoi(fields[7].c_str()) : 0;
         const std::string outPath = dir + "/" + fields[0] + ".ppm";
+        // Wardrobe fixture: category, style, dye, logo, viewing angle in degrees.
+        if (fields.size()>8 && !fields[8].empty()) {
+          int c,id,dye,logo,angle;
+          if (sscanf(fields[8].c_str(),"%d,%d,%d,%d,%d",&c,&id,&dye,&logo,&angle)!=5 ||
+              c<0 || c>=5 || id<0 || id>=Outfits::count[c] || dye<0 || dye>=12 || logo<0 || logo>6) {
+            rc=1;
+            continue;
+          }
+          Front saved=front;
+          front.openWardrobe();
+          front.selectCategory(c);
+          front.row=c;
+          front.turn=angle*PI/180;
+          for(int k=0;k<4;k++) {
+            front.draft.color[k]=(dye+3*k)%12;
+            front.draft.logo[k]=logo;
+            front.draft.style[k]=id%Outfits::count[k];
+          }
+          front.draft.style[c]=id;
+          front.draft.color[std::min(c,3)]=dye;
+          front.studio(0,pw,ph);
+          ink.begin(0,pw,ph);
+          front.propertyMenu();
+          ink.flush();
+          R.freeTarget(front.studioTarget);
+          front=saved;
+          if (!writePpmScreenshot(outPath,pw,ph) || drainGlErrors("wardrobe")) rc=1;
+          continue;
+        }
         if (!renderInspectShot(outPath, eye, look, hour, pw, ph, baseScale, heroFlag != 0, fov, rain, fog)) {
           rc = 1;
         } else {

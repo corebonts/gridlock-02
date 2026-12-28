@@ -160,6 +160,7 @@ enum PoseKind {
   PK_ENTER
 };  // NpcS::pose. RAGDOLL: a = index into Snap::rag
 struct Snap {
+  PlayerOutfit outfit;
   float t = 0, hour = 17;
   Skel sk;
   vec3 boardP;
@@ -190,6 +191,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   o.up = norm(lerp(a.up, b.up, t));
   o.heading = lerpAng(a.heading, b.heading, t);
   o.shake = lerp(a.shake, b.shake, t);
+  o.outfit = n.outfit;
   o.flags = n.flags;
   o.mode = n.mode;
   o.veh = n.veh;

@@ -10,6 +10,7 @@
 // ============================================================================
 
 #include "core/core.h"
+#include "entities/outfit.h"
 
 #include "world/world.inl"
 #include "entities/characters.h"

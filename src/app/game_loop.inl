@@ -93,11 +93,11 @@ struct Game {
 
     chart.init();
     Kit().puddles();
-    {
+    for (int i=0; i<8; ++i) {
       Mesh m;
       MB b(&m);
-      buildBoard(b, Kit::tBoard);
-      life.boardMesh.upload(m);
+      buildBoard(b, Outfits::deck[i], i);
+      life.boardMesh[i].upload(m);
     }
     W.stream({-33, 0, -1}, {0, 0, 0}, true, pump);
     stepShow(.76f);
@@ -432,9 +432,21 @@ struct Game {
       in.hit[k] = false;
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
-    front.apply(dt, mode == PLAY);
+    if (mode == PLAY && places.menuHome >= 0) {
+      int home = places.menuHome;
+      places.menuHome = -1;
+      if (!hero.heat && places.ownsHome(home)) {
+        mode = PAUSE;
+        front.openResidence(home);
+        memset(in.hit, 0, sizeof in.hit);
+        return;
+      }
+    }
+    if (mode != PAUSE || (front.page != Front::OUTFIT && front.page != Front::RESIDENCE))
+      front.apply(dt, mode == PLAY);
     if (mode == TITLE || mode == PAUSE) {
       if (front.steer(in, dt) == Front::RESUME) {
+        if (front.page == Front::OUTFIT) R.freeTarget(front.studioTarget);
         if (mode == TITLE) {
           front.leave();
           acc = DT;
@@ -664,7 +676,7 @@ struct Game {
     Kit::westLive(b, v.eye);
     player.draw(b, s, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
-      R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
+      R.inst(&life.boardMesh[s.outfit.style[4]], mTrans(s.boardP) * mQuat(s.boardQ));
     life.draw(b, s, v);
     police.draw(b, s, v);
     drawRiders(b, s, v);
@@ -679,7 +691,9 @@ struct Game {
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     const Snap &s = shown;
     const bool mapOnly = front.page == Front::CHART && (mode == PAUSE || mode == TITLE);
-    if (mapOnly) {
+    if (mode == PAUSE && front.page == Front::OUTFIT) {
+      front.studio(fb,pw,ph);
+    } else if (mapOnly) {
       // The map is opaque, so the world behind it is not drawn (nor refreshed).
       if (mode != PAUSE) frozenValid = false;
     } else if (mode == PAUSE) {

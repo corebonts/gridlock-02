@@ -1,0 +1,119 @@
+{
+  "width": 1280,
+  "height": 720,
+  "cols": 4,
+  "shots": [
+    {
+      "name": "deck0",
+      "wardrobe": "4,0,0,0,10"
+    },
+    {
+      "name": "deck1",
+      "wardrobe": "4,1,0,0,10"
+    },
+    {
+      "name": "deck2",
+      "wardrobe": "4,2,0,0,10"
+    },
+    {
+      "name": "deck3",
+      "wardrobe": "4,3,0,0,10"
+    },
+    {
+      "name": "deck4",
+      "wardrobe": "4,4,0,0,10"
+    },
+    {
+      "name": "deck5",
+      "wardrobe": "4,5,0,0,10"
+    },
+    {
+      "name": "deck6",
+      "wardrobe": "4,6,0,0,10"
+    },
+    {
+      "name": "deck7",
+      "wardrobe": "4,7,0,0,10"
+    },
+    {
+      "name": "top0-10",
+      "wardrobe": "0,0,0,1,10"
+    },
+    {
+      "name": "top0-175",
+      "wardrobe": "0,0,0,1,175"
+    },
+    {
+      "name": "top1-10",
+      "wardrobe": "0,1,2,2,10"
+    },
+    {
+      "name": "top1-175",
+      "wardrobe": "0,1,2,2,175"
+    },
+    {
+      "name": "top2-10",
+      "wardrobe": "0,2,4,3,10"
+    },
+    {
+      "name": "top2-175",
+      "wardrobe": "0,2,4,3,175"
+    },
+    {
+      "name": "top3-10",
+      "wardrobe": "0,3,6,4,10"
+    },
+    {
+      "name": "top3-175",
+      "wardrobe": "0,3,6,4,175"
+    },
+    {
+      "name": "top4-10",
+      "wardrobe": "0,4,8,5,10"
+    },
+    {
+      "name": "top4-175",
+      "wardrobe": "0,4,8,5,175"
+    },
+    {
+      "name": "top5-10",
+      "wardrobe": "0,5,10,6,10"
+    },
+    {
+      "name": "top5-175",
+      "wardrobe": "0,5,10,6,175"
+    },
+    {
+      "name": "crop1",
+      "wardrobe": "1,2,7,4,65"
+    },
+    {
+      "name": "crop2",
+      "wardrobe": "2,3,7,4,75"
+    },
+    {
+      "name": "crop3",
+      "wardrobe": "3,4,7,4,15"
+    },
+    {
+      "name": "shoe0",
+      "wardrobe": "2,0,9,1,80"
+    },
+    {
+      "name": "shoe1",
+      "wardrobe": "2,1,9,1,80"
+    },
+    {
+      "name": "shoe2",
+      "wardrobe": "2,2,9,1,80"
+    },
+    {
+      "name": "shoe4",
+      "wardrobe": "2,4,9,1,80"
+    },
+    {
+      "name": "shorts",
+      "wardrobe": "1,4,5,3,28"
+    }
+  ]
+}

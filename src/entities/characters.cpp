@@ -438,7 +438,7 @@ static const Mesh &handMesh(int grip, int q) {
 }
 // Shoes: ankle at the origin, toe along +x, sole at y = -ANKLE.
 static const Mesh &shoeMesh(int type, int q) {
-  static Mesh M[3][3];
+  static Mesh M[7][3];
   Mesh &o = M[type][q];
   if (!o.v.empty()) return o;
   bool dr = type == 1;
@@ -454,6 +454,10 @@ static const Mesh &shoeMesh(int type, int q) {
       tp -= .012f * smooth(.02f, .1f, x);
       x *= 1.05f;
     }
+    if (type == 3) { w *= .91f; tp -= .010f; }
+    if (type == 4) tp += .078f * smooth(.067f, -.01f, x);
+    if (type == 5) { tp += .011f * smooth(.12f, .01f, x); w *= .94f; }
+    if (type == 6) { tp += .049f * smooth(.05f, .0f, x); w *= 1.06f; }
     if (type == 2) tp += .035f * smooth(.04f, .0f, x);
     float y = lerp(-.070f, tp, .5f + .5f * sgn(s) * powf(fabsf(s), s > 0 ? .75f : .5f));
     if (x < 0) x *= 1 - (type ? .46f : .12f) * smooth(-.05f, .015f, y);
@@ -461,7 +465,9 @@ static const Mesh &shoeMesh(int type, int q) {
   };
   sheet(o, nu, nv, P, [=](float u, float, vec3 p) {
     float s = sinf(u * TAU);
-    if (type == 0) {
+    if (type == 3 && p.x > .132f) return slot(C_SOLE);
+    if (type == 5 && fabsf(s) < .6f && fabsf(p.x-.09f+p.y*.8f)<.013f) return slot(C_TRIM);
+    if (type == 0 || type >= 3) {
       if (s > .55f && p.x > .02f && p.x < .105f) return slot(C_LACE, .92f);
       float k = p.x - p.y * .9f;
       if (fabsf(s) < .55f && ((k > .055f && k < .080f) || (k > .098f && k < .118f))) return slot(C_TRIM);
@@ -469,7 +475,7 @@ static const Mesh &shoeMesh(int type, int q) {
     }
     return slot(C_SHOE, p.x < -.04f ? .9f : 1);
   });
-  float g = dr ? .0f : .005f, h0 = -ANKLE, h1 = dr ? -.068f : -.052f;
+  float g = dr ? .0f : .005f, h0 = -ANKLE, h1 = dr ? -.068f : type == 3 ? -.061f : type == 6 ? -.045f : -.052f;
   sheet(
       o, nu, dr ? 3 : 4,
       [=](float u, float v) {
@@ -484,7 +490,12 @@ static const Mesh &shoeMesh(int type, int q) {
         return slot(C_SOLE, v < .2f ? .5f : v > .45f && v < .6f && !dr ? .8f : 1);
       });
   MB b(&o);
-  if (type == 0 && q) {
+  if (type == 4 || type == 6) {
+    b.st = S(slot(C_TRIM));
+    float y = type == 4 ? .079f : .048f;
+    b.cyl({-.012f,y-.024f,0},{-.012f,y,0},.054f,.050f,16);
+  }
+  if ((type == 0 || type >= 3) && q) {
     b.st = S(slot(C_SHOE, 1.1f));
     b.ball({.012f, .022f, 0}, {.022f, .026f, .030f}, 10, 7);
     if (q == 2)
@@ -833,6 +844,12 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
     return;
   }
 
+  auto patch = [&](int slot, vec3 center, vec3 right, vec3 up) {
+    int id = L.outfit.logo[slot];
+    if (!id) return;
+    m.st = S(0xffffff,M_SIGN,.92f);
+    m.quadUV(center-right-up,center+right-up,center+right+up,center-right+up,Outfits::badge[id]);
+  };
   // ---- hips, legs and shoes
   bool bare = L.skirt;
   vec3 pc = tt == 3 ? T : L.pants;
@@ -887,8 +904,13 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
       sec(.65f, lr(.086f, .104f), 1.05f, 1, 1);
       sec(.95f, lr(.082f, .110f), 1.08f, 1, .98f);
       sec(1.02f, lr(.083f, .112f), 1.08f, 1, .88f);
+      if (L.hero) {
+        sec(1.13f,.106f,1,1,.96f);
+        sec(1.16f,.106f,1,1,.75f);
+      }
       limb(sk, a0, kn, end, hr, sd, l, n, Q ? 14 : 8, 1, 2);
     } else if (!bare) {
+      if (L.hero && (L.shoeT == 4 || L.shoeT == 6)) end = an + uf*.043f;
       sec(0, .066f * th, 1, 1.35f, .96f);
       sec(.08f, .083f * th, .95f, 1.38f, 1);
       sec(.26f, lr(.088f, .096f), 1.0f, 1.17f, 1);
@@ -911,6 +933,24 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
       limb(sk, a0, kn, end, hr, sd, l, n, Q == 2 ? 20 : Q ? 14 : 8, 1, 2);
       if (L.stripes && Q)
         for (float o : {-.022f, .022f}) sk.ribbon(2, n - 1, (q ? 0 : .5f) + o, (q ? 0 : .5f) + o, .008f, .008f, L.trim);
+    }
+    if (L.hero) {
+      bool cargo = L.outfit.style[1] == 2;
+      if (cargo || L.outfit.logo[1]) {
+        vec3 u = norm(hp-kn), side = norm(projPlane(hr,u))*(q?1.f:-1.f), across = cross(u,side);
+        m.X = frame(across,u,side,lerp(hp,kn,cargo?.60f:.43f)+side*(.079f+.017f*w));
+        float depth = cargo ? .022f : .007f;
+        m.st = S(L.pants*.88f,M_CLOTH);
+        m.roundBox({}, {.061f,.069f,depth},.006f);
+        m.st = S(L.pants*1.1f,M_CLOTH);
+        m.box({0,.048f,depth},{.062f,.018f,.004f});
+        patch(1,{0,-.011f,depth+.002f},{.038f,0,0},{0,.026f,0});
+        m.X = mat4();
+      }
+      m.X = frame(f,uf,sd,an);
+      float edge = L.shoeT == 3 || L.shoeT == 5 ? .048f : .052f;
+      patch(2,{.12f,-.047f,q?edge:-edge},{q?.023f:-.023f,0,0},{0,.014f,0});
+      m.X = mat4();
     }
     Finish pal[C_N];
     pal[C_SHOE] = S(L.shoe, L.shoeT == 1 ? M_PLAIN : M_CLOTH, L.shoeT == 1 ? .35f : .8f);
@@ -944,6 +984,10 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
   float hem = tt == 0 ? (L.skirt ? -.02f : -.090f) : tt == 1 ? -.075f : tt == 2 || tt == 3 ? -.10f : tt == 4 ? -.17f : tt == 5 ? -.045f : tt == 6 ? -.055f : 0;
   lo = tt == 0 ? 1.05f : tt == 1 ? 1.10f : tt == 2 ? 1.11f : tt == 3 ? 1.10f : tt == 4 ? 1.07f : tt == 5 ? 1.16f : 1.09f;
   ex = tt == 5 ? .022f : tt == 0 ? .008f + .010f * (L.baggy > 1.3f) : .012f;
+  if (L.hero && tt == 0) {
+    ex = .018f;
+    if (!L.longS) { lo = 1.18f; hem = -.125f; }
+  }
   if (tt == 3) {
     for (float t : {.98f, .72f, .46f}) g[n++] = drape(t, .108f * lerp(1.f, bk, .8f) + .014f * t, T * (t > .9f ? .85f : 1));
   }
@@ -989,7 +1033,13 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
     sk.apron(7, c, 2, L.trim);
   }
   int jt = n - 1, bot = tt == 3 ? 2 : 0;
-  if (tt == 0 && L.hero) sk.print(6, 8, .75f - .115f, .75f + .115f, Kit::tBoard);
+  if (L.hero && L.outfit.logo[0]) {
+    int id = L.outfit.logo[0];
+    int bottom = tt == 5 ? 9 : tt == 1 || tt == 6 ? 6 : 4;
+    int top = tt == 5 ? 20 : bottom+3;
+    sk.print(id == 7 && !tt ? 6 : bottom, id == 7 && !tt ? 8 : top, .635f, .865f, Outfits::badge[id]);
+    if (id != 7 && tt <= 1) sk.print(bottom,top,.14f,.36f,Outfits::badge[id]);
+  }
   if (Q) {
     if (tt == 0) {
       Sec c[] = {ring(.500f, 1.06f, .006f, dk), ring(.512f, 1.06f, .007f, dk), ring(.517f, .72f, 0, dk)};
@@ -1043,6 +1093,7 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
 
   // ---- arms and hands
   vec3 slv = tt == 0 ? (L.longS ? L.top2 : L.skin) : T;
+  if (L.hero && tt == 2) slv = L.top2;
   Mat sm = tt == 0 && !L.longS ? M_SKIN : M_CLOTH;
   float am = lerp(1.f, bk, .6f) * (L.fem ? .88f : 1.f), wide = tt == 0              ? (L.longS ? 1.06f : .94f)
                                                                : tt == 5            ? 1.42f
@@ -1081,11 +1132,11 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
       sec(1.985f, .0290f, cuff ? .8f : 1, cuff ? 1.02f : .95f);
     }
     limb(sk, a0, el, ha, nu, nu, l, n, Q == 2 ? 16 : Q ? 11 : 7, 1, cuff ? 2 : 1);
-    if (L.stripes && Q && tt != 0)
+    if ((L.hero ? tt == 6 : L.stripes) && Q && tt != 0)
       for (float o : {-.03f, .03f}) sk.ribbon(1, n - 2, .25f + o, .25f + o, .006f, .006f, L.trim);
     if (tt == 0) {
       n = 0;
-      float z = L.baggy > 1.3f ? 1.f : .6f;
+      float z = L.hero ? (L.longS ? 1.f : 1.6f) : L.baggy > 1.3f ? 1.f : .6f;
       for (vec2 v : {vec2{0, .034f}, vec2{.07f, .060f}, vec2{.18f, .069f}, vec2{.38f, .071f + .005f * z}, vec2{.60f, .072f + .010f * z},
                      vec2{.72f + .1f * z, .073f + .013f * z}})
         l[n++] = {v.x, v.y * am, 1, 1, T * (v.x > .7f ? .88f : 1), M_CLOTH};
@@ -1180,6 +1231,16 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
     stamp(m, hatMesh(L.hatT, Q), X, pal);
   if (Q) {
     m.X = X;
+    if (L.hero && L.hatT) {
+      if (L.outfit.style[3] == 5) {
+        m.st = S(L.hat*.76f,M_CLOTH);
+        m.cyl({-.012f,.026f,0},{-.012f,.085f,0},.116f,.119f,32);
+        m.st = S(L.hat,M_CLOTH);
+        m.ball({-.012f,.171f,0},{.033f,.031f,.033f},12,8);
+      }
+      float sign = L.capBack ? -1.f : 1.f;
+      patch(3,{L.capBack ? -.126f : .108f,.084f,0},{0,0,-.034f*sign},{-.005f*sign,.022f,0});
+    }
     if (L.glasses) {
       m.st = S(0x15151a, M_PLAIN, .25f);
       for (float o : {-1.f, 1.f}) {
@@ -1389,7 +1450,8 @@ void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 n
 }
 
 // ---- the board: deck with kicks and concave, grip, graphic, trucks, wheels ----
-void buildBoard(MB &m, vec4 graphic) {
+void buildBoard(MB &m, vec4 graphic, int deck) {
+  unsigned wheel = Outfits::wheels[deck];
   const int N = 26, K = 8;
   auto prof = [](float x) {
     float a = fabsf(x);
@@ -1417,7 +1479,7 @@ void buildBoard(MB &m, vec4 graphic) {
           m.tri(q, q + 1, q + 2);
           m.tri(q, q + 2, q + 3);
         } else {
-          m.st = S(0x1a1a1c, M_GRIP, .95f);
+          m.st = S(deck && (i == 4 || (i == 6 && deck%2)) ? wheel : 0x1a1a1c, M_GRIP, .95f);
           m.quad(d, c, b, a);
         }
       }
@@ -1433,12 +1495,12 @@ void buildBoard(MB &m, vec4 graphic) {
     m.box({s, DECK_Y - .018f, 0}, {.042f, .006f, .028f});
     m.box({s - sgn(s) * .008f, DECK_Y - .038f, 0}, {.018f, .02f, .016f});
     m.cyl({s, .030f, -.07f}, {s, .030f, .07f}, .012f, .012f, 8);
-    m.st = S(0xf2efe6, M_PLAIN, .35f);
+    m.st = S(wheel, M_PLAIN, .35f);
     for (float w : {-.086f, .086f}) {
       m.cyl({s, .0275f, w - .017f}, {s, .0275f, w + .017f}, .0275f, .0275f, 16);
       m.st = S(0xb8bcc2, M_METAL, .3f, 0, .9f);
       m.cyl({s, .0275f, w - .019f}, {s, .0275f, w + .019f}, .011f, .011f, 8);
-      m.st = S(0xf2efe6, M_PLAIN, .35f);
+      m.st = S(wheel, M_PLAIN, .35f);
     }
     m.st = S(0xc8ccd0, M_METAL, .3f, 0, .9f);
     for (float a : {-.03f, .03f})
@@ -2065,22 +2127,33 @@ Look citizenLook(Rng &r) {
   }
   return l;
 }
-Look skaterLook() {
+Look skaterLook(PlayerOutfit o) {
   Look l;
   l.hero = true;
   l.skin = rgb(0xb67f5a);
-  l.top = rgb(0x155663);
+  l.outfit = o;
+  auto dye = [&](int i){ return rgb(Outfits::colors[o.color[i]]); };
+  l.top = dye(0);
   l.top2 = rgb(0x7c786e);
-  l.longS = true;
-  l.pants = rgb(0x33456a);
-  l.shoe = rgb(0x26262b);
+  l.longS = !o.style[0];
+  l.pants = dye(1);
+  l.shoe = dye(2);
   l.sole = rgb(0xcfcabd);
   l.trim = rgb(0xc9c4b6);
   l.hair = rgb(0x2c1c12);
-  l.hat = rgb(0xb02a1c);
-  l.hatT = 1;
-  l.topT = 0;
-  l.baggy = 1.55f;
+  static constexpr int hats[] = {0,1,2,2,3,1}, tops[] = {0,0,1,2,6,5}, shoes[] = {0,3,4,5,6};
+  static constexpr float width[] = {1.55f,1.f,1.39f,1.16f,1.5f};
+  l.hat = o.color[3] == 10 ? rgb(0xb02a1c) : dye(3);  // original red knit
+  l.hatT = hats[o.style[3]];
+  l.capBack = o.style[3] == 3;
+  l.topT = tops[o.style[0]];
+  if (l.topT == 2) l.top2 = rgb(0xe9dabc);
+  l.shoeT = shoes[o.style[2]];
+  if (l.shoeT == 6) l.sole = rgb(0x49332a);
+  if (l.shoeT == 5) l.sole = rgb(0xe5e4d9);
+  l.baggy = width[o.style[1]];
+  l.stripes = o.style[1] == 3;
+  if (o.style[1] == 4) l.wear |= WR_SHORTS;
   l.beard = 3;
   return l;
 }

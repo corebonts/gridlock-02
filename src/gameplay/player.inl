@@ -2925,7 +2925,7 @@ struct Player {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
-    drawPerson(b, s.sk, look, 0);
+    drawPerson(b, s.sk, skaterLook(s.outfit), 0);
     drawItem(s.sk, s.item, s.aim);
     if (s.mode == PM_GLIDE) drawGlide(b, s);
     if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_GLIDE) fx.feet(s.sk, len(s.pos - v.eye));
@@ -2957,6 +2957,7 @@ struct Player {
     }
   }
   void write(Snap &s) const {
+    s.outfit = look.outfit;
     s.mode = hero.mode;
     s.veh = hero.veh;
     s.shake = shake;

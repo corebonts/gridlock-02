@@ -1089,7 +1089,7 @@ struct Places {
     return kind == PU_FOOD || kind == PU_MEDKIT ? hero.hp > .99f : kind == PU_ARMOR ? hero.armor > .99f : kind == PU_BRIBE ? hero.heat <= 0 : false;
   }
   uint64_t deeds = 0;
-  int lastHome = 0, offer = -1;
+  int lastHome = 0, offer = -1, menuHome = -1;
   float offerUntil = 0;
   bool ownsHome(int i) const { return i == 0 || (deeds >> i & 1); }
 
@@ -1126,15 +1126,19 @@ struct Places {
     const int ownedCars = safehouseOwnedCount();
     if (ownedCars > 0) {
       const char *nextName = safehouseNextRideName();
-      gDash.hint(fmt("E: sleep 6h  *  T: %s %s", ownedCars > 1 ? "swap to" : "summon", nextName), .2f);
+      gDash.hint(fmt("E: safe house  *  T: %s %s", ownedCars > 1 ? "swap to" : "summon", nextName), .2f);
       if (gKeys.retry) {
         gKeys.retry = false;
         safehouseSummonRide(h.p, ownedCars > 1);
       }
     } else {
-      gDash.hint("E: sleep six hours and start here next time", .2f);
+      gDash.hint("E: safe house  *  Wardrobe and sleep", .2f);
     }
-    if (act) dip([this, i] {
+    if (act) menuHome = i;
+  }
+
+  void sleepAt(int i) {
+    dip([this, i] {
       lastHome = i;
       gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
       hero.hp = 1;

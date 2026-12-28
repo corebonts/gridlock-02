@@ -426,7 +426,7 @@ def load_spec_json(path: Path):
     defaults = {}
     if isinstance(data, dict):
         shots_raw = data.get("shots", [])
-        defaults = {k: data[k] for k in ("hour", "fov", "rain", "fog", "hero") if k in data}
+        defaults = {k: data[k] for k in ("hour", "fov", "rain", "fog", "hero", "wardrobe") if k in data}
     elif isinstance(data, list):
         shots_raw = data
     else:
@@ -437,12 +437,15 @@ def load_spec_json(path: Path):
     for item in shots_raw:
         merged = dict(defaults)
         merged.update(item)
+        if "wardrobe" in merged:
+            merged.setdefault("eye", [0,0,0])
+            merged.setdefault("look", [0,0,0])
         shot = {
             "name": _safe_name(str(merged["name"])),
             "eye": _fmt_vec3(merged["eye"], "eye"),
             "look": _fmt_vec3(merged["look"], "look"),
         }
-        for k in ("hour", "fov", "rain", "fog", "hero"):
+        for k in ("hour", "fov", "rain", "fog", "hero", "wardrobe"):
             if k in merged and merged[k] is not None and str(merged[k]).strip() != "":
                 val = merged[k]
                 if k == "hero" and isinstance(val, bool):
@@ -455,7 +458,7 @@ def load_spec_json(path: Path):
 
 def format_manifest_line(shot: dict) -> str:
     fields = [shot["name"], shot["eye"], shot["look"]]
-    opt_keys = ("hour", "fov", "rain", "fog", "hero")
+    opt_keys = ("hour", "fov", "rain", "fog", "hero", "wardrobe")
     opt_vals = [str(shot.get(k, "")).strip() for k in opt_keys]
     while opt_vals and opt_vals[-1] == "":
         opt_vals.pop()

@@ -71,7 +71,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, RESIDENCE, OUTFIT } page = HOME;
   static const int STAT_TAB_N = 3;
   int sel = 0, opt = 0, tab = GU_FOOT, statTab = 0;
   float t = 0, pageT = 0;
@@ -350,6 +350,7 @@ struct Front {
       if (mouse.x >= s.x && mouse.x < s.x + s.w && mouse.y >= s.y && mouse.y < s.y + s.h) return s.id;
     return -1;
   }
+  #include "wardrobe.inl"
   Act steer(Input &in, float dt) {
     pageT += dt;
     refillFlash = std::max(0.f, refillFlash - dt);
@@ -373,6 +374,8 @@ struct Front {
       return NOTHING;
     }
     int at = over();
+    if (page == RESIDENCE || page == OUTFIT)
+      return propertyInput(in,dy,dx ? dx : wh>0 ? -1 : wh<0 ? 1 : 0,ok,esc,ck ? at : -1);
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
@@ -579,6 +582,7 @@ struct Front {
   void draw(const Snap &s, float dt) {
     const float W_ = ink.W, H = ink.H;
     spots.clear();
+    if (page == RESIDENCE || page == OUTFIT) return propertyMenu();
     if (page == CHART) {
       chart.big(s, dt);
       return;
@@ -1090,6 +1094,7 @@ void Saves::options() const {
   hud.seeded = false;
 }
 void Saves::anew() {
+  player.look = skaterLook();
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
   start(false);
 }
@@ -1113,6 +1118,7 @@ SaveData Saves::take() const {
   const Missions &M = missions;
   const Tally &q = front.tally;
   d.jobs = M.done;
+  d.outfit = player.look.outfit;
   d.cash = hero.cash;
   d.weapon = hero.weapon;
   d.armor = hero.armor;
@@ -1201,6 +1207,7 @@ void Saves::apply(const SaveData &d) {
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;
+  player.look = skaterLook(d.outfit);
   M.flights = (uint32_t)d.flights;
   M.airJobs = d.airJobs;
   M.best = d.lap;

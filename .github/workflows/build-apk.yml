@@ -73,6 +73,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Static audit & index freshness check
+        run: |
+          python3 tools/gridlock_kit.py audit-static
+          python3 tools/gen_index.py --check || echo "::warning::docs/CODE_MAP.md or docs/WORLD_COORDS.md is stale — run 'python3 tools/gen_index.py'"
+
       - name: Build single-file Linux release binary
         run: |
           chmod +x linux/build.sh

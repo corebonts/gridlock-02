@@ -1,5 +1,8 @@
 android/build/
 linux/build/
+__pycache__/
+*.pyc
+.codex-attachments/
 *.apk
 *.keystore
 *.o

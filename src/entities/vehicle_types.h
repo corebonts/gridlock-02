@@ -46,6 +46,13 @@ struct VehSpec {
   int seats;
   vec3 seat, door;
   int value;  // seat: driver's hips; door: where a person stands to get in (left side is -z). value in dollars
+
+  // Keep the four replay/part slots. A trike steers on slot 0 and leaves slot 1 unused.
+  bool singleFront = false;
+  bool hasWheel(int w) const { return !singleFront || w != 1; }
+  float axleShare(int w) const { return singleFront && w < 2 ? (w == 0 ? 1.f : 0.f) : .5f; }
+  int wheelSide(int w) const { return singleFront && w < 2 ? 0 : (w & 1 ? 1 : -1); }
+  vec3 restHub(int w) const { return {w < 2 ? axF : axR, wheelR, wheelSide(w) * track}; }
 };
 extern const VehSpec VEH[VK_N];
 
@@ -93,7 +100,7 @@ inline constexpr float SUSP_REST = .42f;
 float suspTravel(int kind);
 inline vec3 wheelHub(int kind, int w, float susp, const vec3 *d) {
   const VehSpec &s = VEH[kind];
-  vec3 h{w < 2 ? s.axF : s.axR, s.wheelR, w & 1 ? s.track : -s.track};
+  vec3 h = s.restHub(w);
   if (d) {
     vec3 b = latticeAt(s, d, h);
     h += vec3{b.x * .8f, b.y * .3f, b.z * .8f};
@@ -104,7 +111,7 @@ inline vec3 wheelHub(int kind, int w, float susp, const vec3 *d) {
 inline void wheelBend(int kind, int w, const vec3 *d, float &toe,
                       float &camber) {  // toe turns the wheel about its upright (positive to the right), camber leans its top towards +z
   const VehSpec &s = VEH[kind];
-  vec3 h{w < 2 ? s.axF : s.axR, s.wheelR, w & 1 ? s.track : -s.track};
+  vec3 h = s.restHub(w);
   auto z = [&](float x, float y) { return latticeAt(s, d, {h.x + x, h.y + y, h.z}).z; };
   toe = clampf((z(.5f, 0) - z(-.5f, 0)) * .9f, -.32f, .32f);
   camber = clampf((z(0, .5f) - z(0, 0)) * 1.1f, -.42f, .42f);

@@ -93,7 +93,7 @@ static int auditCasinoSites() {
   namespace cc = CasinoCity;
   int errors = 0;
   for (const char *slug :
-       {"imperial", "royal_mariner", "golden_cavalier", "casino_arcade", "lucky_seven", "starlight_theatre", "casino_gateway", "hudson_vista"}) {
+       {"imperial", "royal_mariner", "golden_cavalier", "casino_arcade", "lucky_seven", "starlight_theatre", "casino_gateway", "hudson_vista", "casino_skate"}) {
     const auto *v = extVignetteBySlug(slug);
     if (!v) {
       ++errors;
@@ -120,6 +120,25 @@ static int auditCasinoSites() {
     __android_log_print(fail ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "Gridlock02",
                         "CASINO %s [%s] nearTris=%zu farTris=%zu solids=%zu lights=%zu bad=%d roadSpill=%d", fail ? "FAIL" : "PASS", slug, nearTris, farTris,
                         nearSite.sol.size(), nearSite.lights.size(), bad, spill);
+    if (!strcmp(slug, "casino_skate")) {
+      W.stream({v->x, NJ_Y, v->z}, {}, true);
+      const float floor = NJ_Y + CURB;
+      auto height = [&](float dx) { return W.ground(v->x + dx, v->z - 12, floor + 3).y - floor; };
+      bool ok = nearSite.rails.size() >= 5 && fabsf(height(0)) < .02f;
+      for (float side : {-1.f, 1.f})
+        ok &= fabsf(height(side * 3.25f) - .525f) < .02f && fabsf(height(side * 30) - 2.3f) < .02f;
+
+      // The reel should be in reach at jump height, out of reach on the flat.
+      const vec3 gap{v->x, floor, v->z - 12};
+      const int reel = 4;
+      const auto &tape = SECRET_TAPES[reel];
+      ok &= !tape.snap && !near2(tape.p, gap, 1.75f, 2.6f) && near2(tape.p, gap + vec3{0, 1, 0}, 1.75f, 2.6f);
+      SaveData before, after;
+      before.secretTapes = (1ull << reel) | 1ull;
+      ok &= Saves::parse(Saves::text(before), after) && after.secretTapes == before.secretTapes && after.secretTape;
+      __android_log_print(ok ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Gridlock02", "CASINO skate ramps, rails and tape %s", ok ? "PASS" : "FAIL");
+      errors += !ok;
+    }
     const bool arcade = !strcmp(slug, "casino_arcade");
     if (!arcade && strcmp(slug, "imperial") && strcmp(slug, "royal_mariner") && strcmp(slug, "golden_cavalier")) continue;
     W.stream({v->x, NJ_Y, v->z}, {}, true);
@@ -151,6 +170,10 @@ static bool inspectCasinoSite(const ExtVignetteDesc &v, const std::string &dir, 
     shot("dusk", {-1417, 43, -1893}, {-1455, 51, -1860}, 20);
     shot("road", {-1344, 17, -1580}, {-1346, 29, -1695}, 15);
     shot("aerial", {-1115, 129, -1321}, {-1455, 44, -1630}, 14);
+  } else if (slug == "casino_skate") {
+    shot("day", o + vec3{18, 4, 33}, o + vec3{-4, 1, 0}, 15);
+    shot("dusk", o + vec3{-19, 3, -18}, o + vec3{5, 1, -8}, 19);
+    shot("aerial", o + vec3{12, 54, 46}, o, 14);
   } else if (slug == "hudson_vista") {
     shot("day", o + vec3{-18, 3, 7}, o + vec3{0, 4, 0}, 15);
     shot("dusk", o + vec3{-7, 2, -23}, o + vec3{0, 3, 0}, 20);

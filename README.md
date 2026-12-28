@@ -139,6 +139,12 @@ Progress is saved in `~/.local/share/gridlock-02/save.txt`.
 | **D-Pad** | Up/Down weapons, Left replay, Right camera | Up radio, Down camera, Left replay, Right flip car | Up music, Down camera, Left replay, Right reset |
 | **Select / Start** | City map / Pause | City map / Pause | City map / Pause |
 
+### Skitching
+
+Skate up behind a driven car in the same direction at a similar speed. Tap **LB / E** (touch **TOW**) to grab its bumper. You can tap up to half a second early or hold as you approach. Steer left and right to keep your grip through turns.
+
+Tap **LB / E** again (touch **DROP**) to coast away, brake with **LT / stick down / S** to slow down, or release a charged **A / Space** to ollie off. After letting go, press grab again for another ride.
+
 ### Keyboard & Mouse
 
 | Key | Action |
@@ -149,7 +155,7 @@ Progress is saved in `~/.local/share/gridlock-02/save.txt`.
 | G | Get on or off the skateboard |
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
-| E | Talk, buy something or answer the phone |
+| E | Grab or release a bumper while skating, talk, buy something or answer the phone |
 | M | Open the city map |
 | Z | Replay the last trick, stunt or crash |
 | Tab | Show all controls |

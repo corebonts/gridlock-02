@@ -83,6 +83,8 @@ struct VehSpawnRule {
   bool workHoursOnly = false;
   float nightMult = 1.0f;
   float poshMult = 1.0f;
+  int homeDistrict = -1;  // optional local traffic weight, before road/time restrictions
+  float homeWeight = 0;
 };
 
 struct VehExtMeta {
@@ -101,6 +103,7 @@ struct VehExtMeta {
   bool hasSiren = false;
   bool isHeavy = false;     // louder distant engine falloff, heavier crash yield
   bool isTall = false;      // upright box/van roofline for softbody tuck
+  bool openCab = false;  // no side doors or side windows
   bool hasRearDoors = false;
   bool hasHood = true;
   bool hasTrunk = false;

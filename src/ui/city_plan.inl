@@ -335,7 +335,12 @@ struct Chart {
         };
         switch (b.use) {
           case cc::Garden:
-            for (float x : {-1.f,1.f}) for (float z : {-1.f,1.f}) footprint(x*w*.63f,z*28,w*.48f,20,GREEN);
+            if (i == 3 && j == 2) {
+              for (float x : {-58.f,58.f}) for (float z : {-28.f,28.f}) footprint(x,z,16,20,GREEN);
+              footprint(0,0,34,26,0x645954);
+            } else {
+              for (float x : {-1.f,1.f}) for (float z : {-1.f,1.f}) footprint(x*w*.63f,z*28,w*.48f,20,GREEN);
+            }
             break;
           case cc::Clock: disc(u,v,22,C(0x86745e)); disc(u,v,15,C(WATER)); break;
           case cc::Garage: footprint(0,0,47,28); break;
@@ -504,6 +509,7 @@ struct Chart {
     auto mid = [](int i, int k) { return vec2{avX(i) + AV_P * .5f, stZ(k) - ST_P * .5f}; };
     marks = {{"THE IMPERIAL", {-2017.5f,-1856}, 0}, {"GOLDEN CAVALIER", {-1832.5f,-1920}, 1},
              {"ROYAL MARINER", {-1650,-1920}, 1}, {"LUCKY SEVEN PLAZA", {-1832.5f,-1822.5f}, 1},
+             {"HIGH ROLLER SKATEPARK", {-1832.5f,-1687.5f}, 1},
              {"CASINO ARCADE", {-1650,-1856}, 1}, {"STARLIGHT THEATRE", {-2210,-1920}, 1},
              {"VISITOR CENTER", {-1490,-1822.5f}, 1}, {"HUDSON VISTA", {-1401,-1687.5f}, 1}, {"OCEAN CITY", {-1262,-1162}, 1},
              {"BATTERY POINT", {SOUTH_X,2056}, 0}, {"BATTERY BANKS", {728, 1864}, 1}, {"NORTH POINT LIGHT", {TIP_X,-2300}, 0}, {"ANGLERS LANDING", {1089,-2280}, 1},

@@ -82,7 +82,7 @@ static const KeySheet &keySheet(int g) {
           {"LS", "Carve, spin, balance rail"},
           {"RT", "Push (optional)"},
           {"RB", "Hold: manual, LS balance"},
-          {"LB", "Grab a car's bumper"}}},
+          {"LB", "Grab / release bumper"}}},
         {"FLIPS & GRABS IN AIR",
          {{"X", "Kickflip"},
           {"B", "Heelflip"},
@@ -177,7 +177,7 @@ static const KeySheet &keySheet(int g) {
           {"W", "Push (optional)"},
           {"SHIFT", "Hold: manual, W S balance"},
           {"A D", "Balance on a rail"},
-          {"E", "Grab a car's bumper"}}},
+          {"E", "Grab / release bumper"}}},
         {"FLIPS IN THE AIR",
          {{"J", "Kickflip"},
           {"K", "Heelflip"},
@@ -813,8 +813,10 @@ struct Hud {
     ink.poly({{cx + B * .62f, y0 + 3}, {cx + B, y0}, {cx + B, y1}, {cx + B * .62f, y1 - 3}}, col(worn(.25f, .75f, .8f, 1), VP_DOOR_FR));
     ink.box(cx - B * .52f, y0 + 4, B * 1.04f, y1 - y0 - 8, 3, Ink::lit(col(worn(.35f, .65f, .3f, .7f) * .8f, -1), .8f));
     for (int i = 0; i < 4; i++) {
+      if (!c.s().hasWheel(i)) continue;
       bool gone = c.broken >> (VP_WHEEL_FL + i) & 1;
       float x = cx + (i & 1 ? B + 1 : -B - 4), y = i < 2 ? cy - L * .60f : cy + L * .62f;
+      if (c.s().singleFront && i == 0) x = cx - 1.5f, y = f0;
       ink.box(x, y - 5, 3, 10, 1.4f, C(gone ? Ink::STOP : 0xc9c3b4, gone && fmodf(t, .5f) < .25f ? .3f : 1));
     }
     if (c.lights & VL_FIRE || c.health < .3f) ink.icon(IC_FLAME, cx, cy - L * .55f, 25, C(fmodf(t, .36f) < .18f ? 0xffffff : 0xff7a1f), ol(2.2f));
@@ -1520,6 +1522,8 @@ struct Hud {
 
   // ---- one frame ----
   float playT = 0, modeT = 0, sceneA = 0, stripA = 1, promptT = 0, prompts = 0, rideA = 0, glideA = 0, stillT = 0;
+  // Session-only coaching. Stop advertising grabs once the player has tried one.
+  float bumperHint = 5, releaseHint = 4;
   int guideWas = -1;
   long promptOf = -1, hushed = -1;
   std::string rideName;
@@ -1527,6 +1531,7 @@ struct Hud {
   void live(const Skater &k, const Snap &s, const View &v, float dt) {
     t += dt;
     playT += dt;
+    if (k.tow >= 0) bumperHint = 0;
     vec3 f = norm(v.at - v.eye);
     VP = mPersp(v.fov, ink.W / ink.H, R.nearZ, R.farZ) * mLook(v.eye, v.at, qrot(qaxis(f, v.roll), v.up));
     const float H = ink.H, X = ink.W * .5f;
@@ -1582,6 +1587,12 @@ struct Hud {
         gDash.tipT -= dt;
         line = gDash.tip;
         left = gDash.tipT;
+      } else if (s.mode == PM_BOARD && !over && k.st == SK_GROUND && k.tow >= 0 && releaseHint > 0) {
+        line = gTouchOsdAlpha > .25f ? "[DROP] Let go  [BRK] Brake" : "[E] Let go  [S] Brake  [SPACE] Ollie";
+        releaseHint -= dt;
+      } else if (s.mode == PM_BOARD && !over && k.st == SK_GROUND && k.towCan >= 0 && bumperHint > 0) {
+        line = gTouchOsdAlpha > .25f ? "[TOW] Grab bumper" : "[E] Grab bumper";
+        bumperHint -= dt;
       } else {
         line = coach(k, s, dt, done);
         if (line.empty() && !over) line = teach(k, s, dt, done);

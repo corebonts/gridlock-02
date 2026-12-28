@@ -245,7 +245,9 @@ struct Skater {
   }  // a quarter pipe's platform is the next solid; it must not act as a wall while riding up
   void toAir(bool pop) {
     st = SK_AIR;
-    tow = over = -1;
+    if (tow >= 0) towOff = 0;
+    towBuf = 0;
+    tow = towCan = over = -1;
     hops = 0;
     airT = 0;
     spin = 0;
@@ -658,7 +660,8 @@ struct Skater {
     trail.assign(1, {pos, yaw});
     safeT = 0;
     tow = towCan = -1;
-    towA = 0;
+    towA = towBuf = 0;
+    towOff = 9;
     animate();
   }
   // The sidewalk nearest to p: where R puts someone who is stuck. False if there is no street within 90 m.
@@ -1008,6 +1011,8 @@ struct Skater {
     const Vehicle &c = cars.v[i];
     beginRec();
     tow = i;
+    towCan = -1;
+    stopped = false;
     towGen = c.gen;
     towT = towV = towA = towD = towBuf = 0;
     towN = 0;
@@ -1047,14 +1052,14 @@ struct Skater {
     if (why) popup(why, {1, .7f, .3f, 1}, 20, 1.2f);
   }
   // The car does the work. A and D swing across its tail, every bend throws outwards, and past the corner of the bumper the hand slips.
-  void towed(const Input &in) {
+  void towed(bool release) {
     const Vehicle &c = cars.v[tow];
     const vec3 h = c.s().half;
     if (!c.on || c.gen != towGen || c.wrecked || c.up().y < .8f || c.speed() < -.8f) {
       letGo("Lost the bumper");
       return;
     }
-    if (in.hit[K_ACT] || (in.gamepad ? (in.lt > .35f || in.ly < -.35f) : in.down[K_DOWN])) {
+    if (release) {
       letGo();
       return;
     }
@@ -1141,19 +1146,30 @@ struct Skater {
       if (fabsf(d) > PI / 2) d = wrapPi(d + PI);
       yaw += d * sat((1 - n.y) * 6) * 3.f * DT * (1 - std::max(0.f, s) / 2.2f);
     }
-    towOff += DT;
-    towBuf = in.hit[K_ACT] && tow < 0 ? .5f : towBuf - DT;
-    towCan = tow < 0 && towOff > .5f ? bumper() : -1;
-    if (towCan >= 0 && (towBuf > 0 || (in.down[K_ACT] && towOff > 1)))
-      grabOn(towCan);
-    else if (tow >= 0)
-      towed(in);
-    const bool held = tow >= 0;
-    if (held) {
-      F = fwd();
+    const bool braking = active && (in.gamepad ? (in.lt > .25f || in.ly < -.35f) : in.down[K_DOWN]);
+    if (tow >= 0) {
+      towed(in.hit[K_ACT] || braking);
+      // Coast along the actual direction of travel, even when swinging out of a turn.
+      if (tow < 0 && len(flat(vel)) > .2f) {
+        yaw = yawOn(vel, n);
+        F = fwd();
+      }
       s = len(vel);
+    } else {
+      towOff += DT;
+      // A press buys half a second of reach. Holding extends only an unused press.
+      const bool ready = active && !braking && towOff > .5f;
+      if (!ready)
+        towBuf = 0;
+      else if (in.hit[K_ACT])
+        towBuf = .5f;
+      else if (!in.down[K_ACT])
+        towBuf = std::max(0.f, towBuf - DT);
+      towCan = ready ? bumper() : -1;
+      if (towCan >= 0 && towBuf > 0) grabOn(towCan);
     }
-    bool brake = active && (in.gamepad ? (in.lt > .25f || in.ly < -.35f) : in.down[K_DOWN]) && !manual && !held;
+    const bool held = tow >= 0;
+    bool brake = braking && !manual && !held;
     if (brake && s < .20f) stopped = true;
     if (stopped && active && !brake && (in.down[K_OLLIE] || in.rt > .25f || (in.gamepad ? in.ly > .35f : in.down[K_UP]) || s > .6f)) stopped = false;
     float rate = lerp(3.0f, 1.65f, sat(s / 9)) * (manual ? .6f : brake ? 1.35f : 1.f);

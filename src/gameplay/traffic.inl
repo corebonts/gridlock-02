@@ -216,6 +216,15 @@ inline void Traffic::init() {
   // the cars that stand at the kerbs: always the same ones, chosen by the place
   for (int i = 0; i < nb; i++) {
     const Block &b = gMap.block[i];
+    // Lucky Pear unloads just inside the market gate. Use the normal parking
+    // lifecycle so the vehicle can be taken and the bay stays empty afterwards.
+    if (b.special == BK_EXT_LANTERN_MARKET && b.i == AMAD) {
+      Spot trike;
+      trike.p = {(b.x0 + b.x1) * .5f - 3.8f, CURB + .025f, (b.z0 + b.z1) * .5f + 14.5f};
+      trike.yaw = PI / 2;
+      trike.kind = VK_TRIKE;
+      spot.push_back(trike);
+    }
     Rng q(b.id * 977 + 131);
     const int ds = districtAt({(b.x0 + b.x1) * .5f, 0, (b.z0 + b.z1) * .5f});
     const bool posh = ds == DS_MIDTOWN || (ds == DS_UPPER && b.i >= A6), west = ds == DS_HELLS || ds == DS_PIERS, show = ds == DS_THEATER;
@@ -391,6 +400,7 @@ inline int Traffic::kindFor(int id) {
   for (int k = VK_EXT_FIRST; k < VK_N; k++) {
     const VehSpawnRule &sr = vehMeta(k).spawn;
     float baseW = q.kind == RK_JERSEY ? sr.njWeight : (ds == DS_HELLS || ds == DS_PIERS || ds == DS_BRIDGE || ds == DS_TURTLE) ? sr.hellsWeight : sr.cityWeight;
+    if (ds == sr.homeDistrict) baseW = sr.homeWeight;
     if (!sr.allowBridge && (fast || q.kind == RK_BRIDGE || q.kind == RK_TUNNEL)) baseW = 0;
     if (!sr.allowEastRiverDr && std::string(q.name) == "EAST RIVER DR") baseW = 0;
     if (sr.workHoursOnly && !work) baseW *= .25f;
@@ -845,7 +855,7 @@ inline void Traffic::promote(vec3 c) {
     v.engine = VEH[a.kind].cls != VC_BICYCLE;
     a.car = i;
     slot[i] = a.gen;
-    for (int k = 0; k < 4; k++) v.spin[k] = a.odo / v.s().wheelR, v.contact[k] = true;
+    for (int k = 0; k < 4; k++) v.spin[k] = a.odo / v.s().wheelR, v.contact[k] = v.s().hasWheel(k);
     sync(e.second, DT);
   }
 }
@@ -1562,8 +1572,9 @@ inline void Traffic::sync(int i, float dt) {
   c.idle = 0;
   const float tr = suspTravel(a.kind);
   for (int w = 0; w < 4; w++) {
-    const float x = w < 2 ? sp.axF : sp.axR, z = w & 1 ? sp.track : -sp.track;
-    c.susp[w] = sp.cls == VC_CAR ? clampf(SUSP_REST + (z * a.roll - x * a.dive) / tr, 0, 1) : SUSP_REST;
+    if (!sp.hasWheel(w)) continue;
+    const vec3 hub = sp.restHub(w);
+    c.susp[w] = sp.cls == VC_CAR ? clampf(SUSP_REST + (hub.z * a.roll - hub.x * a.dive) / tr, 0, 1) : SUSP_REST;
     c.spin[w] = fmodf(c.spin[w] + go / sp.wheelR * dt, TAU * 40);
     c.wv[w] = go / sp.wheelR;
     c.slip[w] = 0;

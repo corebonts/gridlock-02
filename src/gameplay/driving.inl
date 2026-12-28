@@ -1,6 +1,6 @@
 // ============================================================================
 //  9. DRIVING AND CRASHING
-//     Rigid bodies on four sprung wheels, wrapped in a lattice of nodes that
+//     Rigid bodies on sprung wheels, wrapped in a lattice of nodes that
 //     bends. A contact is a point with a depth: while the metal can still give
 //     it only resists with the force the sheet yields at and the lattice takes
 //     the depth; once it has folded up the contact turns hard. That is what
@@ -90,9 +90,13 @@ struct Hulls {
   Hulls() {
     for (int k = 0; k < VK_N; k++) h[k].make(k);
   }
-  const Hull &operator[](int k) const { return h[k]; }
 };
-static const Hulls gHull;
+// Extension specs are initialized in vehicle_art.cpp. Build the hulls on first
+// use so they have valid mass and dimensions regardless of object link order.
+static const Hull &hullFor(int kind) {
+  static const Hulls hulls;
+  return hulls.h[kind];
+}
 
 // The links of the lattice: along each axis and across every face of its cells.
 struct Links {
@@ -127,7 +131,7 @@ struct Shell {
                       // there, l0, l1: corners of the touching part, body frame, foe: against which vehicle
   void pose(Vehicle &v) {
     c = &v;
-    h = &gHull[v.kind];
+    h = &hullFor(v.kind);
     X = v.fwd();
     Y = v.up();
     Z = v.right();
@@ -464,7 +468,7 @@ static vec3 clampNode(const Hull &h, int n, vec3 d) {
 // Pushes the skin in by up to depth along m (body frame), at one node or spread around a point. Returns how much the metal took; full is how much of its travel
 // is used up.
 static float dent(Vehicle &c, int node, vec3 at, vec3 m, float depth, float &full) {
-  const Hull &h = gHull[c.kind];
+  const Hull &h = hullFor(c.kind);
   if (depth <= 0) return 0;
   auto used = [&](int n) {
     vec3 d = c.d[n];
@@ -535,7 +539,7 @@ static float dent(Vehicle &c, int node, vec3 at, vec3 m, float depth, float &ful
 // One tick of the lattice: springs to its bent shape, links that carry the blow through the body, yield. kick: the body's own change of speed (body frame),
 // which the loose metal resists.
 static void bendStep(Vehicle &c, vec3 kick, float dt) {
-  const Hull &h = gHull[c.kind];
+  const Hull &h = hullFor(c.kind);
   vec3 was[LN];
   memcpy(was, c.d, sizeof was);
   c.crushT += dt;
@@ -625,7 +629,7 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
   const VehSpec &s = VEH[kind];
   vec3 b = s.half;
   float lo = s.cy - b.y;
-  const Hull &hl = gHull[kind];
+  const Hull &hl = hullFor(kind);
   auto top = [&](float x) {
     float u = clampf((x / b.x * .5f + .5f) * (LX - 1), 0, LX - 1.001f);
     int i = (int)u;
@@ -686,6 +690,8 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
 static bool hasPart(int kind, int part) {
   if (kind >= VK_EXT_FIRST) {
     const VehExtMeta &m = vehMeta(kind);
+    if (part >= VP_WHEEL_FL && part <= VP_WHEEL_RR) return VEH[kind].hasWheel(part - VP_WHEEL_FL);
+    if (m.openCab && (part == VP_DOOR_FL || part == VP_DOOR_FR || part == VP_GLASS_L || part == VP_GLASS_RT)) return false;
     if (part == VP_DOOR_RL || part == VP_DOOR_RR) return m.hasRearDoors;
     if (part == VP_HOOD) return m.hasHood;
     if (part == VP_TRUNK) return m.hasTrunk;
@@ -1341,7 +1347,8 @@ static void driveCar(Shell &b, float dt) {
   {
     float n = 0;
     for (int w = 0; w < 4; w++) {
-      float k = w < 2 ? s.drive : 1 - s.drive;
+      if (!s.hasWheel(w)) continue;
+      float k = (w < 2 ? s.drive : 1 - s.drive) * s.axleShare(w);
       fwd += c.wv[w] * s.wheelR * k;
       n += k;
     }
@@ -1378,10 +1385,11 @@ static void driveCar(Shell &b, float dt) {
   int down = 0;
   bool bent = c.dent >= 0;
   for (int w = 0; w < 4; w++) {
-    N0[w] = m * CAR_G * (w < 2 ? -s.axR : s.axF) / wb * .5f;
     comp[w] = -1;
     c.contact[w] = false;
-    if (c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
+    if (!s.hasWheel(w) || c.broken >> (VP_WHEEL_FL + w) & 1 || b.Y.y < .3f) continue;
+    // A single steering wheel carries the entire front axle load.
+    N0[w] = m * CAR_G * (w < 2 ? -s.axR : s.axF) / wb * s.axleShare(w);
     hub[w] = b.world(wheelHub(c.kind, w, 0, bent ? c.d : nullptr));
     g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f);
     if (!inUnderRiverTunnel(hub[w]) && !inTunnelOpenCut(hub[w].x, hub[w].z) && g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
@@ -1394,6 +1402,7 @@ static void driveCar(Shell &b, float dt) {
   const int first = lround(gTime * 120.) & 1;
   for (int i = 0; i < 4; i++) {  // left and right take turns to go first, or the car would pull to one side
     const int w = i ^ first;
+    if (!s.hasWheel(w)) continue;
     if (comp[w] <= 0) {
       c.susp[w] = damp(c.susp[w], 0, 12, dt);
       c.slip[w] = 0;
@@ -1406,8 +1415,9 @@ static void driveCar(Shell &b, float dt) {
     down++;
     float k = N0[w] / (SUSP_REST * T), z = comp[w];
     vec3 gp{hub[w].x, g[w].y, hub[w].z}, n = g[w].n, vc = b.vel(gp);
-    float vd = -dot(vc, n) / std::max(.4f, dot(b.Y, n)), cd = 2 * sqrtf(k * N0[w] / CAR_G) * (vd > 0 ? .30f : .46f), o = std::max(0.f, comp[w ^ 1]),
-          load = k * z + cd * vd + k * .16f * (z - o);
+    float vd = -dot(vc, n) / std::max(.4f, dot(b.Y, n)), cd = 2 * sqrtf(k * N0[w] / CAR_G) * (vd > 0 ? .30f : .46f);
+    float load = k * z + cd * vd;
+    if (s.hasWheel(w ^ 1)) load += k * .16f * (z - std::max(0.f, comp[w ^ 1]));
     if (z > T * .9f) load += k * 7 * (z - T * .9f);
     N[w] = clampf(load, 0, N0[w] * 6);
     if (z > T * .85f && c.susp[w] < .8f && vd > slam) slam = vd, slamP = hub[w] - b.O;
@@ -1418,7 +1428,8 @@ static void driveCar(Shell &b, float dt) {
     float vx = dot(vc, u), vy = dot(vc, r), hold = N0[w] / CAR_G / dt, over = N[w] / N0[w],
           mu = s.grip * (front ? f.front : f.rear) * surfaceGrip(g[w].surf) * wet * (1.04f - .06f * std::min(over, 3.f)) * (1 - 1.1f * fabsf(c.toe[w])),
           F = mu * N[w];
-    float drive = push * (front ? s.drive : 1 - s.drive) * .5f, stop = brk * s.brake * N[w] + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
+    float drive = push * (front ? s.drive : 1 - s.drive) * s.axleShare(w);
+    float stop = brk * s.brake * N[w] + (c.thr < .05f ? .045f : .012f) * N[w], fx_, fy;
     bool lock4 = c.in.hand && !front;
     float sl;
     if (lock4) {
@@ -1611,6 +1622,7 @@ static void shed(Vehicle &c, float bang, vec3 out) {
   test(VP_GLASS_RT, gt, 9, .11f);
   if (bang > 15)
     for (int w = 0; w < 4; w++) {
+      if (!c.s().hasWheel(w)) continue;
       vec3 h = wheelHub(c.kind, w, SUSP_REST, nullptr);
       if (len(latticeAt(c.s(), c.d, h)) > .34f + .16f * nodeNoise(c.gen, w, 7)) tearOff(c, VP_WHEEL_FL + w, out + c.right() * (w & 1 ? 2.f : -2.f));
     }
@@ -1821,10 +1833,11 @@ inline void Garage::explode(int i, int by) {
       }
     for (int w = 0; w < 4; w++)
       if (q.chance(.3f)) tearOff(c, VP_WHEEL_FL + w, c.right() * ((w & 1 ? 1 : -1) * q.r(4, 9)) + vec3{0, q.r(3, 7), 0});
+    const Hull &hull = hullFor(c.kind);
     for (int n = 0; n < LN; n++) {
-      vec3 o = norm(gHull[c.kind].rest[n] - vec3{0, c.s().cy * .6f, 0});
+      vec3 o = norm(hull.rest[n] - vec3{0, c.s().cy * .6f, 0});
       c.dv[n] += (o * q.r(3, 11) + q.dir() * 4.f);
-      c.d[n] = clampNode(gHull[c.kind], n, c.d[n] + (o * .10f + q.dir() * .09f));
+      c.d[n] = clampNode(hull, n, c.d[n] + (o * .10f + q.dir() * .09f));
     }
     c.soft = true;
     c.crushT = 0;
@@ -1951,7 +1964,7 @@ inline void Garage::step(float dt) {
     done[i] = true;
     for (Vehicle &o : v) {
       if (!o.on || done[o.id]) continue;
-      float R = a.h->R + gHull[o.kind].R;
+      float R = a.h->R + hullFor(o.kind).R;
       vec3 d = o.p - a.O;
       if (dot(d, d) > R * R) continue;
       Shell &b = sh[o.id];
@@ -4397,7 +4410,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       }
       if (A.husk[k].guts.n && gone & (1u << VP_HOOD | 1u << VP_TRUNK)) R.inst(&A.husk[k].guts, X, {1, 1, 1, 0}, row);
       for (int i = 0; i < 4; i++)
-        if (!(gone >> (VP_WHEEL_FL + i) & 1))
+        if (sp.hasWheel(i) && !(gone >> (VP_WHEEL_FL + i) & 1))
           R.inst(&A.husk[k].wheel, X * mTrans(CarArt::hub(k, i, o.susp[i]) - vec3{0, sp.wheelR * .12f, 0}) *
                                        mQuat(qmul(qaxis({1, 0, 0}, i & 1 ? .08f : -.08f), i & 1 ? quat() : qaxis({0, 1, 0}, PI))));
       continue;
@@ -4461,7 +4474,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const int ws = id % A.wheels[k];
     const float spd = len(hg.v);
     for (int i = 0; i < 4; i++) {
-      if (gone >> (VP_WHEEL_FL + i) & 1) continue;
+      if (!sp.hasWheel(i) || gone >> (VP_WHEEL_FL + i) & 1) continue;
       vec3 h = CarArt::hub(k, i, o.susp[i]);
       float camber = 0, toe = i < 2 ? -o.steer : 0;
       if (dn) {

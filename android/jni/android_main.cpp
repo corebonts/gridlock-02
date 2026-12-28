@@ -640,11 +640,11 @@ struct Engine {
           } else {
             if (gOn(ASRC_GP_X)) nextDown[K_KICK] = true;
             if (gOn(ASRC_GP_B)) nextDown[K_HEEL] = true;
-            if (gOn(ASRC_GP_L1)) nextDown[K_SHOVE] = true;
+            if (gOn(ASRC_GP_L1) && (gHit(ASRC_GP_L1) || inp.prevKey[K_SHOVE])) nextDown[K_SHOVE] = true;
           }
         } else {
           // On ground / rail (push & brake come purely from in.rt / in.lt!)
-          if (gOn(ASRC_GP_L1)) nextDown[K_ACT] = true;  // Grab car bumper / interact
+          if (gOn(ASRC_GP_L1) && (gHit(ASRC_GP_L1) || inp.prevKey[K_ACT])) nextDown[K_ACT] = true;  // Grab car bumper / interact
           if (gOn(ASRC_GP_X)) nextDown[K_KICK] = true;  // Prep flip / kick
           if (gOn(ASRC_GP_B)) nextDown[K_HEEL] = true;
         }
@@ -737,10 +737,10 @@ struct Engine {
             } else {
               if (oOn(OSD_X)) nextDown[K_KICK] = true;
               if (oOn(OSD_B)) nextDown[K_HEEL] = true;
-              if (oOn(OSD_LB)) nextDown[K_SHOVE] = true;
+              if (oOn(OSD_LB) && (oHit(OSD_LB) || inp.prevKey[K_SHOVE])) nextDown[K_SHOVE] = true;
             }
           } else {
-            if (oOn(OSD_LB)) nextDown[K_ACT] = true;
+            if (oOn(OSD_LB) && (oHit(OSD_LB) || inp.prevKey[K_ACT])) nextDown[K_ACT] = true;
             if (oOn(OSD_X)) nextDown[K_KICK] = true;
             if (oOn(OSD_B)) nextDown[K_HEEL] = true;
           }

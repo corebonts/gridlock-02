@@ -18,11 +18,7 @@ void paintBluff() {
 // Set the tar roof inside the pale cornice on the district's flat roofs.
 void bluffFacade(float x0, float x1, float z0, float z1, float y0, float y1, unsigned col, Mat mat, int style, unsigned trim, int seed, bool nr,
                  float baseH = 4.2f) {
-  extFacadeBox(x0, x1, z0, z1, y0, y1, col, mat, style, trim, seed, nr, baseH);
-  MB m = mb();
-  m.st = S(0x67605a, M_ROOF, .95f);
-  float y = y1 + .59f;
-  m.quad({x0 + .55f, y, z1 - .55f}, {x1 - .55f, y, z1 - .55f}, {x1 - .55f, y, z0 + .55f}, {x0 + .55f, y, z0 + .55f});
+  extFacadeBox(x0, x1, z0, z1, y0, y1, col, mat, style, trim, seed, nr, baseH, true);
 }
 
 // Opening down the centre of the ground floor lets cars drive through.
@@ -44,8 +40,8 @@ void bluffGarage(vec3 c, int floors, bool fine) {
   }
   for (int s : {-1, 1}) {
     float z = 28.6f * s;
-    for (int x = -44; x <= 44; x += 8) box({x - .55f, 0, z - .55f}, {x + .55f, top + .8f, z + .55f}, stone, true);
-    for (int i = -2; i <= 2; ++i) box({47.4f * s - .6f, 0, i * 10.f - .7f}, {47.4f * s + .6f, top + .8f, i * 10.f + .7f}, stone, true);
+    for (int x = -44; x <= 44; x += 8) box({x - .55f, 0, z - .55f}, {x + .55f, top + 1.f, z + .55f}, stone, true);
+    for (int i = -2; i <= 2; ++i) box({47.4f * s - .6f, 0, i * 10.f - .7f}, {47.4f * s + .6f, top + 1.f, i * 10.f + .7f}, stone, true);
     float x = 35.f * s;
     box({x - 5, 0, -30}, {x + 5, top + 3, 30}, S(0x854639, M_BRICK, .91f), true);
     box({-11, 5, z - 1}, {11, 10.5f, z + 1}, iron, false);
@@ -63,12 +59,13 @@ void bluffInfill(const Rect &t, CasinoCity::Lot b, int id, bool fine) {
   float y = NJ_Y + CURB, x = b.cx(), z = b.cz(), w = b.x1 - b.x0;
   bool owner = t.has(x, z);
   if (b.use == cc::Garden) {
-    // Four lawns separated by a broad stone promenade.
+    // Leave the central court south of Lucky Seven open for the skate park.
+    const bool skate = id == 2 * cc::NX + 3;
     for (int a : {-1, 1})
       for (int d : {-1, 1}) {
-        float u = x + a * w * .246f, v = z + d * 28;
+        float u = x + a * (skate ? 58.f : w * .246f), v = z + d * 28;
         if (!t.has(u, v)) continue;
-        float r = .19f * w;
+        float r = skate ? 16.f : .19f * w;
         extPlanter({u - r, y, v - 20}, {u + r, y + .48f, v + 20}, 0xb5aa98, id, fine, false);
         MB lawn = mb();
         lawn.st = S(0x6a7645, M_GRASS, .95f);
@@ -82,7 +79,7 @@ void bluffInfill(const Rect &t, CasinoCity::Lot b, int id, bool fine) {
           prop(PR_LANTERN, {u - r + 2, y, v - d * 22}, 0);
         }
       }
-    if (owner) {
+    if (owner && !skate) {
       extGrindLedge({x - 3, y, z - 3}, {x + 3, y + .55f, z + 3}, 0xb4a79a, 0x443832, "Garden Square", fine);
       MB m = mb();
       m.st = S(0x836637, M_METAL, .3f, 0, .8f);
@@ -108,7 +105,7 @@ void bluffInfill(const Rect &t, CasinoCity::Lot b, int id, bool fine) {
     stripMall(t, {x, y, z + 50}, w - 22, fine);
     if (owner) {
       bluffFacade(b.x0 + 9, b.x1 - 9, z - 53, z - 32, y, y + 10.2f, 0xb38a69, M_FACADE, 3, 0xe3c99a, id, fine);
-      extRooftopKit(b.x0 + 9, b.x1 - 9, z - 53, z - 32, y + 10.2f, id, fine);
+      extRooftopKit(b.x0 + 9, b.x1 - 9, z - 53, z - 32, y + 10.75f, id, fine);
     }
     return;
   }
@@ -123,7 +120,7 @@ void bluffInfill(const Rect &t, CasinoCity::Lot b, int id, bool fine) {
       mainStreet(all, {u - len * .5f, y, z + 52}, {1, 0, 0}, {0, 0, 1}, len, 900 + id * 11 + s, fine);
       float h = 16 + (id + 3 * s) % 5 * 3.4f;
       bluffFacade(u - len * .5f, u + len * .5f, z - 23, z + 20, y, y + h, s < 0 ? 0x9c6150 : 0xb78d64, M_FACADE, id % 7, 0xcac0b2, id, fine);
-      extRooftopKit(u - len * .5f, u + len * .5f, z - 23, z + 20, y + h, id, fine);
+      extRooftopKit(u - len * .5f, u + len * .5f, z - 23, z + 20, y + h + .55f, id, fine);
       if (fine) prop(PR_DUMPSTER, {u, y, z + 23}, 0);
     }
     return;
@@ -136,7 +133,7 @@ void bluffInfill(const Rect &t, CasinoCity::Lot b, int id, bool fine) {
   float hw = w * .39f;
   bluffFacade(x - hw, x + hw, z - 36, z + 34, y, y + 12, wall[k], M_FACADE, id, 0xd3c2a8, id, fine);
   bluffFacade(x - hw * .7f, x + hw * .7f, z - 25, z + 9, y + 12, y + h[k], wall[k], k == 3 ? M_CURTAIN : M_FACADE, k, 0xe2d7ba, id, fine, 0);
-  extRooftopKit(x - hw * .7f, x + hw * .7f, z - 25, z + 9, y + h[k], id, fine);
+  extRooftopKit(x - hw * .7f, x + hw * .7f, z - 25, z + 9, y + h[k] + .55f, id, fine);
   for (int s : {-1, 1}) {
     panes({x + s * (hw + .14f), y, z + 31 * s}, {0, 0, float(-s)}, {float(s), 0, 0}, 62, 14, 1, 3.8f, 3.2f, .65f, 4, id);
     float f = s < 0 ? z - 36 : z + 34;
@@ -191,7 +188,8 @@ void casinoStreets(const Rect &t, bool fine, std::vector<Rect> &ground) {
       if (!t.meets(b.x0, b.x1, b.z0, b.z1)) continue;
       Rect bed{b.x0 + 5, b.x1 - 5, b.z0 + 5, b.z1 - 5};
       bool park = j == cc::NZ;
-      slab({b.x0, b.x1, b.z0, b.z1}, &bed, park ? S(0x697646, M_GRASS, .95f) : S(0xa2988c, M_PAVER, .88f, 0, .5f));
+      slab({b.x0, b.x1, b.z0, b.z1}, &bed, park ? S(0x697646, M_GRASS, .95f) :
+           i == 3 && j == 2 ? S(0xb4afa4, M_SIDEWALK, .86f) : S(0xa2988c, M_PAVER, .88f, 0, .5f));
       if (park)
         woods(t, bed.x0 + 5, bed.x1 - 5, bed.z0 + 5, bed.z1 - 5, y, 16, fine);
       else

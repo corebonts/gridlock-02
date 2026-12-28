@@ -1467,10 +1467,16 @@ struct CarBuild {
       k.m.st = S(0x12171a, M_METAL, .08f, 0, .5f);
       k.grid({.03f, .5f, .97f}, {0, .9f}, [&](float a, float h) { return sh.G(a, h); });
       k.m.st = dark;
-      for (float x : {c.axF, c.axR}) k.m.box({x, c.wy, s.track + .02f}, {s.wheelR * .82f, s.wheelR * .9f, s.wheelW * .5f}, 1 | 2 | 16);
+      for (float x : {c.axF, c.axR})
+        if (!s.singleFront || x != c.axF)
+          k.m.box({x, c.wy, s.track + .02f}, {s.wheelR * .82f, s.wheelR * .9f, s.wheelW * .5f}, 1 | 2 | 16);
     });
     Pen k(&d);
     k.hy = 0;
+    if (s.singleFront) {
+      k.m.st = dark;
+      k.m.box(s.restHub(0), {s.wheelR * .82f, s.wheelR * .9f, s.wheelW * .5f});
+    }
     k.m.st = paint;
     k.grid({0, .5f, 1}, {-1, 0, 1}, [&](float a, float b) { return sh.roof(a, b); });
     for (int r = 0; r < 2; r++) {
@@ -3601,6 +3607,7 @@ void CarArt::init(const std::function<void()> &pump) {
             q.midMesh = q.whole[l];
             addMesh(q.midMesh, q.glass[l]);
             for (int i = 0; i < 4; i++) {
+              if (!VEH[k].hasWheel(i)) continue;
               Mesh t = q.w[0][1];
               vec3 h = hub(k, i, SUSP_REST);
               for (auto &v : t.v) {
@@ -3688,7 +3695,7 @@ void CarArt::init(const std::function<void()> &pump) {
         if (i >= VP_WHEEL_FL && i <= VP_WHEEL_RR) {
           const VehSpec &s = VEH[k];
           int c = i - VP_WHEEL_FL;
-          vec3 h{c < 2 ? s.axF : s.axR, s.wheelR, c & 1 ? s.track : -s.track};
+          vec3 h = s.restHub(c);
           lo = h - vec3{s.wheelR, s.wheelR, s.wheelW * .5f};
           hi = h + vec3{s.wheelR, s.wheelR, s.wheelW * .5f};
         }

@@ -358,6 +358,7 @@ static const SecretTape SECRET_TAPES[] = {
     {{728.0f, 2.25f, 1854.5f}, false, "Battery Banks '02 — hidden reel over the South Point spine. $2,500", 2500},
     {{1268.4f, 1.90f, 1556.0f}, true, "South Banks '02 — lost B-roll from South Village. $2,500", 2500},
     {{1935.0f, 1.20f, 1068.0f}, true, "East River Cut '02 — bonus reel at Ginkgo Point. $2,500", 2500},
+    {{-1832.5f, NJ_Y + CURB + 3.1f, -1699.5f}, false, "High Roller '02 — over the Casino City gap. $2,500", 2500},
 };
 static const int SECRET_TAPE_N = sizeof SECRET_TAPES / sizeof *SECRET_TAPES;
 

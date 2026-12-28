@@ -15,3 +15,8 @@
 #include "entities/ext/veh_pickup.inl"
 #include "entities/ext/veh_mailvan.inl"
 #include "entities/ext/veh_bucket_truck.inl"
+#include "entities/ext/veh_firetruck.inl"
+#include "entities/ext/veh_parks.inl"
+#include "entities/ext/veh_meter.inl"
+#include "entities/ext/veh_inspector.inl"
+#include "entities/ext/veh_trike.inl"

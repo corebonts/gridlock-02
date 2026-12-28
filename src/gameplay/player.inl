@@ -1264,6 +1264,7 @@ struct Player {
   float stallT = 0;
   bool swapped = false;  // where he last made headway on his way to a door
   static bool twoWheels(const Vehicle &c) { return isBikeKind(c.kind); }
+  static bool openCab(const Vehicle &c) { return twoWheels(c) || (c.kind >= VK_EXT_FIRST && vehMeta(c.kind).openCab); }
   float homeSide(const Vehicle &c) const { return c.s().door.z < 0 ? -1.f : 1.f; }
   vec3 doorLocal(const Vehicle &c, float sd) const {
     const VehSpec &s = c.s();
@@ -1508,7 +1509,7 @@ struct Player {
         st0 = hero.p;
         hv = {0, 0, 0};
         stT = 0;
-        stage = two ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
+        stage = openCab(c) ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
         if (stage == S_OPEN) snd.play(SX_DOOR, .8f);
         blend(.14f);
       }
@@ -1522,7 +1523,7 @@ struct Player {
     st0 += c.v * dt;
     vec3 at = st0;
     at.y = hero.p.y;
-    float k = sat(stT / .16f + (stage == S_SMASH || stage == S_OPEN || (two && stage == S_PULL) ? 0 : 1));
+    float k = sat(stT / .16f + (stage == S_SMASH || stage == S_OPEN || (openCab(c) && stage == S_PULL) ? 0 : 1));
     if (stage != S_IN) {
       hero.p = lerp(at, sp, k);
       hero.p.y = at.y + clampf(hero.p.y - at.y, -6 * dt, 6 * dt);
@@ -1600,7 +1601,7 @@ struct Player {
       hero.yaw = lerpAng(hero.yaw, c.yaw(), 1 - expf(-12 * dt));
       if (stT > D) {
         takeWheel();
-        if (!two) snd.play(SX_DOOR, .6f, 0, .9f);
+        if (!openCab(c)) snd.play(SX_DOOR, .6f, 0, .9f);
       }
     }
   }
@@ -1683,15 +1684,15 @@ struct Player {
     hero.veh = -1;
     c.driver = DR_NONE;
     hero.yaw = c.yaw();
-    if (!twoWheels(c)) snd.play(SX_DOOR, .7f);
+    if (!openCab(c)) snd.play(SX_DOOR, .7f);
     gEvents.push(EV_EXIT, c.p, 0, i, 0);
   }
   void leaving() {
     Vehicle &c = cars.v[target];
-    const bool two = twoWheels(c);
-    const float D = two ? .36f : .60f;
+    const bool open = openCab(c);
+    const float D = open ? .36f : .60f;
     vec3 sp = doorSpot(c, side);
-    if (!two) c.door = side * homeSide(c) * smooth(0, .16f, stT);
+    if (!open) c.door = side * homeSide(c) * smooth(0, .16f, stT);
     hero.p = lerp(c.p, sp, smooth(.12f, D, stT));
     hero.p.y = lerp(c.p.y, sp.y, smooth(.1f, D, stT));
     vec3 o = c.right() * side;
@@ -1701,7 +1702,7 @@ struct Player {
     if (stT < D) return;
     int i = target;
     target = -1;
-    closeT = two ? 0 : .3f;
+    closeT = open ? 0 : .3f;
     closing = i;
     float y = hero.yaw;
     Skel k = loc;
@@ -1730,7 +1731,7 @@ struct Player {
       vec3 d = c.at({c.s().seat.x, c.s().cy + c.s().half.y + .45f, 0}) - sk.j[J_PELVIS];
       for (auto &q : sk.j) q += d;
     }
-    if (!two) {
+    if (!openCab(c)) {
       c.door = s * homeSide(c);
       snd.play(SX_DOOR, .8f);
       closing = i;
@@ -4570,6 +4571,7 @@ void Police::fly(float dt) {
 // ---- tyres ----
 void Police::puncture(int car, int w) {
   Vehicle &c = cars.v[car];
+  if (!c.s().hasWheel(w)) return;
   if (holesGen[car] != c.gen) {
     holesGen[car] = c.gen;
     holes[car] = 0;
@@ -4613,7 +4615,7 @@ void Police::tyres(float dt) {
       for (int w = 0; w < 4; w++)
         if (holes[c.id] >> w & 1) {
           n++;
-          pull += w & 1 ? 1.f : -1.f;
+          pull += c.s().wheelSide(w);
         }
       const float v = len(c.v);
       if (v < .5f) continue;
@@ -4713,7 +4715,7 @@ void Police::write(Snap &s) const {
       VehS &o = s.veh_[c.id];
       float roll = 0, nose = 0;
       for (int w = 0; w < 4; w++)
-        if (holes[c.id] >> w & 1) o.p.y -= .018f, roll += w & 1 ? 1 : -1, nose += w < 2 ? -1 : 1;
+        if (holes[c.id] >> w & 1) o.p.y -= .018f, roll += c.s().wheelSide(w), nose += w < 2 ? -1 : 1;
       const VehSpec &q = c.s();
       o.q = qmul(o.q, qmul(qaxis({1, 0, 0}, roll * .018f / q.track), qaxis({0, 0, 1}, nose * .036f / (q.axF - q.axR))));
     }  // a corner that sits on its rim

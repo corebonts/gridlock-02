@@ -70,7 +70,7 @@ void extBox(vec3 lo, vec3 hi, Finish f, int surf, bool nr, bool thin = false) {
 // Builds a classic NYC building mass using the game's procedural M_FACADE or
 // M_CURTAIN shader, complete with stone base, cornice, gravel roof, and solid.
 void extFacadeBox(float x0, float x1, float z0, float z1, float y0, float y1, unsigned wallCol, Mat mat, int style, unsigned trimCol, int seed, bool nr,
-                  float baseH = 4.2f) {
+                  float baseH = 4.2f, bool insetRoof = false) {
   MB m = mb();
   const float H = y1 - y0;
   if (H <= 0.2f || x1 <= x0 + 0.2f || z1 <= z0 + 0.2f) return;
@@ -88,9 +88,23 @@ void extFacadeBox(float x0, float x1, float z0, float z1, float y0, float y1, un
     g.quadUV({0, 0, 0}, {w, 0, 0}, {w, H, 0}, {0, H, 0}, {U, 0, U + w, H});
   }
 
-  // Roof gravel slab
+  // An inset roof shares edges with the cornice instead of covering its top.
+  const float top = y1 + .55f;
+  auto roofFace = [&](float l, float r, float back, float front, float y) {
+    m.quad({l, y, front}, {r, y, front}, {r, y, back}, {l, y, back});
+  };
   m.st = S(0x5a554e, M_ROOF, .95f);
-  m.quad({x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}, {x0, y1, z0});
+  if (insetRoof) {
+    const float l = x0 + .55f, r = x1 - .55f, back = z0 + .55f, front = z1 - .55f;
+    roofFace(l, r, back, front, top);
+    m.st = trimF;
+    roofFace(x0 - .22f, x1 + .22f, z0 - .22f, back, top);
+    roofFace(x0 - .22f, x1 + .22f, front, z1 + .22f, top);
+    roofFace(x0 - .22f, l, back, front, top);
+    roofFace(r, x1 + .22f, back, front, top);
+  } else {
+    roofFace(x0, x1, z0, z1, y1);
+  }
 
   // Stone base plinth & top cornice
   if (baseH > 0.f && baseH < H - 1.f) {
@@ -99,7 +113,7 @@ void extFacadeBox(float x0, float x1, float z0, float z1, float y0, float y1, un
   }
   m.st = trimF;
   const float cornH = nr ? .75f : .65f;
-  m.bbox({x0 - .22f, y1 - cornH, z0 - .22f}, {x1 + .22f, y1 + .55f, z1 + .22f}, 4);
+  m.bbox({x0 - .22f, y1 - cornH, z0 - .22f}, {x1 + .22f, top, z1 + .22f}, insetRoof ? 4 | 8 : 4);
 
   if (nr) {
     solidBox({x0, y0, z0}, {x1, y1 + .55f, z1}, mat == M_CURTAIN ? SF_METAL : SF_BRICK);

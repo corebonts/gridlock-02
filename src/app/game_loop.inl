@@ -260,10 +260,6 @@ struct Game {
       hero.p = sk8.pos;
       hero.v = sk8.vel;
       hero.yaw = sk8.yaw;
-      if (sk8.towCan >= 0)
-        gDash.hint("[E] Grab the bumper", .25f);
-      else if (sk8.tow >= 0 && sk8.towT < 4)
-        gDash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
     }
     vec3 home = hero.p;
     if (mode == TITLE) hero.p = front.focus;  // on the title the city lives where the camera flies

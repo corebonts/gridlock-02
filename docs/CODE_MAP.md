@@ -25,8 +25,8 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
 - **`src/entities/characters.cpp`** (2293L) — rigged/skinned ped & player meshes
   - `entities/characters.h` (214L)
   - `world/world_kit.h` (121L)
-- **`src/entities/vehicle_art.cpp`** (5426L) — vehicle specs, skins, LOD meshes, ext registry
-  - `entities/vehicle_types.h` (430L)
+- **`src/entities/vehicle_art.cpp`** (5433L) — vehicle specs, skins, LOD meshes, ext registry
+  - `entities/vehicle_types.h` (437L)
   - `entities/ext/airframe.inl` (77L)
   - `entities/ext/watercraft.inl` (481L)
 - **`src/gridlock.cpp`** (42L) — main unity entry TU (gameplay, UI, platform main)
@@ -36,18 +36,18 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
   - `entities/vehicles.inl` (1502L)
   - `audio/audio.inl` (907L)
   - `world/destruction.inl` (1186L)  _(includes: `world/structure.inl` (350L), `world/fracture_runtime.inl` (529L))_
-  - `gameplay/driving.inl` (4556L)  _(includes: `gameplay/flight.inl` (183L), `gameplay/boating.inl` (275L))_
+  - `gameplay/driving.inl` (4569L)  _(includes: `gameplay/flight.inl` (183L), `gameplay/boating.inl` (275L))_
   - `gameplay/ai_drivers.inl` (810L)
   - `gameplay/street_life.inl` (4511L)
   - `gameplay/police.inl` (195L)
   - `gameplay/skating.inl` (1632L)
-  - `gameplay/player.inl` (5583L)
+  - `gameplay/player.inl` (5585L)
   - `gameplay/replay_camera.inl` (2818L)
-  - `gameplay/traffic.inl` (2192L)
+  - `gameplay/traffic.inl` (2203L)
   - `gameplay/places.inl` (1323L)
   - `gameplay/missions.inl` (3250L)
   - `ui/ink.inl` (920L)
-  - `ui/hud.inl` (1779L)
+  - `ui/hud.inl` (1781L)
   - `ui/city_plan.inl` (1477L)
   - `ui/saves.inl` (381L)
   - `ui/front_end.inl` (1263L)
@@ -59,12 +59,12 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
 | File | Lines | Key Anchors (line numbers) |
 |---|---:|---|
 | `src/world/kit_river_nj.inl` | 6790 | `L1` the river, the bridge and New Jersey, `L797` the interchange beside the eastern, `L2440` cliff and bank, `L2803` the quarry with its dirt track, `L3216` places with a name, `L5006` 1. JET SKI / PERSONAL WATERCRAFT, `L5098` 2. SPORT RUNABOUT / SPEEDBOAT, `L5273` 4. COMPACT DAYSAILER / HARBOR SLOOP, `L6261` printed matter, `L6617` 5. NJ Export Terminal |
-| `src/gameplay/player.inl` | 5583 | `L2` 14. THE PLAYER, `L212` the world around a standing man, `L898` fists, bat and guns, `L2125` knocked about, `L2987` police and gangsters: how they act, `L3190` fighting, `L4467` the helicopter, `L4670` pictures, `L4949` body targets, `L5245` the harbour in motion |
-| `src/entities/vehicle_art.cpp` | 5426 | `L636` flanks, `L827` lid, cowl and deck, `L865` glasshouse, `L985` lamps, `L1215` trim, glass, inside, `L1487` the models, `L1796` shared assemblies, `L1936` one after the other, `L3342` wheels, `L3994` wheels, built round the origin with |
+| `src/gameplay/player.inl` | 5585 | `L2` 14. THE PLAYER, `L212` the world around a standing man, `L898` fists, bat and guns, `L2126` knocked about, `L2988` police and gangsters: how they act, `L3191` fighting, `L4468` the helicopter, `L4672` pictures, `L4951` body targets, `L5247` the harbour in motion |
+| `src/entities/vehicle_art.cpp` | 5433 | `L636` flanks, `L827` lid, cowl and deck, `L865` glasshouse, `L985` lamps, `L1215` trim, glass, inside, `L1493` the models, `L1802` shared assemblies, `L1942` one after the other, `L3348` wheels, `L4001` wheels, built round the origin with |
 | `src/audio/audio_dsp.cpp` | 5057 | `L738` a talking machine, `L1953` drums, `L2216` basses, `L2315` bowed, blown and sung, `L2546` CRATE: breaks, a lazy bass, horns, `L2908` LA CANDELA, `L3259` CHATTER, `L3592` on the air, `L4738` things that happen by chance, `L4850` boom box and car radio |
 | `src/world/kit_props.inl` | 4909 | `L1` collision, `L112` small building blocks, `L189` street furniture, `L190` shape helpers, `L296` Sheet, `L2472` CarSpec, `L2994` BStyle, `L4322` the layout |
 | `src/world/kit_east.inl` | 4763 | `L1` the East Side landmarks and Central, `L49` massing, `L403` street level of a tower, `L722` printed art, `L1503` the cathedral, `L2553` the silver tower on stilts with its, `L3048` the concert hall, the needle beside, `L3574` trees, `L3941` the Saucer, `L4496` the edge |
-| `src/gameplay/driving.inl` | 4556 | `L2` 9. DRIVING AND CRASHING, `L453` bending, `L910` impulses, `L1881` one tick of every vehicle, `L2212` the rider comes off, `L2413` both wheels, `L2921` in the air, `L3375` on its own, `L3761` people in and on vehicles, `L4153` drawing vehicles from a snapshot |
+| `src/gameplay/driving.inl` | 4569 | `L2` 9. DRIVING AND CRASHING, `L457` bending, `L916` impulses, `L1894` one tick of every vehicle, `L2225` the rider comes off, `L2426` both wheels, `L2934` in the air, `L3388` on its own, `L3774` people in and on vehicles, `L4166` drawing vehicles from a snapshot |
 | `src/gameplay/street_life.inl` | 4511 | `L2` 11. STREET LIFE, `L121` where people walk, `L1254` who is about, and how they get around, `L1803` walking, `L2119` changes of heart, `L2459` being hit, `L3135` what he is about, `L3538` move, `L3659` pigeons, `L4318` traffic |
 | `src/world/kit_blocks.inl` | 4178 | `L1` city blocks, `L473` the street, `L545` corner posts and signals, `L789` the plan, `L1280` the ground floor, cut into modules, `L1530` ground floor modules, each x0..x0+w, `L2216` upper floors, roofs and lots withou, `L3005` the layout of every sidewalk, `L3247` pavement, `L3552` the block party's own block |
 | `src/core/renderer.inl` | 4067 | `L3` 2. RENDERER, `L294` scene shaders, `L557` rain lying on the ground. x, `L765` rooms behind glass, `L854` moving pictures on the big screens. u, `L1129` lighting, `L1172` helper, particle and post shaders, `L3455` geometry, `L3593` shadows, `L3635` profiling, and the resolution the m |
@@ -72,8 +72,8 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
 | `src/gameplay/missions.inl` | 3250 | `L2` 18. MISSIONS, `L150` CastMember, `L353` Def, `L363` the jobs, `L527` what the scripts are written with, `L874` races, `L1009` what is on offer while nothing is r, `L1183` the twelve jobs, stage by stage, `L2254` work for anybody, any time, `L2303` FlightDef |
 | `src/gameplay/replay_camera.inl` | 2818 | `L2` 15. REPLAY + CAMERA, `L159` something worth seeing again, `L374` time, `L387` planning a camera move, `L942` the edit, `L1383` the live camera, `L1582` cameras on foot, in the water, at t, `L1966` cars against people, `L2011` tricks on two wheels, `L2137` moments worth a replay |
 | `src/entities/characters.cpp` | 2293 | `L62` rigid parts, `L502` skinning, `L935` torso, `L1044` arms and hands, `L1211` extras, `L1340` bags worn on the body, `L1449` skater pose, `L1541` walking, jogging, sprinting, `L2087` keyframed poses, `L2273` working with finished skeletons |
-| `src/gameplay/traffic.inl` | 2192 | `L2` 16. TRAFFIC, `L7` the road, prepared, `L351` who, where and how many, `L656` the tick, `L788` which of them are real, `L974` how they drive, `L1578` decisions, `L1744` what happens to them, `L2026` what is drawn, `L2101` signals |
-| `src/ui/hud.inl` | 1779 | `L2` 20. HUD, `L333` figures that roll like a meter's, `L390` text with keycaps in it, `L593` the corner that says how you are doing, `L711` the instrument on the right when ri, `L891` meters around the rider, `L932` tricks, `L1368` first steps on the board, one at a, `L1402` and a few things worth knowing, eac, `L1521` one frame |
+| `src/gameplay/traffic.inl` | 2203 | `L2` 16. TRAFFIC, `L7` the road, prepared, `L360` who, where and how many, `L666` the tick, `L798` which of them are real, `L984` how they drive, `L1589` decisions, `L1755` what happens to them, `L2037` what is drawn, `L2112` signals |
+| `src/ui/hud.inl` | 1781 | `L2` 20. HUD, `L333` figures that roll like a meter's, `L390` text with keycaps in it, `L593` the corner that says how you are doing, `L711` the instrument on the right when ri, `L893` meters around the rider, `L934` tricks, `L1370` first steps on the board, one at a, `L1404` and a few things worth knowing, eac, `L1523` one frame |
 | `src/core/roadmap.inl` | 1731 | `L3` 4. THE MAP, `L164` Tracer, `L462` NjLand, `L647` blocks, `L773` roads, lanes and signals, `L784` Lane, `L800` RoadMap, `L877` signals, `L1418` printing for vehicles, `L1701` printing for the police |
 | `src/gameplay/skating.inl` | 1632 | `L2` 13. SKATING, `L12` Popup, `L27` Gap, `L64` TrickRec, `L106` Safe, `L134` scoring, `L206` helpers, `L366` bail, `L711` grinding, `L972` skitching |
 | `src/entities/vehicles.inl` | 1502 | `L14` Garage, `L83` one instant of the world, `L306` particles, tyre marks and everythin, `L340` effects other systems ask for, `L526` marks on the ground, `L575` contact shadows, `L1043` what the game tells the player, `L1126` motorcycles and the BMX, `L1131` vehicles as things to bump into, st, `L1255` limp bodies |
@@ -89,7 +89,7 @@ Compact index of the 6-TU unity build, monolith section anchors, extension regis
 | Registry | Count | Entries |
 |---|---:|---|
 | `src/world/ext/landmarks_registry.inc` | 23 | landmarks (`lm_<slug>.inl`) |
-| `src/entities/ext/vehicles_registry.inc` | 16 | vehicles (`veh_<slug>.inl`) |
+| `src/entities/ext/vehicles_registry.inc` | 21 | vehicles (`veh_<slug>.inl`) |
 | `src/world/ext/vignettes_registry.inc` | 35 | vignettes (`vig_<slug>.inl`) |
 | `src/world/ext/shops_ext.inc` | 21 | storefront shops (1 line each) |
 

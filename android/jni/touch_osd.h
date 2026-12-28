@@ -127,12 +127,13 @@ struct TouchOsd {
 
     // Left shoulder buttons (above bottom-left minimap)
     const char *ltLbl = riding ? "BRK" : onBoard ? "BRK" : "AIM";
-    const char *lbLbl = onBoard ? "GRAB" : riding ? "BACK" : "SK8";
+    const bool airTricks = onBoard && (sk8.st == SK_AIR || sk8.st == SK_GRIND);
+    const char *lbLbl = onBoard ? (airTricks ? "SHOVE" : sk8.tow >= 0 ? "DROP" : "TOW") : riding ? "BACK" : "SK8";
     btns.push_back({OSD_LT, 112.f, H - 252.f, 46.f, 26.f, false, ltLbl, Ink::STOP});
     if (!plane) btns.push_back({OSD_LB, 112.f, H - 318.f, 46.f, 22.f, false, lbLbl, Ink::PAPER});
 
     // Right primary thumb cluster
-    const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? "GRAB" : (gunOut ? "FIRE" : "HIT");
+    const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? (airTricks ? "GRAB" : "PUSH") : (gunOut ? "FIRE" : "HIT");
     const char *aLbl = plane ? "STOP" : onBoard ? "OLLIE" : isBmx ? "HOP" : riding ? "DRIFT" : canGlide ? "GLIDE" : "JUMP";
     const char *xLbl = onBoard ? "FLIP" : onBike ? "TRICK" : inCar ? "USE" : "PUNCH";
     const char *bLbl = onBoard ? "HEEL" : riding ? "HORN" : "DUCK";

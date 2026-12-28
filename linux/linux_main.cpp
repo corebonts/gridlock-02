@@ -1243,10 +1243,10 @@ struct LinuxInput {
           } else {
             if (gOn(GP_X)) nextDown[K_KICK] = true;
             if (gOn(GP_B)) nextDown[K_HEEL] = true;
-            if (gOn(GP_L1)) nextDown[K_SHOVE] = true;
+            if (gOn(GP_L1) && (gHit(GP_L1) || prevKey[K_SHOVE])) nextDown[K_SHOVE] = true;
           }
         } else {
-          if (gOn(GP_L1)) nextDown[K_ACT] = true;
+          if (gOn(GP_L1) && (gHit(GP_L1) || prevKey[K_ACT])) nextDown[K_ACT] = true;
           if (gOn(GP_X)) nextDown[K_KICK] = true;
           if (gOn(GP_B)) nextDown[K_HEEL] = true;
         }
@@ -2184,6 +2184,67 @@ static void initLinuxFonts(const std::string &explicitDir) {
   gFontBank.initFromMemory(ptrs, sizes);
 }
 
+// Drive the skater against a cab moving at a known speed on the vehicle inspection street.
+static bool checkSkitch() {
+  const vec3 start{-33.f, .05f, 0};
+  W.stream(start, {}, true);
+  int id = cars.spawn(VK_CAB, start, 0, VM_SIM);
+  if (id < 0) return false;
+  auto &cab = cars.v[id];
+  cab.driver = DR_CIVIL;
+  cab.v = {10, 0, 0};
+  Skater rider;
+  bool ok = true;
+  auto check = [&](bool pass, const char *what) {
+    if (!pass) __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL skitch: %s", what);
+    ok &= pass;
+  };
+  auto approach = [&](float gap) {
+    cab.p = start;
+    rider.respawn(cab.at({-cab.s().half.x - gap, 0, 0}), 0);
+    rider.vel = {7, 0, 0};
+  };
+  auto step = [&](const Input &in) {
+    rider.step(in);
+    cab.p += cab.v * DT;
+  };
+  Input push, tap, hold, brake, jump;
+  push.gamepad = brake.gamepad = true;
+  push.rt = 1;
+  tap.hit[K_ACT] = tap.down[K_ACT] = hold.down[K_ACT] = true;
+  brake.lt = .3f;
+  brake.down[K_ACT] = true;
+  jump.down[K_OLLIE] = true;
+  approach(.8f);
+  step(push);
+  check(rider.tow < 0 && rider.towCan == id, "push stays free");
+  step(tap);
+  for (int i = 0; i < 40; ++i) step({});
+  check(rider.tow == id && rider.vel.x > 9, "cab pulls rider");
+  float speed = len(rider.vel);
+  step(tap);
+  check(rider.tow < 0 && len(rider.vel) > speed - .05f, "tap to coast");
+  approach(3);
+  step(tap);
+  check(rider.tow < 0, "out of reach");
+  cab.p.x -= 2;
+  step({});
+  check(rider.tow == id, "early tap");
+  step(brake);
+  check(rider.tow < 0 && rider.vel.x < 7, "light trigger releases and brakes");
+  for (int i = 0; i < 150; ++i) {
+    cab.p = rider.pos + vec3{cab.s().half.x + .8f, 0, 0};
+    step(hold);
+  }
+  check(rider.towCan == id && rider.tow < 0, "held button cannot reattach");
+  step(tap);
+  step(jump);
+  step({});
+  check(rider.tow < 0 && rider.st == SK_AIR && rider.vel.y > 0, "ollie off bumper");
+  cars.remove(id);
+  return ok;
+}
+
 static int runHeadless(const Options &opt) {
   gLinuxNoAudio = true;
 
@@ -2781,6 +2842,13 @@ static int runHeadless(const Options &opt) {
         if (len(spot.p - focus) < 30 && spot.car >= 0 && cars.v[spot.car].on) ++active;
       __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Waterfront parking at %.0f, %.0f: %d active vehicles", focus.x, focus.z, active);
       if (!active) rc = 1;
+    }
+
+    if (!checkSkitch()) {
+      __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "FAIL: skitch controls");
+      rc = 1;
+    } else {
+      __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "PASS: skitch controls");
     }
 
     // 6. Optional screenshot + final GL error check

@@ -21,7 +21,7 @@ void lm_west_depot_build(const Block& b, bool nr) {
   MB m = mb();
   auto box = [&](vec3 a, vec3 c, Finish f, int surf = -1) { extBox(o + a, o + c, f, surf, nr); };
   const auto brick = S(0x884638, M_BRICK, .9f), stone = S(0xb9ae99, M_STONE, .84f), steel = S(0x263645, M_METAL, .45f),
-             gold = S(0xe7a329, M_PAINT), white = S(0xf0e3c9, M_PAINT);
+             gold = S(0xe7a329, M_PAINT);
   extPlaza(pad.x0, pad.x1, pad.z0, pad.z1, y, 0x88847b, nr);
   // Dispatch offices and the old brick stack.
   extFacadeBox(x - 73, x - 42, z - 20, z + 16, y, 19, 0x934838, M_FACADE, 2, 0xcac0a8, b.id, nr);
@@ -76,24 +76,10 @@ void lm_west_depot_build(const Block& b, bool nr) {
   }
   // Rooftop asphalt court and perimeter skate line.
   box({-16, 7, -9}, {16, 7.035f, 9}, S(0x416859, M_ASPHALT));
-  for (float a : {-14.f, 0.f, 14.f}) box({a - .06f, 7.04f, -7.5f}, {a + .06f, 7.05f, 7.5f}, white);
+  basketballCourt(x, z, y + 7.035f, false, nr);
   for (float s : {-1.f, 1.f}) {
-    box({-14, 7.04f, 7.5f * s - .06f}, {14, 7.05f, 7.5f * s + .06f}, white);
-    box({15 * s - .1f, 7, -.1f}, {15 * s + .1f, 10.8f, .1f}, steel, SF_METAL);
-    box({13.7f * s - .06f, 9.95f, -.95f}, {13.7f * s + .06f, 11.1f, .95f}, white);
-    box({14.35f * s - .65f, 10.5f, -.07f}, {14.35f * s + .65f, 10.65f, .07f}, steel);
     extGrindLedge(o + vec3{-12, 7, 12 * s}, o + vec3{12, 7.5f, 12 * s + 1}, 0xaca394, 0x464644, "Overtime", nr);
-    if (nr) {
-      extWarmLight(o + vec3{15 * s, 12, 0}, 20);
-      for (int i = 0; i < 24; i++) {
-        auto ring = [&](int j, float r, float a) { return o + vec3{a + r * cosf(TAU * j / 24), 0, r * sinf(TAU * j / 24)}; };
-        m.st = S(0xc8491c, M_METAL);
-        m.cyl(ring(i, .24f, 13.4f * s) + vec3{0, 10.08f, 0}, ring(i + 1, .24f, 13.4f * s) + vec3{0, 10.08f, 0}, .025f, .025f, 5, false);
-        if (s < 0) continue;  // Draw the center circle once.
-        m.st = white;
-        m.cyl(ring(i, 1.8f, 0) + vec3{0, 7.04f, 0}, ring(i + 1, 1.8f, 0) + vec3{0, 7.04f, 0}, .05f, .05f, 5, false);
-      }
-    }
+    if (nr) extWarmLight(o + vec3{15 * s, 12, 0}, 20);
   }
   auto fence = [&](vec3 a, vec3 c, int n) {
     vec3 h{0, 3, 0};

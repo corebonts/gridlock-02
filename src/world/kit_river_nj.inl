@@ -3911,16 +3911,10 @@
     }
     vec3 c{b.x1 - 26, y, b.z1 - 22};
     if (t.has(c.x, c.z)) {
-      m.st = S(0x4a6a5a, M_ASPHALT, .9f);
-      m.quad({c.x - 14, y + .045f, c.z + 8}, {c.x + 14, y + .045f, c.z + 8}, {c.x + 14, y + .045f, c.z - 8}, {c.x - 14, y + .045f, c.z - 8});
-      if (fine) {
-        for (float z : {-7.5f, 7.5f}) line(c.x - 13.5f, c.z + z, c.x + 13.5f, c.z + z, .08f, 0xf0ece2, y + .055f);
-        for (float s : {-1.f, 1.f}) {
-          line(c.x + s * 13.5f, c.z - 7.5f, c.x + s * 13.5f, c.z + 7.5f, .08f, 0xf0ece2, y + .055f);
-          vec3 q{c.x + s * 13.2f, y, c.z};
-          prop(PR_HOOP, q, s > 0 ? PI : 0);
-        }
-      }
+      m.st = S(0x416859, M_ASPHALT, .9f);
+      m.quad({c.x - 16, y + .045f, c.z + 9.5f}, {c.x + 16, y + .045f, c.z + 9.5f}, {c.x + 16, y + .045f, c.z - 9.5f},
+             {c.x - 16, y + .045f, c.z - 9.5f});
+      basketballCourt(c.x, c.z, y + .045f, false, fine);
     }
     // a street course beside the court: banks, a ledge, a flat bar and quarter pipes
     vec3 k{b.x0 + 44, y, b.z1 - 24};
@@ -4466,9 +4460,10 @@
             homes(t, {b0.x0, b0.x0 + 62, b0.z0, b0.z1}, 60 + k, fine, 4 | 1 | 2);
             if (fine && t.has(b0.x1 - 26, (za + zb) * .5f)) {
               float cx = b0.x1 - 28, cz = (za + zb) * .5f;
-              m.st = S(0x4e5456, M_ASPHALT, .9f);
-              m.quad({cx - 12, y + .02f, cz + 14}, {cx + 12, y + .02f, cz + 14}, {cx + 12, y + .02f, cz - 14}, {cx - 12, y + .02f, cz - 14});
-              prop(PR_HOOP, {cx, y, cz - 13.f}, PI / 2);
+              m.st = S(0x416859, M_ASPHALT, .9f);
+              m.quad({cx - 9.5f, y + .02f, cz + 16}, {cx + 9.5f, y + .02f, cz + 16}, {cx + 9.5f, y + .02f, cz - 16},
+                     {cx - 9.5f, y + .02f, cz - 16});
+              basketballCourt(cx, cz, y + .02f, true, true);
               prop(PR_PICNIC, {cx - 18.f, y, cz + 12.f}, 0);
               prop(PR_BENCH, {cx + 14.f, y, cz}, PI / 2);
             }

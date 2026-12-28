@@ -1462,21 +1462,89 @@
   }
   void hoopProp() {
     MB m = mb();
-    m.st = S(0x3a4246, M_METAL, .5f);
-    m.cyl({0, 0, 0}, {0, 3.2f, 0}, .07f, .07f, 10);
-    m.cyl({0, 3.2f, 0}, {.9f, 3.4f, 0}, .05f, .05f, 8);
-    m.st = S(0xeceae4, M_PLAIN, .5f);
-    m.box({.95f, 3.5f, 0}, {.03f, .53f, .9f});
-    m.st = S(0xd8481f, M_METAL, .5f);
-    m.box({.985f, 3.3f, 0}, {.006f, .23f, .3f});
+    Finish steel = S(0x3a4246, M_METAL, .48f, 0, .4f);
+    Finish orange = S(0xd8481f, M_METAL, .42f);
+    // Anchored base collar + heavy galvanized gooseneck pole
+    m.st = steel;
+    m.cyl({0, 0, 0}, {0, .09f, 0}, .14f, .12f, 10);
+    m.cyl({0, .09f, 0}, {0, 3.15f, 0}, .085f, .075f, 10);
+    m.cyl({0, 3.15f, 0}, {.16f, 3.48f, 0}, .074f, .066f, 8);
+    m.cyl({.16f, 3.48f, 0}, {.52f, 3.60f, 0}, .066f, .058f, 8);
+    m.cyl({.52f, 3.60f, 0}, {.89f, 3.44f, 0}, .058f, .052f, 8);
+    // Rear steel H-frame and diagonal backboard braces
+    m.box({.905f, 3.44f, 0}, {.022f, .34f, .04f});
+    m.box({.905f, 3.44f, 0}, {.022f, .04f, .50f});
+    for (float s : {-1.f, 1.f}) m.cyl({.52f, 3.60f, 0}, {.91f, 3.74f, s * .42f}, .018f, .016f, 6);
+    // Regulation backboard (1.80m x 1.08m, bottom at 2.90m, rim at 3.05m) with steel edge frame
+    m.box({.95f, 3.97f, 0}, {.034f, .022f, .90f});
+    m.box({.95f, 2.91f, 0}, {.034f, .022f, .90f});
+    for (float s : {-1.f, 1.f}) m.box({.95f, 3.44f, s * .88f}, {.034f, .52f, .022f});
+    m.st = S(0xeceae2, M_PLAIN, .55f);
+    m.box({.95f, 3.44f, 0}, {.028f, .51f, .86f});
+    // Outer orange target border + hollow shooter's square outline (not a solid block)
+    m.st = orange;
+    m.box({.981f, 3.925f, 0}, {.004f, .020f, .84f});
+    m.box({.981f, 2.955f, 0}, {.004f, .020f, .84f});
+    for (float s : {-1.f, 1.f}) m.box({.981f, 3.44f, s * .82f}, {.004f, .465f, .020f});
+    m.box({.982f, 3.072f, 0}, {.005f, .022f, .30f});
+    m.box({.982f, 3.478f, 0}, {.005f, .022f, .30f});
+    for (float s : {-1.f, 1.f}) m.box({.982f, 3.275f, s * .278f}, {.005f, .185f, .022f});
+    // Rim mounting plate, neck gusset, and under-rim braces (solidly attached to backboard)
+    m.box({.992f, 3.03f, 0}, {.012f, .065f, .075f});
+    m.box({1.015f, 3.045f, 0}, {.030f, .018f, .048f});
+    for (float s : {-1.f, 1.f}) m.cyl({.995f, 2.98f, s * .045f}, {1.08f, 3.045f, s * .085f}, .011f, .010f, 5);
+    // Rim ring (16 segments, center x=1.25, y=3.05, r=0.23)
     for (int i = 0; i < 16; i++) {
       float a = TAU * i / 16, b = TAU * (i + 1) / 16;
-      m.cyl({1.25f + cosf(a) * .23f, 3.05f, sinf(a) * .23f}, {1.25f + cosf(b) * .23f, 3.05f, sinf(b) * .23f}, .01f, .01f, 5, false);
-      m.st = S(0xd8d8d0, M_CLOTH);
-      m.cyl({1.25f + cosf(a) * .23f, 3.05f, sinf(a) * .23f}, {1.25f + cosf(b) * .14f, 2.65f, sinf(b) * .14f}, .005f, .005f, 4, false);
-      m.st = S(0xd8481f, M_METAL, .5f);
+      m.cyl({1.25f + cosf(a) * .23f, 3.05f, sinf(a) * .23f}, {1.25f + cosf(b) * .23f, 3.05f, sinf(b) * .23f}, .012f, .012f, 6, false);
+    }
+    // Two-tier criss-cross NYC chain-link diamond net
+    m.st = S(0xd4d7d2, M_METAL, .42f, 0, .55f);
+    const int N = 12;
+    for (int i = 0; i < N; i++) {
+      float a0 = TAU * i / N, a1 = TAU * (i + 1) / N, am = TAU * (i + .5f) / N;
+      vec3 t0{1.25f + cosf(a0) * .225f, 3.04f, sinf(a0) * .225f};
+      vec3 t1{1.25f + cosf(a1) * .225f, 3.04f, sinf(a1) * .225f};
+      vec3 mid{1.25f + cosf(am) * .165f, 2.84f, sinf(am) * .165f};
+      vec3 b0{1.25f + cosf(a0) * .135f, 2.64f, sinf(a0) * .135f};
+      vec3 b1{1.25f + cosf(a1) * .135f, 2.64f, sinf(a1) * .135f};
+      m.cyl(t0, mid, .0045f, .0045f, 4, false);
+      m.cyl(t1, mid, .0045f, .0045f, 4, false);
+      m.cyl(mid, b0, .0045f, .0045f, 4, false);
+      m.cyl(mid, b1, .0045f, .0045f, 4, false);
     }
     solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, 0, 3.2f, 3.2f, SF_METAL, true);
+  }
+  // Unified full-size 28m x 15m outdoor NYC basketball court (painted lines, 3-point arcs, and two gooseneck PR_HOOPs).
+  // Assumes the asphalt slab surface is at `y`; `alongZ` rotates the court 90 deg so baselines run E-W and hoops sit N/S.
+  void basketballCourt(float cx, float cz, float y, bool alongZ, bool fine) {
+    if (!fine) return;
+    const float ly = y + .012f;
+    auto stripe = [&](float u0, float v0, float u1, float v1) {
+      if (alongZ) line(cx + v0, cz + u0, cx + v1, cz + u1, .10f, 0xf0e3c9, ly);
+      else line(cx + u0, cz + v0, cx + u1, cz + v1, .10f, 0xf0e3c9, ly);
+    };
+    stripe(0, -7.5f, 0, 7.5f);
+    for (int i = 0; i < 20; i++) {
+      float a = TAU * i / 20, c = TAU * (i + 1) / 20;
+      stripe(1.8f * cosf(a), 1.8f * sinf(a), 1.8f * cosf(c), 1.8f * sinf(c));
+      for (float du : {-8.6f, 8.6f}) stripe(du + 1.6f * cosf(a), 1.6f * sinf(a), du + 1.6f * cosf(c), 1.6f * sinf(c));
+    }
+    for (float s : {-1.f, 1.f}) {
+      stripe(-14, 7.5f * s, 14, 7.5f * s);
+      stripe(14 * s, -7.5f, 14 * s, 7.5f);
+      stripe(8.6f * s, -2.4f, 8.6f * s, 2.4f);
+      for (float j : {-2.4f, 2.4f}) stripe(8.6f * s, j, 14 * s, j);
+      const float hu = 13.35f * s, r3 = 6.7f, arcA = 1.15f;
+      for (float j : {-1.f, 1.f}) stripe(14 * s, j * r3 * sinf(arcA), hu - s * r3 * cosf(arcA), j * r3 * sinf(arcA));
+      for (int i = 0; i < 18; i++) {
+        float a = -arcA + (2 * arcA) * i / 18, c = -arcA + (2 * arcA) * (i + 1) / 18;
+        stripe(hu - s * r3 * cosf(a), r3 * sinf(a), hu - s * r3 * cosf(c), r3 * sinf(c));
+      }
+      vec3 hp = alongZ ? vec3{cx, y, cz + 14.6f * s} : vec3{cx + 14.6f * s, y, cz};
+      float yaw = alongZ ? (s > 0 ? -PI / 2 : PI / 2) : (s > 0 ? PI : 0);
+      prop(PR_HOOP, hp, yaw);
+    }
   }
   void bleacherProp() {
     MB m = mb();

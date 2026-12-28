@@ -65,22 +65,11 @@ void lm_hamilton_hall_build(const Block &b, bool nr) {
     float cz = z + 10;
     extBox({cx - 16, y, cz - 10}, {cx + 16, y + .045f, cz + 10}, S(0x41665b, M_ASPHALT, .91f), SF_ASPHALT, nr);
     if (!nr) continue;
-    auto stripe = [&](float a, float b, float c, float d) { line(cx + a, cz + b, cx + c, cz + d, .105f, 0xe6dfc7, y + .055f); };
-    stripe(0, -7.5f, 0, 7.5f);
+    basketballCourt(cx, cz, y + .045f, false, true);
     for (float t : {-1.f, 1.f}) {
-      stripe(-14, t * 7.5f, 14, t * 7.5f);
-      stripe(14 * t, -7.5f, 14 * t, 7.5f);
-      stripe(8 * t, -2.5f, 8 * t, 2.5f);
-      for (float j : {-2.5f, 2.5f}) stripe(8 * t, j, 14 * t, j);
-      prop(PR_HOOP, {cx + t * 13.4f, y + .045f, cz}, t > 0 ? PI : 0);
       prop(PR_LAMP, {cx + t * 15, y, cz + 11}, PI / 2);
       extWarmLight({cx + t * 12, 6, cz}, 15);
     }
-    for (float dx : {-8.f, 0.f, 8.f})
-      for (int i = 0; i < 20; ++i) {
-        float a = i * TAU / 20, b = (i + 1) * TAU / 20;
-        stripe(dx + 1.8f * cosf(a), 1.8f * sinf(a), dx + 1.8f * cosf(b), 1.8f * sinf(b));
-      }
     tileRun(PR_WOOD_FENCE, {cx - 16, y, cz - 10.5f}, {cx + 16, y, cz - 10.5f}, 3);
   }
   // Patinated cupola, visible above the side streets.

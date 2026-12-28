@@ -407,6 +407,8 @@ struct Jump {
   vec3 p;
   float r, yaw, d;
   bool wet;
+  bool barge = false;
+  float required() const { return d * .9f - .5f; }
 };
 static const Jump JUMPS[] = {
     {"34TH ST GAP", {-352, 9, 961}, 14, PI, 40, false},
@@ -418,7 +420,7 @@ static const Jump JUMPS[] = {
     {"CATAPULT", {-698, 20, 45}, 16, PI, 40, true},
     {"TERMINAL SPEED", {-690, 13, -273}, 10, PI, 22, true},
     {"DEAD END FLYOVER", {-1806, 54, -622}, 10, -PI / 2, 30, false},
-    {"DUER DILIGENCE", {-1384, 44, -440}, 14, 0, 45, true},
+    {"DUER DILIGENCE", {brink(-440) + .6f, NJ_Y + 3.4f, -440}, 10, 0, 45, true},
     {"EXPORT QUALITY", {-1182, 5, 700}, 8, PI / 2, 14, true},
     {"END OF THE ROAD", {-1271, 5, -984}, 8, 0, 14, true},
     {"LOOKOUT BELOW", {-1378, 43, -548}, 8, 0, 40, true},
@@ -428,10 +430,14 @@ static const Jump JUMPS[] = {
     {"DUCK, DUCK, DEX", {612, 4, -1020}, 8, 0, 14, true},
     {"PICNIC TABLE", {-47, 1, .8f}, 3, 0, 4.5f, false},
     {"HEIGHTS FUNBOX", {-1510.5f, 42, 170.5f}, 3, 0, 5, false},
-    {"EIGHT CARS, ONE DEX", {-1258, 5, 590}, 8, 0, 19, false},
+    {"EIGHT CARS, ONE DEX", {-1242, NJ_LOW + 3.2f, 628}, 6, 0, 19, false},
     // Appended indices 20..21 (preserves existing save.txt bit indices 0..19!)
     {"TANKER LAUNCH", {-1150, NJ_LOW + 3, 900}, 9, 0, 14, true},
     {"AIRPARK OVERPASS", {-2070, NJ_Y + 3, 300}, 9, 0, 16, false},
+    // Save bits 22..24. Anchors are the high edges of the plywood ramps.
+    {"HEAVY LIFT", {528, CURB + 3.15f, -1786}, 6, 0, 18, false},
+    {"SPECIAL DELIVERY", {704, CURB + 2.5f, 1634}, 6, PI, 16, false},
+    {"DRIVING RANGE", {-690, CURB + 2.6f, 781}, 6, PI, 14, false, true},
 };
 static const int JUMP_N = sizeof JUMPS / sizeof *JUMPS;
 
@@ -475,10 +481,14 @@ struct Places {
   float airT = 0, landT = -1;
   vec3 from, camAt;
   bool camOn = false;
-  float flyD = 0, flyTop = 0;
+  float flyD = 0;
   long fly0 = 0;
   bool wasUp = false;
-  int flyVeh = -1;
+  int flyVeh = -2, approach = -1, armed = -1;
+  uint32_t flyGen = 0;
+  float armT = 0, settleT = 0, bounceT = 0;
+  vec3 previous, touchdown, rolled;
+  long touchTick = 0;
   // breaking things for money
   float rageT = 0;
   int rage = 0;
@@ -1353,48 +1363,146 @@ struct Places {
       if (c.contact[w]) return false;
     return hero.p.y > W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).y + .25f;
   }
-  void flying(float dt) {
-    bool a = airborne();
-    if (a && !wasUp && landT < 0) {
-      from = hero.p;
-      airT = flyTop = 0;
-      fly = -1;
-      flyVeh = hero.veh;
-      fly0 = recd.count;
-      vec3 h = flat(hero.v);
-      if (len(h) > 4.5f)
-        for (int i = 0; i < JUMP_N; i++)
-          if (near2(JUMPS[i].p, hero.p, JUMPS[i].r, 6) && dot(norm(h), yawDir(JUMPS[i].yaw)) > .72f) fly = i;
-    }
-    wasUp = a;
-    if (a) {
-      airT += dt;
-      float g = W.ground(hero.p.x, hero.p.z, hero.p.y).y;
-      flyTop = std::max(flyTop, hero.p.y - g);
-    }
-    if (landT >= 0) {
-      landT += dt;
-      bool ok = !hero.dead && (JUMPS[fly].wet          ? true
-                               : hero.mode == PM_BOARD ? sk8.st != SK_BAIL
-                                                       : hero.riding() && !cars.v[hero.veh].wrecked && cars.v[hero.veh].up().y > .3f);
-      if (!ok) {
-        landT = -1;
-        camOn = false;
-        gDash.say("SO CLOSE", std::string(JUMPS[fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
-        fly = -1;
-        return;
-      }
-      if (landT > .7f) {
-        landT = -1;
-        camOn = false;
-        land();
-        fly = -1;
-      }
+  void resetJump() {
+    fly = armed = approach = -1;
+    flyVeh = -2;  // -1 is the skateboard
+    camOn = wasUp = false;
+    armT = settleT = bounceT = 0;
+    landT = -1;
+  }
+  void finishJump(const char *failure = nullptr) {
+    if (failure)
+      gDash.say(JUMPS[fly].name, failure, 0xff8a4a, 2.5f);
+    else
+      land();
+    resetJump();
+  }
+  std::string jumpHint() const {
+    int i = fly >= 0 ? fly : approach;
+    if (i < 0) return {};
+    const Jump &j = JUMPS[i];
+    std::string goal = fmt("%.1f FT", j.required() * 3.28f);
+    if (j.barge) goal += " ONTO BARGE";
+    if (j.wet && flyVeh >= 0) goal += " OR SPLASH";
+    return std::string(j.name) + "  " + (fly >= 0 ? fmt("%.1f / ", flyD * 3.28f) : "") + goal;
+  }
+  // Sweep only the approach, never pick up a second jump in mid-flight.
+  void trackRamp(vec3 p, vec3 v, float dt) {
+    armT -= dt;
+    if (armT <= 0) armed = -1;
+    approach = -1;
+    vec3 h = flat(v), step = flat(p - previous);
+    if (len(h) <= 4.5f) {
+      armed = -1;
       return;
     }
+    h = norm(h);
+    float bestAhead = 1e9f;
+    for (int i = 0; i < JUMP_N; ++i) {
+      const Jump &j = JUMPS[i];
+      vec3 delta = flat(j.p - p);
+      if (len2(delta) > 48 * 48 || fabsf(j.p.y - p.y) > 8) continue;
+      vec3 dir = yawDir(j.yaw);
+      if (dot(h, dir) <= .72f) continue;
+      float ahead = dot(delta, dir);
+      if (ahead >= 0 && ahead < bestAhead && len(flat(delta - dir * ahead)) <= std::min(j.r, 5.f) &&
+          dot(delta, h) > .9f * len(delta)) {
+        approach = i;
+        bestAhead = ahead;
+      }
+      float t = sat(dot(-delta, step) / std::max(.0001f, len2(step)));
+      if (near2(j.p, p - (p - previous) * t, j.r, 6)) {
+        armed = i;
+        armT = .25f;
+      }
+    }
+  }
+  void flying(float dt) {
+    const bool board = hero.mode == PM_BOARD;
+    const Vehicle *car = hero.riding() && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+    if (hero.dead || hero.busted || (!board && !car) || (car && (!car->on || car->wrecked || car->s().cls > VC_BICYCLE)) ||
+        (board && sk8.st == SK_BAIL)) {
+      if (fly >= 0) {
+        const Vehicle *prevCar =
+            flyVeh >= 0 && flyVeh < VEH_MAX && cars.v[flyVeh].on && cars.v[flyVeh].gen == flyGen ? &cars.v[flyVeh] : nullptr;
+        if ((car && car->wrecked) || (prevCar && prevCar->wrecked)) return finishJump("VEHICLE WRECKED");
+        if (!hero.dead && !hero.busted && !board && !car && flyVeh >= 0 && airT > .08f && landT < 0 &&
+            (waterY(hero.p) >= hero.p.y - 1.5f || (prevCar && waterY(prevCar->p) >= prevCar->p.y - .5f))) {
+          const Jump &j = JUMPS[fly];
+          vec3 wp = prevCar ? prevCar->p : hero.p;
+          flyD = len(flat(wp - from - rolled));
+          touchTick = recd.count;
+          return finishJump(j.wet ? nullptr : j.barge ? "LAND ON THE BARGE" : "LAND ON YOUR WHEELS");
+        }
+        return finishJump("RIDER DOWN");
+      }
+      resetJump();
+      return;
+    }
+    int id = car ? hero.veh : -1;
+    uint32_t gen = car ? car->gen : 0;
+    const Bike *bike = hero.mode == PM_BIKE && car && gBikes[id].gen == gen ? &gBikes[id] : nullptr;
+    vec3 p = board ? hero.p : bike ? bikePos(*car) : car->p;
+    if (id != flyVeh || gen != flyGen || len2(p - previous) > 12 * 12) {
+      if (fly >= 0) return finishJump("STAY WITH YOUR RIDE");
+      resetJump();
+      flyVeh = id;
+      flyGen = gen;
+      previous = p;
+    }
+    int wheels = 0;
+    if (car)
+      for (bool contact : car->contact) wheels += contact;
+    // A charged BMX hop can retain both contact flags throughout BM_AIR.
+    bool up = board ? sk8.st == SK_AIR : bike ? bike->mode == BM_AIR : wheels == 0;
+    vec3 last = previous;
+    if (fly < 0 && !wasUp) {
+      vec3 velocity = car ? car->v : hero.v;
+      trackRamp(p, velocity, dt);
+      if (up && armed >= 0 && dot(norm(flat(velocity)), yawDir(JUMPS[armed].yaw)) > .72f) {
+        fly = armed;
+        from = previous;
+        rolled = {};
+        fly0 = recd.count;
+        airT = flyD = settleT = bounceT = 0;
+        landT = -1;
+      }
+    }
+    previous = p;
+    wasUp = up;
+    if (up) approach = -1;
     if (fly < 0) return;
     const Jump &j = JUMPS[fly];
-    if (a) {
+    if (car && airT > .08f && landT < 0 && (waterY(p) >= p.y || waterY(car->p) >= car->p.y)) {
+      flyD = len(flat(p - from - rolled));
+      touchTick = recd.count;
+      finishJump(j.wet ? nullptr : j.barge ? "LAND ON THE BARGE" : "LAND ON YOUR WHEELS");
+      return;
+    }
+    if (car && (car->driver != DR_PLAYER || (bike && bike->mode == BM_TUMBLE))) return finishJump("RIDER DOWN");
+    if (car && car->up().y <= .3f &&
+        (!up || p.y <= W.ground(p.x, p.z, p.y + .5f).y + car->s().cy + car->s().half.y + .4f))
+      return finishJump("LAND ON YOUR WHEELS");
+    if (landT >= 0 || settleT > 0) {
+      if (!up || bounceT < .45f) {
+        settleT += dt;
+        if (settleT > 1.5f) return finishJump("LAND ON YOUR WHEELS");
+      }
+    }
+    if (up) {
+      if (landT >= 0) {
+        // A wheel may skim a lip or rebound. Never include a grounded run in the distance.
+        rolled += last - touchdown;
+        landT = -1;
+        bounceT = 0;
+      }
+      if (settleT > 0) {
+        bounceT += dt;
+        if (bounceT >= .45f && settleT < .15f) settleT = bounceT = 0;
+      }
+      airT += dt;
+      flyD = len(flat(p - from - rolled));
+      if (airT > 12) return finishJump("LAND ON YOUR WHEELS");
       if (airT > .28f && !camOn) {
         camOn = true;
         vec3 d = yawDir(j.yaw), sd{-d.z, 0, d.x};
@@ -1413,24 +1521,39 @@ struct Places {
       }
       return;
     }
-    flyD = len(flat(hero.p - from));
-    if (flyD > j.d * .9f || (j.wet && hero.mode != PM_BOARD && waterY(hero.p.x, hero.p.z) > hero.p.y - 3))
+    if (landT < 0) {
+      if (airT < .08f) {  // ignore suspension chatter without wiping the armed ramp grace window
+        fly = -1;
+        camOn = false;
+        settleT = bounceT = 0;
+        return;
+      }
+      touchdown = p;
+      touchTick = recd.count;
+      flyD = len(flat(p - from - rolled));
       landT = 0;
-    else {
-      if (airT > .5f && flyD > j.d * .4f) gDash.say(fmt("%.0f FT", flyD * 3.28f), fmt("%s wants %.0f", j.name, j.d * 3.28f), 0xff8a4a, 2);
-      fly = -1;
-      camOn = false;
     }
+    if (car && (wheels < (bike ? 1 : 2) || (bike && bike->mode != BM_ROLL))) {
+      landT = 0;
+      return;
+    }
+    landT += dt;
+    if (landT < .25f) return;
+    if (j.barge && (p.x < -782 || p.x > -702 || fabsf(p.z - 781) > 10))
+      return finishJump("LAND ON THE BARGE");
+    if (flyD < j.required())
+      return finishJump(fmt("%.0f FT SHORT", std::max(1.f, ceilf((j.required() - flyD) * 3.28f))).c_str());
+    finishJump();
   }
   void land() {
     const Jump &j = JUMPS[fly];
     sk8.last = TrickRec();
     sk8.last.valid = true;
     sk8.last.t0 = std::max(recd.oldest(), fly0 - 90);
-    sk8.last.t1 = recd.count - 40;
+    sk8.last.t1 = recd.count - 1;
     sk8.last.title = j.name;
     sk8.last.pts = (long)(flyD * 40);
-    sk8.last.ev = {{fly0, 0}, {recd.count - 84, 3}};
+    sk8.last.ev = {{fly0, 0}, {touchTick, 3}};
     if (!jump[fly]) {
       jump[fly] = true;
       jumps++;

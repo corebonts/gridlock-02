@@ -25,3 +25,5 @@
 #include "world/ext/lm_lexington_mansion.inl"
 #include "world/ext/lm_ashford_mansion.inl"
 #include "world/ext/lm_fifth_mansion.inl"
+#include "world/ext/lm_heavy_lift.inl"
+#include "world/ext/lm_special_delivery.inl"

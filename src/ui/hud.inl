@@ -1587,6 +1587,8 @@ struct Hud {
       float left = 1;
       if (wait)
         line.clear();
+      else if (!over && (places.fly >= 0 || places.approach >= 0))
+        line = places.jumpHint();
       else if (gDash.tipT > 0) {
         gDash.tipT -= dt;
         line = gDash.tip;

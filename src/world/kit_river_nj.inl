@@ -6427,7 +6427,7 @@
                              {1, "PALCO MART", nullptr, F_HELV, 0xd8301f, 0xffffff, 0xffffff, 440, 30},
                              {4, "THE CHROMIUM DINER", "OPEN 24 HOURS", F_BRUSH, 0, 0xff4060, 0, 640, 80},
                              {5, "SUDZ  CAR WASH", nullptr, F_IMPACT, 0x1f5fb0, 0xffffff, 0xf2c21a, 480, 86},
-                             {8, "FOODARAMA", nullptr, F_ROCK, 0xb01c1c, 0xffffff, 0xf2c21a, 380, 60},
+                             {8, "FOOD-A-MART", nullptr, F_ROCK, 0xb01c1c, 0xffffff, 0xf2c21a, 380, 60},
                              {9, "HUDSON CARPETS", nullptr, F_COND, 0xf2c21a, 0x141414, 0x141414, 380, 60},
                              {10, "TV BARN", nullptr, F_IMPACT, 0x141414, 0xf2c21a, 0xd8301f, 380, 60},
                              {11, "SOL Y MAR BAKERY", nullptr, F_BRUSH, 0x2a7a8a, 0xffffff, 0xf7e27a, 380, 60},
@@ -6479,7 +6479,7 @@
       p.all(0xf0ece2);
       p.fill(0x8a4a38, 0, 250, 280, 76);
       p.text("HEIGHTS PLAZA", F_ROCK, 36, 140, 288, 0xffffff, 260);
-      static const char *s[] = {"FOODARAMA", "HUDSON CARPETS", "TV BARN", "SOL Y MAR", "LIQUORS"};
+      static const char *s[] = {"FOOD-A-MART", "HUDSON CARPETS", "TV BARN", "SOL Y MAR", "LIQUORS"};
       static const unsigned c[] = {0xb01c1c, 0x141414, 0x1f3f9a, 0x2a7a8a, 0x1f5a34};
       for (int i = 0; i < 5; i++) {
         p.fill(c[i], 12, 204 - i * 48.f, 256, 40);

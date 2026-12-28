@@ -18,7 +18,7 @@
 // ============================================================================
 {"CLINTON BAGELS", "FRESH BAKED * LOX * COFFEE", 0xf4ead0, 0x8c2418, 0x1a5a3a, F_ROCK, 1, "BAGELS", 0xffa830, 'c', -1, 15},
 {"9TH AVE SHOE REPAIR", "HEELS * SOLES * KEYS CUT", 0x2a2420, 0xf2d888, 0x8a3a24, F_COPPER, 0, "KEYS", 0xffd040, 's', -1, 10},
-{"MIDTOWN COPY & PRINT", "24HR XEROX * FAX * BINDING", 0x16387a, 0xffffff, 0xe8481f, F_COND, 0, "COPY 24H", 0x60d8ff, 'n'},
+{"MIDTOWN COPY & PRINT", "24HR COPIES * FAX * BINDING", 0x16387a, 0xffffff, 0xe8481f, F_COND, 0, "COPY 24H", 0x60d8ff, 'n'},
 {"LOTUS STEAM HOUSE", "CANTONESE DIM SUM * 7 AM TO 4 PM", 0x982e22, 0xffebbc, 0xd49331, F_COPPER, 1, "DIM SUM", 0xffac37, 'c', DS_LANTERN, 8},
 {"HANA VIDEO", "KOREAN MOVIES * VHS * DVD * RENTALS", 0x263e5a, 0xffdf77, 0xb1372b, F_IMPACT, 1, "VIDEO", 0x66ccff, 's', DS_LANTERN, 4},
 {"SAIGON LUNCH", "BANH MI * ICED COFFEE * TAKE OUT", 0x22543d, 0xffeda2, 0xe9a040, F_COND, 1, "OPEN", 0xff6234, 'c', DS_LANTERN},

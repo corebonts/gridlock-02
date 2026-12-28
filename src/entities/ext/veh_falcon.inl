@@ -3,7 +3,7 @@ namespace veh_ext_falcon {
 inline vec4 tDecal;
 
 inline VehSpec spec() {
-  return {"Falcon S-300",
+  return {"Merlin S-300",
           VC_AIRCRAFT,
           {3.6f, 1.f, 4.2f},
           1.35f,
@@ -45,7 +45,7 @@ inline VehExtMeta meta() {
 inline void paintSigns() {
   tDecal = gAtlas.add(384, 96, [](Paint& p) {
     p.all(0xf2f0e8);
-    p.text("FALCON", F_COND, 44, 192, 48, 0x1a222a, 350);
+    p.text("MERLIN", F_COND, 44, 192, 48, 0x1a222a, 350);
   });
 }
 

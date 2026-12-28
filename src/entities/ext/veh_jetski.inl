@@ -42,7 +42,7 @@ inline VehExtMeta meta() {
   m.wheelCount = 1;
   m.suspTravel = 0.12f;
   m.hornPitch = 1.35f;
-  m.towLabel = "Jet Ski Tow";
+  m.towLabel = "Wave Dart Tow";
   m.spawn.cityWeight = m.spawn.hellsWeight = m.spawn.njWeight = m.spawn.parkedWeight = 0;
   return m;
 }

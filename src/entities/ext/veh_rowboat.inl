@@ -50,7 +50,7 @@ inline VehExtMeta meta() {
 inline void paintSigns() {
   tDecal = gAtlas.add(256, 64, [](Paint& p) {
     p.all(0xf0ece0);
-    p.text("LOEB BOATHOUSE", F_COND, 24, 128, 32, 0x2a4a36, 236);
+    p.text("PARK BOATHOUSE", F_COND, 24, 128, 32, 0x2a4a36, 236);
   });
 }
 

@@ -1446,7 +1446,7 @@ struct CarSigns {
           p.all(0x14305c);
           p.poly(0xd8242a, {{0, 0}, {800, 0}, {800, 116}, {0, 72}});
           p.poly(0xffffff, {{0, 72}, {800, 116}, {800, 130}, {0, 86}});
-          p.text("EMPIRE STATE", F_IMPACT, 118, 400, 268, 0xffffff, 740);
+          p.text("FIVE BOROUGH", F_IMPACT, 118, 400, 268, 0xffffff, 740);
           p.text("MOVING & STORAGE", F_IMPACT, 62, 400, 178, 0xf2c21c, 700);
           p.text("5 BOROUGHS - 1 LOW RATE", F_COND, 40, 250, 34, 0xffffff, 400);
           p.text("212-555-0170", F_COND, 62, 630, 52, 0xffffff, 300);
@@ -1693,7 +1693,7 @@ struct CarSigns {
       p.text("HOW'S MY DRIVING?", F_COND, 36, 150, 74, 0x18181a, 290);
       p.text("555-0100  UNIT 27", F_HELV, 24, 150, 32, 0x18181a, 290);
     });
-    static const char *bn[] = {"REGAL", "Senator", "pico 1.6", "VESPER", "BANDIT", "TAMARACK", "Regent", "WORKHORSE"};
+    static const char *bn[] = {"SOVEREIGN", "Senator", "pico 1.6", "VESPER", "BANDIT", "TAMARACK", "Regent", "IRONHORSE"};
     static const char *bf[] = {F_COPPER, F_BRUSH, F_HELV, F_FUTURA, F_IMPACT, F_FUTURA, F_BRUSH, F_IMPACT};
     for (int i = 0; i < 8; i++) badge[i] = A.add(190, 40, [&](Paint &p) { p.text(bn[i], bf[i], i == 1 || i == 6 ? 40 : 30, 95, 20, 0xdfe3e6, 182); });
   }

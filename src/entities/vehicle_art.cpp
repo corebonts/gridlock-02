@@ -144,7 +144,7 @@ extern const VehSpec VEH[VK_N] = {
      41000},
     {"Regent Limousine", VC_CAR, {4.05f, .62f, .97f}, .80f, .34f, .23f, 2.95f, -2.75f, .80f, 2700, 190, 46, .98f, .85f, .56f, .52f, 0, 8, {1.75f, .62f, -.38f},
      {1.9f, 0, -1.55f},  60000},
-    {"Police Interceptor",
+    {"Police Cruiser",
      VC_CAR,
      {2.64f, .62f, .97f},
      .80f,
@@ -165,7 +165,7 @@ extern const VehSpec VEH[VK_N] = {
      {.10f, .62f, -.38f},
      {.25f, 0, -1.55f},
      22000},
-    {"Workhorse",       VC_CAR, {2.72f, .98f, 1.0f}, 1.18f, .36f, .22f, 1.74f, -1.62f, .84f, 2350, 130, 40, .92f, .85f, .58f, .78f, 0, 3, {1.05f, .92f, -.42f},
+    {"Ironhorse",       VC_CAR, {2.72f, .98f, 1.0f}, 1.18f, .36f, .22f, 1.74f, -1.62f, .84f, 2350, 130, 40, .92f, .85f, .58f, .78f, 0, 3, {1.05f, .92f, -.42f},
      {1.2f, 0, -1.65f}, 16000},
     {"Hauler",
      VC_CAR,
@@ -194,7 +194,7 @@ extern const VehSpec VEH[VK_N] = {
      {-.1f, 0, -.75f}, 11000},
     {"Night Shift",   VC_MOTO, {1.22f, .50f, .42f}, .62f, .33f, .17f, .95f, -.72f, 0, 390, 62, 54, 1.02f, .90f, .50f, .48f, 0, 2, {-.30f, .70f, 0},
      {-.2f, 0, -.8f}, 17000},
-    {"Ciao 125", VC_MOTO,          {.88f, .48f, .32f}, .58f, .23f, .12f, .62f, -.60f, 0, 185, 9, 29, 1.0f, .85f, .60f, .48f, 0,
+    {"Pronto 125", VC_MOTO,          {.88f, .48f, .32f}, .58f, .23f, .12f, .62f, -.60f, 0, 185, 9, 29, 1.0f, .85f, .60f, .48f, 0,
      2,          {-.22f, .76f, 0}, {-.15f, 0, -.7f},   2400},
     {"BMX", VC_BICYCLE,       {.80f, .40f, .30f}, .52f, .25f, .05f, .48f, -.46f, 0, 92, 1.1f, 13.5f, 1.05f, .85f, .75f, .85f, 0,
      1,     {-.18f, .78f, 0}, {-.1f, 0, -.65f},   300},
@@ -4192,8 +4192,8 @@ void paintBikesImpl() {
   BikeKit::tShuriken = A.add(420, 72, [](Paint &p) { p.text("SHURIKEN", F_FUTURA, 66, 210, 36, 0xffffff, 404, 0, 0x101014, 5); });
   BikeKit::t900 = A.add(190, 72, [](Paint &p) { p.text("900R", F_FUTURA, 66, 95, 36, 0xf2f2ee, 176, 0, 0x101014, 5); });
   BikeKit::tNight = A.add(330, 96, [](Paint &p) { p.text("Night Shift", F_BRUSH, 82, 165, 46, 0xf0d28a, 310, 0, 0x201408, 4); });
-  BikeKit::tCiao = A.add(200, 96, [](Paint &p) { p.text("Ciao", F_BRUSH, 100, 100, 46, 0xdfe3e6, 180, 0, 0x303438, 2); });
-  BikeKit::tBmx = A.add(330, 64, [](Paint &p) { p.text("RUCKUS", F_IMPACT, 60, 165, 32, 0xffffff, 318, 0, 0x111114, 5); });
+  BikeKit::tCiao = A.add(200, 96, [](Paint &p) { p.text("Pronto", F_BRUSH, 100, 100, 46, 0xdfe3e6, 180, 0, 0x303438, 2); });
+  BikeKit::tBmx = A.add(330, 64, [](Paint &p) { p.text("RIOT", F_IMPACT, 60, 165, 32, 0xffffff, 318, 0, 0x111114, 5); });
   BikeKit::tRace = A.add(150, 150, [](Paint &p) {
     p.all(0xf5c518);
     p.frame(0x111114, 5, 9);

@@ -269,12 +269,12 @@ static const KeySheet &keySheet(int g) {
       "AIRCRAFT", IC_CAR,
       {{"W S","Speed"},{"A D","Turn"},{"DOWN","Climb"},{"UP","Dive"},{"SPACE","Brake"},{"F","Exit / Bail"}},
       {{"FLIGHT", {{"W S","Accelerate, slow down"},{"A D","Bank and turn"},{"DOWN","Climb"},{"UP","Dive"},{"MOUSE","Look around"}}},
-       {"AIRCRAFT", {{"LMB","Fire rockets (Viper)"},{"SPACE","Brake"},{"F","Exit on ground or bail out mid-air"}}}, DIAL}};
+       {"AIRCRAFT", {{"LMB","Fire rockets (Talon)"},{"SPACE","Brake"},{"F","Exit on ground or bail out mid-air"}}}, DIAL}};
     static const KeySheet padFlight = {
       "AIRCRAFT", IC_CAR,
       {{"RT","Accelerate"},{"LT","Slow"},{"LS","Turn, pitch"},{"A","Brake"},{"Y","Exit / Bail"}},
       {{"FLIGHT", {{"RT","Accelerate"},{"LT","Slow down"},{"LS","Turn, pull back to climb"},{"RS","Look around"}}},
-       {"AIRCRAFT", {{"RB","Fire rockets (Viper)"},{"A","Brake"},{"Y","Exit on ground or bail out mid-air"}}}, GP_DIAL}};
+       {"AIRCRAFT", {{"RB","Fire rockets (Talon)"},{"A","Brake"},{"Y","Exit on ground or bail out mid-air"}}}, GP_DIAL}};
     return gGamepadActive ? padFlight : flight;
   }
   if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_BOAT) {

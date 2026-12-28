@@ -520,7 +520,7 @@ struct Chart {
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"NJ MARINA", {-1222, -399}, 0},        {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
              {"HUDSON COVE", {-1264, -1315}, 1},     {"NORTH BLUFF", {-1392, -1285}, 1},      {"RIVERSIDE PIER", {-600, -1222}, 1},
-             {"SLANT TOWER", mid(ALEX, 53), 1},      {"HELMSLEY BUILDING", {avX(APARK), stZ(45) - ST_P * .5f}, 1}};
+             {"SLANT TOWER", mid(ALEX, 53), 1},      {"PARK GATEWAY", {avX(APARK), stZ(45) - ST_P * .5f}, 1}};
     for (int i = 0; i < EXT_LANDMARK_N; i++) {
       const ExtLandmarkDesc &d = EXT_LANDMARKS[i];
       if (d.mapLabel && d.mapLabel[0]) {

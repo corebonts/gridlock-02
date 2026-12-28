@@ -3,7 +3,7 @@ namespace veh_ext_viper {
 inline vec4 tDecal;
 
 inline VehSpec spec() {
-  return {"Viper F-16A",
+  return {"Talon J-14",
           VC_AIRCRAFT,
           {7.4f, 1.f, 5.1f},
           1.75f,
@@ -45,7 +45,7 @@ inline VehExtMeta meta() {
 inline void paintSigns() {
   tDecal = gAtlas.add(384, 96, [](Paint& p) {
     p.all(0xf2f0e8);
-    p.text("VIPER", F_COND, 44, 192, 48, 0x1a222a, 350);
+    p.text("TALON", F_COND, 44, 192, 48, 0x1a222a, 350);
   });
 }
 

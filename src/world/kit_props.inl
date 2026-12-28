@@ -704,7 +704,7 @@
             p.text(n[k], F_CHALK, 48, x + 38, y + 38, c, 60);
           }
         } else {
-          p.text("SK8 OR DIE", F_CHALK, 96, 260, 176, 0xf7d060, 500, 0, 0, 0, .05f);
+          p.text("SK8 ALL DAY", F_CHALK, 96, 260, 176, 0xf7d060, 500, 0, 0, 0, .05f);
           p.text("i <3 orchard st", F_CHALK, 50, 240, 84, 0x9ad8f0, 420, 0, 0, 0, -.04f);
           star(p, 0xf7a8c0, 470, 80, 40);
           p.ring(0xf4f0e0, 54, 60, 34, 7);
@@ -3010,7 +3010,7 @@
                                         {"CYBER LOUNGE", "INTERNET CAFE  $2/HR  FAX", 0x101a3a, 0x58f0d0, 0x7a50e0, F_FUTURA, 0, "INTERNET", 0x60ff90},
                                         {"REWIND VIDEO", "DVD & VHS RENTALS", 0x2a2a86, 0xffe04a, 0xe22a4a, F_IMPACT, 0, "VIDEO", 0xff50c0},
                                         {"DOWNTOWN BOARDS", "SKATE SHOP * DECKS * KICKS", 0x141414, 0xf2f2ee, 0xe8481f, F_IMPACT, 0, "SKATE", 0xffd040},
-                                        {"BEEPER KING", "PAGERS * CELL * PHONE CARDS", 0xe8481f, 0xffffff, 0x1f3f9a, F_COND, 0, "CELL", 0x50b0ff},
+                                        {"PAGER PALACE", "PAGERS * CELL * PHONE CARDS", 0xe8481f, 0xffffff, 0x1f3f9a, F_COND, 0, "CELL", 0x50b0ff},
                                         {"SUNSHINE LAUNDROMAT", "WASH & FOLD * DROP OFF", 0x2f8fd0, 0xffffff, 0xf7e27a, F_ROCK, 1, "WASH", 0x80e0ff},
                                         {"JADE GARDEN", "CHINESE TAKE OUT  WE DELIVER", 0x0d6b3a, 0xffe04a, 0xb3141b, F_COPPER, 2, "OPEN", 0xff3030},
                                         {"1 HOUR PHOTO", "FILM * PASSPORT * CAMERAS", 0xf5d020, 0x1a1a1a, 0xd8301f, F_HELV, 0, "PHOTO", 0xffffff},
@@ -3019,7 +3019,7 @@
                                         {"FADE KINGS", "BARBER SHOP", 0xf4f0e4, 0x1c2c6a, 0xc21d1d, F_COPPER, 0, "CUTS", 0x60a0ff},
                                         {"CHECKS CASHED", "MONEY ORDERS * BILLS PAID", 0x1a7a3c, 0xffffff, 0xf5c518, F_COND, 0, "$ $ $", 0x60ff70},
                                         {"ORCHARD LIQUORS", "WINE * SPIRITS * COLD BEER", 0x4a1020, 0xf7e27a, 0x1c1c1c, F_COPPER, 0, "LIQUOR", 0xff4060},
-                                        {"TWIN DONUT", "COFFEE * DONUTS * EGG ON A ROLL", 0xf4f0e4, 0xd8306a, 0xf28a30, F_ROCK, 1, "DONUTS", 0xff80c0},
+                                        {"DOUBLE DONUT", "COFFEE * DONUTS * EGG ON A ROLL", 0xf4f0e4, 0xd8306a, 0xf28a30, F_ROCK, 1, "DONUTS", 0xff80c0},
                                         {"KICKS & CAPS", "SNEAKERS * FITTEDS * JERSEYS", 0x101014, 0x40d8f0, 0xd8301f, F_IMPACT, 0, "KICKS", 0x60f0ff},
                                         {"ELDRIDGE PAWN", "GOLD * GUITARS * WE BUY", 0xf5c518, 0x111111, 0x8a1a1a, F_COND, 0, "GOLD", 0xffd040},
                                         {"LUCKY NAILS", "MANICURE * PEDICURE * WAXING", 0xf7b8d0, 0x8a1a5a, 0xb0407a, F_BRUSH, 1, "NAILS", 0xff70d0},

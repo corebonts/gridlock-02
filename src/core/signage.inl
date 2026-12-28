@@ -270,7 +270,7 @@ struct UI {
     CGColorSpaceRelease(cs);
     Paint p{g, (float)N, (float)M};
     static const char *line[] = {"SUBWAY FARE STAYS AT $1.50 ... CITY PLANTS 10,000 TREES ... FERRIES ADD LATE BOATS ... CAB STRIKE CALLED OFF ... ",
-                                 "RAIN BY EVENING, CLEARING LATE ... PALISADE HEIGHTS BEATS THE NETS ... STREET FAIR ON W 47 ST ... ",
+                                 "RAIN BY EVENING, CLEARING LATE ... PALISADE HEIGHTS BEATS CITY FIVE ... STREET FAIR ON W 47 ST ... ",
                                  "HUDSON BRIDGE: 10 MIN DELAY ... 7 AV: SLOW ... 10 AV: CLEAR ... TUNNEL: DON'T ASK ... EXPECT HORNS ... ",
                                  "ACME 41.20 +0.85   HUMM 18.02 +1.10   TELLO 7.41 -0.33   KROM 22.90 +0.05   ZAP 63.75 -1.40   MTRX 9.88 +0.21   "};
     for (int i = 0; i < 4; i++) p.text(line[i], F_HELV, 52, 2, M - 32 - i * 64.f, 0xffffff, 2044, -1);

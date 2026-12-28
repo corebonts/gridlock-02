@@ -19,7 +19,7 @@ void lm_jersey_tunnel_paint() {
   lm_tunnel_toll = gAtlas.add(384, 88, [](Paint &p) {
     p.all(0x203c68);
     p.frame(0xeee8d8, 3, 3);
-    p.text("E-ZPASS  *  CASH", F_IMPACT, 38, 192, 56, 0xffffff, 356);
+    p.text("QUIKTAG  *  CASH", F_IMPACT, 38, 192, 56, 0xffffff, 356);
     p.text("NEW JERSEY BOUND  *  KEEP MOVING", F_COND, 18, 192, 20, 0xf5cc62, 352);
   });
 }

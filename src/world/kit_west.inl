@@ -299,9 +299,9 @@
     for (int i = 0; i < n; i++) {
       float a = lerp(x0, x1, (float)i / n), b = lerp(x0, x1, (i + 1.f) / n), g = std::min(b - a, 22.f);
       int k = kind + i * 3;
-      float u = (k * 5 % 56) * 25.2f + 3;
-      m.st = S(0xffffff, M_SHOPWIN, .1f);
-      m.quadUV({a + .2f, .35f, .02f}, {b - .2f, .35f, .02f}, {b - .2f, 2.95f, .02f}, {a + .2f, 2.95f, .02f}, {u, .35f, u + g - .4f, 2.95f});
+      float u = (k * 5 % 56) * 25.2f + .25f, rw = std::max(.5f, g - .4f);
+      m.st = S(0xffffff, M_SHOPWIN, .1f, shopWidthParam(rw));
+      m.quadUV({a + .2f, .35f, .02f}, {b - .2f, .35f, .02f}, {b - .2f, 2.95f, .02f}, {a + .2f, 2.95f, .02f}, {u, .35f, u + rw, 2.95f});
       if (posh) {
         m.st = S(trim, M_METAL, .4f, 0, .5f);
         m.quad({a, 2.95f, .15f}, {b, 2.95f, .15f}, {b, h, .15f}, {a, h, .15f});

@@ -1265,9 +1265,9 @@
           MB q = s < 0 ? fr(p[0], p[1], C) : fr(p[2], p[3], C);
           for (int i = 0; i < 4; i++) {
             float x = 1.6f + i * 6.2f, wx = s < 0 ? 753 + x + 2 : 779 - x - 2, y = (779 - wx) / 26 * (T - C) + 1.0f;
-            q.st = S(0xffffff, M_SHOPWIN, .1f);
+            q.st = S(0xffffff, M_SHOPWIN, .1f, Kit::shopWidthParam(4.f));
             q.quadUV({x, y, .06f}, {x + 4, y, .06f}, {x + 4, y + 2.1f, .06f}, {x, y + 2.1f, .06f},
-                     {25.2f * (9 + i % 2 * 4) + 2, .5f, 25.2f * (9 + i % 2 * 4) + 6, 2.6f});
+                     {25.2f * (9 + i % 2 * 4) + .25f, .5f, 25.2f * (9 + i % 2 * 4) + 4.25f, 2.6f});
             q.st = bronze();
             q.bbox({x - .1f, y - .12f, 0}, {x + 4.1f, y, .22f}, 16);
             q.bbox({x - .1f, y + 2.1f, 0}, {x + 4.1f, y + 2.25f, .22f}, 16);

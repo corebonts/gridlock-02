@@ -806,13 +806,14 @@ vec3 rail_(vec2 q,float seed,float f,vec3 wall){      // clothes on a rail, fold
   float g=q.x/.085,id=floor(g),lo=.52+.34*h11(floor(id*.13)+seed); vec3 c=pack(h11(floor(id*.34)+seed*9.))*(.50+.60*mix(fract(g+.18*sin(q.y*7.+id)),.5,smoothstep(.02,.07,f)));
   c=mix(wall,c,step(lo,q.y)*step(q.y,1.52)*step(.10,h11(id+seed))); c=mix(c,vec3(.55),(1.-smoothstep(.0,.012+f,abs(q.y-1.60)))); return q.y>1.78&&q.y<2.3?shelves(q-vec2(0.,1.78),.26,seed+5.,f,.5):c;
 }
-vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh){
+vec3 interior(vec3 N,vec3 V,vec2 uv,float rw,float dist,float fw,float sh){
   vec3 R=normalize(cross(vec3(0,1,0),N)+vec3(1e-5,0.,0.)),d=vec3(dot(-V,R),-V.y,max(dot(V,N),.03)); vec3 sl=vec3(dot(uSun,R),uSun.y,-dot(uSun,N));
   float si=floor(uv.x/25.2),i=mod(si,14.); vec3 p=vec3(uv.x-si*25.2,uv.y,0.); float sd=h11(si+4.7),D=5.4+1.8*sd;
-  vec3 tone=mix(vec3(1.0,.90,.74),vec3(.84,.96,1.0),step(.45,h11(si*3.+.2))); bool cool=i==3.||i==7.; float vr=i==4.||i==10.||i==11.||i==2.||i==8.?mod(floor(si/14.),4.):0.; if(cool) tone=vec3(.74,.90,1.05);
+  float xL=rw>.05?.25:2.6,xR=rw>.05?min(xL+rw,25.15):24.8;
+  vec3 tone=mix(vec3(1.0,.90,.74),vec3(.84,.96,1.0),step(.45,h11(si*3.+.2))); bool cool=i==3.||i==7.; float vr=i==4.||i==10.||i==11.||i==2.||i==8.?mod(floor((si+.5)/14.),4.):0.; if(cool) tone=vec3(.74,.90,1.05);
   bool records=i==1.,food=i==2.||i==8.,net=i==3.,skate=i==5.,wash=i==7.,cuts=i==12.,desk=i==6.||i==9.||i==13.; float gaudy=i==11.?1.:i==10.?.25:.6;
   vec3 wall=mix(vec3(.46,.42,.35),.30+.22*cos(6.28*(h11(si*7.7)*.35+vec3(0.,.12,.25))),.55); if(net) wall=vec3(.07,.08,.15); if(cuts) wall=vec3(.50,.52,.52);
-  float tb=D/d.z,ty=d.y>0.?(3.0-p.y)/d.y:-p.y/min(d.y,-1e-4),tx=d.x<0.&&p.x>2.6?(2.6-p.x)/min(d.x,-1e-4):1e4; float k=min(tb,min(ty,tx)); vec3 h=p+d*k,c; float glow=0.;
+  float tb=D/d.z,ty=d.y>0.?(3.0-p.y)/d.y:-p.y/min(d.y,-1e-4),tx=d.x>1e-4?max(xR-p.x,0.)/d.x:d.x<-1e-4?max(p.x-xL,0.)/(-d.x):1e4; float k=min(tb,min(ty,tx)); vec3 h=p+d*k,c; float glow=0.;
   float f=fw*(dist+k)/dist;
   if(k==tb){ vec2 q=h.xy; c=wall;                  // back wall, dressed for the trade
     if(records){ vec2 g=q/.36; vec2 id=floor(g); vec2 e=abs(fract(g)-.5); vec3 s=pack(h21(id+si))*mix(.35,1.2,h21(id+9.)); s=mix(s,pack(h21(id+27.)),step(length(fract(g)-.5),.2)); c=mix(wall,s,(1.-above(.43,max(e.x,e.y),f/.36))*step(1.0,q.y)*(1.-above(2.52,q.y,f))); if(q.y<1.) c=shelves(q,.33,sd,f,.9); }
@@ -829,10 +830,17 @@ vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh){
     else if(vr==1.) c=rail_(q,sd,f,wall);
     else if(vr==2.){ vec2 g=q/vec2(.72,.62)+vec2(0.,.12); vec2 id=floor(g),e=abs(fract(g)-.5)*vec2(.72,.62); float fr=max(e.x-.16-.12*h21(id+si),e.y-.20); c=mix(wall,mix(pack(h21(id+sd))*(.5+.7*fract(q.x*1.3+q.y)),vec3(.62,.56,.42),step(-.035,fr)),step(fr,0.)*step(1.,q.y)*step(q.y,2.6)); if(q.y<.95) c=shelves(q,.31,sd,f,gaudy); }
     else c=q.y<2.3?shelves(q,.36,sd,f,gaudy):wall;
-    c*=mix(1.,.45,smoothstep(1.6,3.,abs(fract(q.x/6.3+sd)-.5)*6.3)*.6); }
-  else if(k==ty){ if(d.y>0.){ c=vec3(.34,.33,.30); vec2 g=vec2(fract(h.x/1.9)-.5,fract(h.z/1.7)-.5); float s=smoothstep(.42+f,.40,abs(g.x))*(1.-smoothstep(.045,.05+f,abs(g.y))); glow=s*2.6; c=mix(c,vec3(1.),s); }
+    c*=mix(.68,1.,smoothstep(0.,.65,min(q.x-xL,xR-q.x))); }
+  else if(k==ty){ if(d.y>0.){ c=vec3(.34,.33,.30); vec2 g=vec2(fract(h.x/1.9)-.5,fract(h.z/1.7)-.5); float s=smoothstep(.42+f,.40,abs(g.x))*(1.-smoothstep(.045,.05+f,abs(g.y)))*step(.15,min(h.x-xL,xR-h.x)); glow=s*2.6; c=mix(c,vec3(1.),s); }
     else { vec2 g=floor(h.xz/.4); c=mix(vec3(.24,.21,.17),vec3(.33,.30,.26),mod(g.x+g.y,2.)*step(f,.2)*step(.35,sd)); } }
-  else c=h.y<2.2&&!net&&!cuts&&!food?(vr==1.?rail_(h.zy,sd+3.,f,wall*.8):shelves(h.zy,.36,sd+3.,f,gaudy)):wall*.8;
+  else {
+    float sd2=sd+(d.x>0.?7.:3.);
+    if(food&&vr==1.) c=h.y<1.?vec3(.16,.09,.045)*(1.-.35*step(.93,fract(h.z/.45))*(1.-smoothstep(.02,.05,f)))*(h.y>.93?1.55:1.):mix(pack(h11(si*8.7)),vec3(.48,.34,.22),.55)*.72;
+    else if(food&&vr==3.) c=vec3(.14,.075,.04);
+    else if(food&&h.y<1.75){ vec3 tile=sd<.3?vec3(.42,.42,.40):mix(pack(h11(si*8.7)),vec3(.50,.47,.40),.35); c=tile*.80*(1.-.28*max(step(.92,fract(h.z/.2)),step(.92,fract(h.y/.2)))*(1.-smoothstep(.01,.03,f))); }
+    else c=h.y<2.2&&h.z>.30&&!net&&!cuts&&!food?(vr==1.?rail_(h.zy,sd2,f,wall*.8):shelves(h.zy,.36,sd2,f,gaudy)):wall*.8;
+    c*=mix(.72,1.,smoothstep(0.,.55,D-h.z));
+  }
   // an island or counter part way in gives the parallax that sells the depth
   float zc=desk||food?2.1:2.5,hc=food||desk?1.08:net?1.2:records?.98:wash?.55:cuts?1.15:1.38, tc=zc/d.z; vec3 q=p+d*tc; float px=net?1.15:cuts?1.8:desk||food?30.:3.1, gx=fract(q.x/px), gw=net||cuts?.62:desk||food?1.:.72; bool dine=food&&vr==1.,bar_=food&&vr==3.; if(dine){ px=1.75; gx=fract(q.x/px); }
   if(tc<k&&q.y<hc&&gx<gw){ float ff=fw*(dist+tc)/dist,gl=0.; vec2 u=vec2(gx*px,q.y); vec3 ci=vec3(.03); bool on=true;
@@ -1040,7 +1048,7 @@ void main(){
 
 #ifdef P_RICH
   if(id==5){                                       // shop glass with a dressed interior behind it
-    float sh=shadowAt(vP,N); vec3 inn=interior(N,V,uv,dist,fw,sh)*shopLight(par);
+    float sh=shadowAt(vP,N),rw=float((vId>>16)&255)*(25.2/255.); vec3 inn=interior(N,V,uv,rw,dist,fw,sh)*shopLight(par);
     float wob=(nsl(uv*vec2(.055,.04),3.)-.5)*.05; vec3 n2=normalize(N+vec3(wob,wob*.6,-wob)); vec3 R=reflect(-V,n2); float F=.05+.95*pow(1.-clamp(dot(N,V),0.,1.),5.); F=mix(F,1.,.10);
     vec3 e=ENV(R,.10); float s=pow(max(dot(R,uSun),0.),900.)*sh; float dirt=ns(uv*vec2(.21,.33))*.25+smoothstep(1.0,.55,uv.y)*.5; vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.2,0.,dl,sl);
     vec4 bds=blastAt(vP,floor(uv/vec2(2.2,3.)));

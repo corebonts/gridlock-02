@@ -1539,14 +1539,19 @@
     m.st = S(0xb4aca0, M_SIDEWALK, .9f, 0, hours);
     m.quadUV({a,.005f,2.55f}, {b,.005f,2.55f}, {b,.005f,.02f}, {a,.005f,.02f}, {0,0,1,1});
   }
+  static float shopWidthParam(float w) {
+    float c = clampf(w, .5f, 24.7f);
+    return std::min(1.f, ceilf(c * 255.f / 25.2f) / 255.f);
+  }
   static void shopFrontFar(MB &m, float a, float b, float height, float u, float hours, bool shut, int art = -1) {
     // The simplified backing wall lies at z=0. Keep the display in front of it.
     if (shut || (art >= 0 && art < WIN_N)) {
       m.st = shut ? S(0xa6a6a6, M_SIGN, .85f) : S(0x887e6b, M_SIGN, .55f, .08f);
       m.quadUV({a,.2f,.055f}, {b,.2f,.055f}, {b,height,.055f}, {a,height,.055f}, shut ? tGate : tWin[art]);
     } else {
-      m.st = S(0xffffff, M_SHOPWIN, .1f, 0, hours);
-      m.quadUV({a,.5f,.055f}, {b,.5f,.055f}, {b,height,.055f}, {a,height,.055f}, {u,.5f,u+b-a,height});
+      float rw = std::min(b - a, 24.7f);
+      m.st = S(0xffffff, M_SHOPWIN, .1f, shopWidthParam(rw), hours);
+      m.quadUV({a,.5f,.055f}, {b,.5f,.055f}, {b,height,.055f}, {a,height,.055f}, {u,.5f,u+rw,height});
     }
   }
   void shopLite(MB &m, float x0, float w, float G, int k, unsigned trim, int seed) {
@@ -1559,12 +1564,12 @@
                                    10, 0, 9, 13, 7, 12, 13, 11, 10};  // per trade: the neon word, and the interior M_SHOPWIN draws (0 4 10 11 shelves, 2 8
                                                                       // food, 3 screens, 7 washers, 9 13 desks, 12 barber)
     const int tr = (int)(strchr(kinds, s.trade) - kinds);
-    float sw = std::min(w - .5f, sh * 8), u0 = (float)r.i(4),
-          u = (room[tr] + 14 * (s.trade == 'b'                      ? 3
-                                : strchr("rpyg", s.trade) && u0 > 2 ? s.trade == 'r'
-                                                                    : u0)) *
-                  25.2f +
-              r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
+    float sw = std::min(w - .5f, sh * 8);
+    int u0 = r.i(4),
+        variant = s.trade == 'b'                      ? 3
+                  : strchr("rpyg", s.trade) && u0 > 2 ? (s.trade == 'r' ? 1 : 0)
+                                                      : u0;
+    float u = (room[tr] + 14 * variant + 56 * r.i(4)) * 25.2f + .25f;  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
     const float a = x0 + .28f, b = x0 + w - .28f, bh = s.trade == 'q' || s.trade == 'y' ? .25f : r.chance(.5f) ? .5f : .7f, dw = 1.1f;
     bool shut = strchr("fjlmo", s.trade) && r.chance(.3f);
     float hours = strstr(s.sub, "24 H") ? SHOP_ALWAYS : strchr("bdrp", s.trade) ? SHOP_LATE :
@@ -1596,8 +1601,12 @@
       return;
     }
     shopSpill(m, a, b, hours);
-    m.st = S(0xffffff, M_SHOPWIN, .1f, 0, hours);
-    auto pane = [&](float p, float q, float y0, float z) { m.quadUV({p, y0, z}, {q, y0, z}, {q, gt, z}, {p, gt, z}, {u + p - a, y0, u + q - a, gt}); };
+    float rw = std::min(b - a, 24.7f);
+    m.st = S(0xffffff, M_SHOPWIN, .1f, shopWidthParam(rw), hours);
+    auto pane = [&](float p, float q, float y0, float z) {
+      float u0_ = u + std::min(p - a, rw), u1_ = u + std::min(q - a, rw);
+      m.quadUV({p, y0, z}, {q, y0, z}, {q, gt, z}, {p, gt, z}, {u0_, y0, u1_, gt});
+    };
     if (dx - a > .2f) pane(a, dx, bh, -.12f);
     if (b - dx - dw > .2f) pane(dx + dw, b, bh, -.12f);
     pane(dx + .1f, dx + dw - .1f, .15f, -.75f);
@@ -2162,7 +2171,7 @@
                       (type == 'n' || type == 'w') ? SHOP_COOL : SHOP_WARM;
         if (farView) {
           int room = type == 'n' ? 3 : type == 'w' ? 7 : type == 'c' ? 2 : 0;
-          shopFrontFar(m, q.x+.3f, q.x+q.w-.3f, 2.75f, room*25.2f+2.7f, hours, shut, shopArt(q.art));
+          shopFrontFar(m, q.x+.3f, q.x+q.w-.3f, 2.75f, room*25.2f+.25f, hours, shut, shopArt(q.art));
           m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
           m.quadUV({q.x + .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.95f, .1f}, {q.x + .1f, 3.95f, .1f}, tShop[q.art]);
         } else {

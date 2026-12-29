@@ -3558,22 +3558,49 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
         beepP -= floorf(beepP);
         o[i] += tanhf(2.5f * osc(beepP)) * held;
       }
-    if (kind == AVK_BMX && speed > .4f) {
-      float hz = t.pedal > .1f ? 5 + speed * 3.3f : speed * 17;
-      tick += hz * dt;
-      if (tick > 1) {
-        tick -= floorf(tick);
-        tock = 1;
+    if (kind == AVK_BMX && speed > .25f) {
+      // A bicycle makes very little noise. Pedalling, the pawls are locked and the chain only whirs, a little harder on every push. Coasting, they click over the
+      // teeth of the hub: small, bright, metallic and tied to the wheel. A slow train of dull, throaty pops is something hunting in the jungle.
+      e(push, smooth(.6f, 2.4f, t.pedal), 9);
+      const float go = smooth(.25f, 1.6f, speed), sp_ = speed * dop, click = sp_ * 12 / SR, link = sp_ * 5.7f / SR, stroke = t.pedal / PI / SR, dry = 1 - soft,
+                  coast = (1 - push) * go * .50f, whir = push * go * (.004f + .0007f * speed), road = go * sat(speed / 11) * .11f;
+      static constexpr float HUB[3][3] = {{2650, 6, 1}, {4300, 8, .7f}, {6900, 9, .35f}};
+      for (int k = 0; k < 3; k++) hub[k].set(HUB[k][0], HUB[k][1]);
+      chainF[0].set(1500 + 40 * speed, .8f);
+      chainF[1].set(3300, 1.4f);
+      rubber[0].set(235 + 9 * speed, 1.3f);
+      rubber[1].set(520 + 16 * speed, 1);
+      jingle.set(2150, 7), jingle2.set(3700, 9);
+      if ((slapT -= dt * go * (.3f + speed / 8)) < 0) {  // a bump, and the slack side of the chain jingles against the frame
+        if (slaps <= 0) slaps = 2 + (int)(3 * fabsf(nz())), slapA = .5f + .5f * fabsf(nz());
+        slap = slapA * (.6f + .4f * fabsf(nz()));
+        slapA *= .7f;
+        slapT = --slaps > 0 ? .018f + .035f * fabsf(nz()) : .35f + 1.3f * fabsf(nz());
       }
-      float a = t.pedal > .1f ? .45f : .90f;
-      hf.set(t.pedal > .1f ? 2400 : 4300, 3);
-      sk.set(1500, 4);
       for (int i = 0; i < n; i++) {
-        tock *= t.pedal > .1f ? .985f : .93f;
-        float x = nz() * tock;
-        o[i] += (hf.bp(x) + .5f * sk.bp(x)) * a;
+        const float x = nz();
+        tick += click * (1 + .05f * clickJ);
+        if (tick >= 1) {
+          tick -= 1;
+          clickJ = nz();
+          tooth = (tooth + 1) % 54;
+          tock = (tooth & 1 ? 1 : .72f) * (1 + .18f * osc(tooth / 27.f)) * (1 + .15f * nz());  // two pawls that never land alike, on a hub that is not quite round
+        }
+        const float hit = tock;
+        tock *= .55f;
+        links += link, legs += stroke;
+        if (links >= 1) links -= 1;
+        if (legs >= 1) legs -= floorf(legs);
+        bump += (x - bump) * .012f;  // the grain of the asphalt
+        const float knock = slap;
+        slap *= .6f;
+        float y = 0;
+        if (coast > .001f)
+          for (int k = 0; k < 3; k++) y += hub[k].bp(hit) * HUB[k][2];
+        const float w = whir * (.75f + .25f * osc(legs)) * (.85f + .15f * osc(links));
+        o[i] += y * coast + (jingle.bp(knock) + .6f * jingle2.bp(knock)) * go * .22f + (chainF[0].bp(x) + .35f * chainF[1].bp(x)) * w + (rubber[0].bp(x) + rubber[1].bp(x) * .30f * (.3f + .7f * dry)) * road * (1 + clampf(bump * 7, -.6f, .9f)) * patch;
       }
-    }  // freewheel ticking, or the chain taking the strain
+    }
     return true;
   }
 

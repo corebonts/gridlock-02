@@ -196,6 +196,17 @@ static std::vector<SceneDef> scenes() {
                  }});
     v.push_back({names[14 + k].c_str(), 3, [k](Mixer &, float, Scene &s) { s.ride[0] = car(k, MOTOR[k].idle, 0, 0); }});
   }
+  auto bike = [](float speed, bool pedal, bool own) {
+    RideIn r = car(K_BMX, 0, 0, speed);
+    r.engine = false, r.pedal = pedal ? std::max(3.5f, speed / .25f / 2.5f) : 0, r.own = own;
+    return r;
+  };
+  v.push_back({"bmx_pedal", 5, [bike](Mixer &, float t, Scene &s) { s.ride[0] = bike(std::min(8.f, 2 + 2 * t), true, true); }});
+  v.push_back({"bmx_coast", 5, [bike](Mixer &, float t, Scene &s) { s.ride[0] = bike(8 - 1.3f * t, false, true); }});
+  v.push_back({"bmx_ride", 8, [bike](Mixer &, float t, Scene &s) {  // away, coasting, a few more turns, coasting to a stop
+                 const float sp = t < 3 ? 1 + 2.3f * t : t < 4.5f ? 7.9f - .5f * (t - 3) : t < 5.5f ? 7.1f + (t - 4.5f) : std::max(0.f, 8.1f - 2.9f * (t - 5.5f));
+                 s.ride[0] = bike(sp, t < 3 || (t > 4.5f && t < 5.5f), true);
+               }});
   v.push_back({"passby", 5, [](Mixer &, float t, Scene &s) {
                  const float x = (t - 2.5f) * 16, d = sqrtf(x * x + 16);
                  RideIn r = car(K_SEDAN, 2300, .35f, 16);

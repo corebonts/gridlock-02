@@ -227,6 +227,9 @@ struct Ride {
     float ph = 0, inc = 0, amp = 0, sharp = 0, bite = .5f, biteTo = .5f, lean = 0, t = 0;
   } tread[3];
   Svf rub, crn[2], panel[6], grit, cav, sprayF;
+  Svf hub[3], chainF[2], rubber[2], jingle, jingle2;
+  float slap = 0, slapA = 0, slapT = .5f, push = 0, clickJ = 0, links = 0, legs = 0, bump = 0;
+  int tooth = 0, slaps = 0;
   AirHorn trumpet[2];
   float rag = 1, ragTo = 1, ragT = 0;
   float roll[2] = {}, hum = 0, humJ = 0, patch = 1, patchTo = 1, patchT = 6, axleT = 0, thump = 0, buff = 1, buffTo = 1, buffT = 0;

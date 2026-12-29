@@ -177,6 +177,20 @@ struct MotorSpec {
 };
 extern const MotorSpec MOTOR[AUDIO_VK_N];
 
+// A lorry's air horn: a steel diaphragm slapping on the mouth of a trumpet. Air has to build up first, so the note starts flat and climbs into place.
+struct AirHorn {
+  float ph = 0, press = 0;
+  Svf a, b, c;
+  void bell(float dop) { a.set(640 * dop, .9f), b.set(1650 * dop, 1.4f), c.set(3300 * dop, 1.3f); }
+  float tick(float f, float push, float rise, float n) {
+    press += (push - press) * rise;
+    ph += f * (.88f + .12f * std::min(1.f, press * 1.15f)) * (1 + .012f * n) / 44100;
+    if (ph >= 1) ph -= 1;
+    const float flow = ph < .26f ? ph / .26f : ph < .31f ? 1 - (ph - .26f) / .05f : 0, x = (flow - .155f) + n * .30f * flow;  // opens slowly, slams shut
+    return tanhf(1.9f * (a.bp(x) * .9f + b.bp(x) * 1.9f + c.bp(x) * 1.9f + x * .10f)) * press;
+  }
+};
+
 struct Motor {
   enum { CAP = 1024 };
   float ph = 0, carry[2] = {}, p1[2] = {}, p2[2] = {}, ret[2] = {}, line[2][CAP] = {}, tilt[8] = {}, env = 0, kn = 0, s1 = 0, s2 = 0, dc = 0, walk = 0, wob = 0;
@@ -213,6 +227,7 @@ struct Ride {
     float ph = 0, inc = 0, amp = 0, sharp = 0, bite = .5f, biteTo = .5f, lean = 0, t = 0;
   } tread[3];
   Svf rub, crn[2], panel[6], grit, cav, sprayF;
+  AirHorn trumpet[2];
   float roll[2] = {}, hum = 0, humJ = 0, patch = 1, patchTo = 1, patchT = 6, axleT = 0, thump = 0, buff = 1, buffTo = 1, buffT = 0;
   int axle = 0;
   struct Shriek {  // steel on steel, singing for a moment
@@ -353,9 +368,10 @@ struct Mixer {
   Hiss nz{12345};
   int turn[SX_N] = {};
   float g[12] = {}, surf[6] = {1}, sSpeed = 0, sPan = 0, sTape = 1, sCut = .3f, dist[2] = {}, next[2] = {.4f, .4f}, wheel = 0, grit[2] = {}, slip = 0, popL = 0,
-        popR = 0, punch = 0, duck = 1, duck0 = 1, lfo[6] = {}, hornT = 6, lim = 1, brown = 0, pink = 0, roofHit = 0;
+        popR = 0, punch = 0, duck = 1, duck0 = 1, lfo[6] = {}, hornT = 6, lim = 1, brown = 0, pink = 0, roofHit = 0, roofHit2 = 0;
   double pos = 0;
-  Svf fr[6], fg[9], fw[6], fc[6], fm[3], fair;
+  Svf fr[6], fg[9], fw[6], fc[6], fm[3], fair, plate[4];
+  float knock = 0, knockT = 0, knockE = 0, dark = 0, dark2 = 0, coarse = 1, coarseTo = 1, sheet = 0, sheetT = 0, deep = 0;  // trucks chattering along a rail, wheels on a steel plate
   float drift[6] = {}, chat[6] = {}, hall[LINES][HALL] = {}, hallLp[LINES] = {}, hallAt[LINES] = {}, hallT = 0;
   int hallW = 0;
   Svf rumble[2];
@@ -368,7 +384,7 @@ struct Mixer {
   float talk[2] = {}, talkPan[2] = {};
   uint32_t talkKey[2] = {};
   double talkPos[2] = {}, babPos = 0;
-  Svf fa[16], fb[8], fh[3], ff[3];
+  Svf fa[16], fb[8], fh[3], ff[3], tin[2];
   float gust = 0, gustT = 0, bug[3] = {}, bugT[3] = {}, bugG[3] = {}, roll2 = 0, subT = 20, subE = 0, rail = 0, heliT = 70, heliE = 0, heliP = 0, blade = 0,
         tailR = 0, turb = 0, rotG = 0, rotP = 0, rotD = 1, rotN = 0, fireG = 0, fireP = 0, spark = 0, themeG = 0, birdT[3] = {2, 3, 4}, workT = 3, barkT = 25,
         ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, rl1[2] = {}, rr1[2] = {}, mGain = 0,

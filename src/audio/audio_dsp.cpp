@@ -167,18 +167,24 @@ struct Foley {
                                  {{466, 554}, 2100, {0, .17f}},
                                  {{311, 392}, 1700, {0, 1.25f}},
                                  {{370, 466}, 1900, {0, .10f, .19f, .30f, .40f, .62f}},
-                                 {{147, 185, 220}, 1300, {0, .85f}},
+                                 {{196, 249, 1}, 1300, {0, .85f}},
                                  {{494, 0}, 2300, {0, .12f, .24f, .38f}}};
         for (auto &q : h) {
           Wave w = len(1.6f);
           Svf s;
           s.set(q.cut, .8f);
           float ph[3] = {};
+          AirHorn lorry[2];
+          for (AirHorn &a : lorry) a.bell(1);
           for (size_t i = 0; i < w.size(); i++) {
             float t = i / SR, e = 0, x = 0;
             for (int k = 0; k < 6; k += 2)
               if (q.on[k + 1] > 0) e += smooth(q.on[k], q.on[k] + .015f, t) * smooth(q.on[k + 1], q.on[k + 1] - .03f, t);
-            for (int k = 0; k < 3; k++)
+            if (q.f[2] > 0) {
+              w[i] = (lorry[0].tick(q.f[0], e, .0011f, nz()) + lorry[1].tick(q.f[1], e, .0007f, nz()) * .85f) * .5f;
+              continue;
+            }
+            for (int k = 0; k < 2; k++)
               if (q.f[k] > 0) {
                 ph[k] += q.f[k] * (.96f + .04f * e) / SR;
                 x += tanhf(2.6f * osc(ph[k]) + .8f * osc(ph[k] * 2 + .1f));
@@ -1132,7 +1138,7 @@ struct HornSpec {
 static const HornSpec HORN[AVK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{349, 440, 0, 0}, 2100, 90, .85f},  {{494, 0, 0, 0}, 2600, 110, .7f},
                                     {{440, 554, 659, 0}, 2600, 110, .85f},   {{311, 392, 0, 0}, 2300, 90, 1},     {{330, 415, 0, 0}, 2000, 90, .95f},
                                     {{294, 370, 440, 0}, 1900, 60, .9f},     {{392, 494, 0, 0}, 2400, 100, .95f}, {{370, 466, 0, 0}, 2000, 90, .85f},
-                                    {{147, 185, 220, 294}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{523, 0, 0, 0}, 3000, 130, .6f},
+                                    {{196, 249, 0, 0}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{523, 0, 0, 0}, 3000, 130, .6f},
                                     {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}};
 
 
@@ -3073,8 +3079,8 @@ const MotorSpec MOTOR[AUDIO_VK_N] = {
      .030f, 17.3f,
      .008f, 1.4f,
      1.40f},
-    {4,   {0, .25f, .5f, .75f}, 0, .17f, 1250, 11500, 3.1f, .60f, 420, 3400, 1500, 7800, 250, .4f, 640, 1.0f, .03f, 3600, .030f, 7.9f, .010f, 2.8f,
-     .92f},  // sport bike
+    {4,   {0, .25f, .5f, .75f}, 6, .36f, 1250, 11500, 3.7f, .36f, 420, 3400, 900, 7800, 250, .45f, 640, 1.0f, .28f, 3600, .030f, 7.9f, .028f, 2.0f,
+     1.05f, .10f},  // sport bike: four into two into one, and a chain full of slack
     {2,  {0, .4375f}, 0,   .24f, 800,  3400, 13.2f, .62f,  210,   640,  620,  1350,
      88, 1.7f,        150, .22f, .012f, 1150, .002f, 11.2f, .045f, 2.0f, 1.75f, .075f},  // chopper: potato, potato
     {2, {0, .5f}, 0, .05f, 1300, 8200, 2.7f, .70f, 520, 2300, 1700, 4600, 310, .5f, 540, .50f, .30f, 3100, .040f, 5.3f, .020f, 2.6f, 1.00f},
@@ -3283,7 +3289,7 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
       t1.set(170 + 160 * fr_, .7f);
       t2.set(620 + 500 * fr_, .6f);
       wd.set(2300 + 900 * fr_, .6f);
-      const float lv = .05f + .40f * fr_;
+      const float lv = (.05f + .40f * fr_) * (t.boat < 3 ? .8f : .5f);  // rowing and sailing are quiet
       for (int i = 0; i < n; ++i) {
         const float x = nz(), y = nz();
         if (nz() > .990f) grate = nz();
@@ -3510,7 +3516,15 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
       hf.set(q.cut * dop, .8f);
       int c = 0;
       for (float f : q.f) c += f > 0;
-      for (int i = 0; i < n; i++) {
+      if (kind == AVK_TRUCK) {  // the two trumpets never quite start or stop together
+        for (AirHorn &a : trumpet) a.bell(dop);
+        for (int i = 0; i < n; i++) {
+          const float u = (float)i / n, ev = h0 + (hornE - h0) * u;
+          o[i] += (trumpet[0].tick(q.f[0] * dop, ev, .0011f, nz()) + trumpet[1].tick(q.f[1] * dop, ev, .0007f, nz()) * .85f) * q.level * .21f;
+        }
+        c = 0;
+      }
+      for (int i = 0; i < n && c; i++) {
         float x = 0, u = (float)i / n, ev = (h0 + (hornE - h0) * u) * tap;
         for (int k = 0; k < c; k++) {
           hp[k] += q.f[k] * dop * (1 - (heavy ? .10f : .04f) * (1 - ev)) * (1 + .010f * nz()) / SR;
@@ -3743,7 +3757,7 @@ const Mixer::Ground6 &Mixer::under(int i) {
                                  {120, .66f, 480, .46f, 1800, .13f, .12f, 1.52f, 1.35f, 1},
                                  {140, .66f, 640, .60f, 2200, .26f, .30f, .285f, .62f, 1.35f},
                                  {96, 1.35f, 290, .80f, 1300, .10f, .06f, 1.22f, .45f, .72f},
-                                 {240, .50f, 1250, .60f, 4100, .34f, .15f, 0, 0, 1},
+                                 {110, .60f, 300, .30f, 1300, .04f, .03f, 2.4f, .55f, .78f},
                                  {150, .60f, 820, .80f, 2500, .42f, .60f, .215f, .36f, 1.2f}};
     return t[i];
   }
@@ -3938,11 +3952,11 @@ void Mixer::board(int n, const Ease &ease) {
       fr[5].set(5600, 3);
     }
     if (g[1] > 0) {
-      static const float f[] = {587, 1162, 1931, 2874, 4210, 6350}, q[] = {9, 17, 21, 19, 13, 9};
+      static const float f[] = {487, 915, 1522, 2370, 3585, 5280}, q[] = {16, 29, 36, 32, 23, 14};
       for (int i = 0; i < 6; i++) {
         drift[i] = clampf(drift[i] * .992f + nz() * .10f, -1, 1);
         chat[i] = damp(chat[i], .35f + .65f * uni(), 40, dt);
-        fg[i].set(f[i] * (1 + .035f * drift[i]) * (.93f + .09f * in.grind), q[i]);
+        fg[i].set(f[i] * (1 + .045f * drift[i]) * (.93f + .09f * in.grind), q[i]);
       }
     }
     if (g[2] > 0) {
@@ -3964,7 +3978,12 @@ void Mixer::board(int n, const Ease &ease) {
           spawn(SX_JOINT, am_ * .42f, 0, now.tone * (.94f + .10f * uni()) * in.slow, (int)(uni() * n), -1, 0, true);
         }
       }
-    const float rot = v / .173f / SR;
+    const float rot = v / .173f / SR, steel = surf[4];
+    const bool onSteel = g[0] > 0 && steel > .01f;
+    if (onSteel) {
+      static const float f[] = {150, 335, 690, 1420}, q[] = {1.6f, 2.4f, 3.5f, 4};
+      for (int i = 0; i < 4; i++) plate[i].set(f[i] * (1 + .012f * v), q[i]);
+    }
     for (int i = 0; i < n; i++) {
       float u = (i + 1) * inv, w = nz(), w2 = nz(), mono = 0;
       auto G2 = [&](int k) { return o[k] + (g[k] - o[k]) * u; };
@@ -3982,15 +4001,39 @@ void Mixer::board(int n, const Ease &ease) {
         lump += (lumpTo - lump) * .006f;  // the ground is uneven, but it has no edges
         float am_ = (.45f + .75f * lump) * (1 + .30f * osc(wheel) + .14f * osc(wheel * 3 + .3f));
         float x = (fr[0].bp(w) * G.a0 * 2.6f + fr[1].bp(w2) * G.a1 * 1.05f + fr[2].bp(w) * G.a2 * .16f + (fr[3].bp(gx) * 1.6f + fr[4].bp(gx) * .5f) * G.grit * 1.0f) * am_;
-        float hs = fr[5].bp(w2) * .010f * a;
+        float hs = fr[5].bp(w2) * .010f * a * (1 - .9f * steel);
+        if (onSteel) {  // a steel plate booms under the wheels, and its loose corner knocks now and then. No hiss: hiss on metal is electricity
+          deep += (w - deep) * .07f;
+          if ((sheetT -= 1) < 0) {
+            sheetT = SR / (9 + 3.5f * v) * (.3f + 1.4f * uni());
+            sheet += (.15f + uni() * uni()) * (w2 > 0 ? 1.f : -1.f);
+          }
+          sheet *= .90f;
+          const float d = deep * (.5f + .8f * lump);
+          x += (plate[0].bp(d) * 2.6f + plate[1].bp(d * 2.6f + sheet) + plate[2].bp(d * 1.9f + sheet * 1.3f) + plate[3].bp(d * .9f + sheet * 1.1f)) * steel * .66f;
+        }
         mono += (x * .24f + hs) * a;
       }
       if (g[1] > 0) {
-        slip = .985f * slip + .015f * w2;
-        float x = (w * .22f + (nz() > .985f ? nz() * 5.0f : 0)) * (1 + 7 * slip), y = 0;
-        static const float a[] = {.62f, .85f, .95f, .80f, .60f, .45f};
+        // the rail sings: a few narrow notes stirred by a dark, coarse rub, and the hangers knock on it now and then. Any open noise here turns into an
+        // electric arc, and knocks in quick succession into a buzzer
+        if ((knockT -= 1) < 0) {
+          const float h = .2f + 1.6f * uni() * uni() * uni();
+          knockT = SR / (8 + 12 * in.grind) * (.15f + 1.7f * uni());
+          knock += w2 > 0 ? h : -h;
+          knockE = std::min(1.4f, knockE + h * .6f);
+        }
+        knock *= .78f;
+        knockE *= .9994f;
+        if (uni() < 28 / SR) coarseTo = .25f + 2.3f * uni() * uni();
+        coarse += (coarseTo - coarse) * .012f;
+        dark += (w - dark) * .30f;
+        dark2 += (dark - dark2) * .30f;
+        const float rub = dark2 * coarse * (.35f + .65f * knockE);
+        float x = knock * 2 + rub * 5, y = rub * .15f;
+        static const float a[] = {.70f, 1, .95f, .75f, .50f, .28f};
         for (int k = 0; k < 6; k++) y += fg[k].bp(x) * a[k] * chat[k];
-        mono += (y * 1.15f + (w - pink) * .02f) * G2(1) * .50f;
+        mono += y * G2(1) * .29f;
       }
       if (g[2] > 0) {
         slip = .985f * slip + .015f * w2;
@@ -4121,8 +4164,10 @@ void Mixer::air(int n, const Ease &ease) {
       fa[6].set(6900, .5f);
     }
     if (rf) {
-      fa[7].set(310, .9f);
-      fa[8].set(980, 1.2f);
+      fa[7].set(340, 1);
+      fa[8].set(780, 1.7f);
+      tin[0].set(1500, 1.8f);
+      tin[1].set(3200, 1.3f);
     }
     if (lf) {
       fa[9].set(2100 + 1500 * roll2, .8f);
@@ -4150,6 +4195,17 @@ void Mixer::air(int n, const Ease &ease) {
     }
     const float lap = powf(.5f + .5f * osc(lfo[2]), 2) * .7f + powf(.5f + .5f * osc(lfo[3] * .6f + .2f), 3) * .6f;
     if (wt && uni() < a.water * 5 * lap * dt) spawn(SX_DROP, .12f * a.water * uni(), nz() * .8f, .28f + .3f * uni());
+    if (rf)
+      for (int i = 0; i < n; i++) {
+        if (uni() < .15f * a.roof) {  // drops, a few of them fat. Each lands on another spot of the panel and wakes another part of it
+          const float s = uni(), s2 = s * s, big = (.045f + .50f * s2 * s2 * s2 * s2 * s2 * s2 * s2) * (nz() > 0 ? 1 : -1), spot = uni();
+          roofHit += big * spot, roofHit2 += big * (1 - spot);
+        }
+        roofHit *= .90f, roofHit2 *= .80f;
+        const float q = ro0 + (a.roof - ro0) * (i + 1) * inv, p1 = fa[7].bp(roofHit) * 1.2f + tin[0].bp(roofHit) * 1.3f, p2 = fa[8].bp(roofHit2) * 1.7f + tin[1].bp(roofHit2) * 1.5f, tk = (roofHit + roofHit2) * .08f;
+        nl[i] += (p1 + p2 * .75f + tk) * q * .55f;
+        nr[i] += (p1 * .75f + p2 + tk) * q * .55f;
+      }
     for (int i = 0; i < n; i++) {
       float u = (i + 1) * inv, w = nz(), w2 = nz(), l = 0, r = 0;
       auto R2 = [&](float p, float q) { return p + (q - p) * u; };
@@ -4169,13 +4225,6 @@ void Mixer::air(int n, const Ease &ease) {
         float q = R2(ra0, a.rain), m = fa[4].bp(pink) * .16f;
         l += (m + fa[5].bp(w) * .085f) * q;
         r += (m + fa[6].bp(w2) * .085f) * q;
-      }
-      if (rf) {
-        if (uni() < .0065f * a.roof) roofHit += nz() * (.5f + 2.6f * uni() * uni() * uni());  // drops, big and small, drumming on tin
-        roofHit *= .90f;
-        float x = (fa[7].bp(roofHit + w * .015f) * .62f + fa[8].bp(roofHit + w * .008f) * .42f) * R2(ro0, a.roof);
-        nl[i] += x;
-        nr[i] += x * .92f;
       }
       if (lf) {
         float q = R2(lv0, a.leaves) * gs * .044f * leaf;

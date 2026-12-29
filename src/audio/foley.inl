@@ -327,7 +327,7 @@ struct Workshop : Noises {
             t += r.r(.028f, .085f);
           }
           street(w, .01f, .10f, 1900, .6f);
-          add(w, .40f);
+          add(w, .30f);
         }
         break;
       case SX_RICO:
@@ -382,11 +382,16 @@ struct Workshop : Noises {
         for (int v = 0; v < 8; v++) {  // a shoe is a dull knock, then the sole rolls and scuffs. A burst of bright noise is a clap, so the noise stays faint
           const bool metal = kind == SX_STEP_METAL, wood = kind == SX_STEP_WOOD, soft_ = kind == SX_STEP_SOFT, wet_ = kind == SX_STEP_WET;
           Wave w = len(metal ? .45f : .34f), f(w.size(), 0.f);
-          const float roll = r.r(.075f, .105f), h = r.r(.85f, 1.15f), tc = soft_ ? .011f : metal ? .0022f : wood ? .0032f : .0042f;
+          const float roll = r.r(.075f, .105f), h = r.r(.85f, 1.15f), tc = soft_ ? .011f : metal ? .0016f : wood ? .0032f : .0042f;
           hit(f, .001f, 1, tc), hit(f, .010f, .35f, tc * 1.4f), hit(f, roll, .38f, tc * 1.9f);
-          ringOut(w, f, body(16, 85 * h, 900, 95, 130, .55f), 3.2f);  // heel, leg and ground
+          ringOut(w, f, body(16, 85 * h, 900, 95, 130, .55f), metal ? 2.6f : 3.2f);  // heel, leg and ground
           puff(w, 0, .006f, .016f, 70, 260 * h, 1.1f, .8f);
-          if (metal) ringOut(w, f, body(30, 310 * h, 4200, 24, 16, .30f), 1.5f);
+          if (metal) {  // an open steel tread: a dull clang, and the loose end of the grating chatters on its bolt
+            Wave g(w.size(), 0.f);
+            hit(g, .001f, 1, .0015f), hit(g, roll, .30f, .0020f);
+            for (int k = 0; k < 4; k++) hit(g, .014f + .017f * k + r.r(0, .010f), r.r(.10f, .40f), .0006f);
+            ringOut(w, g, body(64, 380 * h, 7600, 18, 10, .05f), 1.7f);
+          }
           if (wood) ringOut(w, f, body(20, 150 * h, 1900, 48, 60, .45f), 2.6f);
           const float dust = soft_ ? .42f : wet_ ? .30f : metal ? .12f : wood ? .16f : .30f;
           tear(w, .012f, .035f, .022f, soft_ ? 350 : 900, soft_ ? 2400 : 4200, dust, 900, .0014f);
@@ -505,7 +510,7 @@ struct Workshop : Noises {
             o += (d.bp(fire * 1.6f + n * fire * 1.1f) * 1.5f + a.bp(n * fire) * .9f) * run;
             w[i] = o;
           }
-          add(w, .20f);
+          add(w, .28f);
         }
         break;
       case SX_BLOWOUT:
@@ -740,7 +745,7 @@ struct Workshop : Noises {
         ringOut(w, f, plank(1.4f), 1.2f);
         crackle(f, .30f, .22f, 26, .35f, .0001f, .0002f);  // the change hops
         ringOut(w, f, body(20, 3100, 12500, 32, 6, .05f), .35f);
-        add(w, .15f);
+        add(w, .28f);
       } break;
       case SX_THUD:
         for (int v = 0; v < 5; v++) {
@@ -824,7 +829,7 @@ struct Workshop : Noises {
           tear(w, 0, .02f, .30f, 700, 9500, 4.0f, 420, .0025f);  // grit and small stuff
           tear(w, .05f, .08f, .24f, 160, 2200, 4.5f, 75, .008f);
           if (v & 1) splinters(w, .05f, .9f, 12, .14f);
-          add(w, .21f);
+          add(w, .15f);
         }
         break;
       case SX_CRASH:
@@ -857,7 +862,7 @@ struct Workshop : Noises {
             }
           }
           street(w, .01f, .12f + .05f * z, 2000, .25f);
-          add(w, .42f + .04f * z);
+          add(w, .52f + .04f * z);
         }
         break;
       case SX_BOOM:

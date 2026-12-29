@@ -4,9 +4,11 @@
   sfx_lab.py render  --set new [--old] [--only NAME]   build and write WAVs to linux/build/sfx/<set>/
   sfx_lab.py sheet   --set new --only skid [--vs before]   spectrogram contact sheet (PNG)
   sfx_lab.py measure --set new [--only NAME] [--vs before]  loudness, brightness, attack, clipping
+  sfx_lab.py analyse --set new [--only NAME]             how fast a sound pulses, where it rings, how its octaves are balanced
   sfx_lab.py compare --set new [--vs before]                a local page with before/after players
   sfx_lab.py stats|hash [--old]                          build cost and memory | fingerprints of every sound
   sfx_lab.py judge   --set new --only NAME[,NAME] [--tier routine|final] [--reps N]   blind test by Gemini
+  sfx_lab.py check   [--only NAME] [--old REV]           every check a sound change needs, against the last commit (or REV)
   sfx_lab.py spend                                       what the judge has cost so far
 
 --old builds the sound code of a git revision (default: the last one before the effects were rebuilt) instead of the working tree.
@@ -21,41 +23,46 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "linux/build/sfx"
 SR = 44100
+FIRST = "2b6ebf5"  # the last commit before the effects were rebuilt
 
 
 # ---- building and rendering ----
-def build(old=None):
-    d = OUT / ("bin-old" if old else "bin")
+def build(old=None, asan=False):
+    d = OUT / ("bin-asan" if asan else "bin" if not old else "bin-old" if old == FIRST else "bin-base")
     d.mkdir(parents=True, exist_ok=True)
-    root = ROOT
+    exe, root = d / "sfx_lab", ROOT
     if old:
         root = d / "tree"
         rev = subprocess.check_output(["git", "rev-parse", old], cwd=ROOT, text=True).strip()
         stamp = d / "rev"
         if not stamp.exists() or stamp.read_text() != rev:
             subprocess.run(["rm", "-rf", str(root)], check=True)
+            exe.unlink(missing_ok=True)  # files from git carry the time of their commit, so an older revision would look up to date
             root.mkdir()
             tar = subprocess.run(["git", "archive", rev, "src", "linux"], cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout
             subprocess.run(["tar", "-x", "-C", str(root)], input=tar, check=True)
             stamp.write_text(rev)
     head = (root / "src/audio/audio_dsp.h").read_text()
     names = re.findall(r"\bSX_(\w+)", re.search(r"enum Sfx \{(.*?)\};", head, re.S).group(1))
-    (d / "sfx_names.inc").write_text("".join(f'"{n.lower()}",\n' for n in names if n != "N"))
-    flags = ["-std=c++17", "-O2", "-w", "-fno-math-errno", "-fno-trapping-math", "-pthread", f"-I{root}", f"-I{root/'src'}", f"-I{root/'linux'}", f"-I{d}"]
-    if old:
+    inc, text = d / "sfx_names.inc", "".join(f'"{n.lower()}",\n' for n in names if n != "N")
+    if not inc.exists() or inc.read_text() != text:
+        inc.write_text(text)
+    flags = ["-std=c++17", "-w", "-pthread", f"-I{root}", f"-I{root/'src'}", f"-I{root/'linux'}", f"-I{d}"]
+    flags += ["-O1", "-g", "-fsanitize=address,undefined"] if asan else ["-O2", "-fno-math-errno", "-fno-trapping-math"]
+    if "struct SkidHold" not in head:
         flags.append("-DLAB_OLD")
-    exe, src = d / "sfx_lab", [ROOT / "tools/sfx_lab.cpp", root / "src/audio/audio_dsp.cpp"]
-    deps = src + list((root / "src/audio").iterdir()) + [d / "sfx_names.inc"]
+    src = [ROOT / "tools/sfx_lab.cpp", root / "src/audio/audio_dsp.cpp"]
+    deps = src + list((root / "src/audio").iterdir()) + [inc]
     if not exe.exists() or max(p.stat().st_mtime for p in deps) > exe.stat().st_mtime:
         jobs = [subprocess.Popen(["g++", *flags, "-c", str(s), "-o", str(d / (s.stem + ".o"))]) for s in src]
         if any([j.wait() for j in jobs]):
             sys.exit("build failed")
-        subprocess.run(["g++", *[str(d / (s.stem + ".o")) for s in src], "-o", str(exe), "-ldl", "-pthread"], check=True)
+        subprocess.run(["g++", *[str(d / (s.stem + ".o")) for s in src], "-o", str(exe), "-ldl", "-pthread"] + (["-fsanitize=address,undefined"] if asan else []), check=True)
     return exe
 
 
 def render(a):
-    exe, d = build(a.old), OUT / a.set
+    exe, d = build(a.old, a.asan), OUT / a.set
     d.mkdir(parents=True, exist_ok=True)
     for name in (a.only or "").split(","):
         subprocess.run([str(exe), str(d), "all"] + ([name] if name else []), check=True)
@@ -111,6 +118,43 @@ def measure(a):
         for tag, r in rows:
             bad = [k for k, v in dict(NAN=r["bad"], CLIP=r["clip"], DC=r["dc"] > .004, EDGE=r["edge"] > .02 and "scene" not in p.stem).items() if v]
             print(f"{(tag or p.stem):34}{r['lufs']:7.1f}{r['peak']:6.2f}{r['crest']:7.1f}{r['centroid']:7.0f}{r['tonal']:7.3f}{r['attack']:8.1f}{r['secs']:6.2f}  {' '.join(bad)}")
+
+
+OCTAVES = [60, 120, 250, 500, 1000, 2000, 4000, 8000, 16000]
+PULSE = [.5, 4, 12, 30, 80, 200, 500]
+
+
+def analyse(a):  # what a sound is mistaken for is mostly a matter of how fast it pulses and whether it rings; the skill gridlock-sound-design says how to read this
+    share = lambda P, f, edges: [P[(f >= lo) & (f < hi)].sum() / (P.sum() + 1e-20) for lo, hi in zip(edges, edges[1:])]
+    print("octaves from (Hz)   " + "".join(f"{x:7}" for x in OCTAVES[:-1]) + "   dB of the whole")
+    print("pulsing from (Hz)   " + "".join(f"{x:7}" for x in PULSE[:-1]) + "   % of the movement")
+    for p in clips(a.set, a.only):
+        x = load(p).mean(1)
+        e = np.sqrt((x[:len(x) // 441 * 441].reshape(-1, 441) ** 2).mean(1))
+        on = np.where(e > e.max() * .12)[0]
+        x = x[on[0] * 441:(on[-1] + 1) * 441]  # without the silence around it
+        P = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+        print(f"{p.stem}\n  octaves           " + "".join(f"{10 * np.log10(v + 1e-9):7.1f}" for v in share(P, np.fft.rfftfreq(len(x), 1 / SR), OCTAVES)))
+        n = 44
+        v = np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(1))
+        v = v / (v.mean() + 1e-12) - 1
+        M = np.abs(np.fft.rfft(v * np.hanning(len(v)))) ** 2
+        r = np.correlate(v, v, "full")[len(v) - 1:]
+        lo, hi = int(SR / n / 300), min(int(SR / n / 3), len(r) - 1)
+        beat = f"strongest beat {SR / n / (lo + (k := int(np.argmax(r[lo:hi])))):.0f} Hz ({r[lo + k] / (r[0] + 1e-12):.2f} of 1)" if hi > lo + 2 else "too short for a beat"
+        print("  pulsing           " + "".join(f"{100 * m:7.0f}" for m in share(M, np.fft.rfftfreq(len(v), n / SR), PULSE)) + f"   depth {v.std():.2f}, {beat}")
+        W = 4096
+        if len(x) < W:
+            x = np.pad(x, (0, W - len(x)))
+        S = np.mean([np.abs(np.fft.rfft(x[i:i + W] * np.hanning(W))) ** 2 for i in range(0, len(x) - W + 1, W // 2)], 0)
+        f, over = np.fft.rfftfreq(W, 1 / SR), 10 * np.log10(S / (np.convolve(S, np.ones(41) / 41, "same") + 1e-20) + 1e-9)
+        lines = []
+        for i in np.argsort(-S * ((f > 60) & (f < 12000) & (over > 6))):
+            if over[i] <= 6 or len(lines) == 8:
+                break
+            if all(abs(f[i] - q) > 80 for q, _ in lines):
+                lines.append((f[i], over[i]))
+        print("  rings at          " + (", ".join(f"{q:.0f} Hz (+{o:.0f} dB)" for q, o in sorted(lines)) or "nothing stands out"))
 
 
 def sheet(a):
@@ -321,19 +365,77 @@ def judge(a):
     print(f"total spent ${spent():.3f} of ${CAP:.2f}")
 
 
+# ---- everything a sound change has to pass ----
+def check(a):
+    base, logs, bad = a.old or "HEAD", OUT / "check", []
+    logs.mkdir(parents=True, exist_ok=True)
+    me = [sys.executable, str(Path(__file__).resolve())]
+
+    def step(name, cmd):
+        t0, log = time.time(), logs / (name.replace(" ", "-") + ".txt")
+        with open(log, "w") as f:
+            try:
+                rc = subprocess.run([str(c) for c in cmd], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=900).returncode
+            except subprocess.TimeoutExpired:
+                rc = "timeout"
+        text = log.read_text(errors="replace")
+        ok = rc == 0 and "runtime error:" not in text and "AddressSanitizer" not in text
+        print(f"{'ok  ' if ok else 'FAIL'} {name:16}{time.time() - t0:5.0f} s" + ("" if ok else f"  (exit {rc}, {log})\n" + "\n".join("       " + l for l in text.splitlines()[-12:])), flush=True)
+        if not ok:
+            bad.append(name)
+        return text if ok else None
+
+    def together(jobs):
+        with ThreadPoolExecutor(len(jobs)) as ex:
+            return dict(zip(jobs, ex.map(lambda k: step(k, jobs[k]), jobs)))
+
+    # Builds first, then the tests side by side, and the timing last with the machine to itself.
+    fp = together({"game build": ["linux/build.sh", "--dev"], "sounds now": me + ["hash"], "sounds before": me + ["hash", "--old", base],
+                   "memory build": me + ["hash", "--asan", "--only", "pop"]})
+    if bad:
+        sys.exit("FAILED: " + ", ".join(bad))
+    clean = OUT / "check/clips"
+    subprocess.run(["rm", "-rf", str(clean)], check=True)
+    together({
+        "static audit": [sys.executable, "tools/gridlock_kit.py", "audit-static"],
+        "vehicles": [sys.executable, "tools/gridlock_kit.py", "verify", "--no-build", "--only", "vehicles", "--summary"],
+        "handbrake": ["tools/run_game_test.sh", "tools/test_handbrake.cpp"],
+        "replay": ["linux/build/gridlock", "--headless", "--no-audio", "--check-replay"],
+        "memory safety": me + ["render", "--asan", "--set", "check/clips"] + (["--only", a.only] if a.only else []),
+    })
+    n = 0
+    for p in clean.glob("*.wav"):
+        x, n = load(p), n + 1
+        if not np.isfinite(x).all() or np.abs(x).max() >= .999:
+            bad.append(p.stem)
+            print(f"FAIL {p.stem}: " + ("clips" if np.isfinite(x).all() else "invalid samples"))
+    if not n:
+        bad.append("no clips")
+    print(f"{n} clips rendered and looked at")
+    now, was = [dict(l.split(" ", 1) for l in fp[k].splitlines() if re.match(r"\w+ [0-9a-f]{16}", l)) for k in ("sounds now", "sounds before")]
+    print(f"one-shots, tape and murmur that differ from {base}: " + (", ".join(sorted(k for k in now.keys() | was.keys() if now.get(k) != was.get(k))) or "none") + "  (vehicles and ambience are not in this list)")
+    cost = [re.findall(r"^mixer (\w+)\s+([\d.]+)|^(one-shots): (\d+)", t or "", re.M) for t in (step("cost now", me + ["stats"]), step("cost before", me + ["stats", "--old", base]))]
+    for (k, v, k2, v2), (_, w, _, w2) in zip(*cost):
+        v, w = float(v or v2), float(w or w2)
+        print(f"  {k or k2:10}{w:8.1f} -> {v:7.1f} ms" + (" per second" if k else "") + f"  {v / w:.2f}x" + ("  MORE THAN 1.25x" if v > 1.25 * w else ""))
+    print("FAILED: " + ", ".join(bad) if bad else "all checks passed")
+    sys.exit(bool(bad))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices="render sheet measure compare stats hash judge spend".split())
+    ap.add_argument("cmd", choices="render sheet measure analyse compare check stats hash judge spend".split())
     ap.add_argument("--set", default="new")
     ap.add_argument("--only")
     ap.add_argument("--vs")
-    ap.add_argument("--old", nargs="?", const="2b6ebf5")
+    ap.add_argument("--old", nargs="?", const=FIRST)
+    ap.add_argument("--asan", action="store_true", help="render with memory and undefined-behaviour checks")
     ap.add_argument("--tier", default="routine", choices=TIER)
     ap.add_argument("--reps", type=int)
     ap.add_argument("--max", type=int, default=24)
     a = ap.parse_args()
     if a.cmd in ("stats", "hash"):
-        subprocess.run([str(build(a.old)), str(OUT), a.cmd] + ([a.only] if a.only else []), check=True)
+        subprocess.run([str(build(a.old, a.asan)), str(OUT), a.cmd] + ([a.only] if a.only else []), check=True)
     elif a.cmd == "spend":
         print(f"${spent():.3f} of ${CAP:.2f}")
     else:

@@ -62,6 +62,7 @@
 - **Adding a Vehicle**: `.agents/skills/gridlock-add-vehicle/SKILL.md` (example: `src/entities/ext/veh_ambulance.inl`).
 - **Adding a Shop or Vignette**: `.agents/skills/gridlock-add-vignette/SKILL.md` (and `src/world/ext/shops_ext.inc`).
 - **Extending Districts / Islands / Tunnels**: `.agents/skills/gridlock-extend-district/SKILL.md` (7-file geography sync checklist).
+- **Sound Effects**: `.agents/skills/gridlock-sound-design/SKILL.md` (`tools/sfx_lab.py`: render, measure and check sounds without starting the game).
 - **Verify, Screenshots & Android Deploy**: `.agents/skills/gridlock-verify-and-deploy/SKILL.md`.
 - **Core Engine, Renderer, Destruction & Saves**: `.agents/skills/gridlock-core-and-destruction/SKILL.md`.
 - **Maps & Style**: [`docs/CODE_MAP.md`](docs/CODE_MAP.md), [`docs/WORLD_COORDS.md`](docs/WORLD_COORDS.md), [`docs/ATMOSPHERE_AND_STYLE.md`](docs/ATMOSPHERE_AND_STYLE.md), [`docs/CITY_BACKLOG.md`](docs/CITY_BACKLOG.md).

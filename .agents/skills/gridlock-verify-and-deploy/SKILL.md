@@ -70,6 +70,7 @@ Inspect the resulting PNG contact sheets directly before finishing any visual ch
 ```
 
 - **Package ID**: `com.gridlock02.app`
+- **Several connections**: with `--connect <host:port>` that address is used even if the same phone is also listed over mDNS. The game is stopped and started again after every install, so the new code is what runs.
 - **Fail-fast rule**: If `--tailscale` or `--check-only` reports no reachable device, **stop immediately and ask the user for the current wireless ADB `host:port`**. Never run port scans or retry loops.
 - Omit `--dev` only for a full release build + ART AOT `speed` compilation on device.
 

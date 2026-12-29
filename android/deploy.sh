@@ -225,7 +225,15 @@ if [ -n "$TARGET_SERIAL" ]; then
 elif [ "${#ONLINE[@]}" -eq 1 ]; then
   SERIAL="${ONLINE[0]}"
 else
-  if [ "$USE_TAILSCALE" -eq 1 ]; then
+  # A phone that is also found over mDNS is listed twice: take the address that was asked for.
+  if [ -n "$CONNECT_ADDR" ]; then
+    for s in "${ONLINE[@]}"; do
+      if [ "$s" = "$CONNECT_ADDR" ]; then
+        SERIAL="$s"
+      fi
+    done
+  fi
+  if [ -z "$SERIAL" ] && [ "$USE_TAILSCALE" -eq 1 ]; then
     TS_MATCHES=()
     for s in "${ONLINE[@]}"; do
       if [ -n "$ADB_HOST" ] && [[ "$s" == "${ADB_HOST}:"* ]]; then
@@ -280,7 +288,8 @@ if [ "$SHOW_LOGCAT" -eq 1 ]; then
 fi
 
 echo "==> Launching Gridlock '02 on $SERIAL..."
-adb -s "$SERIAL" shell am start -n "$PKG/.MainActivity"
+# -S: stop a copy that is still running, or it would go on with the old code. Progress is saved as it happens, the rest once a minute.
+adb -s "$SERIAL" shell am start -S -n "$PKG/.MainActivity"
 
 if [ "$SHOW_LOGCAT" -eq 1 ]; then
   echo "==> Waiting ${LOGCAT_SECONDS}s for startup logs..."

@@ -3345,7 +3345,7 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
       cav.set(heavy ? 150 : 218, 5);
       t2.set(400 + sp * 7 - soft * 180, .8f);
       wd.set(210 + sp * 9, .6f);
-      sprayF.set(2300 + sp * 30, .6f);
+      sprayF.set(3100 + sp * 40, .6f);
       if ((patchT -= speed * dt) < 0) {  // metres to the next piece of road
         patchT = 14 + 60 * fabsf(nz());
         patchTo = .82f + .32f * fabsf(nz());
@@ -3358,7 +3358,7 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
         else if ((axleT -= speed * dt) < 0) thump += .7f, axle = 0;
       }
       if ((buffT -= dt) < 0) buffT = .07f + .25f * fabsf(nz()), buffTo = .4f + 1.1f * fabsf(nz());
-      const float A = tr * 1.50f, C = tr * (.60f + .2f * soft), B = tr * (.105f + soft * .20f), H = tr * dry * (two ? .034f : .054f) * smooth(4, 16, speed), W = wn * .16f, P = tr * spray * .36f, dk = deck * tr * .20f, th = tr * 1.3f;
+      const float A = tr * 1.50f, C = tr * (.60f + .2f * soft), B = tr * (.105f + soft * .20f), H = tr * dry * (two ? .034f : .054f) * smooth(4, 16, speed), W = wn * .16f, P = tr * spray * .28f, dk = deck * tr * .20f, th = tr * 1.3f;
       auto beat = [&] { return 1 + .09f * osc(roll[0]) + .07f * osc(roll[1] + .3f); };  // slow enough to be drawn as a line through each block
       const float b0 = beat();
       roll[0] += turn * dt, roll[1] += turn * 1.013f * dt;
@@ -3389,7 +3389,11 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
           o[i] += wd.bp(nz()) * W * buff;
         }
       if (P > 1e-4f)
-        for (int i = 0; i < n; i++) o[i] += sprayF.bp(nz()) * P;
+        for (int i = 0; i < n; i++) {  // the film of water is never even, so the swish comes and goes with it. A steady hiss would be rain
+          if ((ragT -= 1) < 0) ragT = SR / (3 + .45f * speed) * (.4f + 1.2f * fabsf(nz())), ragTo = .35f + 1.1f * fabsf(nz());
+          rag += (ragTo - rag) * .0011f;
+          o[i] += sprayF.bp(nz()) * P * rag;
+        }
       if (dk > 1e-4f)
         for (int i = 0; i < n; i++) {
           chain += dp / SR;
@@ -4068,13 +4072,31 @@ void Mixer::places(int n, const Ease &ease) {
       gush += (gushTo - gush) * (1 - expf(-22 * dt));
       fw[4].set(230, .8f);
       fw[5].set(720, .7f);
+      if (g[4] > .004f)
+        for (int i = 0; i < n; i++) {  // what makes water wet: every drop that dives traps a bubble, and it rings for an instant, small ones high and short
+          if (uni() < 900 / SR) {
+            Bubble &q = bubble[bubbleAt = (bubbleAt + 1) % 12];
+            const float f = 300 * powf(10, uni()), R = 3 / f;
+            q.step = TAU * f / SR, q.fade = expf(-(.13f / R + .0072f / (R * sqrtf(R))) / SR), q.amp = (.15f + 1.4f * uni() * uni()) * powf(300 / f, .45f), q.s = 0, q.c = 1;
+          }
+          float y = 0;
+          for (Bubble &q : bubble)
+            if (q.amp > 1e-4f) {
+              q.amp *= q.fade;
+              q.s += q.c * q.step;
+              q.c -= q.s * q.step;
+              y += q.s * q.amp;
+            }
+          y *= .060f * (h0 + (g[4] - h0) * (i + 1) * inv);
+          wl[i] += y * (1 - .6f * std::max(0.f, am.hydPan)), wr[i] += y * (1 + .6f * std::min(0.f, am.hydPan));
+        }
       const float k5 = .8f + .2f * osc(lfo[0]), hl = 1 - .6f * std::max(0.f, am.hydPan), hr = 1 + .6f * std::min(0.f, am.hydPan),
                   fl = 1 - .6f * std::max(0.f, am.founPan), fr_ = 1 + .6f * std::min(0.f, am.founPan);
       for (int i = 0; i < n; i++) {
         float u = (i + 1) * inv, w = nz(), w2 = nz(), h = h0 + (g[4] - h0) * u, f = (f0 + (g[5] - f0) * u) * k5, a = fw[0].bp(w), b = fw[1].bp(w2),
               c = fw[2].bp(w2), d = fw[3].bp(w), lo = fw[4].bp(w), md = fw[5].bp(w2);
-        wl[i] += (a * .24f + c * .05f + lo * .80f) * gush * h * .60f * hl + (md * .20f + a * .16f + c * .05f) * f * .5f * fl;
-        wr[i] += (b * .24f + d * .05f + lo * .80f) * gush * h * .60f * hr + (md * .20f + b * .16f + d * .05f) * f * .5f * fr_;
+        wl[i] += (a * .15f + md * .19f + c * .045f + lo * .46f) * gush * h * .60f * hl + (md * .20f + a * .16f + c * .05f) * f * .5f * fl;
+        wr[i] += (b * .15f + md * .19f + d * .045f + lo * .46f) * gush * h * .60f * hr + (md * .20f + b * .16f + d * .05f) * f * .5f * fr_;
       }
     }
     if (am.steam > .002f) {
@@ -4170,10 +4192,21 @@ void Mixer::air(int n, const Ease &ease) {
       tin[1].set(3200, 1.3f);
     }
     if (lf) {
-      fa[9].set(2100 + 1500 * roll2, .8f);
-      fa[10].set(2900 + 1300 * roll2, .8f);
-      if (uni() < 26 * dt) leafTo = .25f + 1.5f * uni() * uni();
-      leaf += (leafTo - leaf) * (1 - expf(-9 * dt));
+      // Every bough has a breeze of its own and they are slow. One breath for the whole tree, once a second, is somebody with a broom
+      if (uni() < dt / 3.9f) puffTo = 1 - .60f * uni();
+      breeze += (puffTo - breeze) * (1 - expf(-.37f * dt));
+      static const float f[] = {1700, 2800, 4500};
+      for (int k = 0; k < 3; k++) {
+        if (uni() < dt / 3) boughTo[k] = 1 - .65f * uni();
+        bough[k] += (boughTo[k] - bough[k]) * (1 - expf(-.40f * dt));
+        boughF[k].set(f[k] * (.8f + .3f * bough[k]), .7f);
+      }
+      sigh.set(230 + 420 * breeze * breeze, .9f);
+      if (uni() < 2 * breeze * dt) {  // and now and then a single dry leaf ticks its way past
+        Skitter &q = skitter[skitterAt = (skitterAt + 1) % 3];
+        q.left = (.12f + .5f * uni()) * SR, q.next = 0, q.gap = (.012f + .035f * uni()) * SR, q.amp = .3f + uni(), q.pan = nz() * .8f;
+        q.f.set(2200 + 3600 * uni(), 1.6f);
+      }
     }
     if (wt) {
       fa[11].set(240 + 160 * roll2, .8f);
@@ -4195,6 +4228,30 @@ void Mixer::air(int n, const Ease &ease) {
     }
     const float lap = powf(.5f + .5f * osc(lfo[2]), 2) * .7f + powf(.5f + .5f * osc(lfo[3] * .6f + .2f), 3) * .6f;
     if (wt && uni() < a.water * 5 * lap * dt) spawn(SX_DROP, .12f * a.water * uni(), nz() * .8f, .28f + .3f * uni());
+    if (lf) {
+      static const float am_[] = {1, .8f, .42f};
+      float g_[3];
+      for (int k = 0; k < 3; k++) g_[k] = bough[k] * bough[k] * breeze * am_[k];
+      const float sg = breeze * breeze * .55f;
+      for (int i = 0; i < n; i++) {
+        const float w = nz(), q = (lv0 + (a.leaves - lv0) * (i + 1) * inv) * gs * .050f, b0 = boughF[0].bp(w) * g_[0], b1 = boughF[1].bp(nz()) * g_[1], b2 = boughF[2].bp(w) * g_[2];
+        sighB = sighB * .991f + w * .05f;
+        const float low = sigh.bp(sighB) * sg * 3;
+        float l = b0 + b1 * .45f + b2 + low, r = b0 * .55f + b1 + b2 * .7f + low;
+        for (Skitter &z : skitter) {
+          if (z.left > 0) {
+            z.left -= 1;
+            if ((z.next -= 1) < 0) z.next = z.gap * (.3f + 1.5f * uni()), z.e += z.amp * (.2f + uni() * uni());
+          }
+          if (z.e > 1e-3f) {
+            z.e *= .9945f;
+            const float x = z.f.bp(w * z.e) * 1.6f;
+            l += x * (1 - z.pan), r += x * (1 + z.pan);
+          }
+        }
+        wl[i] += l * q, wr[i] += r * q;
+      }
+    }
     if (rf)
       for (int i = 0; i < n; i++) {
         if (uni() < .15f * a.roof) {  // drops, a few of them fat. Each lands on another spot of the panel and wakes another part of it
@@ -4225,11 +4282,6 @@ void Mixer::air(int n, const Ease &ease) {
         float q = R2(ra0, a.rain), m = fa[4].bp(pink) * .16f;
         l += (m + fa[5].bp(w) * .085f) * q;
         r += (m + fa[6].bp(w2) * .085f) * q;
-      }
-      if (lf) {
-        float q = R2(lv0, a.leaves) * gs * .044f * leaf;
-        l += fa[9].bp(w) * q;
-        r += fa[10].bp(w2) * q;
       }
       if (wt) {
         float q = R2(wa0, a.water) * (.4f + lap);

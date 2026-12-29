@@ -228,6 +228,7 @@ struct Ride {
   } tread[3];
   Svf rub, crn[2], panel[6], grit, cav, sprayF;
   AirHorn trumpet[2];
+  float rag = 1, ragTo = 1, ragT = 0;
   float roll[2] = {}, hum = 0, humJ = 0, patch = 1, patchTo = 1, patchT = 6, axleT = 0, thump = 0, buff = 1, buffTo = 1, buffT = 0;
   int axle = 0;
   struct Shriek {  // steel on steel, singing for a moment
@@ -371,6 +372,17 @@ struct Mixer {
         popR = 0, punch = 0, duck = 1, duck0 = 1, lfo[6] = {}, hornT = 6, lim = 1, brown = 0, pink = 0, roofHit = 0, roofHit2 = 0;
   double pos = 0;
   Svf fr[6], fg[9], fw[6], fc[6], fm[3], fair, plate[4];
+  struct Bubble {
+    float s = 0, c = 1, step = 0, fade = 0, amp = 0;
+  } bubble[12];
+  int bubbleAt = 0;
+  Svf boughF[3], sigh;
+  float bough[3] = {.7f, .9f, .6f}, boughTo[3] = {.7f, .9f, .6f}, breeze = .7f, puffTo = 1, sighB = 0;
+  struct Skitter {
+    float left = 0, next = 0, gap = 0, amp = 0, e = 0, pan = 0;
+    Svf f;
+  } skitter[3];
+  int skitterAt = 0;
   float knock = 0, knockT = 0, knockE = 0, dark = 0, dark2 = 0, coarse = 1, coarseTo = 1, sheet = 0, sheetT = 0, deep = 0;  // trucks chattering along a rail, wheels on a steel plate
   float drift[6] = {}, chat[6] = {}, hall[LINES][HALL] = {}, hallLp[LINES] = {}, hallAt[LINES] = {}, hallT = 0;
   int hallW = 0;
@@ -389,7 +401,7 @@ struct Mixer {
         tailR = 0, turb = 0, rotG = 0, rotP = 0, rotD = 1, rotN = 0, fireG = 0, fireP = 0, spark = 0, themeG = 0, birdT[3] = {2, 3, 4}, workT = 3, barkT = 25,
         ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, rl1[2] = {}, rr1[2] = {}, mGain = 0,
         was[2] = {}, gone[2] = {};
-  float lump = 0, lumpTo = 0, leaf = 1, leafTo = 1, wind_ = .8f, windTo = .8f, gush = 1, gushTo = 1;
+  float lump = 0, lumpTo = 0, wind_ = .8f, windTo = .8f, gush = 1, gushTo = 1;
   int heard = 0, workKind = 0;
   std::vector<float> echo = std::vector<float>(ECHO, 0.f);
   uint32_t ew = 0;

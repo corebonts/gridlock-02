@@ -2222,7 +2222,7 @@ struct Life {
     }
     if (who >= 0 && fightT <= 0) {
       fightT = .8f;
-      noiseAt(SX_SCREAM, npc[who].p, .5f, r.r(.92f, 1.12f));
+      noiseAt(SX_SCREAM, npc[who].p, .5f, r.r(.92f, 1.12f) * (npc[who].look.fem ? 1.6f : 1));
     }
   }
   // Curious people come over, keep to their own pavement, and stand around it.

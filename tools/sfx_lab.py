@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Listening bench for the procedural sound effects.
+"""Listening bench for the sound effects.
 
   sfx_lab.py render  --set new [--old] [--only NAME]   build and write WAVs to linux/build/sfx/<set>/
   sfx_lab.py sheet   --set new --only skid [--vs before]   spectrogram contact sheet (PNG)
@@ -51,7 +51,7 @@ def build(old=None, asan=False):
     flags += ["-O1", "-g", "-fsanitize=address,undefined"] if asan else ["-O2", "-fno-math-errno", "-fno-trapping-math"]
     if "struct SkidHold" not in head:
         flags.append("-DLAB_OLD")
-    src = [ROOT / "tools/sfx_lab.cpp", root / "src/audio/audio_dsp.cpp"]
+    src = [ROOT / "tools/sfx_lab.cpp", root / "src/audio/audio_dsp.cpp", *(root / "src/audio").glob("voices.S")]
     deps = src + list((root / "src/audio").iterdir()) + [inc]
     if not exe.exists() or max(p.stat().st_mtime for p in deps) > exe.stat().st_mtime:
         jobs = [subprocess.Popen(["g++", *flags, "-c", str(s), "-o", str(d / (s.stem + ".o"))]) for s in src]
@@ -270,6 +270,14 @@ TRUTH = {
     "amb_water": ("water lapping at a shore", ["radio static", "wind", "traffic"]), "amb_crickets": ("crickets", ["a phone", "a bird", "an electronic synthesiser"]), "amb_wind": ("wind", ["radio static", "traffic", "waves breaking"]), "amb_fall": ("wind", ["radio static", "traffic", "waves breaking"]),
     "amb_fire": ("a fire burning", ["radio static", "rain", "crumpling paper"]), "amb_hydrant": ("gushing or splashing water", ["radio static", "wind", "traffic"]), "amb_fountain": ("gushing or splashing water", ["radio static", "wind", "traffic"]),
     "amb_steam": ("steam escaping", ["radio static", "rain", "a snake"]), "amb_city": ("distant city traffic", ["waves breaking", "radio static", "wind"]),
+    "shout": ("a person calling out", ["a dog barking", "a crowd cheering", "a robot or computer voice", "somebody singing", "an electronic synthesiser"]),
+    "scream": ("a person screaming in fear", ["a siren", "a baby crying", "a seagull", "a person laughing", "an electronic synthesiser"]),
+    "ow": ("a person grunting or crying out in pain", ["a dog barking", "a person laughing", "a person coughing", "a drum hit", "an electronic synthesiser"]),
+    "cheer": ("a group of people cheering or applauding", ["rain", "waves breaking", "a fight", "radio static", "an electronic synthesiser"]),
+    "ooh": ("a group of people reacting with surprise", ["wind", "a siren", "a cow", "a choir", "an electronic synthesiser"]),
+    "chatter": ("speech over a police or taxi radio", ["a telephone ringing", "a crowd", "a printer", "an electronic synthesiser"]),
+    "talk": ("people talking in a language you do not know", ["a robot or computer voice", "somebody singing", "a crowd cheering", "a radio play", "an electronic synthesiser"]),
+    "crowd_murmur": ("a crowd murmuring", ["rain", "waves breaking", "a robot or computer voice", "a swarm of insects"]),
     "door": ("a car door being shut", ["a drum hit", "a gunshot", "a footstep", "a book dropped flat on a floor"]),
 }
 

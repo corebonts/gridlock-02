@@ -25,7 +25,8 @@
 // ============================================================================
 
 static constexpr int AUDIO_VK_N = 15;
-static constexpr int AUDIO_NOISES_VOX = 10;
+static constexpr int AUDIO_NOISES_VOX = 10, AUDIO_SCREAMS = 4, AUDIO_OWS = 5;  // per kind of voice: low ones first, then as many high ones
+static constexpr int AUDIO_CHEERS = 4, AUDIO_OOHS = 3, AUDIO_TALKERS = 4;
 
 enum Sfx {
   SX_POP,
@@ -100,6 +101,7 @@ enum Sfx {
   SX_CREAK,
   SX_COLLAPSE,
   SX_CANOPY,
+  SX_OW,
   SX_N
 };
 

@@ -232,6 +232,21 @@ static std::vector<SceneDef> scenes() {
   auto amb = [&](const char *n, float Scene::*f, float g) { v.push_back({n, 5, [=](Mixer &, float, Scene &s) { s.*f = g; }}); };
   amb("amb_rain", &Scene::rain, 1), amb("amb_roof", &Scene::roof, 1), amb("amb_leaves", &Scene::leaves, 1), amb("amb_water", &Scene::water, 1.4f), amb("amb_crickets", &Scene::crickets, 1);
   amb("amb_wind", &Scene::wind, .9f), amb("amb_fall", &Scene::fall, .8f), amb("amb_fire", &Scene::fire, .8f), amb("amb_hydrant", &Scene::hydrant, .8f), amb("amb_fountain", &Scene::fountain, .8f), amb("amb_steam", &Scene::steam, .8f);
+  static const char *TN[] = {"talk_men", "talk_women", "talk_pair", "crowd_murmur"};
+  for (int g = 0; g < 4; g++)
+    v.push_back({TN[g], 8, [g](Mixer &m, float t, Scene &s) {  // people chatting two steps away, then the murmur of a busy corner
+                   if (!m.talkUp.load()) {
+                     for (int i = 0; i < 2; i++) {
+                       Wave o[2];
+                       audioBuildMurmur(i, o);
+                       m.babble[i] = std::move(o[0]), m.babble[2 + i] = std::move(o[1]);
+                     }
+                     m.talkUp.store(true);
+                   }
+                   if (g < 3) s.chat[0] = {t < 4 ? 12u : 25u, g == 1, .5f, -.2f};
+                   if (g == 2) s.chat[1] = {38u, true, .4f, .3f};
+                   if (g == 3) s.crowd = .25f;
+                 }});
   v.push_back({"amb_city", 6, [](Mixer &, float, Scene &s) { s.hum = 1, s.core = .9f; }});
   for (int g = 0; g < 6; g++) {
     static const char *n[] = {"board_asphalt", "board_slabs", "board_pavers", "board_wood", "board_metal", "board_brick"};

@@ -65,7 +65,7 @@ if command -v ccache >/dev/null 2>&1; then
 fi
 
 # Ensure precompiled objects exist for the requested mode.
-if [ ! -f "$OBJ_DIR/core.o" ] || [ ! -f "$OBJ_DIR/audio_dsp.o" ] || [ ! -f "$OBJ_DIR/world_kit.o" ] || [ ! -f "$OBJ_DIR/embedded_fonts.o" ]; then
+if [ ! -f "$OBJ_DIR/core.o" ] || [ ! -f "$OBJ_DIR/audio_dsp.o" ] || [ ! -f "$OBJ_DIR/world_kit.o" ] || [ ! -f "$OBJ_DIR/embedded_fonts.o" ] || [ ! -f "$OBJ_DIR/voices.o" ]; then
   echo "==> Building missing Linux objects ($MODE)..."
   "$LINUX_DIR/build.sh" "--$MODE"
 fi

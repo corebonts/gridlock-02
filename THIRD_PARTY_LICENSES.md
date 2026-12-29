@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-GRIDLOCK '02 bundles the following open-source third-party fonts and libraries (unmodified in both the Android APK and embedded in the Linux executable):
+GRIDLOCK '02 bundles the following open-source third-party fonts, libraries and recordings (fonts and libraries unmodified in both the Android APK and embedded in the Linux executable):
 
 ---
 
@@ -128,3 +128,16 @@ Except as contained in this notice, the names of Gnome, the Gnome Foundation, an
 ## `stb_truetype.h` (`third_party/stb_truetype.h`)
 
 Dual-licensed under the **MIT License** or **Public Domain (Unlicense)**, Copyright (c) 2017 Sean Barrett. See the full notice at the bottom of [third_party/stb_truetype.h](third_party/stb_truetype.h).
+
+---
+
+## `stb_vorbis.c` (`third_party/stb_vorbis.c`)
+
+Dual-licensed under the **MIT License** or **Public Domain (Unlicense)**, Copyright (c) 2017 Sean Barrett. See the full notice at the bottom of [third_party/stb_vorbis.c](third_party/stb_vorbis.c).
+
+---
+
+## Human voices (`src/audio/voices.ogg`)
+
+- **Spoken lines** were generated with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (model weights under the **Apache License 2.0**). The model itself is not part of the game.
+- **Screams, exertion and audiences** are cut from the *SSE Library* and *Red Library* sets of the USC Cinema / Sunset Editorial sound effects collection on [archive.org](https://archive.org/details/SSE_Library_VOICES), dedicated to the public domain under **CC0 1.0**. The exact files and times are listed in [tools/voice_bake.py](tools/voice_bake.py).

@@ -240,7 +240,7 @@ struct Ears {
           vol *= .35f;
           break;
         }
-    if (world && (sfx == SX_HORN || sfx == SX_SHOUT || sfx == SX_SCREAM || sfx == SX_FLUTTER)) {
+    if (world && (sfx == SX_HORN || sfx == SX_SHOUT || sfx == SX_SCREAM || sfx == SX_OW || sfx == SX_FLUTTER)) {
       if (sfx == SX_HORN)
         for (const Track &t : tr)
           if (t.seen && t.d < 60 && dot(t.p - q.p, t.p - q.p) < 30) return;  // this near the car blows its own
@@ -266,14 +266,17 @@ struct Ears {
     };
     switch (sfx) {
       case SX_CHEER:
-      case SX_OOH:
-        go(sfx, vol, clampf(pn - .7f, -1, 1), lp, 0, 0);
-        go(sfx, vol, clampf(pn + .7f, -1, 1), lp * .97f, .011f, 1);
+      case SX_OOH: {  // another group on either side
+        const int n = sfx == SX_CHEER ? AUDIO_CHEERS : AUDIO_OOHS, k = r.i(n);
+        go(sfx, vol, clampf(pn - .7f, -1, 1), lp, 0, k);
+        go(sfx, vol, clampf(pn + .7f, -1, 1), lp * .97f, .011f, (k + 1 + r.i(n - 1)) % n);
         return;
+      }
+      case SX_OW:
       case SX_SHOUT:
       case SX_SCREAM: {
         const bool hi = pitch > 1.2f;
-        const int n = sfx == SX_SHOUT ? AUDIO_NOISES_VOX : 4;
+        const int n = sfx == SX_SHOUT ? AUDIO_NOISES_VOX : sfx == SX_OW ? AUDIO_OWS : AUDIO_SCREAMS;
         var = (hi ? n : 0) + r.i(n);
         go(sfx, vol, pn, (hi ? pitch / 1.6f : pitch) * slow * r.r(.95f, 1.06f), 0, var);
         return;
@@ -645,8 +648,8 @@ struct Ears {
       if (w.cry >= 0 && (w.cry -= dt) < 0) {
         if (w.quiet < 0 && screamT < 0 && d < 60 && state && voices.take(d < 10 ? 1.f : 0)) {
           const bool hi = woman(i), loud = fear && r.chance(hi ? .75f : .35f);
-          const int n4 = loud ? 4 : AUDIO_NOISES_VOX;
-          snd.push({loud ? SX_SCREAM : SX_SHOUT, (hi ? n4 : 0) + r.i(n4), (loud ? .85f : .6f) * fall(d, 24), pan(h), r.r(.94f, 1.08f) * slow, sat(d / 200),
+          const int cry = loud ? SX_SCREAM : state == 2 ? SX_OW : SX_SHOUT, n4 = loud ? AUDIO_SCREAMS : state == 2 ? AUDIO_OWS : AUDIO_NOISES_VOX;
+          snd.push({cry, (hi ? n4 : 0) + r.i(n4), (loud ? .85f : .6f) * fall(d, 24), pan(h), r.r(.94f, 1.08f) * slow, sat(d / 200),
                     (int)(d / 340 * Audio::SR), false});
           w.quiet = r.r(3, 8);
           screamT = r.r(.15f, .7f);

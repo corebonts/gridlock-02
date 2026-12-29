@@ -2,6 +2,12 @@
 
 #include <chrono>
 
+#define STB_VORBIS_HEADER_ONLY
+#define STB_VORBIS_NO_STDIO
+#define STB_VORBIS_NO_PUSHDATA_API
+#define STB_VORBIS_NO_INTEGER_CONVERSION
+#include "third_party/stb_vorbis.c"
+
 namespace {
 enum AudioVehKind {
   AVK_CAB,
@@ -65,42 +71,6 @@ struct Foley {
     for (int i = 0; i < 6; i++) mode(w, at, f[i] * p, d[i] / sus, a[i] * amp);
   }
 
-  // A person: glottal pulses with breath, pushed through four formants that glide between two or three vowels.
-  struct Vowel {
-    float f1, f2, f3;
-  };
-  enum { V_A, V_E, V_I, V_O, V_U, V_AE };
-  void voice(Wave &w, float at, float dur, float f0, float f1, std::initializer_list<int> vow, float size, float amp, float breath, float hStart = 0) {
-    static const Vowel V[] = {{790, 1230, 2550}, {540, 1850, 2500}, {310, 2250, 3000}, {500, 900, 2450}, {340, 830, 2300}, {700, 1650, 2450}};
-    const int *v = vow.begin();
-    int nv = (int)vow.size();
-    Svf F[4];
-    float ph = r.f(), prev = 0, vib = r.r(4.5f, 6.2f), vp = r.f(), jit = 0;
-    size_t i0 = (size_t)(at * SR), n = (size_t)(dur * SR);
-    for (size_t i = 0; i < n && i0 + i < w.size(); i++) {
-      float u = (float)i / n, t = i / SR;
-      if (i % 32 == 0) {
-        float x = std::min(u * 1.7f, 1.f) * (nv - 1);
-        int a = std::min((int)x, std::max(0, nv - 2)), b = std::min(a + 1, nv - 1);
-        float k = smooth(0, 1, x - a);
-        F[0].set(lerp(V[v[a]].f1, V[v[b]].f1, k) * size, 6);
-        F[1].set(lerp(V[v[a]].f2, V[v[b]].f2, k) * size, 9);
-        F[2].set(lerp(V[v[a]].f3, V[v[b]].f3, k) * size, 10);
-        F[3].set(3500 * size, 8);
-        jit = .97f * jit + .012f * nz();
-      }
-      float f = lerp(f0, f1, u) * (1 + .10f * sinf(PI * std::min(u * 1.4f, 1.f))) * (1 + .013f * osc(vp + t * vib) + jit);
-      ph += f / SR;
-      ph -= floorf(ph);
-      float g = ph < .42f ? .5f - .5f * cosf(PI * ph / .42f) : ph < .60f ? cosf(PI * .5f * (ph - .42f) / .18f) : 0;
-      float src = (g - prev) * SR / f * .16f;
-      prev = g;
-      float voiced = smooth(hStart * .5f, hStart + .02f, t);
-      src = src * voiced + nz() * (breath + .5f * (1 - voiced) * (hStart > 0)) * (.4f + .6f * g);
-      float e = smooth(0, .045f, t) * smooth(1, .62f, u);
-      w[i0 + i] += (F[0].bp(src) + .62f * F[1].bp(src) + .34f * F[2].bp(src) + .20f * F[3].bp(src)) * e * amp;
-    }
-  }
   static void room(Wave &w, float amt) {
     static const int D[] = {1013, 1637, 2309, 3221};
     for (int k = 0; k < 4; k++)
@@ -134,30 +104,6 @@ struct Foley {
           add(w, .7f);
         }
         break;
-      case SX_CHEER:
-        for (int v = 0; v < 2; v++) crowd(out, v, true);
-        break;
-      case SX_OOH:
-        for (int v = 0; v < 2; v++) crowd(out, v, false);
-        break;
-      case SX_SHOUT:
-        for (float h : {1.f, 1.62f}) {
-          float z = h > 1 ? 1.17f : 1;
-          Wave w = len(.42f);
-          voice(w, 0, .34f, 205 * h, 168 * h, {V_E, V_E, V_I}, z, 1, .10f, .035f);
-          add(w, .8f);
-          w = len(.40f);
-          voice(w, 0, .33f, 190 * h, 150 * h, {V_I, V_O, V_O}, .97f * z, 1, .06f);
-          add(w, .8f);
-          w = len(.55f);
-          voice(w, 0, .46f, 185 * h, 225 * h, {V_U, V_O, V_A}, 1.02f * z, 1, .08f);
-          add(w, .8f);
-          w = len(.45f);
-          voice(w, 0, .36f, 240 * h, 160 * h, {V_A, V_A, V_U}, z, 1, .12f);
-          add(w, .8f);
-        }
-        for (auto &q : out) room(q, .12f);
-        break;         // "hey!", "yo!", "whoa!", "ow!" by low voices, then by high ones
       case SX_HORN: {  // seven drivers: who taps, who taps twice, who leans on it
         struct Toot {
           float f[3], cut, on[6];
@@ -259,46 +205,6 @@ struct Foley {
       w[i] += osc(ph) * e * amp;
     }
   }  // a bubble: short sine that glides up
-  void crowd(std::vector<Wave> &out, int v, bool happy) {
-    Wave w = len(happy ? 2.5f : 1.5f);
-    int n = happy ? 13 : 9;
-    for (int i = 0; i < n; i++) {
-      bool high = i % 3 == 1;
-      float sz = high ? r.r(1.10f, 1.22f) : r.r(.92f, 1.05f), f = high ? r.r(270, 390) : r.r(135, 215), at = r.r(0, .30f), lv = r.r(.55f, 1);
-      if (!happy)
-        voice(w, at * .5f, r.r(.75f, 1.15f), f * 1.12f, f * .74f, {V_O, V_O, V_U}, sz, lv, .10f);
-      else if (i % 4 == 0)
-        voice(w, at, r.r(1.0f, 1.7f), f * 1.7f, f * 2.15f, {V_U, V_U}, sz, lv * .9f, .05f);
-      else if (i % 4 == 1)
-        voice(w, at, r.r(.8f, 1.4f), f * 1.45f, f * 1.15f, {V_I, V_E, V_AE}, sz, lv, .12f);
-      else if (i % 4 == 2)
-        voice(w, at, r.r(.9f, 1.5f), f * 1.5f, f * 1.3f, {V_O, V_O, V_O}, sz, lv, .12f);
-      else {
-        voice(w, at, .38f, f * 1.5f, f * 1.3f, {V_E, V_AE}, sz, lv, .14f, .03f);
-        voice(w, at + .52f, .55f, f * 1.6f, f * 1.25f, {V_E, V_AE}, sz, lv, .14f, .03f);
-      }
-    }
-    if (happy) {
-      for (int c = 0; c < 9; c++) {
-        float t = r.r(.08f, .5f), gap = r.r(.19f, .27f), f = r.r(950, 2100), lv = r.r(.5f, 1.1f);
-        while (t < 2.25f) {
-          burst(w, t, f, 1.3f, 150, lv * .55f * smooth(2.4f, 1.3f, t), .0008f);
-          t += gap * r.r(.93f, 1.07f);
-        }
-      }
-      for (int k = 0; k < 1 + v; k++) {
-        float a = .35f + k * .55f, ph = 0;
-        for (size_t i = 0; i < SR * .62f; i++) {
-          float t = i / SR, u = t / .62f, f = 1750 + 950 * smooth(0, .35f, u) - 520 * smooth(.5f, 1, u);
-          ph += f / SR;
-          w[(size_t)(a * SR) + i] += (osc(ph) + .12f * nz()) * smooth(0, .05f, u) * smooth(1, .8f, u) * .20f;
-        }
-      }
-    }
-    room(w, .20f);
-    level(w, .8f);
-    out.push_back(std::move(w));
-  }
 };
 
 // ---- the tape: an original 48-bar beat, sequenced the way a sampler would play it ----
@@ -593,9 +499,9 @@ struct Tape {
     }
   }
 };
+#include "audio/voices.inl"
 // ---- a talking machine -------------------------------------------------------
-// Phonemes in, cartoon speech out: one buzzing larynx, four gliding formants and a hiss for the consonants. The street shouts with it, and so do the radio
-// announcers.
+// Phonemes in, cartoon speech out: one buzzing larynx, four gliding formants and a hiss for the consonants. The radio announcers speak with it.
 //   a fAther  A cAt  e bEd  i bEEt  I bIt  o bOAt  O bOUght  u bOOt  U bUt  E thE  r bIRd   w y l R m n N   b d g p t k   s z S(h) C(h) j f v T(h) D(th in the)
 //   h   ' stresses the next vowel   : lengthens the last sound   space and comma pause
 struct Mouth {
@@ -766,7 +672,6 @@ struct Mouth {
 
 // ---- the noises of the city, rendered once -----------------------------------
 struct Noises : Foley {
-  enum { VOX = 10 };  // shouts per kind of voice: low ones first, then high ones
   static void drive(Wave &w, float g) {
     for (float &v : w) v = tanhf(v * g);
   }
@@ -878,44 +783,6 @@ struct Noises : Foley {
         mode(w, .001f, 1250, 170, .4f);
         burst(w, .022f, 2100, .9f, 300, .4f);
         add(w, .6f);
-      } break;
-      case SX_SCREAM:
-        for (int v = 0; v < 8; v++) {
-          bool hi = v >= 4;
-          float h = hi ? 1.75f : 1, z = hi ? 1.18f : .97f, f = (270 + v % 4 * 24) * h;
-          Wave w = len(1.35f);
-          switch (v % 4) {
-            case 0:
-              voice(w, 0, .95f, f * 1.25f, f * .8f, {V_AE, V_A, V_A}, z, 1, .10f);
-              break;
-            case 1:
-              voice(w, 0, .32f, f * .9f, f * 1.5f, {V_A, V_AE}, z, 1, .08f);
-              voice(w, .26f, .72f, f * 1.55f, f * .7f, {V_AE, V_E, V_U}, z, 1, .08f);
-              break;
-            case 2:
-              for (int k = 0; k < 3; k++) voice(w, k * .27f, .30f, f * (1.35f - .1f * k), f * (1.05f - .1f * k), {V_A, V_AE}, z, 1 - .15f * k, .10f);
-              break;
-            default:
-              voice(w, 0, 1.1f, f * 1.1f, f * 1.35f, {V_I, V_I, V_E}, z, 1, .07f);
-          }
-          room(w, .16f);
-          add(w, .8f);
-        }
-        break;  // "aaah!", "wa-hoo-ow!", "ah! ah! ah!", "eeee!"
-      case SX_SHOUT: {
-        out = make(SX_SHOUT);
-        static const char *S[] = {"h'ei w'aC It", "y'ou, kUm'an", "lUk 'aut", "w'Uts rO:N wIT y'u", "m'uv It", "'ou mai g'aS"};
-        std::vector<Wave> lo(out.begin(), out.begin() + 4), hi(out.begin() + 4, out.end());
-        for (int g = 0; g < 2; g++)
-          for (int k = 0; k < VOX - 4; k++) {
-            Wave w = len(1.25f);
-            sing(w, 0, S[k], (g ? 285 : 172) + r.r(-14, 14), g ? 1.17f : .99f, 1, 1.22f, 1.5f);
-            room(w, .12f);
-            level(w, .8f);
-            (g ? hi : lo).push_back(std::move(w));
-          }
-        out = std::move(lo);
-        for (auto &w : hi) out.push_back(std::move(w));
       } break;
       case SX_TAXI:
         for (int g = 0; g < 2; g++) {
@@ -1054,13 +921,14 @@ struct Noises : Foley {
         room(w, .12f);
         add(w, .6f);
       } break;  // a payphone: one clapper between two gongs
-      case SX_CHATTER:
+      case SX_CHATTER: {
+        const auto calls = Voices::read(Voices::police);
         for (int v = 0; v < 6; v++) {  // the radio in a patrol car: key click, somebody reading numbers through a tin can, squelch
-          static const char *said[] = {"s'EnTRi f'OR, t'EnfO",  "'EIt'Ad'Am, k'opi", "n'AIntin, n'O, Et f'if",
-                                       "D'EsEs k'Ar t'U s'iks", "r'OdZER, E'n r'ut", "O'l j'unIts, st'Anb'AI"};
-          Wave w = len(2.6f);
-          float e = Mouth(300 + v * 7).say(w, .12f, said[v], {v % 2 ? 205.f : 118.f, v % 2 ? 1.14f : .97f, 1.25f, .05f, .7f}, 1), m = 1e-6f;
-          e = std::min(e, 2.3f);
+          const Wave said = Voices::raise(calls[v % calls.size()]);
+          Wave w = len(2.9f);
+          const size_t at = (size_t)(.12f * SR), n = std::min(said.size(), w.size() - at - (size_t)(.3f * SR));
+          std::copy_n(said.begin(), n, w.begin() + at);
+          float e = .12f + n / SR, m = 1e-6f;
           for (float q : w) m = std::max(m, fabsf(q));
           Svf a, b, c;
           a.set(620, .8f);
@@ -1080,7 +948,7 @@ struct Noises : Foley {
           w.resize((size_t)((e + .25f) * SR));
           add(w, .6f);
         }
-        break;
+      } break;
     }
     return out;
   }
@@ -3780,7 +3648,7 @@ void Mixer::spawn(int t, float vol, float pan, float pitch, int wait, int var, f
     b->echo = t == SX_BOOM || t == SX_COLLAPSE                                     ? loudEcho[0]
               : t == SX_SHOT || t == SX_SMG                                        ? loudEcho[1]
               : t == SX_CRASH || t == SX_BACKFIRE || t == SX_CREAK                 ? loudEcho[2]
-              : t == SX_SCREAM || t == SX_WHISTLE || t == SX_GLASS || t == SX_RICO ? loudEcho[3]
+              : t == SX_SCREAM || t == SX_OW || t == SX_WHISTLE || t == SX_GLASS || t == SX_RICO ? loudEcho[3]
                                                                                    : 0;
   };
 const Mixer::Ground6 &Mixer::under(int i) {
@@ -4153,7 +4021,7 @@ void Mixer::places(int n, const Ease &ease) {
       }
       add(x, n, fg0 * .42f, fireG * .42f, fireP, .15f, wl, wr);
     }
-    // two people talking nearby: the same babble, each from another place in it
+    // two people talking nearby: everybody keeps his own voice, and starts somewhere in what it has to say
     for (int k = 0; k < 2; k++) {
       const auto &c = in.chat[k];
       bool same = c.key == talkKey[k];
@@ -4161,18 +4029,21 @@ void Mixer::places(int n, const Ease &ease) {
       if (!same && talk[k] < .002f) {
         talkKey[k] = c.key;
         talkPan[k] = c.pan;
-        talkPos[k] = (c.key * 7919 % 44100) * 4.0;
+        talkPos[k] = c.key * 7919 % 44100 * 4.0;
       }
       ease(talkPan[k], c.pan, 8);
       const Wave &b = babble[2 + (c.high ? 1 : 0)];
-      if (talk[k] > .001f && talkUp.load(std::memory_order_acquire) && b.size() > 9) {
+      if (talk[k] > .001f && talkUp.load(std::memory_order_acquire) && b.size() > 9 * AUDIO_TALKERS) {
+        const int N = (int)b.size() / AUDIO_TALKERS;
+        const float *q = b.data() + (talkKey[k] * 2654435761u >> 16) % AUDIO_TALKERS * N;
+        const double step = in.slow * (Voices::RATE / SR);
         float x[CH];
         for (int i = 0; i < n; i++) {
           int p = (int)talkPos[k];
           float f = (float)(talkPos[k] - p);
-          x[i] = b[p % b.size()] + (b[(p + 1) % b.size()] - b[p % b.size()]) * f;
-          talkPos[k] += in.slow;
-          if (talkPos[k] >= b.size()) talkPos[k] -= b.size();
+          x[i] = q[p % N] + (q[(p + 1) % N] - q[p % N]) * f;
+          talkPos[k] += step;
+          if (talkPos[k] >= N) talkPos[k] -= N;
         }
         add(x, n, a, talk[k], talkPan[k], .15f, wl, wr);
       }
@@ -4711,51 +4582,40 @@ float sfxReach(int s) {
 }
 
 std::vector<Wave> audioBuildNoise(int k) {
+  if (auto v = Voices::bank(k); !v.empty()) return v;
   Workshop f;
   f.nz = Hiss(777 + k * 131);
   f.r = Rng(31 + k);
   return f.all(k);
 }
 
+// out[0]: a loop of many people talking at once. out[1]: AUDIO_TALKERS people of one kind (half 1: women) one after another, equally long and each a loop of his
+// own, at the rate of the voice file.
 void audioBuildMurmur(int half, Wave out[2]) {
-    static const char *B[] = {"b'a", "d'e", "g'o", "m'I", "n'U", "s'o", "t'e", "k'a", "l'u", "r'i",
-                              "w'e", "y'a", "f'o", "T'I", "v'e", "h'A", "S'u", "z'O", "p'E", "C'i"};
-    static const char *E[] = {"", "n", "s", "m", "t", "l", "N", "r", "", ""};
-    Rng r(71 + half);
-    auto line = [&](int n) {
-      std::string s;
-      for (int i = 0; i < n; i++) {
-        const char *b = B[r.i(20)];
-        s += r.chance(.35f) ? b : std::string(1, b[0]) + b[2];
-        s += E[r.i(10)];
-        if (r.chance(.4f)) s += ' ';
-      }
-      return s;
-    };
-    auto lay = [&](Wave &w, float at, const Wave &x) {
-      size_t i0 = (size_t)(at * Mixer::SR);
-      for (size_t i = 0; i < x.size(); i++) w[(i0 + i) % w.size()] += x[i];
-    };  // loops: what runs over the end begins again at the start
-    for (int k = 0; k < 2; k++) {
-      Mouth m(900 + half * 10 + k);
-      Wave w((size_t)((k ? 13.f : 7.3f - half * .6f) * Mixer::SR), 0.f);
-      const float D = w.size() / Mixer::SR;
-      const int crowd = k ? 1 : 11;
-      for (int c = 0; c < crowd; c++) {
-        bool hi = k ? half == 1 : r.chance(.5f);
-        Mouth::Voice q{hi ? r.r(185, 255) : r.r(95, 145), hi ? r.r(1.12f, 1.2f) : r.r(.92f, 1.04f), r.r(.95f, 1.35f), .05f, 1.5f};
-        float t = k ? .1f : r.r(0, 1.5f);
-        while (t < D - (k ? 1.7f : 0)) {
-          Wave x((size_t)(4 * Mixer::SR), 0.f);
-          float e = m.say(x, 0, line(3 + r.i(9)).c_str(), q, r.r(.5f, 1));
-          lay(w, t, x);
-          t += e + r.r(.25f, k ? 1.6f : .9f);
-        }
-      }
-      float s = 0;
-      for (float x : w) s += x * x;
-      s = .11f / sqrtf(s / w.size() + 1e-9f);
-      for (float &x : w) x = tanhf(x * s * .9f);
-      out[k] = std::move(w);
-    }
+  std::vector<Wave> who[2] = {Voices::read(Voices::talk_m), Voices::read(Voices::talk_f)};
+  Rng r(71 + half);
+  auto even = [](Wave &w, float rms) {
+    float s = 0;
+    for (float x : w) s += x * x;
+    s = rms / sqrtf(s / w.size() + 1e-9f);
+    for (float &x : w) x = tanhf(x * s);
+  };
+  Wave w((size_t)((7.3f - half * .6f) * Mixer::SR), 0.f);
+  for (int c = 0; c < 14; c++) {
+    const Wave &one = who[c & 1][(c / 2 + half) % who[c & 1].size()];
+    const size_t n = w.size(), edge = 2000;
+    const float amp = r.r(.45f, 1), rate = Voices::RATE * r.r(.93f, 1.07f);
+    const Wave x = Voices::raise(one, rate, r.i((int)one.size()), n + edge);
+    for (size_t i = 0; i < x.size(); i++)  // a loop: what runs over the end is blended into the start
+      w[i % n] += x[i] * amp * std::min(1.f, std::min(i, x.size() - 1 - i) / (float)edge);
+  }
+  even(w, .099f);
+  out[0] = std::move(w);
+  out[1].clear();
+  for (const Wave &x : who[half]) out[1].insert(out[1].end(), x.begin(), x.end());
+  even(out[1], .099f);
 }
+
+// Last, because it leaves short macros behind.
+#undef STB_VORBIS_HEADER_ONLY
+#include "third_party/stb_vorbis.c"

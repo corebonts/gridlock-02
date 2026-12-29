@@ -206,7 +206,7 @@ struct Player {
     aimW = 0;
     plat = -1;
     snd.play(SX_THUD, .6f);
-    if (len(v) > 5) snd.play(SX_SHOUT, .5f);
+    if (len(v) > 5) snd.play(SX_OW, .5f);
   }
 
   // ---- the world around a standing man ----

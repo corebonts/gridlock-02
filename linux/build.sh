@@ -132,7 +132,7 @@ for pair in "characters:src/entities/characters.cpp" "vehicle_art:src/entities/v
     [ -n "$found" ] && TUS+=("$name:$found")
   fi
 done
-TUS+=("gridlock:$ROOT_DIR/src/gridlock.cpp")
+TUS+=("gridlock:$ROOT_DIR/src/gridlock.cpp" "voices:$ROOT_DIR/src/audio/voices.S")
 
 if [ -n "$CHECK_TU" ]; then
   CHECK_SRC=""

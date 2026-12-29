@@ -10,7 +10,7 @@ description: >-
 
 # Sound Effects in GRIDLOCK '02
 
-Every sound is computed, no samples. The target is realistic and punchy. **Leave voices, radio and the tape alone** unless the user asks for them: they use the older `Noises`/`Foley` tools (`voice`, `room`, `level`, `Mouth`), so do not change those either.
+Every sound is computed, no samples, except human voices. The target is realistic and punchy. **Leave radio and the tape alone** unless the user asks for them: they use the older `Noises`/`Foley` tools (`room`, `level`, `Mouth`), so do not change those either.
 
 ## 1. Where a sound lives
 
@@ -19,6 +19,7 @@ Every sound is computed, no samples. The target is realistic and punchy. **Leave
 | One-shots (steps, guns, doors, crashes, glass, birds) | `src/audio/foley.inl`, rendered at startup into `Mixer::bank` |
 | Engines, tyres, skids, scraping, horns, BMX, boats, planes | `Ride::run_` and `Motor::run` in `src/audio/audio_dsp.cpp`; state in `audio_dsp.h` |
 | Rain, wind, leaves, water, fire, skateboard rolling and grinding | `Mixer` in `src/audio/audio_dsp.cpp` |
+| Human voices (shouts, talk, murmur, police radio, screams, pain, cheers) | `src/audio/voices.ogg` + `voices_index.inc`, both written by `tools/voice_bake.py`; read by `src/audio/voices.inl` |
 | What is heard, how loud, how far, from where | `Ears` in `src/audio/audio.inl` |
 | Bench scenes and what the judge should recognise | `tools/sfx_lab.cpp` (`scenes()`), `TRUTH` in `tools/sfx_lab.py` |
 
@@ -46,6 +47,14 @@ Find the cause before writing code: most wrong sounds are one of these.
 - Phone speakers play little below about 250 Hz: a sound that lives there needs something above it too.
 - Click trains must be placed per sample, not once per audio block.
 - Code in the ambience loop that always runs slows every scene. Give an optional layer its own loop, entered only when it is audible.
+
+### Human voices
+
+The user chose made-up words (halandzsa) in a natural voice at natural speed, over a computed voice and over a sped-up GTA 1 effect. Talk comes from the open Kokoro model, which can only speak calmly; screams, pain and audiences are cut from CC0 film libraries on archive.org.
+
+- To change a line, a speaker or a take, edit the tables in `tools/voice_bake.py` and run it. Never edit the two files it writes. Keep the counts in step with `AUDIO_NOISES_VOX`, `AUDIO_SCREAMS`, `AUDIO_OWS`, `AUDIO_CHEERS`, `AUDIO_OOHS`, `AUDIO_TALKERS` in `audio_dsp.h`; the tool checks them.
+- Use recordings that are marked CC0 or public domain at their source, and add them to `THIRD_PARTY_LICENSES.md`. Respect robots.txt: Freesound and OpenGameArt do not allow automated access.
+- Judge clips one speaker or one take at a time: a poor one hides in a reel.
 
 ## 3. The routine
 

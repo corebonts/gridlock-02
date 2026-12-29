@@ -85,6 +85,7 @@ TUS=(
   "characters:$ROOT_DIR/src/entities/characters.cpp"
   "vehicle_art:$ROOT_DIR/src/entities/vehicle_art.cpp"
   "gridlock:$ROOT_DIR/src/gridlock.cpp"
+  "voices:$ROOT_DIR/src/audio/voices.S"
 )
 
 # Determine which TUs are stale using GCC/Clang -MMD .d depfiles

@@ -132,9 +132,10 @@ struct Ears {
   struct Track {
     uint32_t gen = 0;
     vec3 p, v;
-    float acc = 0, load = 0, rpm = 0, crank = 0, pedal = 0, skid = 0, scrape = 0, wall = 0, score = 0, d = 0, sp = 0, still = 0, lean = 0;
+    float acc = 0, load = 0, rpm = 0, crank = 0, pedal = 0, wall = 0, score = 0, d = 0, sp = 0, still = 0, lean = 0;
     int gear = 0, horn = 0;
     bool seen = false, shift = false;
+    SkidHold skid, scrape{0, 0, 0, .46f, 6};
   };  // skid, scrape: fed by the diary, they die away by themselves. wall: 1 when something solid stands between. horn: 1 heard, -1 left out, 0 silent. still:
       // seconds at rest, lean: seconds of this honk, a long one is a stuck horn and always heard
   struct Person {
@@ -183,49 +184,6 @@ struct Ears {
     float L = len(d);
     return L < 3 ? 0.f : W.ray(eye, d / L, L - 1.6f) < L - 1.7f ? 1.f : 0.f;
   }
-  // How far a one-shot carries, in metres to half its loudness.
-  static float reach(int s) {
-    switch (s) {
-      case SX_BOOM:
-      case SX_COLLAPSE:
-        return 90;
-      case SX_CREAK:
-        return 42;
-      case SX_SHOT:
-        return 38;
-      case SX_SMG:
-        return 32;
-      case SX_CRASH:
-        return 22;
-      case SX_GLASS:
-      case SX_SCREAM:
-      case SX_WHISTLE:
-        return 15;
-      case SX_BACKFIRE:
-        return 18;
-      case SX_HORN:
-        return 30;
-      case SX_STEP:
-      case SX_STEP_SOFT:
-      case SX_STEP_METAL:
-      case SX_STEP_WOOD:
-      case SX_STEP_WET:
-        return 3.2f;
-      case SX_CLICK:
-      case SX_RELOAD:
-      case SX_SWING:
-        return 5;
-      case SX_BLOWOUT:
-        return 20;
-      case SX_CHATTER:
-        return 7;
-      case SX_PHONE:
-        return 14;
-      default:
-        return 11;
-    }
-  }
-
   // Turns one entry of the diary into something to play.
   void tell(const Audio::Note &q, const Snap &s, float slow, bool rp) {
     if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.where != Audio::AT_SCREEN) {
@@ -244,7 +202,7 @@ struct Ears {
     const bool world = q.where == Audio::AT_PLACE || (rp && q.where == Audio::AT_HERO);
     if (world && (sfx == SX_SHOT || sfx == SX_SMG)) vol *= .8f;
     if (world) {
-      float d = std::max(0.f, len(q.p - eye) - (rp ? 2.f : 4.f)), rf = reach(sfx);
+      float d = std::max(0.f, len(q.p - eye) - (rp ? 2.f : 4.f)), rf = sfxReach(sfx);
       vol *= fall(d, rf);
       if (vol < .004f) return;
       pn = pan(q.p) * smooth(1, 8, d + 2);
@@ -268,12 +226,20 @@ struct Ears {
         }
       if (sfx != SX_SCRAPE || (b >= 0 && q.where == Audio::AT_PLACE)) {
         if (b >= 0) {
-          float &e = sfx == SX_SKID ? tr[b].skid : tr[b].scrape;
-          e = std::max(e, sat(q.vol * (sfx == SX_SKID ? 1.7f : 1.5f)));
+          if (sfx == SX_SKID)
+            tr[b].skid.feed(sat(q.vol * 1.7f));
+          else
+            tr[b].scrape.feed(sat(q.vol * 1.5f));
         }
         return;
       }
     }  // sliding and scraping are kept up by the vehicle itself
+    if (world && sfx == SX_THUD)  // bumps along a wall belong to the grind; on top of it they would rattle
+      for (int i = 0; i < VEH_MAX; i++)
+        if (tr[i].seen && tr[i].scrape.v > .08f && len(s.veh_[i].p - q.p) < 5) {
+          vol *= .35f;
+          break;
+        }
     if (world && (sfx == SX_HORN || sfx == SX_SHOUT || sfx == SX_SCREAM || sfx == SX_FLUTTER)) {
       if (sfx == SX_HORN)
         for (const Track &t : tr)
@@ -364,13 +330,13 @@ struct Ears {
       t.p = v.p;
       t.pedal = damp(t.pedal, fabsf(v.ex[BX_CRANK] - t.crank) / dt, 6, dt);
       t.crank = v.ex[BX_CRANK];
-      t.skid = std::max(0.f, t.skid - dt * 3);
-      t.scrape = std::max(0.f, t.scrape - dt * 3.5f);
+      t.skid.tick(dt);
+      t.scrape.tick(dt);
     }
     if (v.gear >= 0) {
       t.shift = t.gear != v.gear && t.gear > 0 && v.gear > 1;
       t.gear = v.gear;
-      t.rpm = v.rpm;
+      t.rpm = v.kind == VK_CHOPPER ? m.idle + (m.red - m.idle) * (v.rpm - 850) / 4750 : v.rpm;  // the dial goes to 5600, but a big twin at that speed sounds like a moped
       t.load = v.engine ? sat(fabsf(v.thr)) : 0;
       return;
     }
@@ -506,7 +472,7 @@ struct Ears {
       else if (!t.horn)
         t.horn = (own && i == s.veh) || (t.d < 60 && (!c.engine || (c.lights & VL_LEFT && c.lights & VL_RIGHT) || horns.take(t.d < 16 ? 1.5f : 0))) ? 1 : -1;
       t.score = a * (1 - .45f * t.wall) *
-                ((c.engine ? .35f + .65f * std::max(t.load, sat(t.sp / 14)) : .15f * sat(t.sp / 3)) + (t.horn > 0 ? 2.f : 0) + t.skid + t.scrape);
+                ((c.engine ? .35f + .65f * std::max(t.load, sat(t.sp / 14)) : .15f * sat(t.sp / 3)) + (t.horn > 0 ? 2.f : 0) + t.skid.v + t.scrape.v);
       t.p = c.p;
     }
     static uint32_t slot[Audio::RIDES] = {};
@@ -564,8 +530,8 @@ struct Ears {
       q.rpm = t.rpm;
       q.load = t.load;
       q.speed = t.sp;
-      q.slip = std::max(t.skid, smooth(.30f, 1.0f, c.slide) * sat(t.sp / 4 + sat((t.rpm - 2500) / 3000)) * (VEH[c.kind].cls == VC_CAR));
-      q.scrape = t.scrape;
+      q.slip = std::max(t.skid.v, smooth(.30f, 1.0f, c.slide) * sat(t.sp / 4 + sat((t.rpm - 2500) / 3000)) * (VEH[c.kind].cls == VC_CAR));
+      q.scrape = t.scrape.v;
       q.pedal = t.pedal;
       q.spray = wet;
       q.horn = t.horn > 0;

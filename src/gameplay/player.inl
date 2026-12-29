@@ -2022,7 +2022,7 @@ struct Player {
     glideOpen = smooth(0.f, .45f, glideT);
     if (!glidePopped && glideT >= .12f) {
       glidePopped = true;
-      snd.play(SX_FLUTTER, .75f, 0, .92f);
+      snd.play(SX_CANOPY, .75f, 0, .92f);
       snd.play(SX_POP, .45f, 0, .75f);
     }
     if (in.hit[K_ENTER] && glideT > .8f) {
@@ -2107,7 +2107,7 @@ struct Player {
       } else {
         plat = -1;
       }
-      snd.play(SX_FLUTTER, .4f, 0, .85f);
+      snd.play(SX_CANOPY, .4f, 0, .85f);
       if (glideOpen < .5f && imp > 9.5f) {
         hv = landV;
         landed(imp);

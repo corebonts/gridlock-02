@@ -114,43 +114,6 @@ struct Foley {
       out.push_back(std::move(w));
     };
     switch (kind) {
-      case SX_POP:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(.26f);
-          burst(w, 0, 4300 + v * 400, .6f, 420, 1.9f, .0002f);
-          burst(w, .0005f, 1900, .8f, 210, .9f);
-          deck(w, 0, 1.0f, 1.55f + v * .05f);
-          mode(w, 0, 131, 42, .55f);
-          burst(w, .028f + v * .004f, 900, .8f, 60, .07f, .01f);
-          add(w, .95f);
-        }
-        break;
-      case SX_LAND:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(.36f);
-          float g = .014f + v * .006f;
-          for (int k = 0; k < 2; k++) {
-            float a = k * g, m = k ? .8f : 1;
-            mode(w, a, 88 + k * 9, 26, .85f * m);
-            mode(w, a, 146, 34, .5f * m);
-            burst(w, a, 2300 + k * 500, .6f, 190, 1.5f * m, .0002f);
-            burst(w, a, 620, .8f, 80, .35f * m);
-            deck(w, a, .42f * m, .86f + k * .07f);
-          }
-          for (int k = 0; k < 4; k++) mode(w, .05f + k * .021f + v * .003f, 3100 + k * 270, 120, .035f / (1 + k));
-          add(w, .95f);
-        }
-        break;
-      case SX_CATCH:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(.12f);
-          burst(w, 0, 1100, .7f, 210, .6f);
-          burst(w, .017f + v * .006f, 1300, .7f, 230, .45f);
-          deck(w, 0, .28f, 1.1f);
-          deck(w, .017f + v * .006f, .2f, 1.25f);
-          add(w, .8f);
-        }
-        break;
       case SX_PUSH:
         for (int v = 0; v < 3; v++) {
           Wave w = len(.24f);
@@ -171,74 +134,6 @@ struct Foley {
           add(w, .7f);
         }
         break;
-      case SX_CLANK:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(.62f);
-          burst(w, 0, 4200, .6f, 420, .8f, .0002f);
-          ring(w, 0, 1, 1 + v * .06f, 1.1f);
-          ring(w, .023f + v * .006f, .55f, 1.09f - v * .04f, .8f);
-          mode(w, 0, 118, 30, .5f);
-          deck(w, 0, .3f, .95f);
-          add(w, .9f);
-        }
-        break;
-      case SX_SCRAPE:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(.40f);
-          Svf a, b;
-          float d = 0;
-          a.set(820 + v * 120, .9f);
-          b.set(2300, .8f);
-          for (size_t i = 0; i < w.size(); i++) {
-            float t = i / SR;
-            if (nz() > .90f) d = nz();
-            d *= .86f;
-            float x = nz() * .5f + d * 1.7f;
-            w[i] = (a.bp(x) + .5f * b.bp(x)) * expf(-t * 11) * std::min(1.f, t * 900);
-          }
-          mode(w, 0, 150, 40, .5f);
-          deck(w, 0, .35f, .8f);
-          add(w, .9f);
-        }
-        break;
-      case SX_BAIL:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(1.25f);
-          auto thud = [&](float a, float m) {
-            mode(w, a, 62, 17, m);
-            mode(w, a, 101, 26, .6f * m);
-            burst(w, a, 420, .6f, 48, .55f * m, .002f);
-          };
-          thud(0, 1);
-          thud(.17f + v * .03f, .55f);
-          burst(w, .05f, 1100, .6f, 6, .16f, .03f);
-          float a = .11f, g = .13f;
-          for (int k = 0; k < 7; k++) {
-            deck(w, a, .55f * powf(.76f, (float)k), r.r(.85f, 1.25f));
-            burst(w, a, 2600, .8f, 260, .35f * powf(.74f, (float)k));
-            if (k == 1 || k == 3) ring(w, a, .16f, 1.2f, .6f);
-            a += g;
-            g *= r.r(.72f, .9f);
-          }
-          add(w, .95f);
-        }
-        break;
-      case SX_SPLASH: {
-        Wave w = len(1.3f);
-        Svf a, b;
-        for (size_t i = 0; i < w.size(); i++) {
-          float t = i / SR;
-          if (i % 32 == 0) {
-            a.set(420 + 2900 * expf(-t * 4.2f), .55f);
-            b.set(5200, .6f);
-          }
-          float x = nz();
-          w[i] = a.bp(x) * expf(-t * 4.6f) * std::min(1.f, t * 120) + b.bp(x) * .30f * expf(-t * 3.2f) * smooth(.03f, .16f, t);
-        }
-        mode(w, .01f, 74, 14, .55f);
-        for (int k = 0; k < 34; k++) drop(w, r.r(.08f, 1.05f), r.r(420, 1900), r.r(.03f, .12f));
-        add(w, .9f);
-      } break;
       case SX_CHEER:
         for (int v = 0; v < 2; v++) crowd(out, v, true);
         break;
@@ -325,29 +220,6 @@ struct Foley {
         }
         add(w, .85f);
       } break;
-      case SX_FLUTTER:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(1.7f);
-          for (int b = 0; b < 7; b++) {
-            float at = r.r(0, .22f), rate = r.r(8.5f, 11.5f), f = r.r(520, 980), lv = r.r(.5f, 1);
-            Svf s, h;
-            s.set(f, .9f);
-            h.set(f * 3.4f, 1.2f);
-            size_t i0 = (size_t)(at * SR);
-            for (size_t i = i0; i < w.size(); i++) {
-              float t = (i - i0) / SR, q = t * rate * (1 - .10f * t), u = q - floorf(q), e = u < .35f ? sinf(PI * u / .35f) : 0;
-              if (e <= 0) {
-                s.bp(0);
-                h.bp(0);
-                continue;
-              }
-              float x = nz();
-              w[i] += (s.bp(x) + .45f * h.bp(x)) * e * e * lv * expf(-t * 2.4f);
-            }
-          }
-          add(w, .8f);
-        }
-        break;
       case SX_BANK: {
         static const float nt[] = {659.26f, 830.61f, 987.77f, 1318.5f};
         Wave w = len(1.1f);
@@ -361,26 +233,6 @@ struct Foley {
         for (size_t i = w.size() - 1; i > 6615; i--) w[i] += w[i - 6615] * .24f;
         add(w, .7f);
       } break;
-      case SX_CURB:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(.20f);
-          mode(w, 0, 108 + v * 9, 30, .9f);
-          burst(w, 0, 1700, .7f, 260, .7f);
-          deck(w, 0, .38f, .92f + v * .05f);
-          burst(w, .022f + v * .004f, 1500, .7f, 240, .4f);
-          mode(w, .022f + v * .004f, 122, 38, .45f);
-          add(w, .85f);
-        }
-        break;
-      case SX_JOINT:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(.10f);
-          mode(w, 0, 122 + v * 11, 52, .9f);
-          mode(w, 0, 268 + v * 17, 85, .38f);
-          burst(w, 0, 1900 + v * 320, .7f, 330, 1.5f, .0002f);
-          add(w, .8f);
-        }
-        break;
       case SX_DROP:
         for (int v = 0; v < 6; v++) {
           Wave w = len(.09f);
@@ -912,14 +764,6 @@ struct Noises : Foley {
   static void drive(Wave &w, float g) {
     for (float &v : w) v = tanhf(v * g);
   }
-  // Sheet metal giving way: n blows within T seconds, each one ringing a few modes of a plate.
-  void crumple(Wave &w, float at, float T, int n, float amp, float p) {
-    for (int i = 0; i < n; i++) {
-      float u = r.f(), t = at + T * u * u, a = amp * r.r(.4f, 1) * (1 - .6f * u);
-      for (int k = 0; k < 4; k++) mode(w, t, r.r(170, 1900) * p, r.r(24, 70), a * .30f);
-      burst(w, t, r.r(700, 3600) * p, .7f, r.r(60, 180), a * .75f, .0003f);
-    }
-  }
   // Glass on asphalt: a shower of small bright pieces, some of which bounce.
   void tinkle(Wave &w, float at, float T, int n, float amp) {
     for (int i = 0; i < n; i++) {
@@ -993,210 +837,6 @@ struct Noises : Foley {
       out.push_back(std::move(w));
     };
     switch (kind) {
-      case SX_CRASH:
-        for (int v = 0; v < 6; v++) {  // 0-1 fender benders, 2-3 proper crashes, 4-5 wrecks
-          int z = v / 2;
-          float a = z * .5f;
-          Wave w = len(.8f + z * .55f);
-          mode(w, 0, 58 - z * 5, 13 - z * 2, 1);
-          mode(w, 0, 91, 19, .7f);
-          burst(w, 0, 210, .6f, 24 - z * 4, .9f, .001f);
-          burst(w, 0, 1500, .5f, 60 - z * 14, .8f, .0004f);
-          crumple(w, .004f, .10f + .20f * z, 9 + z * 12, .8f, 1.05f - z * .08f + v % 2 * .07f);
-          roar(w, .01f, 4200, 500, 9, 11 - z * 2.6f, .35f + a * .3f, .6f);
-          drive(w, 1.5f + a);
-          if (z) {
-            tinkle(w, .06f, .35f + z * .2f, 14 + z * 14, .10f);
-            clatter(w, .22f + .05f * (v % 2), .16f, 1.2f + v % 2 * .3f, 5 + z);
-          }
-          room(w, .13f + .05f * z);
-          add(w, .95f);
-        }
-        break;
-      case SX_THUD:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(.42f);
-          mode(w, 0, 72 + v * 7, 21, 1);
-          mode(w, 0, 118 + v * 11, 30, .7f);
-          mode(w, .002f, 236 + v * 23, 52, .35f);
-          burst(w, 0, 420 + v * 60, .6f, 46, .8f, .001f);
-          burst(w, 0, 1900, .7f, 150, .35f);
-          drive(w, 1.4f);
-          add(w, .9f);
-        }
-        break;
-      case SX_GLASS:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(1.35f);
-          burst(w, 0, 3600 + v * 500, .5f, 48, 1.3f, .0002f);
-          burst(w, .006f, 7200, .8f, 30, .8f);
-          mode(w, 0, 190, 40, .35f);
-          tinkle(w, .002f, .20f, 40, .30f);
-          tinkle(w, .12f, .95f, 60, .20f);
-          room(w, .08f);
-          add(w, .85f);
-        }
-        break;
-      case SX_DEBRIS:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(1.5f);
-          clatter(w, .02f, .5f, .8f + v * .22f, 7);
-          clatter(w, .16f + v * .05f, .3f, 1.7f - v * .15f, 8);
-          if (v & 1)
-            tinkle(w, .05f, .9f, 26, .22f);
-          else {
-            float t = .3f, g = .12f;
-            for (int k = 0; k < 9; k++) {
-              burst(w, t, 900, .8f, 120, .3f * powf(.8f, (float)k));
-              t += g;
-              g *= .84f;
-            }
-          }
-          add(w, .7f);
-        }
-        break;
-      case SX_BOOM:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(4.2f);
-          float ph = 0;
-          for (size_t i = 0; i < w.size(); i++) {
-            float t = i / SR;
-            ph += (30 + 74 * expf(-t * 7) + 160 * expf(-t * 60)) / SR;
-            w[i] = osc(ph) * expf(-t * 1.9f) * 1.5f * std::min(1.f, t * 900);
-          }
-          burst(w, 0, 2600, .4f, 34, 2.6f, .0002f);
-          roar(w, 0, 5200, 110, 3.4f - v * .5f, 1.35f, 2.6f, .5f);
-          roar(w, .16f, 1500, 90, 1.8f, 1.1f, 1.2f, .8f);
-          crumple(w, .01f, .5f, 26, .7f, .8f);
-          drive(w, 1.9f);
-          for (int k = 0; k < 4; k++) clatter(w, .7f + k * .38f + v * .1f, .13f, .8f + .3f * k, 6);
-          tinkle(w, .5f, 2.2f, 70, .07f);
-          room(w, .22f);
-          add(w, 1);
-        }
-        break;
-      case SX_SHOT:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(.85f);
-          burst(w, 0, 3300 + v * 260, .4f, 95, 2.4f, .0001f);
-          burst(w, .0008f, 1100, .5f, 42, 1.7f, .0002f);
-          sweep(w, 0, .09f, 230, 84, .5f, .75f);
-          roar(w, .002f, 5200, 420, 16, 9, 1.0f);
-          drive(w, 2.2f);
-          mode(w, .055f, 2350, 120, .06f);
-          burst(w, .056f, 4200, .9f, 260, .12f);
-          mode(w, .46f + v * .06f, 5100, 40, .022f);
-          mode(w, .55f + v * .05f, 5100, 48, .013f);
-          add(w, .95f);
-        }
-        break;  // last: the empty case on the pavement
-      case SX_SMG:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(.42f);
-          burst(w, 0, 3900 + v * 310, .4f, 130, 2.2f, .0001f);
-          burst(w, .0006f, 1500, .6f, 66, 1.5f, .0002f);
-          sweep(w, 0, .06f, 230, 88, .5f, 1.0f);
-          roar(w, .002f, 4400, 600, 24, 17, .7f);
-          drive(w, 2);
-          mode(w, .034f, 1900, 150, .08f);
-          add(w, .9f);
-        }
-        break;
-      case SX_PUNCH:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(.26f);
-          burst(w, 0, 820 + v * 130, .6f, 92, 1.3f, .0006f);
-          burst(w, .003f, 2400, .7f, 190, .6f, .0004f);
-          mode(w, 0, 96 + v * 9, 36, 1);
-          mode(w, .002f, 168, 48, .5f);
-          drive(w, 1.7f);
-          add(w, .9f);
-        }
-        break;
-      case SX_SWING:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(.24f);
-          whoosh(w, 0, .22f, 330, 1500 + v * 260, 1);
-          whoosh(w, .03f, .15f, 1500, 3800, .22f);
-          add(w, .55f);
-        }
-        break;
-      case SX_DOOR:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(.5f);
-          burst(w, 0, 2700, .9f, 300, .7f, .0002f);
-          mode(w, 0, 1480 + v * 90, 120, .18f);
-          float a = .036f + v * .006f;
-          mode(w, a, 83 + v * 6, 24, 1.1f);
-          mode(w, a, 137, 32, .7f);
-          mode(w, a, 262 + v * 14, 60, .3f);
-          burst(w, a, 380, .6f, 42, .8f, .001f);
-          burst(w, a + .008f, 1700, .8f, 170, .35f);
-          mode(w, a + .03f, 410, 48, .12f);
-          drive(w, 1.2f);
-          add(w, .85f);
-        }
-        break;  // latch, then a heavy door on its rubber
-      case SX_START:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(1.15f);
-          Svf a, b;
-          a.set(900, 1.2f);
-          b.set(2300, 1.6f);
-          float ph = 0, p2 = 0;
-          for (size_t i = 0; i < w.size(); i++) {
-            float t = i / SR, e = smooth(0, .02f, t) * smooth(.60f, .52f, t), c = .5f + .5f * osc(t * (8.5f + v) + .2f), f = (168 - 26 * c) * (1 + .1f * t);
-            ph += f / SR;
-            p2 += f * 7.03f / SR;
-            float s = tanhf(3 * osc(ph) + osc(ph * 2)) * .5f + .3f * osc(p2);
-            w[i] = (a.bp(s + nz() * .5f) + .4f * b.bp(s + nz() * .3f)) * e * (.55f + .45f * c);
-          }
-          mode(w, 0, 1900, 160, .25f);
-          mode(w, .005f, 120, 40, .5f);
-          for (int k = 0; k < 7; k++) {
-            float t = .53f + k * .052f - k * k * .0016f;
-            mode(w, t, 74, 30, .7f);
-            burst(w, t, 300, .7f, 60, .6f, .002f);
-          }
-          drive(w, 1.4f);
-          add(w, .8f);
-        }
-        break;
-      case SX_SHIFT:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(.22f);
-          mode(w, 0, 104 + v * 14, 44, 1);
-          burst(w, 0, 1300, .8f, 160, .8f);
-          burst(w, .034f, 2500, .9f, 240, .5f);
-          mode(w, .034f, 420, 90, .4f);
-          add(w, .7f);
-        }
-        break;
-      case SX_BACKFIRE:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(.34f);
-          for (int k = 0; k < 1 + v % 3; k++) {
-            float a = k * (.052f + .012f * v), m = k ? .7f : 1;
-            burst(w, a, 700 + v * 130, .5f, 70, 1.4f * m, .0003f);
-            burst(w, a, 2600, .6f, 150, .7f * m, .0002f);
-            mode(w, a, 105 + v * 9, 34, .9f * m);
-          }
-          drive(w, 2.1f);
-          add(w, .8f);
-        }
-        break;
-      case SX_CASH: {
-        Wave w = len(1.2f);
-        burst(w, 0, 1500, .7f, 120, .6f);
-        mode(w, 0, 150, 40, .5f);
-        clatter(w, .05f, .10f, 1.5f, 4);
-        for (float a : {.13f, .21f}) {
-          bell(w, a, 2093, 7, .5f);
-          bell(w, a, 2637, 7, .35f);
-        }
-        room(w, .10f);
-        add(w, .7f);
-      } break;
       case SX_STAR: {
         Wave w = len(1.3f);
         burst(w, 0, 2100, .5f, 28, .5f, .002f);
@@ -1218,42 +858,6 @@ struct Noises : Foley {
         room(w, .2f);
         add(w, .7f);
       } break;  // a low stab under one turn of a siren
-      case SX_RICO:
-        for (int v = 0; v < 5; v++) {
-          Wave w = len(.62f);
-          burst(w, 0, 5200, .8f, 300, .8f, .0002f);
-          mode(w, 0, 1700 + v * 330, 90, .4f);
-          if (v < 3) {
-            burst(w, .001f, 1300 + v * 350, .6f, 75, 1.2f, .0003f);
-            mode(w, 0, 210 + v * 40, 60, .5f);
-            for (int k = 0; k < 8; k++) burst(w, .03f + r.r(0, .3f), r.r(1800, 4500), .9f, 220, r.r(.04f, .16f));
-            add(w, .6f);
-            continue;
-          }
-          float f = 2300 + v * 420, ph = 0, d = .36f + v * .04f;
-          Svf s;
-          for (size_t i = 0; i < (size_t)(d * SR); i++) {
-            float u = i / (d * SR), q = f * (1.25f - .72f * smooth(0, 1, u)) * (1 + .012f * osc(u * 9));
-            ph += q / SR;
-            if (i % 32 == 0) s.set(q, 9);
-            w[i] += (osc(ph) * .35f + osc(ph * 1.51f) * .10f + s.bp(nz()) * .9f) * smooth(0, .05f, u) * powf(1 - u, 1.4f) * .7f;
-          }
-          add(w, .6f);
-        }
-        break;
-      case SX_RELOAD: {
-        Wave w = len(.8f);
-        burst(w, 0, 2600, .8f, 200, .7f);
-        mode(w, 0, 900, 110, .3f);
-        burst(w, .24f, 1200, .7f, 120, .9f);
-        mode(w, .24f, 210, 50, .6f);
-        mode(w, .24f, 1450, 130, .3f);
-        whoosh(w, .42f, .10f, 1800, 3200, .35f);
-        burst(w, .53f, 3000, .8f, 190, 1);
-        mode(w, .53f, 640, 90, .4f);
-        mode(w, .53f, 2150, 120, .25f);
-        add(w, .75f);
-      } break;
       case SX_BELL: {
         Wave w = len(1.2f);
         for (float a : {0.f, .11f}) {
@@ -1334,62 +938,6 @@ struct Noises : Foley {
           add(w, .6f);
         }
         break;
-      case SX_STEP:
-        for (int v = 0; v < 6; v++) {
-          Wave w = len(.13f);
-          burst(w, 0, 1050 + v * 110, .7f, 150, .9f, .0007f);
-          burst(w, .004f, 2700, .8f, 260, .35f);
-          mode(w, 0, 112 + v * 8, 62, .5f);
-          burst(w, .035f + v * .004f, 1700, .8f, 170, .38f, .004f);
-          add(w, .7f);
-        }
-        break;  // heel, then the ball of the foot
-      case SX_STEP_SOFT:
-        for (int v = 0; v < 5; v++) {
-          Wave w = len(.20f);
-          burst(w, 0, 420 + v * 50, .6f, 60, .8f, .006f);
-          for (int k = 0; k < 9; k++) burst(w, r.r(0, .10f), r.r(1800, 4600), 1.2f, 260, r.r(.1f, .4f));
-          mode(w, 0, 80, 50, .4f);
-          add(w, .6f);
-        }
-        break;
-      case SX_STEP_METAL:
-        for (int v = 0; v < 5; v++) {
-          Wave w = len(.34f);
-          burst(w, 0, 1600, .7f, 200, .6f);
-          static const float f[] = {212, 347, 590, 1013, 1630};
-          for (int k = 0; k < 5; k++) mode(w, 0, f[k] * (1 + v * .03f), 16 + k * 9, .34f / (1 + k * .3f));
-          add(w, .65f);
-        }
-        break;
-      case SX_STEP_WOOD:
-        for (int v = 0; v < 5; v++) {
-          Wave w = len(.18f);
-          burst(w, 0, 900, .7f, 170, .5f);
-          mode(w, 0, 148 + v * 11, 42, .8f);
-          mode(w, 0, 286 + v * 15, 66, .45f);
-          mode(w, .001f, 540, 100, .2f);
-          add(w, .7f);
-        }
-        break;
-      case SX_STEP_WET:
-        for (int v = 0; v < 5; v++) {
-          Wave w = len(.30f);
-          burst(w, 0, 1500, .5f, 60, .6f, .004f);
-          burst(w, .02f, 4200, .7f, 34, .5f, .01f);
-          for (int k = 0; k < 6; k++) drop(w, r.r(.03f, .2f), r.r(700, 2200), r.r(.08f, .2f));
-          add(w, .65f);
-        }
-        break;
-      case SX_STROKE:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(.95f);
-          whoosh(w, 0, .75f, 380, 1100 + v * 160, .8f);
-          whoosh(w, .12f, .5f, 1900, 3600, .24f);
-          for (int k = 0; k < 16; k++) drop(w, r.r(.1f, .8f), r.r(330, 1300), r.r(.04f, .14f));
-          add(w, .7f);
-        }
-        break;
       case SX_AIRBRAKE:
         for (int v = 0; v < 2; v++) {
           Wave w = len(1.1f);
@@ -1408,43 +956,20 @@ struct Noises : Foley {
           add(w, .7f);
         }
         break;
-      case SX_GULL:
-        for (int v = 0; v < 4; v++) {
-          Wave w = len(1.9f);
-          int n = 2 + v;
-          float at = 0, f = 1020 + v * 60;
-          for (int k = 0; k < n; k++) {
-            float d = k == 0 ? .42f : .24f, ph = 0;
-            Svf s;
-            s.set(2600, 1.2f);
-            for (size_t i = 0; i < (size_t)(d * SR); i++) {
-              float u = i / (d * SR), q = f * (.72f + .55f * smooth(0, .25f, u) - .42f * smooth(.35f, 1, u));
-              ph += q / SR;
-              float x = tanhf(2.4f * osc(ph) + 1.1f * osc(ph * 2 + .2f) + .5f * nz());
-              w[(size_t)(at * SR) + i] += (s.bp(x) + .25f * x) * smooth(0, .08f, u) * smooth(1, .6f, u) * (1 - k * .10f);
-            }
-            at += d + .055f;
+      case SX_JACKHAMMER:
+        for (int v = 0; v < 2; v++) {
+          Wave w = len(2.6f);
+          float t = .02f;
+          while (t < 2.35f) {
+            mode(w, t, 126 + v * 12, 60, .8f);
+            burst(w, t, 1250, .8f, 110, 1);
+            ring(w, t, .16f, .9f + .1f * v, .25f);
+            burst(w, t + .012f, 3300, .8f, 180, .3f);
+            t += (1 / 17.f) * r.r(.95f, 1.05f);
           }
+          drive(w, 1.4f);
           room(w, .14f);
-          add(w, .5f);
-        }
-        break;
-      case SX_PIGEON:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(1.6f);
-          auto coo = [&](float at, float d, float f0, float f1, float roll) {
-            float ph = 0;
-            for (size_t i = 0; i < (size_t)(d * SR); i++) {
-              float u = i / (d * SR), t = i / SR, m = 1 - roll * (.5f + .5f * osc(t * 21));
-              ph += lerp(f0, f1, u) * (1 + .02f * osc(t * 21)) / SR;
-              w[(size_t)(at * SR) + i] += (osc(ph) + .18f * osc(ph * 2) + .05f * nz()) * m * smooth(0, .15f, u) * smooth(1, .7f, u);
-            }
-          };
-          float f = 330 + v * 26;
-          coo(0, .20f, f, f * 1.1f, .2f);
-          coo(.24f, .62f, f * 1.18f, f * 1.02f, .75f);
-          coo(.94f, .34f, f * 1.06f, f * .86f, .4f);
-          add(w, .5f);
+          add(w, .8f);
         }
         break;
       case SX_BIRD:
@@ -1480,72 +1005,6 @@ struct Noises : Foley {
         for (int k = 0; k < 3; k++) room(w, .26f);
         add(w, .8f);
       } break;
-      case SX_JACKHAMMER:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(2.6f);
-          float t = .02f;
-          while (t < 2.35f) {
-            mode(w, t, 126 + v * 12, 60, .8f);
-            burst(w, t, 1250, .8f, 110, 1);
-            ring(w, t, .16f, .9f + .1f * v, .25f);
-            burst(w, t + .012f, 3300, .8f, 180, .3f);
-            t += (1 / 17.f) * r.r(.95f, 1.05f);
-          }
-          drive(w, 1.4f);
-          room(w, .14f);
-          add(w, .8f);
-        }
-        break;
-      case SX_HAMMER:
-        for (int v = 0; v < 3; v++) {
-          Wave w = len(1.8f);
-          int n = 3 + v;
-          for (int k = 0; k < n; k++) {
-            float a = k * (.34f + .02f * v), g = r.r(.7f, 1);
-            burst(w, a, 2400, .8f, 220, .8f * g);
-            mode(w, a, 640 + v * 170 + k * 14, 26, .6f * g);
-            mode(w, a, 1710 + v * 210, 34, .4f * g);
-            mode(w, a, 170, 50, .4f * g);
-          }
-          room(w, .2f);
-          add(w, .7f);
-        }
-        break;
-      case SX_SAW: {
-        Wave w = len(2.9f);
-        Svf s;
-        float a = 0, b = 0;
-        for (size_t i = 0; i < w.size(); i++) {
-          float t = i / SR, up = smooth(0, .5f, t) * smooth(2.8f, 2.1f, t), cut = smooth(.8f, .95f, t) * smooth(1.9f, 1.8f, t), f = 60 + 620 * up - 130 * cut;
-          a += f / SR;
-          b += f * 6.03f / SR;
-          if (i % 32 == 0) s.set(1200 + 3000 * up, .8f);
-          w[i] = ((a - floorf(a) - .5f) * .3f + .3f * osc(b) + s.bp(nz()) * (.15f + 1.1f * cut)) * up;
-        }
-        room(w, .15f);
-        add(w, .6f);
-      } break;
-      case SX_THUNDER:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(6);
-          for (int k = 0; k < 7; k++) roar(w, .05f + r.r(0, 1.9f), r.r(300, 900), 60, 1.6f, r.r(.9f, 1.8f), r.r(.5f, 1.2f), .7f);
-          if (v) burst(w, 0, 1200, .5f, 9, .8f, .01f);
-          drive(w, 1.3f);
-          add(w, .8f);
-        }
-        break;
-      case SX_BARK:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(.95f);
-          for (int k = 0; k < 2 + v; k++) {
-            float a = k * .29f;
-            voice(w, a, .19f, 330 - v * 90, 190 - v * 40, {V_E, V_A, V_U}, 1.25f - v * .3f, 1, .30f);
-            burst(w, a, 900, .6f, 50, .3f, .004f);
-          }
-          room(w, .15f);
-          add(w, .7f);
-        }
-        break;
       case SX_PAGER: {
         Wave w = len(.95f);
         for (int k = 0; k < 6; k++)
@@ -1553,20 +1012,6 @@ struct Noises : Foley {
             w[(size_t)((k * .105f + (k > 2 ? .16f : 0)) * SR) + i] +=
                 tanhf(4 * osc(i * 2730 / SR)) * smooth(0, 60, (float)i) * smooth(.075f * SR, .07f * SR, (float)i);
         add(w, .4f);
-      } break;
-      case SX_SPRAY: {
-        Wave w = len(1.9f);
-        for (int k = 0; k < 3; k++) {
-          Svf a;
-          a.set(4200 + k * 500, .6f);
-          size_t i0 = (size_t)(k * .56f * SR);
-          for (size_t i = 0; i < (size_t)(.48f * SR); i++) {
-            float t = i / SR;
-            w[i0 + i] += a.bp(nz()) * smooth(0, .03f, t) * smooth(.48f, .40f, t) * (1 - .3f * osc(t * 1.1f));
-          }
-        }
-        for (int k = 0; k < 5; k++) mode(w, 1.55f + k * .05f, 1300 + k * 90, 80, .2f);
-        add(w, .6f);
       } break;
       case SX_BLOWER: {
         Wave w = len(2.2f);
@@ -1590,25 +1035,6 @@ struct Noises : Foley {
       case SX_FAILED:
         jingle(out, kind == SX_PASSED);
         break;
-      case SX_BLOWOUT:
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(1.1f);
-          burst(w, 0, 900 + v * 150, .5f, 60, 1.6f, .0002f);
-          burst(w, .001f, 3800, .5f, 34, .8f, .0003f);
-          mode(w, 0, 96, 28, 1.1f);
-          roar(w, .01f, 6800, 1500, 5, 7, .55f);
-          float at = .16f, gap = .062f;
-          for (int k = 0; k < 9; k++) {
-            mode(w, at, 128 + r.r(-9, 9), 52, .42f * powf(.84f, (float)k));
-            burst(w, at, 520, .7f, 80, .40f * powf(.84f, (float)k), .001f);
-            at += gap;
-            gap *= 1.07f;
-          }
-          drive(w, 1.5f);
-          room(w, .14f);
-          add(w, .9f);
-        }
-        break;  // the bang, the air, then rubber slapping round
       case SX_PHONE: {
         Wave w = len(1.9f);
         for (int k = 0; k < 26; k++) {
@@ -1649,75 +1075,6 @@ struct Noises : Foley {
           add(w, .6f);
         }
         break;
-      case SX_SHUTTER: {
-        Wave w = len(1.15f);
-        float at = .02f;
-        for (int k = 0; k < 22; k++) {
-          float a = .5f + .3f * r.f();
-          burst(w, at, 1500 + 60 * k + r.r(-200, 200), .8f, 120, a * .7f);
-          mode(w, at, 310 + r.r(-30, 60), 60, a * .4f);
-          mode(w, at, 870 + r.r(-90, 90), 75, a * .22f);
-          at += .031f + .004f * r.f();
-        }
-        mode(w, at, 78, 20, 1.2f);
-        burst(w, at, 700, .6f, 42, 1.1f, .001f);
-        clatter(w, at + .02f, .22f, .8f, 3);
-        Svf s;
-        s.set(240, 1.2f);
-        float ph = 0;
-        for (size_t i = 0; i < (size_t)(at * SR); i++) {
-          ph += 96 / SR;
-          w[i] += s.bp(ph - floorf(ph) - .5f) * .35f;
-        }
-        room(w, .2f);
-        add(w, .8f);
-      } break;  // slats running down on a chain drive, then the bottom bar
-      case SX_CREAK: {  // stressed steel girders groaning and mortar cracking just before structural failure
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(1.15f);
-          Svf f1, f2;
-          f1.set(140.f + v * 28.f, 6.5f);
-          f2.set(340.f + v * 45.f, 5.2f);
-          float ph1 = 0, ph2 = 0;
-          for (size_t i = 0; i < w.size(); i++) {
-            float t = i / SR;
-            float env = smooth(0.f, .14f, t) * expf(-t * 1.4f);
-            float bend = 1.f - .28f * t + .04f * sinf(t * 23.f);
-            ph1 += (98.f + v * 14.f) * bend / SR;
-            ph2 += (232.f + v * 21.f) * bend / SR;
-            float grit = (ph1 - floorf(ph1) - .5f) * .8f + (ph2 - floorf(ph2) - .5f) * .5f + nz() * .18f;
-            w[i] = (f1.bp(grit) * .9f + f2.bp(grit) * .55f) * env;
-          }
-          for (int k = 0; k < 5; k++) burst(w, .10f + k * .18f + r.r(0, .05f), 1100.f + k * 240.f, .7f, 65.f, .42f);
-          drive(w, 1.5f);
-          room(w, .18f);
-          add(w, .92f);
-        }
-      } break;
-      case SX_COLLAPSE: {  // deep concrete sub-rumble, shearing slabs, cascading rubble and glass
-        for (int v = 0; v < 2; v++) {
-          Wave w = len(4.8f);
-          float ph = 0;
-          for (size_t i = 0; i < w.size(); i++) {
-            float t = i / SR;
-            float env = smooth(0.f, .18f, t) * expf(-t * .62f);
-            ph += (34.f + 46.f * expf(-t * 1.8f) + 12.f * sinf(t * 9.f + v)) / SR;
-            w[i] = osc(ph) * env * 1.45f;
-          }
-          roar(w, 0.f, 1800.f, 75.f, 1.6f, .78f, 2.2f, .45f);
-          roar(w, .45f, 1200.f, 68.f, 1.25f, .62f, 1.9f, .65f);
-          roar(w, 1.25f, 880.f, 62.f, .95f, .52f, 1.4f, .85f);
-          for (int k = 0; k < 7; k++) {
-            float at = .15f + k * .42f + v * .08f;
-            burst(w, at, 620.f + (k % 3) * 280.f, .45f, 22.f, 1.15f * expf(-k * .18f), .002f);
-            clatter(w, at + .08f, .32f, .65f + .18f * k, 8);
-          }
-          tinkle(w, .25f, 2.6f, 65, .14f);
-          drive(w, 1.75f);
-          room(w, .28f);
-          add(w, 1.0f);
-        }
-      } break;
     }
     return out;
   }
@@ -1765,6 +1122,8 @@ struct Noises : Foley {
     return o.empty() ? make(kind) : o;
   }
 };
+
+#include "audio/foley.inl"
 
 struct HornSpec {
   float f[4];
@@ -3716,10 +3075,14 @@ const MotorSpec MOTOR[AUDIO_VK_N] = {
      1.40f},
     {4,   {0, .25f, .5f, .75f}, 0, .17f, 1250, 11500, 3.1f, .60f, 420, 3400, 1500, 7800, 250, .4f, 640, 1.0f, .03f, 3600, .030f, 7.9f, .010f, 2.8f,
      .92f},  // sport bike
-    {2,  {0, .4375f}, 0,   .20f, 820,  5600, 8.8f,  .66f,  240,   1250, 900,  3100,
-     74, 1.2f,        180, .40f, .16f, 2300, .006f, 11.2f, .045f, 2.6f, 1.45f},  // chopper: potato, potato
+    {2,  {0, .4375f}, 0,   .24f, 800,  3400, 13.2f, .62f,  210,   640,  620,  1350,
+     88, 1.7f,        150, .22f, .012f, 1150, .002f, 11.2f, .045f, 2.0f, 1.75f, .075f},  // chopper: potato, potato
     {2, {0, .5f}, 0, .05f, 1300, 8200, 2.7f, .70f, 520, 2300, 1700, 4600, 310, .5f, 540, .50f, .30f, 3100, .040f, 5.3f, .020f, 2.6f, 1.00f},
     {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0}};
+
+// The light aircraft's engine: two cylinders heard at a time, on a short open pipe.
+static const MotorSpec PROP = {2,  {0, .4375f}, 0,   .20f, 820,  5600, 8.8f,  .58f,  240,   950,  900,  2000,
+     74, 1.2f,        180, .26f, .03f, 1500, .004f, 11.2f, .045f, 2.2f, 1.45f};
 
 void Motor::reset(uint32_t seed) {
   *this = Motor();
@@ -3743,11 +3106,13 @@ void Motor::run(const MotorSpec &m, float *o, int n, float r0, float r1, float l
     air.set(m.intake * (1 + .5f * rev), 1.5f);
     tap.set(m.knockF, 1.1f);
     shell.set(m.knockF * 2.3f, 1.4f);
+    chuff.set(std::min(.30f * lerp(m.silOff, m.silOn, load), 260 + 700 * rev + 420 * load), .55f);
+    const float cg = (.30f + .55f * load) * (.55f + .45f * calm) * .34f, pk = expf(-(95 + 240 * rev) / SR);
     const float inG = m.intakeG * load * load * (.3f + .7f * rev) * 1.4f, bg = m.bodyG * .55f, wh = m.whine * (.25f + .75f * load) * sat(rev * 2.5f),
-                rs = m.rasp, irs = 1 / (.4f + .6f * rs), two = m.bank ? 1.f : 0.f, breath = (.05f + .13f * load) * (.4f + rev),
-                kg = m.knock * (.65f + .35f * calm + .3f * load);
+                rs = m.rasp, irs = 1 / (.4f + .6f * rs), two = m.bank ? 1.f : 0.f, breath = (.05f + .18f * load) * (.4f + rev),
+                kg = (.008f + m.knock) * (.65f + .35f * calm + .3f * load);
     for (int i = 0; i < n; i++) {
-      float u = (i + 1) * inv, d = (r0 + (r1 - r0) * u) * shake * dop / 120 / SR;
+      float u = (i + 1) * inv, d = (r0 + (r1 - r0) * u) * shake * (1 + jit) * dop / 120 / SR;
       float x[2] = {carry[0], carry[1]};
       carry[0] = carry[1] = 0;
       ph += d;
@@ -3757,7 +3122,9 @@ void Motor::run(const MotorSpec &m, float *o, int n, float r0, float r1, float l
           k = 0;
           continue;
         }
-        float late = d > 0 ? sat((ph - m.at[k]) / d) : 0, amp = push * (1 + m.uneven * tilt[k] + (.05f + .10f * calm) * nz());
+        float late = d > 0 ? sat((ph - m.at[k]) / d) : 0, amp = push * (1 + m.uneven * tilt[k] + (.13f + .17f * calm) * nz());
+        jit = (.018f + .040f * calm) * nz();
+        puffs = std::min(3.f, puffs + .7f + .5f * nz());
         int b = m.bank >> k & 1;
         x[b] += amp * late;
         carry[b] += amp * (1 - late);
@@ -3770,7 +3137,7 @@ void Motor::run(const MotorSpec &m, float *o, int n, float r0, float r1, float l
         p1[b] += (x[b] - p1[b]) * a;
         p2[b] += (p1[b] - p2[b]) * a;
         float back = line[b][(w - (b ? len2 : len_)) & (CAP - 1)];
-        ret[b] += (back - ret[b]) * .30f;
+        ret[b] += (back - ret[b]) * m.damp;
         float q = p2[b] - m.back * ret[b];
         line[b][w] = q;
         y += q;
@@ -3786,6 +3153,8 @@ void Motor::run(const MotorSpec &m, float *o, int n, float r0, float r1, float l
       s1 += (y - s1) * sil;
       s2 += (s1 - s2) * sil;
       float z = s2 + box.bp(y) * bg + air.bp(raw - dc) * inG;
+      puffs *= pk;
+      z += chuff.bp(noise * puffs) * cg;
       if (kg > 0) {
         kn *= kd;
         float q = noise * kn;
@@ -3796,6 +3165,22 @@ void Motor::run(const MotorSpec &m, float *o, int n, float r0, float r1, float l
     }
   }
 
+
+// One turn of a shriek of steel, worked out once: many cars may scrape at the same time.
+static const struct ShriekWave {
+  float w[513];
+  ShriekWave() {
+    for (int i = 0; i <= 512; i++) {
+      const float p = i / 512.f;
+      w[i] = tanhf(2.6f * osc(p)) + .45f * osc(p * 2 + .2f) + .30f * osc(p * 3);
+    }
+  }
+  float at(float p) const {
+    const float x = clampf(p, 0, 1) * 512;
+    const int k = std::min(511, (int)x);
+    return w[k] + (w[k + 1] - w[k]) * (x - k);
+  }
+} SHRIEK;
 
 bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void *ctx) {
   auto cue = [&](const Cue &c) { if (cueFn) cueFn(ctx, c); };
@@ -3851,33 +3236,59 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
     if (gain < .0008f && t.gain < .0008f) return false;
     memset(o, 0, sizeof(float) * n);
     if (t.aircraft) {
-      const bool turbine = t.aircraft == 3;
-      float power = sat(rpm / 6200), hz = turbine ? 340 + 1100 * power : (t.aircraft == 2 ? 42 : 31) + power * 83;
-      wd.set(turbine ? 560 + power * 740 : 320, .75f);
+      const float power = sat(rpm / 6200);
+      if (t.aircraft == 3) {  // a jet: a torn, heavy roar with the fan whining somewhere in it
+        t1.set(120 + 130 * power, .6f);
+        t2.set(420 + 500 * power, .6f);
+        wd.set(1900 + 900 * power, .6f);
+        tw.set((1750 + 1500 * power) * dop, 14);
+        for (int i = 0; i < n; ++i) {
+          const float x = nz(), y = nz();
+          if (nz() > .9955f) grain = 1.6f * fabsf(nz());
+          grain *= .9965f;
+          drag += (x - drag) * .10f;
+          whis += (1750 + 1500 * power) * dop * (1 + .004f * y) / SR;
+          whis -= floorf(whis);
+          o[i] = (t1.bp(drag) * 5.2f * (.75f + grain) + t2.bp(x) * .62f * (.7f + grain) + wd.bp(y) * .16f + tw.bp(y) * .16f + osc(whis) * .022f) * run * (.42f + .58f * power);
+        }
+        return true;
+      }
+      // a propeller: a slow, big engine and two blades that slap the air at twice its speed
+      const MotorSpec &e_ = t.aircraft == 2 ? MOTOR[AVK_MUSCLE] : PROP;
+      const float turn_ = t.aircraft == 2 ? .50f : .42f, a_ = run * (.24f + .26f * power);
+      motor.run(e_, o, n, std::max(300.f, r0 * turn_), std::max(300.f, rpm * turn_), .35f + .6f * power, a_, a_, dop);
+      t1.set(210 + 160 * power, .7f);
+      t2.set(900 + 500 * power, .6f);
       for (int i = 0; i < n; ++i) {
-        whis += hz * dop / SR;
+        whis += rpm * turn_ / 30 * dop / SR;
         whis -= floorf(whis);
-        float tone = osc(whis), air = wd.bp(nz());
-        float sound = turbine ? .055f * tone + .86f * air : .22f * tone + .11f * osc(2 * whis) + .21f * air;
-        o[i] = sound * run * (.42f + .58f * power);
+        const float x = nz(), blade = expf(-whis * 5) * sat(whis * 25);
+        o[i] += (t1.bp(x) * (.25f + 1.5f * blade) + t2.bp(x) * (.06f + .30f * blade)) * run * (.18f + .34f * power);
       }
       return true;
     }
     if (t.boat) {
-      const float spFrac = sat(speed / 18.f);
-      const float power = sat(rpm / 6200.f);
-      const float hz = t.boat == 1 ? (68.f + power * 185.f) : (36.f + power * 96.f);
-      wd.set(t.boat >= 3 ? 280.f + spFrac * 420.f : 420.f + spFrac * 680.f, .7f);
+      const float fr_ = sat(speed / 18.f), power = sat(rpm / 6200.f);
+      if (t.boat < 3 && run > .002f) {
+        const float a_ = run * (.20f + .16f * power);
+        motor.run(MOTOR[t.boat == 1 ? AVK_SPORTBIKE : AVK_COMPACT], o, n, std::max(700.f, r0 * .8f), std::max(700.f, rpm * .8f), .3f + .6f * power, a_, a_, dop);
+      }
+      // the hull: water torn along its side, a slap whenever it meets a wave, and what falls back
+      if ((popT2 -= dt) < 0) {
+        popT2 = (.10f + .55f * fabsf(nz())) / (.6f + 1.6f * fr_);
+        rasp = .4f + fabsf(nz());
+      }
+      rasp *= expf(-dt * 7);
+      drag += (rasp - drag) * (1 - expf(-dt * 30));
+      t1.set(170 + 160 * fr_, .7f);
+      t2.set(620 + 500 * fr_, .6f);
+      wd.set(2300 + 900 * fr_, .6f);
+      const float lv = .05f + .40f * fr_;
       for (int i = 0; i < n; ++i) {
-        whis += hz * dop / SR;
-        whis -= floorf(whis);
-        float wake = wd.bp(nz()) * (.04f + .32f * spFrac);
-        if (t.boat >= 3) {
-          o[i] = wake * (t.boat == 3 ? .85f : .65f);
-        } else {
-          float tone = osc(whis) * .55f + osc(2.f * whis) * .28f + osc(3.f * whis) * .12f;
-          o[i] = (tone * .24f * run * (.32f + .68f * power) + wake) * (t.boat == 1 ? .85f : .95f);
-        }
+        const float x = nz(), y = nz();
+        if (nz() > .990f) grate = nz();
+        grain += (grate - grain) * .004f;
+        o[i] += (t1.bp(x) * (.35f + 1.2f * drag) + t2.bp(y) * (.25f + .55f * drag) + wd.bp(x * (.3f + fabsf(grain))) * .30f) * lv;
       }
       return true;
     }
@@ -3921,49 +3332,161 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
     // tyres on the road, water thrown up by them, air around the body
     const float sp = speed * dop, tr = powf(sat(speed / 38), 1.25f) * (heavy ? 1.5f : two ? .6f : 1), wn = powf(sat(speed / 50), 2) * (two ? 1.7f : 1);
     if (tr > .0005f) {
-      t1.set((heavy ? 260 : 420) + sp * 9 - soft * 160, .9f);
-      t2.set(1300 + sp * 34 - soft * 700, .7f);
-      wd.set(500 + sp * 22, .5f);
-      const float a = tr * (.46f + soft * .5f), b = tr * (.20f + .55f * spray + soft * .12f), c = wn * .20f, dk = deck * tr * .20f, dp = 38.f + speed * 7.1f;
-      for (int i = 0; i < n; i++) {
-        float x = nz(), y = nz();
-        chain += dp / SR;
-        chain -= floorf(chain);
-        o[i] += t1.bp(x) * a + t2.bp(y) * b + wd.bp(x) * c + (osc(chain) + .6f * osc(chain * 2) + .3f * osc(chain * 5)) * dk * (.8f + .2f * y);
+      // Steady hiss is rain. What makes it a road: the tread hums higher the faster it goes, the hollow tyre rings, every turn of a wheel is heard, the surface
+      // changes, and seams pass under one axle and then the other. Only water hisses.
+      const float dry = 1 - soft, dp = 38.f + speed * 7.1f, turn = sp / (heavy ? 3.1f : 2.0f), tone = 40 + sp * (heavy ? 9.5f : 13.5f);
+      t1.set((heavy ? 78 : 104) + sp * 1.3f, .9f);
+      cav.set(heavy ? 150 : 218, 5);
+      t2.set(400 + sp * 7 - soft * 180, .8f);
+      wd.set(210 + sp * 9, .6f);
+      sprayF.set(2300 + sp * 30, .6f);
+      if ((patchT -= speed * dt) < 0) {  // metres to the next piece of road
+        patchT = 14 + 60 * fabsf(nz());
+        patchTo = .82f + .32f * fabsf(nz());
+        axle = dry > .5f ? 1 : 0;
       }
+      patch += (patchTo - patch) * (1 - expf(-9 * dt));
+      if (axle > 0) {
+        static constexpr float APART[AVK_N] = {2.98f, 2.98f, 2.42f, 2.60f, 2.80f, 3.02f, 5.70f, 2.98f, 3.36f, 4.50f, 7.05f, 1.42f, 1.67f, 1.22f, 0.94f};
+        if (axle == 1) thump += .9f, axle = 2, axleT = APART[kind];
+        else if ((axleT -= speed * dt) < 0) thump += .7f, axle = 0;
+      }
+      if ((buffT -= dt) < 0) buffT = .07f + .25f * fabsf(nz()), buffTo = .4f + 1.1f * fabsf(nz());
+      const float A = tr * 1.50f, C = tr * (.60f + .2f * soft), B = tr * (.105f + soft * .20f), H = tr * dry * (two ? .034f : .054f) * smooth(4, 16, speed), W = wn * .16f, P = tr * spray * .36f, dk = deck * tr * .20f, th = tr * 1.3f;
+      auto beat = [&] { return 1 + .09f * osc(roll[0]) + .07f * osc(roll[1] + .3f); };  // slow enough to be drawn as a line through each block
+      const float b0 = beat();
+      roll[0] += turn * dt, roll[1] += turn * 1.013f * dt;
+      roll[0] -= floorf(roll[0]), roll[1] -= floorf(roll[1]);
+      const float b1 = (beat() - b0) / n, kick = thump > 1e-3f ? th / A : 0;
+      if (!t.own)  // from outside there is only the rumble
+        for (int i = 0; i < n; i++) {
+          const float x = nz();
+          thump *= .9978f;
+          o[i] += (t1.bp(x * (1 + thump * kick)) * A + cav.bp(x) * C + t2.bp(x) * B) * patch * (b0 + b1 * i);
+        }
+      else
+        for (int i = 0; i < n; i++) {
+          const float x = nz(), y = nz(), bt = b0 + b1 * i;
+          thump *= .9978f;
+          humJ += (y - humJ) * .010f;
+          hum += tone * (1 + 3.2f * humJ) * (1 / SR);
+          if (hum >= 1)
+            hum -= 1;
+          else if (hum < 0)
+            hum += 1;
+          const float s_ = osc(hum);
+          o[i] += (t1.bp(x * (1 + thump * kick)) * A + cav.bp(x) * C + t2.bp(y) * B * bt + (s_ + .5f * s_ * fabsf(s_)) * H * (.6f + 4 * fabsf(humJ))) * patch * bt;
+        }
+      if (W > 1e-4f)
+        for (int i = 0; i < n; i++) {
+          buff += (buffTo - buff) * .0005f;
+          o[i] += wd.bp(nz()) * W * buff;
+        }
+      if (P > 1e-4f)
+        for (int i = 0; i < n; i++) o[i] += sprayF.bp(nz()) * P;
+      if (dk > 1e-4f)
+        for (int i = 0; i < n; i++) {
+          chain += dp / SR;
+          chain -= floorf(chain);
+          o[i] += (osc(chain) + .6f * osc(chain * 2) + .3f * osc(chain * 5)) * dk * (.8f + .2f * nz());
+        }
     }
-    // tyres sliding: three notes that fight each other. In the wet they only hiss.
+    // Tyres sliding. Rubber sticks, stretches and lets go, some hundreds of times a second and never evenly: a rough rasp rather than a note. Each tyre does it
+    // at its own pace and keeps losing the edge; under them all is the plain scrub of rubber on asphalt. How hard they slide decides how loud and how rough, not
+    // how high, or a long slide begins to mew. In the wet, on grass and at walking pace there is only the scrub.
     if (slip > .004f) {
-      const float dry = (1 - .8f * spray) * (1 - soft),
-                  base = (heavy                ? 470
-                          : two                ? 930
-                          : kind == AVK_COMPACT ? 860
-                                               : 730) *
-                         (.92f + .16f * slip) * dop,
-                  lv = slip * (.4f + .6f * sat(speed / 9 + .3f));
-      wob = wob * .97f + nz() * .12f;
-      sk.set(base * 1.75f, .8f);
-      sn.set(2100 + 900 * slip - 900 * soft, .6f);
-      for (int i = 0; i < n; i++) {
-        float x = nz(), f = base * (1 + .035f * wob + .004f * x) / SR;
-        sq[0] += f;
-        sq[1] += f * 1.062f;
-        sq[2] += f * 1.51f;
-        for (float &q : sq) q -= floorf(q);
-        float s = tanhf(2.2f * (osc(sq[0]) + .8f * osc(sq[1]) + .45f * osc(sq[2])));
-        o[i] += (sk.bp(s + .4f * x) * .30f * dry + s * .05f * dry + sn.bp(x) * (.16f + .22f * spray + .3f * soft)) * lv;
+      const float dry = (1 - .60f * spray) * (1 - soft), pace = sat(speed / 9 + .3f),
+                  base = (heavy                                              ? 590
+                          : kind == AVK_BMX                                  ? 1150
+                          : two                                              ? 830
+                          : kind == AVK_COMPACT                              ? 930
+                          : kind == AVK_SUV || kind == AVK_VAN               ? 760
+                                                                             : 850) *
+                         dop,
+                  lv = slip * (.45f + .55f * pace);
+      e(cry, smooth(.05f, .46f, slip), smooth(.05f, .46f, slip) > cry ? 11 : 2.5f);  // the squeal builds up and lets go slowly; one that comes and goes is a gull
+      const float hard = cry;
+      const int nt = two ? 1 : t.own ? 3 : 2;
+      wander = wander * .996f + nz() * .012f;
+      static const float step[3] = {1, 1.12f, .74f}, share[3] = {1, .34f, .22f};
+      for (int k = 0; k < nt; k++) {
+        Tread &q = tread[k];
+        if ((q.t -= dt) < 0) {
+          q.t = .03f + .11f * fabsf(nz());
+          q.biteTo = .35f + .65f * fabsf(nz());
+          q.lean = .032f * nz();
+        }
+        q.bite += (q.biteTo - q.bite) * (1 - expf(-28 * dt));
       }
-    }
-    if (scrape > .004f) {
-      sc[0].set(560, 3);
-      sc[1].set(1480 + 500 * scrape, 4);
-      sc[2].set(3350, 3);
+      sk.set(base * 1.55f, 1.1f);
+      crn[0].set(base * 2.9f, 1.3f);
+      crn[1].set(base * 4.7f, 1.2f);
+      rub.set((heavy ? 420 : 700) - 260 * soft, .55f);
+      sn.set((2300 + 700 * slip - 1100 * soft) * (heavy ? .7f : 1), .55f);
+      const float sq_ = dry * hard * 1.15f, scrub = (.17f + .18f * soft) * (1 - .5f * spray), hiss = .040f + .10f * spray + .08f * soft;
       for (int i = 0; i < n; i++) {
-        float x = nz();
-        if (nz() > .985f) grain = nz() * 2.4f;
-        grain *= .90f;
-        float y = x * .45f + grain;
-        o[i] += (sc[0].bp(y) * .8f + sc[1].bp(y) * .75f + sc[2].bp(x * .5f + grain) * .4f) * scrape * .62f;
+        const float x = nz();
+        float s = 0;
+        for (int k = 0; k < nt; k++) {
+          Tread &q = tread[k];
+          q.ph += q.inc;
+          if (q.ph >= 1 || q.inc == 0) {
+            q.ph -= floorf(q.ph);
+            q.inc = base * step[k] * (1 + wander * .5f + q.lean + .060f * nz()) / SR;
+            q.amp = .75f + .25f * nz();
+            q.sharp = .10f + .10f * fabsf(nz());
+          }
+          const float u = q.ph < 1 - q.sharp ? q.ph / (1 - q.sharp) : (1 - q.ph) / q.sharp;  // slowly stretched, quickly gone
+          s += (u - .5f) * q.amp * q.bite * share[k];
+        }
+        chat_ += (x - chat_) * .016f;
+        s = (s + .11f * x * hard) * (1 + clampf(chat_ * 7, -.75f, 1.2f));  // the tread judders
+        o[i] += ((sk.bp(s) * .62f + crn[0].bp(s) * .60f + crn[1].bp(s) * .42f) * sq_ + rub.bp(x) * scrub + sn.bp(x) * hiss) * lv;
+      }
+    } else
+      cry = 0;
+    if (scrape > .004f) {  // body on something hard. Hiss through resonances is always somebody's breath, so the steel has to sing by itself: a few short, rough shrieks that
+      // clash, over a torn, heavy crunch in the panels
+      static constexpr float PANEL[6][3] = {{124, 4, 2.0f}, {236, 9, 2.0f}, {347, 14, 1.7f}, {521, 18, 1.6f}, {884, 24, 1.5f}, {1466, 26, 1.1f}};
+      const float level = scrape / (.35f + scrape), fast = sat(speed / 18), quick = 1 - expf(-TAU * (70 + 90 * fast) / SR);
+      for (int k = 0; k < 6; k++) panel[k].set(PANEL[k][0], PANEL[k][1]);
+      grit.set(3900, .6f);
+      if ((biteT -= dt) < 0) {  // the next edge digs in
+        biteT = .018f + .060f * fabsf(nz());
+        biteTo = .45f + 1.1f * nz() * nz() + .25f * fabsf(nz());
+      }
+      for (Shriek &q : shriek)
+        if ((q.t -= dt) < 0) {
+          q.t = .05f + .22f * fabsf(nz());
+          q.to = nz() > -.25f ? .35f + .75f * fabsf(nz()) : 0;
+          if (q.a < .15f) q.f = 760 * powf(2, 1.15f + 1.15f * nz()) * (.9f + .2f * fast);
+          q.slide = .35f * nz();
+        }
+      const float shudder = .9f / sqrtf(quick);
+      for (int i = 0; i < n; i++) {
+        const float x = nz();
+        bite1 += (nz() - bite1) * quick;
+        bite += (biteTo - bite) * .0016f;
+        const float jerk = std::min(2.2f, fabsf(bite1) * shudder), now = bite * (.35f + jerk);
+        gritty += (x - gritty) * .30f;
+        weight += (x - weight) * .022f;
+        const float y = tanhf(gritty * 3.2f * now) + weight * 2.2f * (.4f + now);
+        float z = grit.bp(x) * .12f * now + y * .10f;
+        for (int k = 0; k < 6; k++) z += panel[k].bp(y) * PANEL[k][2];
+        float sing = 0;
+        const float wobble = 1 + .05f * (jerk - .8f);
+        for (Shriek &q : shriek) {
+          q.a += (q.to - q.a) * .0012f;
+          q.wob += (nz() - q.wob) * .035f;
+          q.f += q.f * q.slide * (1 / SR);
+          q.ph += q.f * (wobble + .55f * q.wob) * (1 / SR);
+          if (q.ph >= 1)
+            q.ph -= 1;
+          else if (q.ph < 0)
+            q.ph += 1;
+          sing += SHRIEK.at(q.ph) * q.a;
+        }
+        o[i] += (z * .30f + sing * (.30f + .70f * std::min(1.4f, jerk)) * .085f) * level;
       }
     }
     // seams between the plates of the bridge go by under both axles
@@ -3990,10 +3513,12 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
       for (int i = 0; i < n; i++) {
         float x = 0, u = (float)i / n, ev = (h0 + (hornE - h0) * u) * tap;
         for (int k = 0; k < c; k++) {
-          hp[k] += q.f[k] * dop * (1 - .04f * (1 - ev)) / SR;
+          hp[k] += q.f[k] * dop * (1 - (heavy ? .10f : .04f) * (1 - ev)) * (1 + .010f * nz()) / SR;
           hp[k] -= floorf(hp[k]);
-          x += tanhf(2.7f * osc(hp[k]) + 1.1f * osc(hp[k] * 2 + .13f));
+          const float y = tanhf(2.7f * osc(hp[k]) + 1.1f * osc(hp[k] * 2 + .13f)), z = expf(-hp[k] * 6) * 2.2f - .37f;
+          x += heavy ? (z + nz() * .35f * expf(-hp[k] * 6)) * (.8f + .2f * ev) : y * .55f + z * .55f;
         }
+        x += nz() * (heavy ? .16f : .05f);
         o[i] += (hf.lp(x) + .10f * x) * ev * q.level * .16f / sqrtf((float)c);
       }
     } else
@@ -4074,7 +3599,7 @@ bool Siren::run(float *o, int n) {
             f = (blip > 0 ? 390 : 620 + 860 * s) * dop;
       ph += f / SR;
       ph -= floorf(ph);
-      float w = tanhf(3.2f * osc(ph) + (blip > 0 ? 2.f : .8f) * osc(ph * 2 + .1f));
+      float w = tanhf(3.2f * osc(ph) + (blip > 0 ? 2.f : .8f) * osc(ph * 2 + .1f)) * .75f + (expf(-ph * 5) * 1.5f - .30f) * .55f;
       o[i] = (a.bp(w) * .9f + b.bp(w) * .35f + w * .12f) * (g0 + (gain - g0) * u);
     }
     return true;
@@ -4436,7 +3961,7 @@ void Mixer::board(int n, const Ease &ease) {
           next[k] = now.seam * (1 + jt * nz());
           if (k == 0 && id != 2 && id != 5) dist[1] = next[1] - .43f;
           float am_ = now.hit * (.16f + .84f * sat(v / 8)) * (k ? .8f : 1) * (.8f + .2f * nz());
-          spawn(SX_JOINT, am_ * .46f, 0, now.tone * (.94f + .10f * uni()) * in.slow, (int)(uni() * n), -1, 0, true);
+          spawn(SX_JOINT, am_ * .42f, 0, now.tone * (.94f + .10f * uni()) * in.slow, (int)(uni() * n), -1, 0, true);
         }
       }
     const float rot = v / .173f / SR;
@@ -4453,24 +3978,26 @@ void Mixer::board(int n, const Ease &ease) {
         float gx = grit[0] + grit[1];
         grit[0] *= .55f;
         grit[1] *= .5f;
-        float am_ = 1 + .16f * osc(wheel) + .07f * osc(wheel * 3 + .3f);
-        float x = (fr[0].bp(w) * G.a0 * 1.9f + fr[1].bp(w2) * G.a1 + fr[2].bp(w) * G.a2 * .8f + (fr[3].bp(gx) * 1.5f + fr[4].bp(gx)) * G.grit * 1.7f) * am_;
-        float hs = fr[5].bp(w2) * .035f * a;
-        mono += (x * .46f + hs) * a;
+        if (w > .990f) lumpTo = .2f + 1.2f * fabsf(w2);
+        lump += (lumpTo - lump) * .006f;  // the ground is uneven, but it has no edges
+        float am_ = (.45f + .75f * lump) * (1 + .30f * osc(wheel) + .14f * osc(wheel * 3 + .3f));
+        float x = (fr[0].bp(w) * G.a0 * 2.6f + fr[1].bp(w2) * G.a1 * 1.05f + fr[2].bp(w) * G.a2 * .16f + (fr[3].bp(gx) * 1.6f + fr[4].bp(gx) * .5f) * G.grit * 1.0f) * am_;
+        float hs = fr[5].bp(w2) * .010f * a;
+        mono += (x * .24f + hs) * a;
       }
       if (g[1] > 0) {
         slip = .985f * slip + .015f * w2;
-        float x = (w * .55f + (nz() > .97f ? nz() * 2.2f : 0)) * (1 + 5 * slip), y = 0;
+        float x = (w * .22f + (nz() > .985f ? nz() * 5.0f : 0)) * (1 + 7 * slip), y = 0;
         static const float a[] = {.62f, .85f, .95f, .80f, .60f, .45f};
         for (int k = 0; k < 6; k++) y += fg[k].bp(x) * a[k] * chat[k];
-        mono += (y * 1.15f + (w - pink) * .05f) * G2(1) * 1.0f;
+        mono += (y * 1.15f + (w - pink) * .02f) * G2(1) * .50f;
       }
       if (g[2] > 0) {
         slip = .985f * slip + .015f * w2;
-        if (nz() > .93f) grit[1] = nz() * 1.4f;
-        grit[1] *= .72f;
-        float x = (w * .6f + grit[1] * 1.3f) * (1 + 6 * slip);
-        mono += (fg[6].bp(x) * 1.25f + fg[7].bp(x) * .75f + fg[8].bp(x) * .22f) * G2(2) * .30f;
+        if (nz() > .985f) grit[1] = nz() * 1.6f;
+        grit[1] *= .86f;
+        float x = (w * .22f + grit[1] * 2.3f) * (1 + 9 * slip);
+        mono += (fg[6].bp(x) * 1.25f + fg[7].bp(x) * .75f + fg[8].bp(x) * .12f) * G2(2) * .15f;
       }
       if (g[3] > 0) mono += fair.bp(w2) * G2(3) * .05f;
       send[i] += mono * .22f;
@@ -4492,8 +4019,10 @@ void Mixer::places(int n, const Ease &ease) {
     if (g[4] + g[5] > .004f) {
       fw[0].set(1250, .5f);
       fw[1].set(1500, .5f);
-      fw[2].set(3900, .6f);
-      fw[3].set(4300, .6f);
+      fw[2].set(2700, .6f);
+      fw[3].set(3100, .6f);
+      if (uni() < 38 * dt) gushTo = .45f + 1.1f * uni();
+      gush += (gushTo - gush) * (1 - expf(-22 * dt));
       fw[4].set(230, .8f);
       fw[5].set(720, .7f);
       const float k5 = .8f + .2f * osc(lfo[0]), hl = 1 - .6f * std::max(0.f, am.hydPan), hr = 1 + .6f * std::min(0.f, am.hydPan),
@@ -4501,8 +4030,8 @@ void Mixer::places(int n, const Ease &ease) {
       for (int i = 0; i < n; i++) {
         float u = (i + 1) * inv, w = nz(), w2 = nz(), h = h0 + (g[4] - h0) * u, f = (f0 + (g[5] - f0) * u) * k5, a = fw[0].bp(w), b = fw[1].bp(w2),
               c = fw[2].bp(w2), d = fw[3].bp(w), lo = fw[4].bp(w), md = fw[5].bp(w2);
-        wl[i] += (a * .34f + c * .26f + lo * .32f) * h * .55f * hl + (md * .20f + a * .16f + c * .05f) * f * .5f * fl;
-        wr[i] += (b * .34f + d * .26f + lo * .32f) * h * .55f * hr + (md * .20f + b * .16f + d * .05f) * f * .5f * fr_;
+        wl[i] += (a * .24f + c * .05f + lo * .80f) * gush * h * .60f * hl + (md * .20f + a * .16f + c * .05f) * f * .5f * fl;
+        wr[i] += (b * .24f + d * .05f + lo * .80f) * gush * h * .60f * hr + (md * .20f + b * .16f + d * .05f) * f * .5f * fr_;
       }
     }
     if (am.steam > .002f) {
@@ -4520,15 +4049,15 @@ void Mixer::places(int n, const Ease &ease) {
     ease(fireP, in.firePan, 8);
     if (fireG > .002f) {
       ff[0].set(210, .8f);
-      ff[1].set(2300 + 1400 * uni(), 1.2f);
+      ff[1].set(1500 + 2600 * uni(), 1.6f);
       ff[2].set(780, .7f);
       float x[CH];
       for (int i = 0; i < n; i++) {
         const float w = nz();
-        if (uni() < .0011f) spark = .5f + 1.5f * uni() * uni();
-        spark *= .984f;
+        if (uni() < .00042f) spark = .6f + 5 * uni() * uni() * uni();
+        spark *= .972f;
         pink += (w - pink) * .22f;
-        x[i] = ff[0].bp(pink) * (1.0f + .7f * osc(lfo[3] * 7 + osc(lfo[2] * 5) * .4f)) + ff[2].bp(w) * .10f + ff[1].bp(w * spark) * 1.1f;
+        x[i] = ff[0].bp(pink) * (1.0f + .7f * osc(lfo[3] * 7 + osc(lfo[2] * 5) * .4f)) + ff[2].bp(pink) * .16f + ff[1].bp(w * spark) * 1.7f;
       }
       add(x, n, fg0 * .42f, fireG * .42f, fireP, .15f, wl, wr);
     }
@@ -4596,16 +4125,20 @@ void Mixer::air(int n, const Ease &ease) {
       fa[8].set(980, 1.2f);
     }
     if (lf) {
-      fa[9].set(3900 + 900 * roll2, .7f);
-      fa[10].set(5200, .7f);
+      fa[9].set(2100 + 1500 * roll2, .8f);
+      fa[10].set(2900 + 1300 * roll2, .8f);
+      if (uni() < 26 * dt) leafTo = .25f + 1.5f * uni() * uni();
+      leaf += (leafTo - leaf) * (1 - expf(-9 * dt));
     }
     if (wt) {
       fa[11].set(240 + 160 * roll2, .8f);
       fa[12].set(900, .6f);
     }
     if (wd) {
-      fa[13].set(230 + 260 * roll2 + 700 * a.fall, .9f);
-      fa[14].set(420 + 200 * roll2 + 1500 * a.fall, .8f);
+      if (uni() < 5 * dt) windTo = .55f + .75f * uni();
+      wind_ += (windTo - wind_) * (1 - expf(-2.6f * dt));  // it buffets, and its note wanders with it
+      fa[13].set((140 + 150 * roll2 + 300 * a.fall) * (.50f + .75f * wind_), 2.6f);
+      fa[14].set((200 + 170 * roll2 + 470 * a.fall) * (.50f + .75f * wind_), 2.2f);
     }
     if (ck) {
       for (int k = 0; k < 3; k++) {
@@ -4638,14 +4171,14 @@ void Mixer::air(int n, const Ease &ease) {
         r += (m + fa[6].bp(w2) * .085f) * q;
       }
       if (rf) {
-        if (uni() < .010f * a.roof) roofHit = nz() * 2;
-        roofHit *= .86f;
-        float x = (fa[7].bp(roofHit + w * .12f) * .62f + fa[8].bp(roofHit + w * .06f) * .25f) * R2(ro0, a.roof);
+        if (uni() < .0065f * a.roof) roofHit += nz() * (.5f + 2.6f * uni() * uni() * uni());  // drops, big and small, drumming on tin
+        roofHit *= .90f;
+        float x = (fa[7].bp(roofHit + w * .015f) * .62f + fa[8].bp(roofHit + w * .008f) * .42f) * R2(ro0, a.roof);
         nl[i] += x;
         nr[i] += x * .92f;
       }
       if (lf) {
-        float q = R2(lv0, a.leaves) * gs * .036f;
+        float q = R2(lv0, a.leaves) * gs * .044f * leaf;
         l += fa[9].bp(w) * q;
         r += fa[10].bp(w2) * q;
       }
@@ -4656,9 +4189,9 @@ void Mixer::air(int n, const Ease &ease) {
         r += x - y;
       }
       if (wd) {
-        float q = (R2(wi0, a.wind) * gs * .16f + R2(fa0, a.fall) * .36f);
-        l += fa[13].bp(w) * q;
-        r += fa[14].bp(w2) * q * .9f;
+        float q = (R2(wi0, a.wind) * gs * .30f + R2(fa0, a.fall) * .62f) * (.35f + .75f * wind_);
+        l += fa[13].bp(w + brown * 1.5f) * q;
+        r += fa[14].bp(w2 + brown * 1.5f) * q * .9f;
       }
       if (ck) {
         static const float hz[] = {4350, 3870, 4790}, side[] = {-.5f, .6f, .1f};
@@ -5006,11 +4539,54 @@ Wave audioBuildTape() {
   return std::move(t.out);
 }
 
+float sfxReach(int s) {
+  switch (s) {
+    case SX_BOOM:
+    case SX_COLLAPSE:
+      return 90;
+    case SX_CREAK:
+      return 42;
+    case SX_SHOT:
+      return 38;
+    case SX_SMG:
+      return 32;
+    case SX_HORN:
+      return 30;
+    case SX_CRASH:
+      return 22;
+    case SX_BLOWOUT:
+      return 20;
+    case SX_BACKFIRE:
+      return 18;
+    case SX_GLASS:
+    case SX_SCREAM:
+    case SX_WHISTLE:
+      return 15;
+    case SX_PHONE:
+      return 14;
+    case SX_CHATTER:
+      return 7;
+    case SX_FLUTTER:
+    case SX_CLICK:
+    case SX_RELOAD:
+    case SX_SWING:
+      return 5;
+    case SX_STEP:
+    case SX_STEP_SOFT:
+    case SX_STEP_METAL:
+    case SX_STEP_WOOD:
+    case SX_STEP_WET:
+      return 3.2f;
+    default:
+      return 11;
+  }
+}
+
 std::vector<Wave> audioBuildNoise(int k) {
-  Noises f;
+  Workshop f;
   f.nz = Hiss(777 + k * 131);
   f.r = Rng(31 + k);
-  return f.get(k);
+  return f.all(k);
 }
 
 void audioBuildMurmur(int half, Wave out[2]) {

@@ -99,6 +99,7 @@ enum Sfx {
   SX_PHONE,
   SX_CREAK,
   SX_COLLAPSE,
+  SX_CANOPY,
   SX_N
 };
 
@@ -139,6 +140,22 @@ struct Hiss {
     return (int32_t)s * 4.6566e-10f;
   }
 };
+// A noise the physics reports in knocks, a few a second, kept up as one: it rises quickly, holds until the next knock is overdue and then dies away.
+struct SkidHold {
+  float v = 0, want = 0, hold = 0, keep = .34f, fade = 8;
+  void feed(float x) {
+    want = hold > 0 ? want + (x - want) * .5f : x;
+    hold = keep;
+  }
+  void tick(float dt) {
+    hold -= dt;
+    const float t = hold > 0 ? want : 0;
+    v += (t - v) * (1 - expf(-(t > v ? 24 : fade) * dt));
+    if (v < 1e-3f && t == 0) v = 0;
+  }
+};
+float sfxReach(int s);  // how far a one-shot carries, in metres to half its loudness
+
 static float osc(float cycles) {
   float x = cycles - floorf(cycles + .5f);
   float y = x * (8 - 16 * fabsf(x));
@@ -156,6 +173,7 @@ struct MotorSpec {
                                                 // and on the throttle. sil: corner of the silencer
   float body, bodyG, intake, intakeG, knock, knockF, whine, teeth, lope, rasp,
       gain;  // resonance of the box, roar of the air filter, rattle and its pitch, gear whine and its order, wandering idle, distortion
+  float damp = .30f;  // how much treble survives each trip through the pipe
 };
 extern const MotorSpec MOTOR[AUDIO_VK_N];
 
@@ -163,7 +181,8 @@ struct Motor {
   enum { CAP = 1024 };
   float ph = 0, carry[2] = {}, p1[2] = {}, p2[2] = {}, ret[2] = {}, line[2][CAP] = {}, tilt[8] = {}, env = 0, kn = 0, s1 = 0, s2 = 0, dc = 0, walk = 0, wob = 0;
   int w = 0, k = 0;
-  Svf box, air, tap, shell;
+  float jit = 0, puffs = 0;
+  Svf box, air, tap, shell, chuff;
   Hiss nz{4711};
   void reset(uint32_t seed);
   void run(const MotorSpec &m, float *o, int n, float r0, float r1, float load, float g0, float g1, float dop);
@@ -188,8 +207,18 @@ struct Ride {
   Svf t1, t2, wd, sk, sn, hf, sc[3], tw;
   Hiss nz{9};
   float rpm = 0, load = 0, speed = 0, slip = 0, scrape = 0, gain = 0, pan = 0, dop = 1, dull = 0, run = 0, hornE = 0, hornT = 0, boost = 0, whis = 0,
-        sq[3] = {}, wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, popT = 0, wasLoad = 0, grain = 0,
+         hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, popT = 0, wasLoad = 0, grain = 0,
         soft = 0, deck = 0, spray = 0, last = 0, held = 0;
+  struct Tread {  // one tyre letting go and gripping again, hundreds of times a second and never twice alike
+    float ph = 0, inc = 0, amp = 0, sharp = 0, bite = .5f, biteTo = .5f, lean = 0, t = 0;
+  } tread[3];
+  Svf rub, crn[2], panel[6], grit, cav, sprayF;
+  float roll[2] = {}, hum = 0, humJ = 0, patch = 1, patchTo = 1, patchT = 6, axleT = 0, thump = 0, buff = 1, buffTo = 1, buffT = 0;
+  int axle = 0;
+  struct Shriek {  // steel on steel, singing for a moment
+    float ph = 0, f = 1200, a = 0, to = 0, t = 0, wob = 0, slide = 0;
+  } shriek[3];
+  float wander = 0, popT2 = 0, grate = .5f, drag = .5f, rasp = 0, chat_ = 0, cry = 0, lump = 0, held2 = 0, bite = .8f, biteTo = .8f, biteT = 0, bite1 = 0, gritty = 0, weight = 0;
   int pops = 0;
   bool stopped = true;
   struct Cue {
@@ -344,6 +373,7 @@ struct Mixer {
         tailR = 0, turb = 0, rotG = 0, rotP = 0, rotD = 1, rotN = 0, fireG = 0, fireP = 0, spark = 0, themeG = 0, birdT[3] = {2, 3, 4}, workT = 3, barkT = 25,
         ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, rl1[2] = {}, rr1[2] = {}, mGain = 0,
         was[2] = {}, gone[2] = {};
+  float lump = 0, lumpTo = 0, leaf = 1, leafTo = 1, wind_ = .8f, windTo = .8f, gush = 1, gushTo = 1;
   int heard = 0, workKind = 0;
   std::vector<float> echo = std::vector<float>(ECHO, 0.f);
   uint32_t ew = 0;

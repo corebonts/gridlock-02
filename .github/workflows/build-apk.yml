@@ -76,7 +76,8 @@ jobs:
       - name: Static audit & index freshness check
         run: |
           python3 tools/gridlock_kit.py audit-static
-          python3 tools/gen_index.py --check || echo "::warning::docs/CODE_MAP.md or docs/WORLD_COORDS.md is stale — run 'python3 tools/gen_index.py'"
+          python3 tools/gen_index.py
+          git diff --exit-code --stat docs/WORLD_COORDS.md || echo "::warning::docs/WORLD_COORDS.md is stale — run 'python3 tools/gen_index.py'"
 
       - name: Build single-file Linux release binary
         run: |

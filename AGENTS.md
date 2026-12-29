@@ -34,7 +34,7 @@
 
 ## Fast Commands & Efficiency Rules
 
-- **Orient before searching**: Read `docs/CODE_MAP.md` and `docs/WORLD_COORDS.md` first (refresh via `python3 tools/gen_index.py`) before grepping large `.inl` monoliths. Read targeted 250–400-line slices, never whole 4k–6k files.
+- **Orient before searching**: Run `python3 tools/gen_index.py` (`docs/CODE_MAP.md` is generated, not committed), then read `docs/CODE_MAP.md` and `docs/WORLD_COORDS.md` before grepping large `.inl` monoliths. Read targeted 250–400-line slices, never whole 4k–6k files.
 - **Canonical Linux & audit commands**:
   ```sh
   ./linux/build.sh --check <tu>                                      # fast -fsyntax-only single-TU check

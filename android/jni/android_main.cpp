@@ -112,6 +112,7 @@ struct InputState {
   float rawLx = 0, rawLy = 0;  // left stick raw (-1..1, +y down from Android)
   float rawRx = 0, rawRy = 0;  // right stick raw (-1..1, +y down from Android)
   float rawLt = 0, rawRt = 0;  // triggers 0..1
+  bool analogLt = false, analogRt = false;  // the trigger has reported a part-way value, so its button press is ignored
   float hatX = 0, hatY = 0;
 
   // Queued deltas / menu pointer events
@@ -382,7 +383,7 @@ struct Engine {
     float rLx, rLy, rRx, rRy, rLt, rRt, hX, hY;
     float mx, my, wh;
     float px, py;
-    bool pMoved, pPress, pClick, any, useGp, hideOsd;
+    bool pMoved, pPress, pClick, any, useGp, hideOsd, anLt, anRt;
     std::vector<int> pulses;
     std::vector<InputState::TouchEv> touches;
 
@@ -398,6 +399,8 @@ struct Engine {
       rRy = inp.rawRy;
       rLt = inp.rawLt;
       rRt = inp.rawRt;
+      anLt = inp.analogLt;
+      anRt = inp.analogRt;
       hX = inp.hatX;
       hY = inp.hatY;
       mx = inp.accMx;
@@ -444,9 +447,9 @@ struct Engine {
     float lt = deadzone(rLt, 0.08f);
     float rt = deadzone(rRt, 0.08f);
 
-    // Also allow digital L2/R2 buttons on controllers that report digital triggers
-    if (gp[ASRC_GP_L2 - ASRC_GP_BASE] && lt < 0.5f) lt = 1.0f;
-    if (gp[ASRC_GP_R2 - ASRC_GP_BASE] && rt < 0.5f) rt = 1.0f;
+    // L2/R2 button presses count as a full pull only on controllers without analog triggers
+    if (gp[ASRC_GP_L2 - ASRC_GP_BASE] && !anLt) lt = 1.0f;
+    if (gp[ASRC_GP_R2 - ASRC_GP_BASE] && !anRt) rt = 1.0f;
 
     auto gOn = [&](int id) -> bool { return gp[id - ASRC_GP_BASE]; };
     auto gHit = [&](int id) -> bool {
@@ -1141,6 +1144,8 @@ JNIEXPORT void JNICALL Java_com_gridlock02_app_MainActivity_nativeGamepadAxes(
   st.rawRy = ry;
   st.rawLt = lt;
   st.rawRt = rt;
+  if (lt > 0.01f && lt < 0.99f) st.analogLt = true;
+  if (rt > 0.01f && rt < 0.99f) st.analogRt = true;
   st.hatX = hatX;
   st.hatY = hatY;
   if (fabsf(lx) > 0.25f || fabsf(ly) > 0.25f || fabsf(rx) > 0.25f || fabsf(ry) > 0.25f || lt > 0.25f || rt > 0.25f ||

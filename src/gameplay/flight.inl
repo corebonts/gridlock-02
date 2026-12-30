@@ -150,7 +150,7 @@ static void fly(Vehicle& c, float dt) {
     }
     if (hitWall || carsRay(p, moveDir, step, nullptr, c.id) < step) {
       if (moveSp > 9 || unmanned) {
-        if (hitWall) gDestruct.onRocketHit(h, -moveDir, hitSol, 2.3f, true);
+        if (hitWall) gDestruct.onRocketHit(h, -moveDir, hitSol, 2.3f, true, by);
         cars.explode(c.id, by);
         if (c.airborne) {
           c.v = moveDir * (moveSp * .16f) + vec3{0, -3.f, 0};

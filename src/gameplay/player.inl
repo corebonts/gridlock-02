@@ -2208,6 +2208,16 @@ struct Player {
     return t[b];
   }
   float black() const { return fadeT; }  // 0 clear .. 1 black, for the camera
+  // After dying or an arrest the police start afresh: no report still on its way, and whatever the player set off before is blamed on nobody.
+  static void cleanSlate() {
+    police.clear();
+    for (auto &c : cars.v)
+      if (c.blame == DR_PLAYER) c.blame = DR_NONE;
+    blasts.disown();
+    gDestruct.disown();
+    for (auto &e : gEvents.last)  // news of the last tick, which the police have not heard yet
+      if (e.by == DR_PLAYER) e.by = DR_NONE;
+  }
   void ending(float dt) {
     hero.deadT += dt;
     if (hero.dead && hero.mode != PM_RAGDOLL && hero.mode != PM_CAR) thrown(hero.v * .6f);
@@ -2230,7 +2240,7 @@ struct Player {
     hero.deadT = 0;
     hero.hp = 1;
     hero.armor = 0;
-    hero.heat = 0;
+    cleanSlate();
     hero.stamina = 1;
     hero.cash -= std::min(hero.cash / 2, std::max(100L, std::min(500L, hero.cash / 10)));
     for (int i = 1; i < WP_N; i++) {

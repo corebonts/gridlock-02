@@ -709,7 +709,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (w > .01f) switch (n.hold) {
       case HD_CALL:
       case HD_BOOTH:
-        reach(fr, hd + out * .145f + F * .015f - U * .065f, w, out * .55f - U - F * .1f, out * -.075f);
+        reach(fr, hd + out * .115f + F * .045f - U * .075f, w, out * .25f - U + F * .85f, out * -.075f);  // the elbow hangs in front, the forearm goes up to the ear
         break;
       case HD_TEXT:
         reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, U * -.075f);

@@ -1774,7 +1774,7 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
     return (uint32_t)mb->out->v.size() - 1;
   }
   static float hollow(float h) { return clampf(h < 0 ? 1 + h * 20 : 1 + h * 7, .66f, 1.08f); }
-  void tube(const Sec *s, int n_, int seg, int c0 = 1, int c1 = 1) {  // caps: 0 open, 1 flat, 2 hollow and dark like a sleeve end
+  void tube(const Sec *s, int n_, int seg, int c0 = 1, int c1 = 1) {  // caps: 0 open, 1 flat, 2 hollow and dark like a sleeve end, 3 the same for a wide hem that one looks into, lit up so it stays cloth
     shape(s, n_, seg);
     finish(s, c0, c1);
   }
@@ -1893,8 +1893,8 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
     for (int e = 0; e < 2; e++)
       if (int c = e ? c1 : c0) {
         int j = e ? n - 1 : 0;
-        vec3 nn = norm(s[j].c - s[e ? n - 2 : 1].c), col = c == 2 ? s[j].col * .34f : s[j].col;
-        uint32_t k = put(s[j].c - nn * (c == 2 ? .03f : -.004f), nn, {0, 0}, col, s[j].mat);
+        vec3 nn = norm(s[j].c - s[e ? n - 2 : 1].c), col = c > 1 ? s[j].col * (c == 3 ? 1.4f : .34f) : s[j].col;
+        uint32_t k = put(s[j].c - nn * (c > 1 ? .03f : -.004f), nn, {0, 0}, col, s[j].mat);
         for (int i = 0; i <= seg; i++) put(P[j * w + i], nn, {0, 0}, col, s[j].mat);
         for (int i = 0; i < seg; i++) mb->tri(k, k + 1 + i, k + 2 + i);
       }
@@ -2892,9 +2892,9 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
       const vec2 *o = Skin::circle(sg + 4, false);
       for (int i = 0; i <= sg + 4; i++)
         for (int k = 0; k < 2; k++) sk.P[k * (sg + 5) + i] -= up * (.010f * (o[i].x * lean.x + .6f * o[i].y * lean.y));
-      sk.finish(g, 2, 1);
+      sk.finish(g, 3, 1);
     } else
-      sk.tube(g, n, sg + 2, 2, 1);
+      sk.tube(g, n, sg + 2, 3, 1);
     sk.lap = sk.ease = 0;
     sk.lr += .014f;  // the top hangs outside it
   }
@@ -2975,7 +2975,7 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
         for (int k = 0; k < (coat ? 2 : 3); k++) sk.P[k * (ts + 1) + i] -= up * ((k == 2 ? .5f : 1) * (coat ? .014f : .010f) * (o[i].x * lean.x + o[i].y * lean.y));
     }
     const size_t at = m.out->v.size();
-    sk.finish(g, ribbed ? 1 : 2, 1);
+    sk.finish(g, ribbed ? 1 : coat ? 3 : 2, 1);
     if (Q && (lapels || (tt == 2 && L.open)) && !(L.wear & WR_SCARF))  // the shirt shows in the opening only, not on the shoulders
       for (int k = 0; k < n * (ts + 1); k++)
         if (g[k / (ts + 1)].v > .48f && fabsf((float)(k % (ts + 1)) / ts - .25f) > .03f) {
@@ -3121,7 +3121,7 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
       if (tt == 4) {
         tie(vb - .005f);
         sk.fab = F_CANVAS;
-        collar(shirt, .036f, .010f, .014f, .15f, -.005f, .06f);
+        collar(shirt, .036f, .010f, .014f, .15f, -.012f, .06f);
       }
       sk.fab = fab.top;
       if (coat && L.open) {
@@ -4219,9 +4219,9 @@ Skel walkSkelImpl(vec3 p, float yaw, float phase, float speed, float react, floa
         break;
     }
     if (L.hold == 1 && !q) {
-      h = hd - R_ * .150f + F * .015f - U * .060f;
+      h = hd - R_ * .120f + F * .045f - U * .070f;
       pm = R_ * .075f - U * .01f;
-      el = -U - R_ * .55f + F * .2f;
+      el = -U - R_ * .25f + F * .85f;
     }
     if (L.hold == 2 && !q) {
       h = ch - R_ * .13f + F * (.20f + .01f * sws * st) - U * .16f;

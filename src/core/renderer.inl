@@ -1228,11 +1228,11 @@ void main(){
 #endif
   float ndl=dot(N,uSun),sn=(ndl>-wrap&&uSunCol.g>.002?shadowAt(vP,Ng):0.)*(1.-ug),dif=max((ndl+wrap)/(1.+wrap),0.)*sn; vec3 ld=uPal[17].rgb*(lampGlow(vP)*(.6+.4*N.y)),ls=vec3(0.); lamps(vP,N,V,rough,wrap,ld,ls); vec3 amb=mix(ambient(N,vP.y),vec3(.072,.064,.054),ug*.88);
 #ifdef P_WORN
-  amb*=mix(mix(2.6,1.65,sn),1.8,uNight)*(1.+.3*uRain);      // light thrown up by the pavement and from the shop windows, which reaches a person and not the wall behind
+  amb*=mix(mix(2.6,1.65,sn),1.8,uNight)*(1.+.7*uRain);      // light thrown up by the pavement and from the shop windows, which reaches a person and not the wall behind
 #endif
   vec3 F0=mix(vec3(spec),alb,metal); vec3 dcol=alb*(1.-metal);
 #ifdef P_WORN
-  float dl_=dot(dcol,vec3(.32,.52,.32)),dim=mix((1.-sn*min(uSunCol.g*1.2,1.))*smoothstep(-.5,.6,ndl),.66+.24*N.y+.24*ndl,max(uNight,uRain)); dcol=mix(dcol,vec3(dl_),.24*dim)*(1.+.0050*dim/(dl_*dl_+.0021));      // the eye opens up in dim light: what is dark gains by it and colours lose a little, the more on the side that faces the bright part of the sky. In the sun nothing changes
+  float dl_=dot(dcol,vec3(.32,.52,.32)),dim=mix((1.-sn*min(uSunCol.g*1.2,1.))*smoothstep(-.5,.6,ndl),.66+.24*N.y+.24*ndl,max(uNight,uRain)); dcol=mix(dcol,vec3(dl_),.24*dim*(2.-ppl))*(1.+(.0050+.0060*uRain)*dim/(dl_*dl_+.0021));      // the eye opens up in dim light: what is dark gains by it and colours lose a little, the more on the side that faces the bright part of the sky. In the sun nothing changes
 #endif
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);

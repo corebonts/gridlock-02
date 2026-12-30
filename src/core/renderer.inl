@@ -1858,8 +1858,19 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   auto lev = partLevels(m);
   const std::vector<uint32_t> full = o.i;
   o.i.reserve(nt * 6);
+  // The plain wall of a ground floor ends where the window wall begins: pulled to the height of the house next door, one would lie over the other.
+  std::vector<uint8_t> wall(m.v.size());
+  for (size_t t = 0; t < nt; t++) {
+    const uint32_t *w = &m.i[t * 3];
+    const uint8_t k = m.v[w[0]].m[0];
+    if ((k != M_BRICK && k != M_STONE && k != M_FACADE && k != M_CURTAIN) || fabsf(m.v[w[0]].n.y) > .5f) continue;
+    const vec3 a = m.v[w[0]].p, b = m.v[w[1]].p, c = m.v[w[2]].p;
+    if (std::max({a.y, b.y, c.y}) - std::min({a.y, b.y, c.y}) > 2 && std::max({len(flat(b - a)), len(flat(c - b)), len(flat(a - c))}) > 2)
+      wall[w[0]] = wall[w[1]] = wall[w[2]] = 1;
+  }
   auto near_ = [&](uint32_t a, uint32_t b) {  // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
     const uint8_t k = m.v[a].m[0];
+    if ((wall[a] || wall[b]) && fabsf(m.v[a].p.y - m.v[b].p.y) > .02f) return false;
     if (k != M_FACADE && k != M_CURTAIN && k != M_WINDOW && k != M_SHOPWIN && k != M_SCREEN) return true;
     vec2 d = m.v[a].uv - m.v[b].uv;
     const float t = k == M_SCREEN ? .01f : .8f;

@@ -135,13 +135,13 @@ struct Game {
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
-    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE};
+    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE, M_CLOTH};
     GpuMesh one[FM_N];
     for (int k = 0; k < 2 * FM_N; k++) {
       const int f = k % FM_N;
       Mesh m;
       MB b(&m);
-      b.st = S(0x808080, mat[f]);
+      b.st = S(0x808080, mat[f], .7f, 0, f == FM_WORN ? F_JERSEY / 255.f : 0);
       b.quad({at.x, .3f, at.z - 1}, {at.x, .3f, at.z + 1}, {at.x, 2, at.z + 1}, {at.x, 2, at.z - 1});
       if (!one[f].vb) one[f].upload(m);
       show((k + 1.f) / (2 * FM_N));

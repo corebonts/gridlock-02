@@ -51,9 +51,15 @@ struct Look {
   int shoeT = 0, beard = 0, hold = 0;
   int wear = 0;
   bool longS = false, fem = false, skirt = false, stripes = false, open = false, glasses = false, phones = false, capBack = false, hero = false;
+  int face = 0, cut = 0, specs = 0;  // face: one of eight shapes of either sex, or enum FaceId; cut: a variation on hairT; specs: enum Specs, if he wears glasses
+  float age = .3f;                   // 0 twenty, .5 in the forties, 1 past seventy
+  vec3 eye{.33f, .20f, .11f};        // iris
 };  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
     // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
     // bun   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
+inline float headScale(const Look &L) { return L.fem ? .885f : .925f; }  // of the templates for heads, hair and hats
+enum FaceId { FC_DEX = 8, FC_MINA, FC_MURRAY, FC_LORRAINE, FC_MO, FC_VIC, FC_CHIP, FC_LOTT, FC_BEA, FC_DOT, FC_FAY, FC_RUTH, FC_GUS, FC_END };  // Look::face, people with a face of their own
+enum Specs { SP_WIRE, SP_ROUND, SP_PLASTIC, SP_LARGE, SP_SUN, SP_AVIATOR, SP_N };  // Look::specs: thin metal, round metal, dark plastic, big old frames; the last two are sunglasses
 enum Wear {
   WR_BELT = 1,
   WR_BADGE = 2,
@@ -163,6 +169,10 @@ extern const Clip CL_JAB, CL_CROSS, CL_HOOK, CL_KICK, CL_BAT,
 vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole);
 vec3 restPalm(vec3 fd, vec3 front, vec3 spine, int q);
 Skel solveBody(BodyIn b);
+struct Cloths {
+  uint8_t top, slv, legs, hat, bag, shoe;
+};  // what each piece is made of, enum Fabric
+Cloths clothsOf(const Look &L);
 int lodFor(float dist);
 void drawPerson(MB &m, const Skel &s, const Look &L, int lod);
 void buildBoard(MB &m, vec4 graphic, int deck = 0);
@@ -178,6 +188,7 @@ Look citizenLook(Rng &r);
 Look roleLook(int role, Rng &r);
 Look randomLook(Rng &r);
 Look skaterLook(PlayerOutfit outfit = {});
+void faceOf(Look &l);  // gives a finished look a face, an age and eyes that depend on nothing but the look itself
 PoseKey keyAt(const Clip &c, float t);
 PoseKey mixKey(const PoseKey &a, const PoseKey &b, float t);
 BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, float grip = 0);

@@ -622,33 +622,47 @@ static void drawFar(MB &b, const Skel &s, const Look &L) {
   const bool longs = L.topT == 3 || L.skirt, bare = L.wear & WR_SHORTS;
   vec3 lo = j[J_PELVIS] - up * (longs ? .50f : .14f), c = L.wear & WR_VEST ? vec3{.80f, .30f, .04f} : T, leg = L.skirt ? L.trim : L.pants,
        arm = L.topT == 0 && !L.longS ? L.skin : T;
+  const Cloths fab = clothsOf(L);  // the same materials as closer by, or everybody would change colour on the way
+  auto cl = [](vec3 col, int f_) { return S(col, M_CLOTH, .25f, 0, f_ / 255.f); };
+  const Finish skin = S(L.skin, M_SKIN, .5f, 0, F_PERSON / 255.f);
   Ring r[] = {{lo, f * (.13f * w), hr * (.185f * w), L.skirt ? L.pants : c * .85f, M_CLOTH},
               {j[J_PELVIS] + up * .13f, f * (.115f * w), hr * (.165f * w), c, M_CLOTH},
               {j[J_CHEST] + up * .02f, f * (.125f * w), sr * (.20f * w), c, M_CLOTH},
               {j[J_NECK] - up * .01f, f * .055f, sr * .075f, c * .9f, M_CLOTH}};
+  for (Ring &x : r) x.rough = .25f;
+  b.st = cl(c, fab.top);
   b.loft(r, 4, 5);
   for (int q = 0; q < 2; q++) {
     int h = q ? J_HIPR : J_HIPL, a = q ? J_SHR : J_SHL;
-    b.st = S(leg, M_CLOTH, .9f);
+    b.st = L.skirt && leg.x == L.skin.x ? skin : cl(leg, fab.legs);
     b.cyl(j[h], j[h + 1], .085f, .068f, 4, false);
-    b.st = S(bare ? L.skin : leg, M_CLOTH, .9f);
+    if (bare) b.st = skin;
     b.cyl(j[h + 1], j[h + 2], .066f, .054f, 4, false);
-    b.st = S(L.shoe, M_CLOTH, .7f);
+    b.st = cl(L.shoe, fab.shoe);
     b.cyl(j[h + 2] - vec3{0, .035f, 0}, j[q ? J_TOER : J_TOEL], .050f, .030f, 3, false);
-    b.st = S(T, M_CLOTH, .9f);
+    b.st = cl(T, fab.top);
     b.cyl(j[a], j[a + 1], .056f * w, .050f * w, 3, false);
-    b.st = S(arm, M_CLOTH, .9f);
+    b.st = L.topT == 0 && !L.longS ? skin : cl(arm, fab.slv);
     b.cyl(j[a + 1], j[a + 2], .048f, .036f, 3, false);
   }
   vec3 fw = norm(j[J_LOOK] - j[J_HEAD]);
-  b.st = S(L.skin, M_SKIN, .55f);
-  b.ball(j[J_HEAD] + fw * .012f, {.088f, .122f, .088f}, 5, 4);
-  b.st = S(L.hatT ? L.hat : L.hair, M_CLOTH, .9f);
-  b.ball(j[J_HEAD] - fw * .025f + vec3{0, .045f, 0}, {.098f, .100f, .098f}, 5, 3);
+  b.st = skin;
+  const float hs = headScale(L);
+  const vec3 hd = j[J_HEAD];
+  b.ball(hd + fw * .012f, vec3{.084f, .124f, .084f} * hs, 5, 4);
+  const bool falls = L.hairT == 1 || L.hairT == 5, brim = L.hatT == 3 || L.hatT == 4;
+  b.st = L.hatT ? cl(L.hat, fab.hat) : cl(L.hairT == 3 ? lerp(L.skin, L.hair, .5f) : L.hair, F_HAIR);
+  b.ball(hd - fw * (L.hatT ? .002f : .013f) + vec3{0, L.hatT ? .056f : .048f, 0}, (L.hatT == 5 ? vec3{.104f, .114f, .104f} : L.hairT == 3 && !L.hatT ? vec3{.089f, .094f, .089f} : L.hairT == 2 && !L.hatT ? vec3{.122f, .118f, .122f} : vec3{.097f, .098f, .097f}) * hs, 5, 3);
+  if (brim) b.cyl(hd + vec3{0, .040f, 0}, hd + vec3{0, .058f, 0}, .140f * hs, .105f * hs, 6, false);
+  if (falls && L.hatT != 5) {
+    b.st = cl(L.hair, F_HAIR);
+    b.cyl(hd - fw * .034f + vec3{0, .03f, 0}, hd - fw * .040f - vec3{0, L.hairT == 1 ? .19f : .09f, 0}, .080f * hs, .074f * hs, 5, false);
+  }
   if (L.bag == 1) {
-    b.st = S(L.bagC, M_CLOTH, .9f);
+    b.st = cl(L.bagC, fab.bag);
     b.box(j[J_CHEST] - f * .19f - up * .06f, {.09f, .19f, .09f});
   }
+  b.st.param = 0;
 }
 static vec3 petCoat(int id) {
   static const unsigned c[] = {0x8a5c34, 0x2a2420, 0xb09468, 0xc8bca8, 0x5a4030, 0xa8743c};

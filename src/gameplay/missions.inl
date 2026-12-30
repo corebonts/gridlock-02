@@ -168,6 +168,21 @@ static Look castLook(int who, uint32_t seed = 0) {
     default:
       break;
   }
+  static const struct {
+    int face, cut, specs;
+    float age;
+    unsigned eye;
+  } WHO[C_ROLES] = {{FC_DEX, 3, 0, .1f, 0x5a4526},          {FC_MINA, 1, 0, .05f, 0x3e2716},       {FC_MURRAY, 1, SP_WIRE, .9f, 0x6e7a7c},
+                    {FC_LORRAINE, 2, SP_LARGE, .55f, 0x5d6a4a}, {FC_MO, 0, 0, .12f, 0x33200f},    {FC_VIC, 0, SP_PLASTIC, .85f, 0x4a2f1a},
+                    {FC_CHIP, 1, 0, .25f, 0x5f7686},        {FC_LOTT, 0, 0, .65f, 0x73868e},       {FC_BEA, 3, SP_ROUND, .95f, 0x5f7686},
+                    {FC_DOT, 0, SP_LARGE, .9f, 0x3e2716},   {FC_FAY, 3, SP_WIRE, .95f, 0x6e7a7c},  {},
+                    {FC_RUTH, 1, SP_WIRE, .45f, 0x4a2f1a},  {FC_GUS, 1, 0, .8f, 0x57381d}};
+  const auto &w = WHO[who];
+  l.face = w.face;
+  l.cut = w.cut;
+  l.specs = w.specs;
+  l.age = w.age;
+  l.eye = rgb(w.eye);
   return l;
 }
 

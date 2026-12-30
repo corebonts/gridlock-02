@@ -40,6 +40,14 @@ enum Mat : uint8_t {
   M_SCREEN  // see the renderer notes: M_FACADE and M_CURTAIN draw a whole wall of windows on one quad, M_SCREEN is a moving video billboard
 };
 
+// What a person wears, in the parameter byte of M_CLOTH (its low four bits). F_NONE is plain cloth: awnings, flags, animals.
+// For people the roughness byte means something else, as every fabric has a roughness of its own (Vtx::m[1], vC.a in the shader):
+//   M_CLOTH with a fabric   how strongly the cloth is bunched up: 0 taut, about .25 hanging loosely, 1 deep folds
+//   M_SKIN with F_PERSON    .5 bare skin; above that blood under it (1 a flushed cheek or lips), below that growth of beard (0 a full one). A grown beard
+//                           brings its own colour in the vertices; with F_STUBBLE the shader darkens the skin instead, over the whole head of that person; F_WET: an eyeball
+// Both blend across a triangle, so they can fade out. F_BRIGHT keeps the dye strong: Dex. The three bits above it are free.
+enum Fabric : uint8_t { F_NONE, F_DENIM, F_JERSEY, F_WOOL, F_NYLON, F_LEATHER, F_KNIT, F_HAIR, F_CANVAS, F_PERSON = 1, F_STUBBLE = 2, F_WET = 4, F_BRIGHT = 16 };
+
 static const int LX = 7, LY = 3, LZ = 4, LN = LX * LY * LZ;  // soft-body lattice: nodes along the length, height and width of a vehicle
 
 struct Vtx {
@@ -672,6 +680,41 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 )GLSL";
 static const char *VS_SCENE = VS_SCENE_TEXT.c_str();
 
+// Clothes, shared by the scene and the wardrobe. uv in metres, v along the limb or down from the hat's crown. Every pattern fades to its average before a
+// period gets smaller than a pixel, so the colour stays the same at any distance. One or two texture reads each.
+static const char *FABRIC_GLSL = R"GLSL(
+// Dyes and skin as they are in daylight: neither so pale that the sun burns them out nor so dark that shade swallows them. The louder a dye, the more
+// of it has washed out; k > 1 keeps it.
+vec3 worn(vec3 c,float k){ float l=dot(c,vec3(.25,.66,.09)); float top=max(c.r,max(c.g,c.b)),s=1.-min(c.r,min(c.g,c.b))/max(top,1e-4); s=min(k*mix(.88,.70,smoothstep(.55,1.,s)),1.); c=max(mix(vec3(l*.72),c,s),0.); return c*(.74*(.62+.38*s)/(1.+1.1*l))+.007; }
+float rib(float x,float f){ return .5+.5*cos(6.2832*x)*(1.-smoothstep(.22,.6,f)); }      // round threads; f: footprint in periods
+void fabric(int f,vec2 uv,float fo,inout vec3 a,out float h,out float rough,out float sheen,out float wrap){
+  vec2 w=fwidth(uv)+1e-6; float n=texture(uNoise,uv*vec2(1.3,.8)).r-.5,near=1.-smoothstep(.0006,.0022,max(w.x,w.y)); rough=.92; sheen=.25; wrap=.22; h=0.;
+  if(f==1){                                        // denim: a steep twill, uneven yarn along the leg, dye rubbed off where it bulges
+    float s=texture(uNoise,uv*vec2(13.,.55)+.3).r-.5,t=rib((uv.x*1.5+uv.y)/.0032,(w.x*1.5+w.y)/.0032),p=clamp(.30+1.2*n+.34*s+.25*fo,0.,1.); float l=dot(a,vec3(.25,.66,.09));
+    a=mix(a*.74,mix(vec3(l),a,.70)*1.35+.10*l,p)*(.84+.32*t)*(1.+.22*s); h=(t-.5)*.00035; rough=.88; sheen=.12;
+  } else if(f==2){                                 // jersey and fleece: fine wales, a little pilling
+    vec2 g=texture(uNoise,uv*4.1).rb-.5; float t=rib(uv.x/.0024,w.x/.0024); a*=1.+.16*n+.14*g.x+.16*g.y*near-.10*(1.-t)*near; h=(t-.5)*.00015+g.x*.0008; sheen=.35; wrap=.18;
+  } else if(f==3){                                 // wool: herringbone in the light of its own fuzz
+    vec2 g=texture(uNoise,uv*5.3).rb-.5; float c=.012,z=abs(fract(uv.x/c)-.5)*c,t=rib((uv.y+z*1.6)/.0042,(w.y+w.x*1.6)/.0042); a*=(.90+.20*t)*(1.+.12*n+.18*g.x+.25*g.y*near); h=g.x*.0010+(t-.5)*.0002; sheen=.55; rough=.95; wrap=.20;
+  } else if(f==4){                                 // nylon: thin and slick, small sharp creases, ripstop lines
+    float g=texture(uNoise,uv*vec2(2.6,3.9)+.17).r-.5,t=max(1.-rib(uv.x/.006,w.x/.006)*1.12,1.-rib(uv.y/.006,w.y/.006)*1.12); a*=(1.+.10*n+.25*g); h=g*(.0016+.0050*fo)-max(t-.8,0.)*.0003; rough=.66+.25*g; sheen=.05; wrap=.12;
+  } else if(f==5){                                 // leather: pebbled, dark in the grain, pale where it is worn
+    vec2 g=texture(uNoise,uv*7.3).rb-.5; float r=smoothstep(.0,.30,n+.4*g.x+.18*fo); a=a*(1.+.25*n+.30*g.x+.25*g.y*near)+.030*r; h=g.x*.0016*near; rough=.50+.22*r+.2*g.x; sheen=0.; wrap=.06;
+  } else if(f==6){                                 // knitted: ribs of stitches that lean left and right
+    float c=.0085,x=uv.x/c,r=rib(x,w.x/c),v=rib((uv.y+abs(fract(x)-.5)*.007)/.0062,w.y/.0062); a*=(.62+.62*r)*(.86+.28*v)*(1.+.14*n)*1.06; h=(r*.0022+v*.0005)*(1.-smoothstep(.2,.6,w.x/c)); sheen=.50; rough=.95; wrap=.22;
+  } else if(f==7){                                 // hair: strands along v
+    float s=texture(uNoise,uv*vec2(21.,.9)).r-.5,u=texture(uNoise,uv*vec2(5.,.45)+.4).r-.5; a*=1.+.85*s+.60*u; h=s*.0012+u*.003; rough=.60; sheen=.10; wrap=.16;
+  } else {                                         // canvas and cotton twill: plain weave, a few thicker threads
+    float s=texture(uNoise,uv*vec2(9.,1.1)+.2).r-.5,t=rib(uv.x/.0016,w.x/.0016)*rib(uv.y/.0016,w.y/.0016); a*=(.94+.24*t)*(1.+.24*n+.10*s); h=(t-.25)*.00007+s*.0003; sheen=.15;
+  }
+  // Creases: two families that cross at a slant, each showing only here and there.
+  if(fo>0.&&f!=7){
+    vec2 z=.5+.5*cos(vec2(uv.y*57.+uv.x*15.+2.4*sin(uv.x*11.+uv.y*5.),uv.y*43.-uv.x*24.+2.*sin(uv.x*9.-uv.y*7.+1.))),m=.5+.5*sin(vec2(uv.x*14.+uv.y*9.,uv.x*8.-uv.y*13.+2.4)); z*=z*z; m*=m;
+    float d=fo*(.8+n*1.4),e=dot(z,m); h+=e*d*.0190; a*=1.+(e-.2)*d*.65;
+  }
+}
+)GLSL";
+
 // Foliage picture (Renderer::makeLeaves), shared by the scene and the shadow maps. Layers: 0 a branch of small leaves, 1 a twig of big ones, 2 a closed hedge
 // that tiles, 3 the crown of a whole tree, 4 leaves lying about. The parameter of M_LEAF picks one: 0 a card (one picture per unit of uv, turned over by its
 // whole part; small cards get big leaves), .25 litter, .5 crown, 1 hedge.
@@ -681,9 +724,9 @@ float leafLayer(float par,float metres){ return par>.75?2.:par>.4?3.:par>.15?4.:
 vec2 leafUV(vec2 uv,float par){ if(par>.75) return uv; vec2 k=floor(uv),f=uv-k; float h=fract(sin(dot(k,vec2(12.98,78.23)))*437.5); if(h>.5) f.x=1.-f.x; if(fract(h*7.)>.5) f.y=1.-f.y; return f; }
 )GLSL";
 
-// The scene shader is compiled once per family of materials (P_BASE, P_GROUND, P_WALL, P_RICH, P_CUT, P_PANE): small programs keep far more pixels in flight on
+// The scene shader is compiled once per family of materials (P_BASE, P_GROUND, P_WALL, P_RICH, P_CUT, P_PANE, P_WORN): small programs keep far more pixels in flight on
 // the GPU than one that knows everything. LOW: the mirror image in puddles.
-static const char *FS_SCENE = R"GLSL(
+static const std::string FS_SCENE_TEXT = std::string(R"GLSL(
 in vec3 vP; in vec4 vN; in vec2 vUV; in vec4 vC; flat in int vId;
 #if defined(MIRROR)&&defined(ANDROID_GLES)
 in float vClip;
@@ -920,6 +963,7 @@ vec3 screenCol(int ch,vec2 u,float a,float seed){
 }
 #endif
 
+)GLSL") + "#ifdef P_WORN\n" + FABRIC_GLSL + "#endif\n" + R"GLSL(
 void main(){
 #if defined(MIRROR)&&defined(ANDROID_GLES)
   if(vClip<0.) discard;
@@ -929,6 +973,9 @@ void main(){
   int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=alb*em; vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
   vec2 f2=max(abs(dFdx(uv)),abs(dFdy(uv)))+1e-6, fp=max(abs(dFdx(vP.xz)),abs(dFdy(vP.xz))); float fw=max(f2.x,f2.y), fg=max(fp.x,fp.y);     // pixel footprint in uv and on the ground
   float close=1.-smoothstep(.008,.05,fw);
+#ifdef P_WORN
+  float ppl=1.,sheen=0.; vec3 strand=vec3(0.);
+#endif
 
 #ifdef P_WALL
   bool lid=(id==29||id==28)&&abs(N.y)>.7,fac=id==29&&!lid,cur=id==28&&!lid,brick=id==1,stone=id==14; float open=0.,pane=0.,sh=-1.; vec3 glass=vec3(0.); vec2 bCell=floor(vP.xz*.5+vP.y*.3);
@@ -1133,6 +1180,18 @@ void main(){
   { vec3 R=reflect(-V,N); float F=.06+.94*pow(1.-clamp(dot(N,V),0.,1.),5.); vec3 c=mix(alb*.25*uPal[16].w,ENV(R,.05),F),dl=vec3(0.),sl=dl; lamps(vP,N,V,.15,0.,dl,sl); c+=uSunCol*pow(max(dot(R,uSun),0.),700.)*5.*shadowAt(vP,N)+sl*.6; oC=out_(c,clamp(F+.16+par,0.,1.)); return; }      // clear panes, blended
 #endif
 
+#ifdef P_WORN
+  if(id==11){ int b=(vId>>8)&255; float h; ppl=(b&16)!=0?1.6:1.; fabric(b&15,uv,rough,alb,h,rough,sheen,wrap); alb=worn(alb,(b&15)==7?1.12:ppl); spec=.035; if(hi) N=bump(N,h,smoothstep(.04,.30,dot(Ng,V)));
+    if((b&15)==7){ vec3 dx=dFdx(vP),dy=dFdy(vP); strand=dx*dFdy(uv.x)-dy*dFdx(uv.x)+1e-9; strand=normalize(strand-N*dot(N,strand)); }                   // people's clothes; b: see enum Fabric
+  } else {                       // people's skin; vC.a: see enum Fabric
+    float g=clamp(1.-2.*rough,0.,1.),bl=clamp(2.*rough-1.,0.,1.),n=ns(uv*2.1+.13)-.5; vec2 m=texture(uNoise,uv*8.3).rb-.5; float near=1.-smoothstep(.0008,.003,fw); ppl=1.;
+    g*=clamp(1.+n*1.6*(1.-g),0.,1.4);
+    alb*=mix(vec3(1.),vec3(1.10,.90,.84),clamp(n*1.6*(1.-g)+bl*1.5,-1.,1.7)*.55)*(1.+.14*m.x*(1.-.6*g));
+    if(((vId>>8)&2)!=0) alb*=1.-g*(vec3(.47)+.45*near*(smoothstep(-.10,.16,texture(uNoise,uv*vec2(5.9,4.7)+.3).b-.5)-.4)); else alb*=1.+g*near*m.y;      // stubble, dot by dot
+    alb=worn(alb,1.06)+vec3(.012,.008,.006)*(1.-g); alb*=mix(vec3(1.),vec3(.80,.72,.69),smoothstep(.12,.42,lum(alb)));      // the palest are ruddy rather than white
+    spec=mix(.032,.02,g); rough=mix(.50+.30*m.x-.10*bl,.85,g); wrap=.22; if(((vId>>8)&4)!=0){ rough=.14; spec=.045; } else if(hi) N=bump(N,(m.x*.00016+m.y*.00005*near)*(1.+2.*g),1.);
+  }
+#endif
 #ifdef P_BASE
   if(id==7){                                // metal; param = bare metal amount
     metal=par; float s=ns(uv*vec2(.7,3.)); rough=clamp(rough*(.75+.5*s),.05,1.); alb*=.82+.3*s; float rust=smoothstep(.60,.86,ns(uv*vec2(.37,.21)+vP.zx*.043)*.65+ns(uv*vec2(1.9,.55))*.45)*(1.-par); alb=mix(desat(alb,.82)*mix(.92,1.,par),vec3(.16,.075,.035),rust*.40); clear=(1.-par)*.35*(1.-rust);
@@ -1164,10 +1223,13 @@ void main(){
   float damp=max(min(wet.x,1.),film.x), mw=0.;
   if(damp>0.){ alb*=mix(1.,.46,damp); alb=desat(alb,1.+.25*damp); rough=mix(rough,mix(.38,.27,film.x),damp*.85); spec=mix(spec,.05,damp); N=normalize(mix(N,vec3(0.,1.,0.),damp*.6+.35*film.y)); }
   float ug=smoothstep(-2.4,-5.4,vP.y);
-#if defined(P_BASE)||defined(P_WALL)
+#if defined(P_BASE)||defined(P_WORN)||defined(P_WALL)
   if(uWet>0.){ float k=uWet*smoothstep(.1,.7,Ng.y+.12)*(1.-ug); alb*=1.-.35*k; rough=mix(rough,min(rough,.42),k); }
 #endif
   float ndl=dot(N,uSun),sn=(ndl>-wrap&&uSunCol.g>.002?shadowAt(vP,Ng):0.)*(1.-ug),dif=max((ndl+wrap)/(1.+wrap),0.)*sn; vec3 ld=uPal[17].rgb*(lampGlow(vP)*(.6+.4*N.y)),ls=vec3(0.); lamps(vP,N,V,rough,wrap,ld,ls); vec3 amb=mix(ambient(N,vP.y),vec3(.072,.064,.054),ug*.88);
+#ifdef P_WORN
+  amb*=mix(mix(2.6,1.65,sn),1.8,uNight)*(1.+.3*uRain);      // light thrown up by the pavement and from the shop windows, which reaches a person and not the wall behind
+#endif
   vec3 F0=mix(vec3(spec),alb,metal); vec3 dcol=alb*(1.-metal);
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);
@@ -1182,6 +1244,12 @@ void main(){
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); float cR=id==17?mix(.07,.20,1.-clear):mix(.05,.20,uNight); c=mix(c,ENV(R,cR),Fc*clear*1.18); c+=(uSunCol*pow(max(dot(R,uSun),0.),320.)*6.5*sn+sl)*clear; }
   if(id==18) c+=vec3(.5,.13,.06)*dcol*uSunCol*smoothstep(-.35,.15,ndl)*smoothstep(.45,.05,ndl)*sn*.5;
   if((id==18||id==11)&&uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
+#endif
+#ifdef P_WORN
+  { float e=pow(1.-nv,3.); c+=dcol*(uSunCol*dif+amb*1.6)*sheen*e;                      // fuzz catches the light at the edges
+    if(dot(strand,strand)>0.){ float t=dot(strand,H),s=sqrt(max(1.-t*t,0.)); c+=(uSunCol*sn*max(ndl+.2,0.)*.040+amb*.04)*pow(s,28.)*(.30+dcol*2.4); } }
+  if(id==18) c+=vec3(.375,.10,.045)*dcol*uSunCol*smoothstep(-.35,.15,ndl)*smoothstep(.45,.05,ndl)*sn*.5;
+  if(uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
 #endif
   if(uRainP.x>0.){ float L=distance(vP,uCam); c+=dcol*vec3(1.,.93,.82)*uRainP.x*max(dot(N,V),0.)/(1.+.07*L*L); }      // the lamp on the video camera, in replays of tricks after dark
 #ifdef P_GROUND
@@ -1203,6 +1271,7 @@ void main(){
 #endif
 }
 )GLSL";
+static const char *FS_SCENE = FS_SCENE_TEXT.c_str();
 // ---- helper, particle and post shaders ----
 
 static const char *FS_DEPTH = R"GLSL(
@@ -1595,7 +1664,7 @@ struct Veil {
 };
 
 // Families of materials, one shader each. Ground never casts shadows; panes are blended last.
-enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_N };
+enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_WORN, FM_N };  // FM_WORN: people's skin and clothes. Cars and props, which fill far more of the screen, need not carry their shader
 static Fam famOf(uint8_t m) {
   switch (m) {
     case M_ASPHALT:
@@ -1626,6 +1695,7 @@ static Fam famOf(uint8_t m) {
       return FM_BASE;
   }
 }
+static Fam famOf(const Vtx &v) { return v.m[3] && (v.m[0] == M_CLOTH || v.m[0] == M_SKIN) ? FM_WORN : famOf(v.m[0]); }
 struct GVtx {
   vec3 p;
   uint32_t n;
@@ -1736,7 +1806,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   std::vector<uint64_t> key(nt);
   for (size_t t = 0; t < nt; t++) {
     const Vtx &a = m.v[m.i[t * 3]];
-    key[t] = (uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
+    key[t] = (uint64_t)((uint32_t)famOf(a) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
   }
   if (grain > 0)
     std::sort(key.begin(), key.end());
@@ -1855,8 +1925,9 @@ static void brew(const Mesh &m, Cooked &o) {
       hi[j] = std::max(hi[j], p[j]);
     }
   }
+  auto fam = [&](const Vtx &v) { return v.m[3] && (v.m[0] == M_CLOTH || v.m[0] == M_SKIN) ? (uint8_t)FM_WORN : FAM[v.m[0]]; };
   uint32_t n[FM_N] = {}, at[FM_N] = {};
-  for (size_t t = 0; t < nt; t++) n[FAM[m.v[m.i[t * 3]].m[0]]] += 3;
+  for (size_t t = 0; t < nt; t++) n[fam(m.v[m.i[t * 3]])] += 3;
   for (int f = 1; f < FM_N; f++) at[f] = at[f - 1] + n[f - 1];
   o.lo = {lo[0], lo[1], lo[2]};
   o.hi = {hi[0], hi[1], hi[2]};
@@ -1874,7 +1945,7 @@ static void brew(const Mesh &m, Cooked &o) {
     }
   for (size_t t = 0; t < nt; t++) {
     const uint32_t *w = &m.i[t * 3];
-    uint32_t &k = at[FAM[m.v[w[0]].m[0]]];
+    uint32_t &k = at[fam(m.v[w[0]])];
     memcpy(&o.i[k], w, 12);
     k += 3;
   }
@@ -2306,7 +2377,7 @@ struct Renderer {
     };
     std::vector<Spec> specs;
     specs.reserve(28);
-    static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE"};
+    static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE", "P_WORN"};
     for (int f = 0; f < FM_N; f++) {
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
       specs.push_back({&scene[f], fam[f], VS_SCENE, FS_SCENE, d, false, true});
@@ -3679,7 +3750,7 @@ struct Renderer {
         p.use();
         p.m("uVP", vp);
         p.f("uGust", gTime);
-        for (int f : {(int)FM_BASE, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
+        for (int f : {(int)FM_BASE, (int)FM_WORN, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
           if ((f == FM_CUT) == (cut == 1)) {
             solidSides(f, false);
             play(f);
@@ -3907,7 +3978,7 @@ struct Renderer {
       glDepthMask(GL_TRUE);
     };
     auto opaque = [&](Prog *pr, const mat4 &vp, vec3 cam, float w, float h, const std::vector<Batch> &b) {
-      for (int f : {(int)FM_BASE, (int)FM_WALL, (int)FM_RICH, (int)FM_GROUND, (int)FM_CUT}) {
+      for (int f : {(int)FM_BASE, (int)FM_WORN, (int)FM_WALL, (int)FM_RICH, (int)FM_GROUND, (int)FM_CUT}) {
         if (f == FM_CUT) {
           glEnable(GL_BLEND);
           glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ZERO, GL_ZERO);

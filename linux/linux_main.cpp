@@ -1943,6 +1943,114 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
   return writePpmScreenshot(path, pw, ph);
 }
 
+// Character look-dev: people in the real scene shader, on the ground at `at`, seen from the side `eye` lies on.
+// spec: who,pose,turn[,frame[,lod[,count[,time]]]]
+//   who    dex[:<top>:<legs>:<shoes>:<hat>, styles of PlayerOutfit] | cast:<CastId> | role:<Role>:<seed> | crowd:<seed> | face:<0-7 men, 8-15 women, 16+ enum FaceId + 8>:<age 0-100>:<hairT 0-9, plus 10 for each further cut> bareheaded in a T-shirt
+//   pose   idle walk run sit (on the ground) bench (at the height of a seat) aim talk phone hands fallen crouch
+//   turn   degrees away from facing the camera
+//   frame  face | low (the face from below) | bust | body | a distance in metres (then the shot's fov applies)
+//   lod    0 near, 1 middle, 2 far, 3 drawFar, -1 the closest the game has    count: that many people abreast, seeds counting up    time: seconds, for motion strips
+static bool renderPersonShot(const std::string &path, const std::string &spec, vec3 eye, vec3 at, float hour, int pw, int ph, float scale, float fov,
+                             float rain, float fog) {
+  std::vector<std::string> f;
+  for (size_t a = 0;;) {
+    size_t c = spec.find(',', a);
+    f.push_back(trimCopy(spec.substr(a, c == std::string::npos ? c : c - a)));
+    if (c == std::string::npos) break;
+    a = c + 1;
+  }
+  if (f.size() < 3) return false;
+  f.resize(7);
+  int which = 0, seed = 0, hair = 3;
+  enum { DEX, CAST, ROLE, CROWD, FACE } who;
+  int worn[4] = {-1, -1, -1, -1};
+  if (f[0] == "dex" || sscanf(f[0].c_str(), "dex:%d:%d:%d:%d", &worn[0], &worn[1], &worn[2], &worn[3]) == 4) who = DEX;
+  else if (sscanf(f[0].c_str(), "cast:%d", &which) == 1 && which >= 0 && which < C_ROLES) who = CAST;
+  else if (sscanf(f[0].c_str(), "role:%d:%d", &which, &seed) == 2 && which >= 0 && which < RL_N) who = ROLE;
+  else if (sscanf(f[0].c_str(), "crowd:%d", &seed) == 1) who = CROWD;
+  else if (sscanf(f[0].c_str(), "face:%d:%d:%d", &which, &seed, &hair) >= 2 && which >= 0 && which < 8 + FC_END && hair >= 0 && hair < 40) who = FACE;
+  else return false;
+  const std::string &pose = f[1], frame_ = f[3].empty() ? std::string("body") : f[3];
+  static const char *known[] = {"idle", "walk", "run", "sit", "bench", "aim", "talk", "phone", "hands", "fallen", "crouch"};
+  if (std::none_of(std::begin(known), std::end(known), [&](const char *k) { return pose == k; })) return false;
+  const int lod = f[4].empty() ? 0 : atoi(f[4].c_str()), count = f[5].empty() ? 1 : std::max(1, std::min(40, atoi(f[5].c_str())));
+  const float time = f[6].empty() ? 3.f : (float)atof(f[6].c_str()), keepTime = gTime;
+  gEnv.hour = hour;
+  gEnv.rain = rain;
+  gEnv.wet = rain * .7f;
+  gEnv.fog = fog;
+  W.stream(at, {0, 0, 0}, true);
+  at.y = W.ground(at.x, at.z, at.y + 1.5f).y;
+  gTime = time;
+  static Snap s;
+  s = game.shown;
+  s.t = time;
+  const vec3 away = norm(flat(eye - at)), side_ = cross(vec3{0, 1, 0}, away);
+  static Mesh m;
+  m.clear();
+  MB b(&m);
+  vec3 head = at + vec3{0, 1.6f, 0};
+  for (int i = 0; i < count; i++) {
+    const int id = seed + i;
+    Rng r(id * 7919 + 17);
+    PlayerOutfit o;
+    for (int q = 0; q < 4 && worn[0] >= 0; q++) o.style[q] = (uint8_t)std::min(worn[q], q ? q == 3 ? 5 : 4 : 5);
+    Look l = who == DEX ? skaterLook(o) : who == CAST ? castLook(which) : who == ROLE ? roleLook(which, r) : randomLook(r);
+    if (who == FACE) {
+      l = Look();
+      l.skin = rgb(0xaa7a56), l.hair = rgb(0x2c1c12), l.pants = l.shoe = rgb(0x26282e), l.top = l.hat = rgb(0x5a6d8e);
+      l.face = which < 16 ? which % 8 : which - 8, l.fem = which < 16 ? which > 7 : (l.face == FC_MINA || l.face == FC_LORRAINE || (l.face >= FC_BEA && l.face <= FC_RUTH)), l.age = seed * .01f, l.hairT = hair % 10, l.cut = hair / 10;
+    }
+    NpcS n;
+    n.id = (int16_t)(who == CAST ? 900 + which : id);
+    n.p = at + side_ * ((i - (count - 1) * .5f) * .85f);
+    n.p.y = W.ground(n.p.x, n.p.z, n.p.y + .5f).y;
+    n.yaw = atan2f(away.z, away.x) + atof(f[2].c_str()) * PI / 180;
+    if (pose == "walk") n.speed = 1.4f, n.phase = 4.75f * 1.4f * time + i;
+    if (pose == "run") n.speed = 4.2f, n.pose = PK_RUN, n.phase = 4.2f * TAU / strideOf(4.2f) * time + i;
+    if (pose == "sit" || pose == "bench") n.pose = PK_SIT, n.a = 1, n.p.y += pose == "bench" ? .47f : 0;
+    if (pose == "aim") n.pose = PK_AIM;
+    if (pose == "talk") n.talk = 1;
+    if (pose == "phone") n.hold = HD_CALL, n.phone = 1;
+    if (pose == "hands") n.pose = PK_HANDSUP;
+    if (pose == "fallen") n.pose = PK_FALLEN, n.a = .5f;
+    if (pose == "crouch") n.pose = PK_COWER, n.a = .5f;
+    Move mv;
+    mv.speed = n.speed;
+    mv.phase = n.phase;
+    const Skel sk = who == DEX && (pose == "idle" || pose == "talk" || n.speed > 0) ? solveBody(moveBody(n.p, n.yaw, mv, l, time)) : personSkel(n, l, s);
+    if (lod > 2) drawFar(b, sk, l);
+    else drawPerson(b, sk, l, lod);
+    if (count == 1) head = sk.j[J_HEAD];
+  }
+  View v;
+  v.fov = fov;
+  if (frame_ == "face") v.at = head + vec3{0, .01f, 0}, v.fov = .36f, v.eye = v.at + away * 1.15f;
+  else if (frame_ == "low") v.at = head + vec3{0, .01f, 0}, v.fov = .36f, v.eye = v.at + away * 1.04f - vec3{0, .50f, 0};
+  else if (frame_ == "bust") v.at = head - vec3{0, .22f, 0}, v.fov = .46f, v.eye = v.at + away * 2.1f + vec3{0, .1f, 0};
+  else if (frame_ == "body") {
+    v.at = at + vec3{0, .90f, 0};
+    v.fov = .42f;
+    v.eye = v.at + away * std::max(5.f, count * .85f * .5f / tanf(.21f) * ph / pw + 1) + vec3{0, .35f, 0};
+  } else {
+    const float d = (float)atof(frame_.c_str());
+    if (d <= 0) { gTime = keepTime; return false; }
+    v.at = at + vec3{0, 1.f, 0};
+    v.eye = v.at + away * d + vec3{0, .55f, 0};
+  }
+  R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
+  R.insts.clear();
+  R.lights.clear();
+  W.draw(v.eye, norm(v.at - v.eye));
+  lanternLights(v.eye);
+  printf("PERSON %s lod %d: %zu triangles, %zu vertices each\n", spec.c_str(), lod, m.i.size() / 3 / count, m.v.size() / count);
+  R.dyn.upload(m, true);
+  R.render(v, at + vec3{0, .8f, 0}, 0, pw, ph);
+  glFinish();
+  gTime = keepTime;
+  return writePpmScreenshot(path, pw, ph);
+}
+
 #include "casino_checks.inl"
 #include "geometry_checks.inl"
 
@@ -2697,6 +2805,13 @@ static int runHeadless(const Options &opt) {
           R.freeTarget(front.studioTarget);
           front=saved;
           if (!writePpmScreenshot(outPath,pw,ph) || drainGlErrors("wardrobe")) rc=1;
+          continue;
+        }
+        if (fields.size() > 9 && !fields[9].empty()) {
+          if (!renderPersonShot(outPath, fields[9], eye, look, hour, pw, ph, baseScale, fov, rain, fog) || drainGlErrors("person")) {
+            fprintf(stderr, "Batch manifest line %d: person shot failed: %s\n", lineNo, fields[9].c_str());
+            rc = 1;
+          }
           continue;
         }
         if (!renderInspectShot(outPath, eye, look, hour, pw, ph, baseScale, heroFlag != 0, fov, rain, fog)) {

@@ -177,30 +177,46 @@ void studio(GLuint fb,int w,int h) {
     layout(location=3) in vec4 col;
     layout(location=4) in vec4 mat;
     uniform mat4 view,projection;
-    out vec3 tint;
+    out vec3 tint,facing;
     out vec2 texcoord;
-    flat out int signId;
+    out float bunch;
+    flat out int signId,made;
     void main(){
-      vec3 n=mat3(view)*normal.xyz;
-      tint=col.rgb*(.82+.25*dot(n,normalize(vec3(-.5,.65,1.))));
+      facing=mat3(view)*normal.xyz;
+      tint=col.rgb;
+      bunch=mat.y;
       signId=int(mat.x*255.+.5);
+      made=int(mat.w*255.+.5);
       texcoord=uv;
       gl_Position=projection*view*vec4(p,1.);
-    })",R"(
-    in vec3 tint;
+    })",(std::string(R"(
+    in vec3 tint,facing;
     in vec2 texcoord;
-    flat in int signId;
+    in float bunch;
+    flat in int signId,made;
     uniform sampler2DArray uAtlas;
+    uniform sampler2D uNoise;
     out vec4 result;
+)")+FABRIC_GLSL+R"(
     void main(){
+      vec3 n=normalize(facing),toLight=normalize(vec3(-.5,.65,1.));
+      if(n.z<0.) n=-n;
       vec3 c=tint;
+      if(signId==11 && made>0){        // the same cloth as in the street, without its light
+        vec3 a=pow(c,vec3(2.2)); float h,rough,sheen,wrap;
+        fabric(made&15,texcoord,bunch,a,h,rough,sheen,wrap);
+        c=pow(max(a*.95/(1.+.35*a.g),0.),vec3(.4545));
+        c*=1.+clamp((dFdy(h)-dFdx(h))/max(length(fwidth(texcoord)),1e-5),-.5,.5)*.8;
+        c+=sheen*.10*pow(1.-n.z,3.)+max(.55-rough,0.)*pow(max(dot(n,normalize(toLight+vec3(0.,0.,1.))),0.),24.);
+      } else if(signId==18 && made>0) c*=1.+(texture(uNoise,texcoord*2.1).r-.5)*.12-max(1.-2.*bunch,0.)*.25;
+      c*=.82+.25*dot(n,toLight);
       if(signId==6){
         vec4 t=texture(uAtlas,vec3(fract(texcoord.x),texcoord.y,floor(texcoord.x)));
         if(t.a<.35) discard;
         c*=pow(t.rgb,vec3(.4545));
       }
       result=vec4(c,1.);
-    })","",false,false);
+    })").c_str(),"",false,false);
   Target &target = studioTarget;
   if(target.w!=w || target.h!=h) {
     R.freeTarget(target);
@@ -219,6 +235,7 @@ void studio(GLuint fb,int w,int h) {
   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
   shader.use();
   R.tex(TU_ATLAS,GL_TEXTURE_2D_ARRAY,R.atlas);
+  R.tex(TU_NOISE,GL_TEXTURE_2D,R.noise);
   auto render=[&](const GpuMesh &m,mat4 camera,mat4 projection) {
     shader.m("view",camera);
     shader.m("projection",projection);

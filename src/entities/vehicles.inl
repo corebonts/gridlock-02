@@ -157,7 +157,8 @@ enum PoseKind {
   PK_DRIVE,
   PK_HANDSUP,
   PK_FALLEN,
-  PK_ENTER
+  PK_ENTER,
+  PK_SKATE
 };  // NpcS::pose. RAGDOLL: a = index into Snap::rag
 struct Snap {
   PlayerOutfit outfit;

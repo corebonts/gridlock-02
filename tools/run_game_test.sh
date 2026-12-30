@@ -5,6 +5,8 @@
 #  Usage:
 #    ./tools/run_game_test.sh <test.cpp> [--dev|--asan] [-- args...]
 #
+#  GAME_TEST_BIN=<path> names the compiled program (default /tmp/gridlock-game-test), so that parallel sessions do not overwrite each other's.
+#
 #  Minimal #define GAME_TEST template:
 #    #define GAME_TEST
 #    #include "gridlock.cpp"
@@ -51,7 +53,7 @@ fi
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LINUX_DIR="$ROOT_DIR/linux"
 OBJ_DIR="$LINUX_DIR/build/obj/$MODE"
-OUT_BIN="/tmp/gridlock-game-test"
+OUT_BIN="${GAME_TEST_BIN:-/tmp/gridlock-game-test}"
 CXX="${CXX:-g++}"
 
 if ! command -v "$CXX" >/dev/null 2>&1; then

@@ -600,19 +600,473 @@ struct Chart {
     glDisable(GL_BLEND);
   }
 
+  // ---- foot & skate navigation: bidirectional roads + pedestrian paths (parks, plazas, bridge walkways, arcades) ----
+  struct FootNav {
+    struct Edge {
+      int a = 0, b = 0;
+      float cost = 0, weight = 1.f;
+      std::vector<vec3> pts;
+      std::vector<float> cum;
+    };
+    struct Adj {
+      int to = -1, edge = -1;
+      float cost = 0;
+    };
+    struct Node {
+      vec3 p;
+      bool road = false;
+      std::vector<Adj> out;
+    };
+    struct Hit {
+      int eid = -1;
+      float s = 0, score = 1e18f;
+      vec3 pt;
+    };
+    std::vector<Node> node;
+    std::vector<Edge> edge;
+    static constexpr float CELL = 40.f;
+    static const int CX = 100 + NJ_EXTENSION / 40, CZ = 66 + (NORTH_EXTENSION + SOUTH_EXTENSION) / 40;
+    std::vector<std::vector<int>> cell;
+    std::once_flag built;
+
+    static int cellOf(float x, float z) {
+      int a = std::max(0, std::min(CX - 1, (int)floorf((x - MAP_X0) / CELL)));
+      int b = std::max(0, std::min(CZ - 1, (int)floorf((z - MAP_Z0) / CELL)));
+      return b * CX + a;
+    }
+    void addEdge(int a, int b, std::vector<vec3> pts, float weight) {
+      if (a == b || a < 0 || b < 0) return;
+      std::vector<vec3> clean;
+      clean.reserve(pts.size() + 2);
+      auto push = [&](vec3 q) {
+        if (clean.empty() || len(clean.back() - q) > 0.05f) clean.push_back(q);
+      };
+      push(node[a].p);
+      for (vec3 q : pts) push(q);
+      if (len(clean.back() - node[b].p) > 0.05f)
+        clean.push_back(node[b].p);
+      else
+        clean.back() = node[b].p;
+      if (clean.size() < 2) return;
+      std::vector<float> cum(clean.size(), 0.f);
+      for (size_t k = 1; k < clean.size(); k++) cum[k] = cum[k - 1] + len(clean[k] - clean[k - 1]);
+      float L = cum.back();
+      if (L < 0.05f) return;
+      float c = L * weight;
+      int eid = (int)edge.size();
+      edge.push_back({a, b, c, weight, std::move(clean), std::move(cum)});
+      node[a].out.push_back({b, eid, c});
+      node[b].out.push_back({a, eid, c});
+    }
+    bool nearHop(int a, int b) const {
+      if (a == b) return true;
+      for (const Adj &e1 : node[a].out) {
+        if (e1.to == b) return true;
+        for (const Adj &e2 : node[e1.to].out)
+          if (e2.to == b) return true;
+      }
+      return false;
+    }
+    void build() {
+      const WalkNet &wn = life.net;
+      std::vector<std::vector<int>> walkHash(CX * CZ);
+      std::vector<int> remap(wn.node.size(), -1);
+      std::vector<int> walkKinds;
+      node.reserve(wn.node.size() + gMap.node.size());
+      walkKinds.reserve(wn.node.size());
+
+      // 1) Import WalkNet nodes with 0.5 m 3D welding (heals coincident Central Park path vertices).
+      for (size_t i = 0; i < wn.node.size(); i++) {
+        vec3 p = wn.node[i].p;
+        int ax = std::max(0, std::min(CX - 1, (int)floorf((p.x - MAP_X0) / CELL)));
+        int bz = std::max(0, std::min(CZ - 1, (int)floorf((p.z - MAP_Z0) / CELL)));
+        int found = -1;
+        for (int dz = -1; dz <= 1 && found < 0; dz++)
+          for (int dx = -1; dx <= 1 && found < 0; dx++) {
+            int nx = ax + dx, nz = bz + dz;
+            if (nx < 0 || nx >= CX || nz < 0 || nz >= CZ) continue;
+            for (int u : walkHash[nz * CX + nx])
+              if (len(node[u].p - p) < 0.5f) {
+                found = u;
+                break;
+              }
+          }
+        if (found >= 0) {
+          remap[i] = found;
+        } else {
+          int u = (int)node.size();
+          node.push_back({p, false, {}});
+          walkKinds.push_back(0);
+          walkHash[bz * CX + ax].push_back(u);
+          remap[i] = u;
+        }
+      }
+      const int walkNodeN = (int)node.size();
+      for (size_t i = 0; i < wn.link.size(); i++) {
+        const WalkNet::Link &l = wn.link[i];
+        if (l.rev <= (int)i) continue;
+        int a = remap[l.a], b = remap[l.b];
+        if (a == b) continue;
+        walkKinds[a] |= 1 << l.kind;
+        walkKinds[b] |= 1 << l.kind;
+        // Dedicated pedestrian paths, park drives, plazas, bridge walkways & piers have full priority (1.0);
+        // curbside sidewalks/crosswalks get a slight 1.12 weight so straight street runs stay cleanly on the road centreline.
+        const float w = (l.kind == WalkNet::SIDE || l.kind == WalkNet::CROSS || l.kind == WalkNet::TOWN) ? 1.12f : 1.0f;
+        addEdge(a, b, {node[a].p, node[b].p}, w);
+      }
+
+      // 2) Heal Central Park footpath crossings & Bethesda Terrace ramp/stairs.
+      const int parkMask = (1 << WalkNet::PATH) | (1 << WalkNet::DRIVE);
+      for (int u = 0; u < walkNodeN; u++) {
+        if (!(walkKinds[u] & parkMask)) continue;
+        vec3 p = node[u].p;
+        if (!inPark(p.x, p.z)) continue;
+        int ax = std::max(0, std::min(CX - 1, (int)floorf((p.x - MAP_X0) / CELL)));
+        int bz = std::max(0, std::min(CZ - 1, (int)floorf((p.z - MAP_Z0) / CELL)));
+        for (int dz = -1; dz <= 1; dz++)
+          for (int dx = -1; dx <= 1; dx++) {
+            int nx = ax + dx, nz = bz + dz;
+            if (nx < 0 || nx >= CX || nz < 0 || nz >= CZ) continue;
+            for (int v : walkHash[nz * CX + nx]) {
+              if (v <= u || !(walkKinds[v] & parkMask)) continue;
+              if (len(node[v].p - p) < 5.5f && !nearHop(u, v)) addEdge(u, v, {p, node[v].p}, 1.0f);
+            }
+          }
+      }
+      auto nearestWalk = [&](vec3 q, float maxD) {
+        int best = -1;
+        float bd = maxD;
+        int ax = std::max(0, std::min(CX - 1, (int)floorf((q.x - MAP_X0) / CELL)));
+        int bz = std::max(0, std::min(CZ - 1, (int)floorf((q.z - MAP_Z0) / CELL)));
+        for (int dz = -1; dz <= 1; dz++)
+          for (int dx = -1; dx <= 1; dx++) {
+            int nx = ax + dx, nz = bz + dz;
+            if (nx < 0 || nx >= CX || nz < 0 || nz >= CZ) continue;
+            for (int u : walkHash[nz * CX + nx]) {
+              float d = len(node[u].p - q);
+              if (d < bd) {
+                bd = d;
+                best = u;
+              }
+            }
+          }
+        return best;
+      };
+      if (walkNodeN > 0) {
+        int mallN = nearestWalk({544.f, terrainY(544.f, -1134.f), -1134.f}, 10.f);
+        int terrM = nearestWalk({544.f, terrainY(544.f, -1161.f), -1161.f}, 12.f);
+        int northW = nearestWalk({532.f, terrainY(532.f, -1246.f), -1246.f}, 10.f);
+        int northE = nearestWalk({556.f, terrainY(556.f, -1246.f), -1246.f}, 10.f);
+        if (mallN >= 0 && terrM >= 0) addEdge(mallN, terrM, {node[mallN].p, node[terrM].p}, 1.0f);
+        if (terrM >= 0 && northW >= 0) addEdge(terrM, northW, {node[terrM].p, {532.f, terrainY(532.f, -1200.f), -1200.f}, node[northW].p}, 1.0f);
+        if (terrM >= 0 && northE >= 0) addEdge(terrM, northE, {node[terrM].p, {556.f, terrainY(556.f, -1200.f), -1200.f}, node[northE].p}, 1.0f);
+      }
+
+      // 3) Import all gMap roads as undirected (ignoring one-way driving directions & turn restrictions).
+      const int roadBase = (int)node.size();
+      for (const Junction &j : gMap.node) node.push_back({j.p, true, {}});
+      for (const Road &r : gMap.road) {
+        std::vector<vec3> pts;
+        if (r.p.size() > 2) {
+          pts.reserve(r.p.size());
+          for (size_t k = 1; k + 1 < r.p.size(); k++) pts.push_back(r.p[k]);
+        }
+        addEdge(roadBase + r.n0, roadBase + r.n1, std::move(pts), 1.0f);
+      }
+
+      // 4) Stitch road junctions to nearby same-elevation WalkNet nodes (one per quadrant so connectors stay inside the junction).
+      if (walkNodeN > 0) {
+        if (gMap.grid[A7][66] >= 0) {
+          int e7 = nearestWalk({440.f, terrainY(440.f, -1420.f), -1420.f}, 10.f);
+          if (e7 >= 0) addEdge(e7, roadBase + gMap.grid[A7][66], {node[e7].p, node[roadBase + gMap.grid[A7][66]].p}, 1.0f);
+        }
+        if (gMap.grid[A6][66] >= 0) {
+          int e6 = nearestWalk({616.f, terrainY(616.f, -1420.f), -1420.f}, 10.f);
+          if (e6 >= 0) addEdge(e6, roadBase + gMap.grid[A6][66], {node[e6].p, node[roadBase + gMap.grid[A6][66]].p}, 1.0f);
+        }
+        for (size_t i = 0; i < gMap.node.size(); i++) {
+          const Junction &j = gMap.node[i];
+          const float R = std::max(j.rx, j.rz) + 12.f;
+          int best[4] = {-1, -1, -1, -1};
+          float bd[4] = {R, R, R, R};
+          int ax = std::max(0, std::min(CX - 1, (int)floorf((j.p.x - MAP_X0) / CELL)));
+          int bz = std::max(0, std::min(CZ - 1, (int)floorf((j.p.z - MAP_Z0) / CELL)));
+          for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++) {
+              int nx = ax + dx, nz = bz + dz;
+              if (nx < 0 || nx >= CX || nz < 0 || nz >= CZ) continue;
+              for (int u : walkHash[nz * CX + nx]) {
+                vec3 d = node[u].p - j.p;
+                if (fabsf(d.y) > 3.5f) continue;
+                float dist = len(flat(d));
+                int q = (d.x >= 0 ? 1 : 0) | (d.z >= 0 ? 2 : 0);
+                if (dist < bd[q]) {
+                  bd[q] = dist;
+                  best[q] = u;
+                }
+              }
+            }
+          for (int q = 0; q < 4; q++)
+            if (best[q] >= 0) addEdge(roadBase + (int)i, best[q], {j.p, node[best[q]].p}, 1.12f);
+        }
+      }
+
+      // 5) Index edges into spatial cells for fast snapping.
+      cell.assign(CX * CZ, {});
+      for (int eid = 0; eid < (int)edge.size(); eid++) {
+        const Edge &e = edge[eid];
+        int last = -1;
+        for (size_t k = 1; k < e.pts.size(); k++) {
+          vec3 a = e.pts[k - 1], d = e.pts[k] - a;
+          float segL = len(d);
+          int steps = std::max(1, (int)ceilf(segL / 14.f));
+          for (int s = 0; s <= steps; s++) {
+            vec3 p = a + d * ((float)s / steps);
+            int c = cellOf(p.x, p.z);
+            if (c != last && (cell[c].empty() || cell[c].back() != eid)) cell[c].push_back(eid);
+            last = c;
+          }
+        }
+      }
+    }
+    void ensure() { std::call_once(built, [this] { build(); }); }
+
+    Hit projectEdge(int eid, vec3 p, float yWeight) const {
+      const Edge &e = edge[eid];
+      Hit best;
+      best.eid = eid;
+      for (size_t k = 1; k < e.pts.size(); k++) {
+        vec3 a = e.pts[k - 1], ab = e.pts[k] - a;
+        float L2 = dot(ab, ab);
+        float t = L2 > 1e-6f ? sat(dot(p - a, ab) / L2) : 0.f;
+        vec3 q = a + ab * t;
+        vec3 d = p - q;
+        float sc = sqrtf(d.x * d.x + d.z * d.z + (yWeight * d.y) * (yWeight * d.y));
+        if (sc < best.score) {
+          best.score = sc;
+          best.pt = q;
+          best.s = e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t;
+        }
+      }
+      return best;
+    }
+    std::vector<Hit> snap(vec3 p, float yWeight, int maxCand = 4) const {
+      std::vector<Hit> cand;
+      auto consider = [&](int eid) {
+        for (const Hit &h : cand)
+          if (h.eid == eid) return;
+        Hit h = projectEdge(eid, p, yWeight);
+        if (h.score < 1e17f) cand.push_back(h);
+      };
+      int ax = std::max(0, std::min(CX - 1, (int)floorf((p.x - MAP_X0) / CELL)));
+      int bz = std::max(0, std::min(CZ - 1, (int)floorf((p.z - MAP_Z0) / CELL)));
+      for (int rad : {2, 5}) {
+        cand.clear();
+        for (int dz = -rad; dz <= rad; dz++)
+          for (int dx = -rad; dx <= rad; dx++) {
+            int nx = ax + dx, nz = bz + dz;
+            if (nx < 0 || nx >= CX || nz < 0 || nz >= CZ) continue;
+            for (int eid : cell[nz * CX + nx]) consider(eid);
+          }
+        if (!cand.empty()) {
+          std::sort(cand.begin(), cand.end(), [](const Hit &a, const Hit &b) { return a.score < b.score; });
+          if (cand[0].score < rad * CELL) break;
+        }
+      }
+      if (cand.empty()) {
+        Hit best;
+        for (int eid = 0; eid < (int)edge.size(); eid++) {
+          Hit h = projectEdge(eid, p, yWeight);
+          if (h.score < best.score) best = h;
+        }
+        if (best.eid >= 0) cand.push_back(best);
+      }
+      if (cand.empty()) return cand;
+      float cut = cand[0].score + 14.f;
+      std::vector<Hit> out;
+      for (const Hit &h : cand) {
+        if (h.score > cut || (int)out.size() >= maxCand) break;
+        out.push_back(h);
+      }
+      return out;
+    }
+    static void pushUnique(std::vector<vec3> &out, vec3 p) {
+      if (out.empty() || len(flat(out.back() - p)) > 0.35f) out.push_back(p);
+    }
+    static vec3 evalEdge(const Edge &e, float s) {
+      if (e.pts.size() < 2) return e.pts.empty() ? vec3{0, 0, 0} : e.pts[0];
+      s = clampf(s, 0.f, e.cum.back());
+      size_t k = 1;
+      while (k + 1 < e.pts.size() && e.cum[k] < s) k++;
+      float segL = e.cum[k] - e.cum[k - 1];
+      float t = segL > 1e-4f ? (s - e.cum[k - 1]) / segL : 0.f;
+      return lerp(e.pts[k - 1], e.pts[k], t);
+    }
+    static void appendSlice(std::vector<vec3> &out, const Edge &e, float s0, float s1) {
+      pushUnique(out, evalEdge(e, s0));
+      if (s0 <= s1) {
+        for (size_t k = 1; k + 1 < e.pts.size(); k++)
+          if (e.cum[k] > s0 + 0.1f && e.cum[k] < s1 - 0.1f) pushUnique(out, e.pts[k]);
+      } else {
+        for (size_t k = e.pts.size() - 1; k-- > 1;)
+          if (e.cum[k] < s0 - 0.1f && e.cum[k] > s1 + 0.1f) pushUnique(out, e.pts[k]);
+      }
+      pushUnique(out, evalEdge(e, s1));
+    }
+    std::vector<vec3> route(vec3 from, vec3 to) {
+      ensure();
+      if (node.empty() || edge.empty()) return {};
+      // Saved map pins (or unloaded bridge clicks) may carry y == 0 even on NJ plateau or over the Hudson bridge.
+      const bool weakToY = fabsf(to.y) < 0.01f && (to.x < NJ_SHORE || inRiver(to.x, to.z));
+      auto starts = snap(from, 4.f);
+      auto goals = snap(to, weakToY ? 0.25f : 4.f);
+      if (starts.empty() || goals.empty()) return {};
+
+      float bestTotal = 1e18f;
+      bool direct = false;
+      int directS = -1, directG = -1;
+      for (int si = 0; si < (int)starts.size(); si++)
+        for (int gi = 0; gi < (int)goals.size(); gi++)
+          if (starts[si].eid == goals[gi].eid) {
+            const Edge &e = edge[starts[si].eid];
+            float c = len(flat(from - starts[si].pt)) + fabsf(starts[si].s - goals[gi].s) * e.weight + len(flat(goals[gi].pt - to));
+            if (c < bestTotal) {
+              bestTotal = c;
+              direct = true;
+              directS = si;
+              directG = gi;
+            }
+          }
+
+      const size_t N = node.size();
+      std::vector<float> g(N, 1e18f);
+      std::vector<int> prevN(N, -1), prevE(N, -1), startOf(N, -1);
+      std::vector<float> goalExit(N, 1e18f);
+      std::vector<int> goalOf(N, -1);
+      for (int gi = 0; gi < (int)goals.size(); gi++) {
+        const Hit &gh = goals[gi];
+        const Edge &e = edge[gh.eid];
+        float pen = len(flat(gh.pt - to)), L = e.cum.back();
+        float cA = gh.s * e.weight + pen, cB = (L - gh.s) * e.weight + pen;
+        if (cA < goalExit[e.a]) {
+          goalExit[e.a] = cA;
+          goalOf[e.a] = gi;
+        }
+        if (cB < goalExit[e.b]) {
+          goalExit[e.b] = cB;
+          goalOf[e.b] = gi;
+        }
+      }
+
+      typedef std::pair<float, int> Q;
+      std::vector<Q> h;
+      h.reserve(1024);
+      auto push = [&](float f, int u) {
+        h.push_back({-f, u});
+        std::push_heap(h.begin(), h.end());
+      };
+      auto heur = [&](int u) { return len(flat(node[u].p - to)); };
+      for (int si = 0; si < (int)starts.size(); si++) {
+        const Hit &sh = starts[si];
+        const Edge &e = edge[sh.eid];
+        float pen = len(flat(from - sh.pt)), L = e.cum.back();
+        float cA = pen + sh.s * e.weight, cB = pen + (L - sh.s) * e.weight;
+        if (cA < g[e.a]) {
+          g[e.a] = cA;
+          prevN[e.a] = -1;
+          prevE[e.a] = sh.eid;
+          startOf[e.a] = si;
+          push(cA + heur(e.a), e.a);
+        }
+        if (cB < g[e.b]) {
+          g[e.b] = cB;
+          prevN[e.b] = -1;
+          prevE[e.b] = sh.eid;
+          startOf[e.b] = si;
+          push(cB + heur(e.b), e.b);
+        }
+      }
+
+      int bestGoalNode = -1;
+      while (!h.empty()) {
+        std::pop_heap(h.begin(), h.end());
+        float f = -h.back().first;
+        int u = h.back().second;
+        h.pop_back();
+        if (f >= bestTotal) break;
+        float gu = g[u];
+        if (f - heur(u) > gu + 1e-3f) continue;
+        if (goalOf[u] >= 0 && gu + goalExit[u] < bestTotal) {
+          bestTotal = gu + goalExit[u];
+          bestGoalNode = u;
+          direct = false;
+        }
+        for (const Adj &a : node[u].out) {
+          float ng = gu + a.cost;
+          if (ng < g[a.to] && ng + heur(a.to) < bestTotal) {
+            g[a.to] = ng;
+            prevN[a.to] = u;
+            prevE[a.to] = a.edge;
+            startOf[a.to] = -1;
+            push(ng + heur(a.to), a.to);
+          }
+        }
+      }
+
+      std::vector<vec3> out;
+      pushUnique(out, from);
+      if (direct) {
+        appendSlice(out, edge[starts[directS].eid], starts[directS].s, goals[directG].s);
+      } else if (bestGoalNode >= 0) {
+        std::vector<std::pair<int, int>> hops;  // (node_entered, edge_id)
+        int cur = bestGoalNode;
+        while (prevN[cur] >= 0 && hops.size() < 8000) {
+          hops.push_back({cur, prevE[cur]});
+          cur = prevN[cur];
+        }
+        std::reverse(hops.begin(), hops.end());
+        const Hit &sh = starts[startOf[cur]];
+        const Edge &e0 = edge[sh.eid];
+        appendSlice(out, e0, sh.s, cur == e0.a ? 0.f : e0.cum.back());
+        int u = cur;
+        for (auto &hop : hops) {
+          const Edge &e = edge[hop.second];
+          if (u == e.a) {
+            for (size_t k = 1; k < e.pts.size(); k++) pushUnique(out, e.pts[k]);
+          } else {
+            for (size_t k = e.pts.size() - 1; k-- > 0;) pushUnique(out, e.pts[k]);
+          }
+          u = hop.first;
+        }
+        const Hit &gh = goals[goalOf[bestGoalNode]];
+        const Edge &eL = edge[gh.eid];
+        appendSlice(out, eL, bestGoalNode == eL.a ? 0.f : eL.cum.back(), gh.s);
+      } else {
+        return {};
+      }
+      pushUnique(out, to);
+      return out;
+    }
+  };
+  FootNav footNav;
+
   // ---- the way to go: worked out beside the frame, since it can take milliseconds ----
   std::vector<vec3> way;
   std::future<std::vector<vec3>> job;
   float wayT = 9;
   vec3 wayTo{1e9f, 0, 0}, wayAsk{1e9f, 0, 0};
+  bool wayFoot = true, wayAskFoot = true;
   size_t wayAt = 0;
-  void routing(float dt, vec3 from, vec3 head) {
+  bool footMode(int m) const { return m == PM_FOOT || m == PM_BOARD || (m != PM_CAR && m != PM_BIKE && wayAskFoot); }
+  std::vector<vec3> footRoute(vec3 from, vec3 to) { return footNav.route(from, to); }
+  void routing(float dt, vec3 from, vec3 head, bool foot) {
     bool on = gDash.goalOn || gDash.pinOn;
     vec3 to = gDash.goalOn ? gDash.goal : gDash.pin;
     wayT += dt;
     if (job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
       way = job.get();
       wayTo = wayAsk;
+      wayFoot = wayAskFoot;
       wayAt = 0;
     }
     if (!on) {
@@ -637,10 +1091,15 @@ struct Chart {
       wayAt = at;
       off = best;
     }
-    if (!job.valid() && (len(to - wayTo) > 4 || wayT > 1.6f || (off > 30 && wayT > .5f))) {
+    if (!job.valid() && (foot != wayFoot || len(to - wayTo) > 4 || wayT > 1.6f || (off > 30 && wayT > .5f))) {
       wayT = 0;
       wayAsk = to;
-      job = std::async(std::launch::async, [from, to, head] {
+      wayAskFoot = foot;
+      job = std::async(std::launch::async, [this, from, to, head, foot] {
+        if (foot) {
+          auto w = footNav.route(from, to);
+          if (!w.empty()) return w;
+        }
         auto w = gMap.route(from, to, head);
         if (!w.empty()) return w;
         vec3 q = to;
@@ -662,10 +1121,7 @@ struct Chart {
       for (vec2 v : p)
         if (q.empty() || len(v - q.back()) > 2.5f) q.push_back(v);
       p.swap(q);
-      float L = 0, straight = len(flat(to - from));
-      for (size_t i = 0; i + 1 < p.size(); i++) L += len(p[i + 1] - p[i]);
-      if (!hero.riding() && straight < 130 && L > 2 * straight) p = {me, {to.x, to.z}};
-    }  // on foot nobody walks round the block for the traffic's sake
+    }
     vb.clear();
     if (p.size() > 1) {
       band(p, 3.4f, 3.1f, Ink::C(0x1b1403));
@@ -744,7 +1200,7 @@ struct Chart {
     vec3 f = v.at - v.eye;
     float yaw = atan2f(f.z, f.x);
     vec3 to = flat(f);
-    routing(dt, s.pos, sp > 3 ? norm(flat(s.vel)) : norm(to));
+    routing(dt, s.pos, sp > 3 ? norm(flat(s.vel)) : norm(to), footMode(s.mode));
     Eye e;
     e.k = r / zoom;
     e.a = -PI / 2 - yaw;
@@ -1224,7 +1680,7 @@ struct Chart {
     clock += dt;
     const float t = (float)clock, W_ = ink.W, H = ink.H, a = smooth(0, .22f, openT);
     eye = view();
-    routing(dt, s.pos, {0, 0, 0});
+    routing(dt, s.pos, {0, 0, 0}, footMode(s.mode));
     ink.box(0, 0, W_, H, 0, Ink::C(WATER));
     render(eye, 0);
     used.clear();

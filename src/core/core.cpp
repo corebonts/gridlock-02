@@ -34,14 +34,15 @@ const std::vector<vec3> NJ_TRACK = [] {
 }();
 
 #ifdef GRIDLOCK_GEOMETRY_AUDIT
-#include <unordered_map>
+#include <map>
 std::vector<Mesh> geometryUploads;
 // Interns the chain of return addresses that led to a vertex. Needs -fno-omit-frame-pointer.
 namespace {
 constexpr int WHO_DEPTH = 7;
 using WhoChain = std::array<uintptr_t, WHO_DEPTH>;
 std::mutex whoLock;
-std::unordered_map<uint32_t, WhoChain> whoTable;
+std::map<WhoChain, uint32_t> whoIds;  // numbered as they come: a hash for a name would now and then blame the wrong line
+std::vector<WhoChain> whoTable;       // chain of number i + 1
 }
 uint32_t geometryWho() {
   WhoChain c{};
@@ -52,25 +53,26 @@ uint32_t geometryWho() {
     if (up <= fp || (char *)up - (char *)fp > 1 << 20) break;
     fp = up;
   }
-  uint32_t h = 2166136261u;
-  for (uintptr_t a : c) h = (h ^ (uint32_t)a ^ (uint32_t)(a >> 32)) * 16777619u;
-  if (!h) h = 1;
-  static thread_local std::unordered_map<uint32_t, bool> seen;
-  if (!seen.count(h)) {
-    seen[h] = true;
+  static thread_local std::map<WhoChain, uint32_t> seen;
+  uint32_t &id = seen[c];
+  if (!id) {
     std::lock_guard<std::mutex> g(whoLock);
-    whoTable.emplace(h, c);
+    uint32_t &known = whoIds[c];
+    if (!known) {
+      whoTable.push_back(c);
+      known = (uint32_t)whoTable.size();
+    }
+    id = known;
   }
-  return h;
+  return id;
 }
 // Offsets into the executable, innermost first, comma separated: what addr2line takes.
 std::string geometryWhoText(uint32_t id) {
   WhoChain c{};
   {
     std::lock_guard<std::mutex> g(whoLock);
-    auto it = whoTable.find(id);
-    if (it == whoTable.end()) return "";
-    c = it->second;
+    if (!id || id > whoTable.size()) return "";
+    c = whoTable[id - 1];
   }
   Dl_info self{};
   dladdr((const void *)&geometryWho, &self);

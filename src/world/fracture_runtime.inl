@@ -3,6 +3,11 @@
 std::vector<Fracture::Structure> structures;
 std::vector<Fracture::Piece> pieces;
 std::vector<int> dirtyTiles;
+std::vector<int> ownedTiles;  // where the damage is the player's doing
+bool owned(int tile) const { return std::find(ownedTiles.begin(), ownedTiles.end(), tile) != ownedTiles.end(); }
+void own(int tile, int by) {
+  if (by != DR_NONE && !owned(tile)) ownedTiles.push_back(tile);
+}
 int serial = 0;
 void dirty(int tile) {
   if (std::find(dirtyTiles.begin(), dirtyTiles.end(), tile) == dirtyTiles.end()) dirtyTiles.push_back(tile);
@@ -80,11 +85,14 @@ void bridgeStrike(Tile &t, vec3 p, float power) {
   pinNear(p);
   noteMayhem(45000);
 }
-void strike(vec3 p, vec3 out, float power, int direct = -1) {
+void strike(vec3 p, vec3 out, float power, int direct = -1, int by = DR_PLAYER) {
   float range = std::max(2.f, power * 3.4f);
   if (fabsf(p.z - BR_Z) < 22 && p.x < BR_X0 && p.x > BR_X2) {
     for (auto &t : W.tile)
-      if (t->kind == TK_BRIDGE && t->state == Tile::LIVE && p.x >= t->x0 && p.x < t->x1) bridgeStrike(*t, p, power);
+      if (t->kind == TK_BRIDGE && t->state == Tile::LIVE && p.x >= t->x0 && p.x < t->x1) {
+        own(t->id, by);
+        bridgeStrike(*t, p, power);
+      }
   }
   std::vector<std::pair<int, int>> seen;
   auto apply = [&](int si) {
@@ -107,6 +115,7 @@ void strike(vec3 p, vec3 out, float power, int direct = -1) {
         model->init(t, s, W.sol);
       }
       model->touchedAt = gTime;
+      own(t.id, by);
       int before = serial;
       model->strike(p, out, power, serial);
       if (serial != before) {
@@ -480,7 +489,7 @@ void stepPieces(float dt) {
       car.lane = -1;
       car.v -= n * (impulse / car.s().mass);
       if (gTime - a.hitTime > .25f) {
-        cars.hurt(car.id, point, -n, sat(impulse / 16000.f), DR_PLAYER);
+        cars.hurt(car.id, point, -n, sat(impulse / 16000.f), owned(a.tile) ? DR_PLAYER : DR_NONE);
         if (car.health <= 0) car.fireT = std::max(car.fireT, 5.f);
         a.hitTime = gTime;
       }
@@ -491,8 +500,8 @@ void stepPieces(float dt) {
       fx.smoke(hit, normal * 2, 2, 1.3f, 3.8f);
       sfxAt(SX_THUD, hit, .82f, r.r(.68f, .9f));
       if (peak > 8000) {
-        crushWaves.push_back({hit.x, hit.y, hit.z, clampf(len(a.h), 1, 4)});
-        if (solid >= 0 && W.sol[solid].structure >= 0 && peak > 14500) strike(hit, normal, clampf(peak / 68000, .24f, 1.15f), solid);
+        crushWaves.push_back({hit, clampf(len(a.h), 1, 4), owned(a.tile)});
+        if (solid >= 0 && W.sol[solid].structure >= 0 && peak > 14500) strike(hit, normal, clampf(peak / 68000, .24f, 1.15f), solid, owned(a.tile) ? DR_PLAYER : DR_NONE);
       }
     }
     if (resting) {

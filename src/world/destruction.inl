@@ -108,11 +108,18 @@ struct DestructionMgr {
     vec3 stickLocal{};
     float fuse = -1.f;  // >= 0 once remote detonator triggered (staggered controlled demolition!)
     float age = 0.f;
+    int by = DR_PLAYER;  // who is blamed when it goes off
   };
 
   struct ChargeDet {
     vec3 p{}, n{0, 1, 0};
     int hitSol = -1;
+    int by = DR_PLAYER;
+  };
+  struct CrushWave {
+    vec3 p{};
+    float r = 0;
+    bool owned = false;  // the player brought it down, and has not died or been arrested since
   };
 
   BlastZone blasts[MAX_BLASTS]{};
@@ -122,7 +129,7 @@ struct DestructionMgr {
   WaterDeluge deluges[MAX_DELUGES]{};
   MainJet mains[MAX_MAINS]{};
   Charge charges[MAX_CHARGES]{};
-  std::vector<vec4> crushWaves; // xyz = center, w = radius (drained by game_loop for props, shake, police)
+  std::vector<CrushWave> crushWaves; // (drained by game_loop for props, shake, police)
   std::vector<ChargeDet> pendingDets;
   std::vector<PinnedTile> pinnedTiles;
 
@@ -316,6 +323,7 @@ struct DestructionMgr {
     dirtyTiles.clear();
     crushWaves.clear();
     pendingDets.clear();
+    ownedTiles.clear();
     mayhemCash = 0;
     mayhemBuildings = 0;
     mayhemT = 0.f;
@@ -763,8 +771,15 @@ struct DestructionMgr {
 
 #include "fracture_runtime.inl"
 
+  // The player died or was arrested: what is still falling or about to go off no longer counts against them.
+  void disown() {
+    ownedTiles.clear();
+    for (auto &c : charges)
+      if (c.fuse >= 0.f) c.by = DR_NONE;
+  }
+
   // Dedicated high-impact strike handler for RPGs, Viper jet rockets, and plane crashes.
-  void onRocketHit(vec3 at, vec3 normal, int hitSol, float power, bool fromJet) {
+  void onRocketHit(vec3 at, vec3 normal, int hitSol, float power, bool fromJet, int by = DR_PLAYER) {
     const bool hitSolidValid = hitSol >= 0 && hitSol < (int)W.sol.size();
     uint32_t wcol = hitSolidValid ? W.sol[hitSol].wallCol : 0;
     const bool isBuilding = hitSolidValid && ((W.sol[hitSol].bldFlags & 1) != 0 || W.sol[hitSol].surf == SF_BRICK || W.sol[hitSol].surf == SF_CONCRETE);
@@ -780,7 +795,7 @@ struct DestructionMgr {
     const bool highWall = at.y > 6.0f && isBuilding;
     vec3 outN = len(normal) > .1f ? norm(normal) : vec3{0, 1, 0};
 
-    strike(at, outN, pwr, hitSol);
+    strike(at, outN, pwr, hitSol, by);
 
     // Glass blowout shower
     if (isBuilding || at.y > 4.0f) {
@@ -833,7 +848,6 @@ struct DestructionMgr {
 
   // General explosion hook (car bombs, fuel trucks, gas pumps, RPG ground impacts, plane crashes)
   void onBlast(vec3 at, float power, int by, vec3 dirHint = {0, 1, 0}, int hitSol = -1) {
-    (void)by;
     const float pwr = clampf(power, .75f, 2.5f);
     uint32_t nearCol = 0;
     bool nearBuilding = false;
@@ -868,7 +882,7 @@ struct DestructionMgr {
     addBlastZone(at, rad, clampf(pwr * .75f, .65f, 1.f), 0.f, nearBuilding ? 1.35f : .9f);
     vec3 tint = wallTintOf(nearCol);
 
-    strike(at, wallOut, pwr, nearSol);
+    strike(at, wallOut, pwr, nearSol, by);
     if (nearBuilding) {
       fx.shards(at + vec3{0, 1.5f, 0}, wallOut * 5.5f + vec3{0, 2.f, 0}, (int)(22 * pwr));
       sfxAt(SX_GLASS, at, clampf(.65f * pwr, .5f, 1.1f), r.r(.85f, 1.08f));
@@ -1074,7 +1088,7 @@ struct DestructionMgr {
         if (c.fuse <= 0.f) {
           int target = -1;
           W.ray(c.p + c.n * .18f, -c.n, .65f, true, &target);
-          pendingDets.push_back({c.p, c.n, target});
+          pendingDets.push_back({c.p, c.n, target, c.by});
           c.on = false;
         }
       }

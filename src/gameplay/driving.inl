@@ -1110,6 +1110,12 @@ struct BlastSys {
     pumpBurst = 0;
     pumpBurstT = 0;
   }
+  void disown() {  // what is queued or burning goes off as nobody's doing
+    for (auto &b : q)
+      if (b.by == DR_PLAYER) b.by = DR_NONE;
+    for (int &by : tankBy)
+      if (by == DR_PLAYER) by = DR_NONE;
+  }
   void queue(vec3 p, float power, float delay, int by, int skip = -1) {
     if (q.size() < 32) q.push_back({p, power, std::max(0.f, delay), skip, by});
   }

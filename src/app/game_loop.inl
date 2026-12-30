@@ -274,8 +274,8 @@ struct Game {
     gDestruct.step(DT);
     if (!gDestruct.pendingDets.empty()) {
       for (const auto &det : gDestruct.pendingDets) {
-        gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true);
-        blasts.detonate(det.p, 1.75f, -1, DR_PLAYER, false);
+        gDestruct.onRocketHit(det.p, det.n, det.hitSol, 1.85f, true, det.by);
+        blasts.detonate(det.p, 1.75f, -1, det.by, false);
       }
       gDestruct.pendingDets.clear();
     }
@@ -293,17 +293,17 @@ struct Game {
       gDestruct.bannerT = 0.f;
     }
     if (!gDestruct.crushWaves.empty()) {
-      for (const vec4 &cw : gDestruct.crushWaves) {
-        vec3 cp{cw.x, cw.y, cw.z};
-        float rad = cw.w;
+      for (const auto &cw : gDestruct.crushWaves) {
+        const vec3 cp = cw.p;
+        const float rad = cw.r;
         float camD = len(flat(cp - hero.p));
         float sh = smooth(135.f, 18.f, camD) * 1.15f;
         if (sh > .02f) {
           player.shake = std::max(player.shake, sh);
           sk8.shake = std::max(sk8.shake, sh);
         }
-        blasts.blastProps(cp, rad, 1.2f, DR_PLAYER);
-        if (mode == PLAY) police.crime(1.5f, 4, cp, true);
+        blasts.blastProps(cp, rad, 1.2f, cw.owned ? DR_PLAYER : DR_NONE);
+        if (mode == PLAY && cw.owned) police.crime(1.5f, 4, cp, true);
       }
       gDestruct.crushWaves.clear();
     }

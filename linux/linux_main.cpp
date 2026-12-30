@@ -1084,8 +1084,6 @@ struct LinuxInput {
     float ly = -lyDown;
     float lt = deadzone(rawLt, 0.08f);
     float rt = deadzone(rawRt, 0.08f);
-    if (gpDown[GP_L2] && lt < 0.5f) lt = 1.0f;
-    if (gpDown[GP_R2] && rt < 0.5f) rt = 1.0f;
 
     auto gOn = [&](int id) -> bool { return gpDown[id]; };
     auto gHit = [&](int id) -> bool { return gpDown[id] && !prevGp[id]; };

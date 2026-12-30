@@ -8,6 +8,9 @@
 #  The compiled program is linux/build/tests/<test>-<mode>, one per checkout, so that
 #  parallel sessions in other worktrees do not overwrite it. GAME_TEST_BIN=<path> names another.
 #
+#  The test may use GAME_TEST_MEM_MB of memory (default 12288, 0 = no limit), so that a runaway one fails
+#  by itself instead of starving the whole computer.
+#
 #  Minimal #define GAME_TEST template:
 #    #define GAME_TEST
 #    #include "gridlock.cpp"
@@ -118,4 +121,13 @@ echo "==> Compiling game test [$MODE]: $TEST_SRC -> $OUT_BIN"
   -ldl -lpthread -lm
 
 echo "==> Running $OUT_BIN ${TEST_ARGS[*]:+${TEST_ARGS[*]}}"
+MEM_MB="${GAME_TEST_MEM_MB:-12288}"
+if [ "$MEM_MB" -gt 0 ]; then
+  if [ "$MODE" = "asan" ]; then
+    # ASan reserves terabytes of address space, so it has to watch the memory really in use.
+    export ASAN_OPTIONS="hard_rss_limit_mb=$MEM_MB${ASAN_OPTIONS:+:$ASAN_OPTIONS}"
+  else
+    ulimit -v $((MEM_MB * 1024))
+  fi
+fi
 exec "$OUT_BIN" "${TEST_ARGS[@]}"

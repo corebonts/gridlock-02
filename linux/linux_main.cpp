@@ -2019,6 +2019,7 @@ static bool renderPersonShot(const std::string &path, const std::string &spec, v
     n.p = at + side_ * ((i - (count - 1) * .5f) * .85f);
     n.p.y = W.ground(n.p.x, n.p.z, n.p.y + .5f).y;
     n.yaw = atan2f(away.z, away.x) + atof(f[2].c_str()) * PI / 180;
+    if (loaded(l)) n.kit = KT_LEFT;  // as Life::cast does
     if (pose == "walk") n.speed = 1.4f, n.phase = 4.75f * 1.4f * time + i;
     if (pose == "run") n.speed = 4.2f, n.pose = PK_RUN, n.phase = 4.2f * TAU / strideOf(4.2f) * time + i;
     if (pose == "sit" || pose == "bench") n.pose = PK_SIT, n.a = 1, n.p.y += pose == "bench" ? .47f : 0;

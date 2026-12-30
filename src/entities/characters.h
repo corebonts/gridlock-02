@@ -81,7 +81,7 @@ enum Wear {
 
 struct BodyIn {
   vec3 pelvis, up, hipR, spine, shR, anL, anR, toeL, toeR, haL, haR, look, kneeL, kneeR, elbL, elbR, upL{0, 1, 0}, upR{0, 1, 0}, pmL{0, 0, 0}, pmR{0, 0, 0};
-  float shW = .185f, girth = 1;
+  float shW = .185f, girth = 1, shrug = 0;  // shrug: how far the shoulders have risen, m
 };
 
 enum PoseP {
@@ -120,8 +120,9 @@ struct Pose {
 };
 
 struct Move {
-  float phase = 0, speed = 0, dir = 0, lean = 0, acc = 0, crouch = 0;
-};  // dir: way of travel relative to the facing (strafing, backing up); lean: sideways into a turn; acc: -1 braking .. 1 setting off
+  float phase = 0, speed = 0, dir = 0, lean = 0, acc = 0, crouch = 0, steady = 0;
+};  // dir: way of travel relative to the facing (strafing, backing up); lean: sideways into a turn; acc: -1 braking .. 1 setting off; steady: 1 keeps his weight where it is, as
+    // when aiming
 // Metres covered by one cycle of two steps. Advance phase by speed * dt * TAU / strideOf(speed) and planted feet stay where they are.
 
 enum Role { RL_ANY, RL_COP, RL_WORKER, RL_TOURIST, RL_COOK, RL_NURSE, RL_DOORMAN, RL_COURIER, RL_CLERK, RL_N };
@@ -222,9 +223,19 @@ float deckRise(float x);
 Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look, vec3 grabPt);
 float strideOf(float v);
 vec3 shoulderAt(const BodyIn &b, int q);
-BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm);
+BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm, int id = 0);  // id: whose way of moving it is; Dex has one of his own
 Skel sized(Skel k, vec3 p, float s);
-Skel walkSkelImpl(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, float seatGroundY);
+struct Manner {
+  float t = -1;      // Snap::t; below 0: now
+  float cycle = 0;   // metres his phase takes for one cycle, 0: as for the crowd, whose phase runs 4.75 rad for every metre at scale 1
+  float gaze = 0;    // the way the head is turned, NpcS::gaze: the shoulders follow a little
+  float heed = 0;    // 1 has somebody to attend to and does not look about
+  float busy = 0;    // 1 his hands have something to do
+};  // what walkSkel has to know besides where and who he is
+Skel walkSkelImpl(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, float seatGroundY, const Manner &how = {});
+float paceOf(const Look &L);                        // how fast somebody of his age and build walks, 1 on average
+inline bool loaded(const Look &L) { return L.bag == 2 || L.bag == 3; }  // a shopping bag or a briefcase in his right hand
+void hangLoad(BodyIn &b, vec3 F, const Look &L);    // whatever the rest of him does, that arm stays down. F: the way he faces
 Look citizenLook(Rng &r);
 Look roleLook(int role, Rng &r);
 Look randomLook(Rng &r);
@@ -257,12 +268,12 @@ inline mat4 frame(vec3 x, vec3 y, vec3 z, vec3 p, float s = 1) {
 }
 
 #ifndef CHAR_NO_WORLD
-inline Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed) {
+inline Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, const Manner &how = {}) {
   float gy = -1e9f;
   if (sit) {
     vec3 F = yawDir(yaw);
     gy = W.ground(p.x + F.x * .5f, p.z + F.z * .5f, p.y - .05f).y;
   }
-  return walkSkelImpl(p, yaw, phase, speed, react, cheer, sit, L, seed, gy);
+  return walkSkelImpl(p, yaw, phase, speed, react, cheer, sit, L, seed, gy, how);
 }
 #endif

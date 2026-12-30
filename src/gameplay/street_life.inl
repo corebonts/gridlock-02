@@ -627,7 +627,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (n.pose == PK_SIT && n.a < .98f) {
     vec3 f = yawDir(n.yaw), g = n.p + f * ((n.b < 0 ? -.55f : .55f) * (1 - n.a));
     g.y = std::max(W.ground(g.x, g.z, n.p.y + .05f).y, n.p.y - .52f);
-    return blendSkel(walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, 0), walkSkel(n.p, n.yaw, n.phase, 0, 0, 0, true, L, 0), smooth(0, 1, n.a));
+    return blendSkel(walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, n.id, {s.t}), walkSkel(n.p, n.yaw, n.phase, 0, 0, 0, true, L, n.id, {s.t}), smooth(0, 1, n.a));
   }
   Skel k = npcSkel(n, L, s);
   if (n.pose == PK_SIT)
@@ -684,7 +684,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         float g = cam ? .055f : .25f;
         for (int q = 0; q < 2; q++) {
           if (!q && L.hold) continue;
-          if (q && left && !cam) continue;
+          if (q && left) continue;
           float z = q ? 1.f : -1.f;
           reach(q, c + Rt * (z * g), w, Rt * z * .8f - U, cam ? Rt * (z * -.06f) : Rt * (z * -.03f) + U * .07f);
         }
@@ -698,7 +698,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         reach(fr, j[fr ? J_SHR : J_SHL] + yawDir(n.yaw + n.gaze) * .52f + U * .10f, w, out - U * .4f, U * -.07f);
         break;
       case HD_FOLD:
-        reach(1, ch - Rt * .115f + F * .185f - U * .145f, w, Rt * .7f - U, F * -.07f);
+        if (!left) reach(1, ch - Rt * .115f + F * .185f - U * .145f, w, Rt * .7f - U, F * -.07f);
         reach(0, ch + Rt * .085f + F * .165f - U * .205f, w, Rt * -.7f - U, F * -.07f);
         break;
       case HD_TONGS: {
@@ -741,7 +741,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
           j[q ? J_SOR : J_SOL] += d;
           j[h + 1] = ik2(j[h], j[an], THIGH * sc, SHIN * sc, F + Rt * (z * .35f));
         }
-        for (int q = 0; q < 2; q++) {
+        for (int q = 0; q < (left ? 1 : 2); q++) {
           float z = q ? 1.f : -1.f, a = t * 2 + (q ? 0 : PI);
           vec3 sh = j[q ? J_SHR : J_SHL], h = kind == 0   ? sh + F * (.30f + .08f * sinf(a)) + U * (-.10f + .16f * cosf(a)) + Rt * (z * .08f)
                                               : kind == 1 ? sh + U * (.36f + .10f * sinf(a)) + Rt * (z * .20f) + F * .10f
@@ -919,7 +919,7 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
         break;
       }
       case HD_CAMERA: {
-        vec3 c = (j[J_HAL] + j[J_HAR]) * .5f;
+        vec3 c = left ? j[J_HAL] + Rt * .055f : (j[J_HAL] + j[J_HAR]) * .5f;
         c = lerp(c, j[J_HEAD] + F * .17f, .6f);
         mat4 X = b.X;
         b.X = mTrans(c) * mQuat(qbasis(F, U));
@@ -1520,6 +1520,7 @@ struct Life {
       n.look.bag = n.look.hold = 0;
       n.want = r.r(.95f, 1.2f);
     }
+    if (!n.jog) n.want *= paceOf(n.look);
     n.guts = r.f();
     n.jay = r.chance(.42f);
     n.stopT = r.r(3, 38);

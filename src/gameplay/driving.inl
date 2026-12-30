@@ -4419,14 +4419,23 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (sp.cls == VC_AIRCRAFT) {
       R.thin = 0;
       const bool burnt = o.burn > .85f && A.husk[k].body.n;
-      const auto &g = A.lod[k][0];
-      mat4 model = mTrans(o.p) * mQuat(o.q);
-      R.inst(burnt ? &A.husk[k].body : &g.body, model);
-      if (k != VK_VIPER || o.ex[0] < .5f)
-        R.inst(burnt && A.husk[k].part[VP_BUMP_R].n ? &A.husk[k].part[VP_BUMP_R] : &g.part[VP_BUMP_R], model);
-      if (k != VK_VIPER)
-        R.inst(burnt && A.husk[k].part[VP_BUMP_F].n ? &A.husk[k].part[VP_BUMP_F] : &g.part[VP_BUMP_F],
-               model * mTrans({sp.half.x + .04f, sp.cy, 0}) * mQuat(qaxis({1, 0, 0}, o.spinF)));
+      const auto &g = A.lod[k][D < 70 ? 0 : 1];
+      const auto &h = A.husk[k];
+      const mat4 model = mTrans(o.p) * mQuat(o.q);
+      auto part = [&](int i, const mat4 &x) { R.inst(burnt && h.part[i].n ? &h.part[i] : &g.part[i], x); };
+      R.inst(burnt ? &h.body : &g.body, model);
+      if (k != VK_VIPER || o.ex[0] < .5f) part(VP_BUMP_R, model);
+      const bool running = o.engine && !burnt && (o.driver >= 0 || o.rpm > 1200);  // nobody on board: still turning after he has jumped out
+      if (k != VK_VIPER) {
+        const mat4 prop = model * mTrans({sp.half.x + .04f, sp.cy, 0}) * mQuat(qaxis({1, 0, 0}, fmodf(o.spinF, TAU)));
+        part(VP_BUMP_F, prop);
+        part(running ? VP_HOOD : VP_TRUNK, prop);
+      } else if (running) {
+        const float heat = lerp(.35f, 1.f, sat(o.thr));
+        R.inst(&A.lit[k][LT_BRAKE], model, {heat, heat, heat, 2});
+        if (night > .15f && D < 160) R.light(o.p + qrot(o.q, {-sp.half.x - .9f, sp.cy, 0}), vec3{1, .42f, .13f} * (night * heat * 2.4f), 7);
+      }
+      if (running && fmodf(s.t + (o.gen & 7) * .13f, 1.1f) < .10f) R.inst(&A.lit[k][LT_RED], model);
       continue;
     }
     if (sp.cls == VC_BOAT) {

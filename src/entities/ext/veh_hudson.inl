@@ -1,6 +1,6 @@
 namespace veh_ext_hudson {
 
-inline vec4 tDecal;
+inline vec4 tName, tReg;
 
 inline VehSpec spec() {
   return {"Hudson 172",
@@ -9,8 +9,8 @@ inline VehSpec spec() {
           1.45f,
           .30f,
           .23f,
-          2.184f,
-          -.85f,
+          3.05f,
+          .35f,
           1.25f,
           1150,
           250,
@@ -21,7 +21,7 @@ inline VehSpec spec() {
           .55f,
           0,
           1,
-          {.65f, 1.45f, 0},
+          {1.02f, 1.02f, -.26f},
           {0, 0, -6.45f},
           0};
 }
@@ -43,10 +43,8 @@ inline VehExtMeta meta() {
 }
 
 inline void paintSigns() {
-  tDecal = gAtlas.add(384, 96, [](Paint& p) {
-    p.all(0xf2f0e8);
-    p.text("HUDSON", F_COND, 44, 192, 48, 0x1a222a, 350);
-  });
+  tName = gAtlas.add(384, 72, [](Paint& p) { p.text("Hudson 172", F_HELV, 56, 192, 36, 0x154572, 370); });
+  tReg = gAtlas.add(448, 84, [](Paint& p) { p.text("N2172H", F_COND, 84, 224, 42, 0x1a222a, 440); });
 }
 
 template <class CarBuildT>
@@ -62,6 +60,6 @@ inline CarDef makeDef() {
 
 template <class CarBuildT>
 inline void buildArt(CarBuildT& b) {
-  buildAircraft(b, spec(), false, true);
+  Airframe<CarBuildT>(b, VEH[VK_HUDSON], 0x33424a).trainer(tName, tReg);
 }
 }  // namespace veh_ext_hudson

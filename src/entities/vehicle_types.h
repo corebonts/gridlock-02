@@ -305,7 +305,7 @@ struct CarArt {
   static void wheelsFor(int k, std::vector<int> &w);
   void init(const std::function<void()> &pump = nullptr);
   static Mesh printed(Mesh a, bool across, vec4 uv);
-  static Mesh burnt(Mesh a);
+  static Mesh burnt(Mesh a, bool plane = false);
   static Mesh road(Mesh a, float r);
   static Skel sit(const Info &f, vec3 hip, float steer, bool ride);
   static Look crewLook(uint32_t gen, int driver);

@@ -3624,12 +3624,13 @@ void CarArt::init(const std::function<void()> &pump) {
             }
           }
         }
-        CarModel &m0 = q.m[0];
-        q.hBody = burnt(m0.body);
+        const bool plane = VEH[k].cls == VC_AIRCRAFT;
+        CarModel &m0 = q.m[plane ? 1 : 0];  // a burnt plane needs neither its seams nor its lettering
+        q.hBody = burnt(m0.body, plane);
         q.hWheel = burnt(q.w[0][1]);
         if (!m0.guts.i.empty()) q.hGuts = burnt(m0.guts);
         for (int i = 0; i < VP_N; i++)
-          if (!m0.part[i].i.empty()) q.hPart[i] = burnt(m0.part[i]);
+          if (!m0.part[i].i.empty()) q.hPart[i] = burnt(m0.part[i], plane);
         for (int i = 0; i < 8; i++) {
           const Mesh &a = i < 4 ? m0.pane[VP_GLASS_F + i] : m0.dpane[i - 4];
           if (!a.i.empty()) {
@@ -3781,11 +3782,12 @@ Mesh CarArt::printed(Mesh a, bool across, vec4 uv) {  // a pane as a carrier for
     }
     return a;
   }
-Mesh CarArt::burnt(Mesh a) {
+Mesh CarArt::burnt(Mesh a, bool plane) {
     for (auto &v : a.v) {
       vec3 q = v.p * 2.3f;
       float f = sat(.5f + .5f * sinf(q.x * 1.7f + sinf(q.y * 3.1f + q.z)) * sinf(q.z * 2.3f + q.y * 1.3f));
       vec3 c = lerp(vec3{.045f, .040f, .038f}, v.m[0] == M_CARPAINT ? vec3{.27f, .16f, .10f} : vec3{.10f, .085f, .075f}, f * f);
+      if (plane) c = {.085f, .078f, .074f};  // aluminium does not rust: even soot
       v.c[0] = MB::b8(c.x);
       v.c[1] = MB::b8(c.y);
       v.c[2] = MB::b8(c.z);

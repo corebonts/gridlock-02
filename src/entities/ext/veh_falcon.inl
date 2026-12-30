@@ -1,6 +1,6 @@
 namespace veh_ext_falcon {
 
-inline vec4 tDecal;
+inline vec4 tName, tReg;
 
 inline VehSpec spec() {
   return {"Merlin S-300",
@@ -9,8 +9,8 @@ inline VehSpec spec() {
           1.35f,
           .30f,
           .23f,
-          1.872f,
-          -.85f,
+          2.25f,
+          .30f,
           1.25f,
           850,
           250,
@@ -21,7 +21,7 @@ inline VehSpec spec() {
           .55f,
           0,
           1,
-          {.65f, 1.35f, 0},
+          {-.38f, 1.13f, 0},
           {0, 0, -5.05f},
           0};
 }
@@ -43,10 +43,8 @@ inline VehExtMeta meta() {
 }
 
 inline void paintSigns() {
-  tDecal = gAtlas.add(384, 96, [](Paint& p) {
-    p.all(0xf2f0e8);
-    p.text("MERLIN", F_COND, 44, 192, 48, 0x1a222a, 350);
-  });
+  tName = gAtlas.add(448, 76, [](Paint& p) { p.text("MERLIN", F_IMPACT, 70, 224, 38, 0xb3231b, 440); });
+  tReg = gAtlas.add(448, 60, [](Paint& p) { p.text("N300MS", F_COND, 58, 224, 30, 0x18222e, 440); });
 }
 
 template <class CarBuildT>
@@ -62,6 +60,6 @@ inline CarDef makeDef() {
 
 template <class CarBuildT>
 inline void buildArt(CarBuildT& b) {
-  buildAircraft(b, spec(), false, false);
+  Airframe<CarBuildT>(b, VEH[VK_FALCON], 0x38444a).sport(tName, tReg);
 }
 }  // namespace veh_ext_falcon

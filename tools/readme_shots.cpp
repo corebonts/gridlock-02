@@ -185,14 +185,13 @@ static void flying() {
   game.in.down[K_UP] = true;
   game.in.rt = .8f;
   run(60, true);
-  // The pilot is hidden: he sits too low and would show under the fuselage, while the canopy is opaque.
-  moment("flying1", c.p, c.yaw(), SNF_HIDE);
+  moment("flying1", c.p, c.yaw());
   game.in.down[K_RIGHT] = true;
   game.in.lx = .7f;
   run(50, true);
-  moment("flying2", c.p, c.yaw(), SNF_HIDE);
+  moment("flying2", c.p, c.yaw());
   run(40, true);
-  moment("flying3", c.p, c.yaw(), SNF_HIDE);
+  moment("flying3", c.p, c.yaw());
 }
 static void settle() {  // the walls with their holes are built on other threads
   gDestruct.publish();

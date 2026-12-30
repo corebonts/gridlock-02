@@ -46,7 +46,10 @@ Inside `buildArt(CarBuildT &b)`:
 
 For aircraft and small player-usable boats (`VC_BOAT`), reuse the shared builders instead of hand-coding hulls/wings:
 - **Aircraft (`src/entities/ext/airframe.inl`)**:
-  - `template <class Builder> void buildAircraft(Builder& b, const VehSpec& s, bool jet, bool trainer)` — builds fuselage, swept/straight wings with nav lights, cockpit canopy, tail surfaces, jet exhaust or spinning propeller (`VP_BUMP_F`), and tricycle gear (`VP_BUMP_R`).
+  - `Airframe<CarBuildT>(b, VEH[kind], paneColour)` with `.trainer(...)`, `.sport(...)` or `.fighter(...)`, which take the prints painted in `paintSigns()`.
+  - A new plane is cut from `AirBody` (a hull along x: half width, top, bottom, sill height and squareness as tables) and `AirWing` (an airfoil between a leading and a trailing edge). `skin`, `region`, `band`, `ring`, `print`, `along` and `flap` put paint, glass, seams and lettering on those surfaces.
+  - Call `seatPilot(floorY, roofY, grip, ...)`: without it the pilot is seated under the plane. `VehSpec::seat` is his hip, about .80 m below the top of his head.
+  - Check with `./tools/run_game_test.sh tools/test_planes.cpp --dev` (add `-- DIR [slug]` for pictures).
 - **Watercraft (`src/entities/ext/watercraft.inl`)**:
   - `template <class Builder> void buildWatercraft(Builder& b, const VehSpec& s, int kind)` — local axes have `x = 0` center (`-L/2` stern .. `+L/2` bow), `y = 0` waterline, `+z` starboard. `kind`: `0` jetski, `1` runabout, `2` skiff, `3` sailboat, `4` rowboat.
   - Reusable helpers in the same file: `wcSmallHull(...)`, `wcOutboard(...)`, `wcSteeringHelm(...)`, `wcLifeRing(...)`, `wcHardware(...)`.

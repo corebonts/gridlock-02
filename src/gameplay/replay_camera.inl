@@ -395,14 +395,15 @@ struct Replay {
     bool air = q.cls == VC_AIRCRAFT;
     const auto &f = carArt.info[o.kind];
     if (air) {
-      vec3 st = q.seat;
+      const vec3 st = q.seat;
+      const float in = st.z != 0 ? -sgn(st.z) : z;  // the side with more room
       if (s.type == SH_CABIN) {
         if (s.v == 0)
           e = {st.x - .22f, st.y + .62f, .16f}, a = {h.x + 28.f, st.y + .05f, 0};
         else if (s.v == 1)
-          e = {st.x - .75f, st.y + .95f, z * .45f}, a = {h.x + 24.f, st.y - .35f, 0};
+          e = {st.x - .36f, st.y + .72f, st.z + in * .27f}, a = {h.x + 24.f, st.y + .1f, st.z};
         else
-          e = {st.x + .45f, st.y + .58f, z * .28f}, a = {-h.x * .35f, st.y + .35f, z * h.z * .35f};
+          e = {st.x + .62f, st.y + .64f, st.z + in * .20f}, a = {st.x - .2f, st.y + .56f, st.z};
       } else if (s.type == SH_NOSE) {
         if (s.v == 0)
           e = {-.45f, 1.15f, z * (h.z * .88f)}, a = {h.x + 24.f, 1.0f, z * .9f};

@@ -178,7 +178,23 @@ struct Cloths {
 };  // what each piece is made of, enum Fabric
 Cloths clothsOf(const Look &L);
 int lodFor(float dist);
-void drawPerson(MB &m, const Skel &s, const Look &L, int lod);  // lod -1 closest, 0 near, 1 middle, 2 far, 3 a long way off
+// What a face does, all 0 at rest. The closest and the near level show all of it, the middle one only whether the eyes are shut.
+struct Expr {
+  float blink = 0, lids = 0;  // 1 shut; -1 wide open .. 1 narrowed
+  float yaw = 0, pitch = 0;   // the way the eyes have turned from straight ahead, radians to his right and up
+  float jaw = 0, lips = 0;    // 1 wide open; -1 rounded .. 1 drawn wide
+  float brow = 0, knit = 0;   // -1 lowered .. 1 raised; their inner ends: -1 pushed up (worry) .. 1 drawn down and together (anger)
+  float smile = 0;            // corners of the mouth, -1 down .. 1 up
+};
+inline constexpr float EYE_YAW = .42f, EYE_UP = .24f, EYE_DOWN = .36f;  // how far the eyes turn
+void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Expr &e = {});  // lod -1 closest, 0 near, 1 middle, 2 far, 3 a long way off
+// All of these depend on their arguments alone, so a replay shows the same face. t: Snap::t, id: whose face it is.
+float roll(int id, int k, int salt);                     // 0 .. 1, the same for the same three numbers
+float blinkAt(float t, int id);                          // 0 open .. 1 shut
+bool eyesTo(const Skel &s, vec3 at, vec2 &a);            // how the eyes have to turn to see a point, right and up; false if it lies too far round
+void gazeAt(Expr &e, float t, int id, const vec2 *to, float share);  // eyes that rest and jump; to: whom he looks at, for that share of the time
+void sayLine(Expr &e, const char *text, float t, float dur, float loud = 1);  // the mouth t seconds into a line that takes dur to say
+void chatter(Expr &e, float t, int id, float loud = 1);  // somebody who talks, nobody knows about what
 void buildBoard(MB &m, vec4 graphic, int deck = 0);
 // Who gets the closest level besides Dex: whoever of the cast he talks to, and the two people nearest to the camera. Everybody who is drawn asks for it with
 // lod(); who gets it is settled between two frames, and whoever has it keeps it until he is clearly farther off than the next one. The finest heads are made

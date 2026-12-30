@@ -1458,6 +1458,11 @@ struct Ragdoll {
   }
 };
 
+// The faces that go with the poses, in gameplay/faces.inl
+static bool faceSeen(const Skel &k, vec3 eye);
+static Expr aliveFace(float t, int id);
+static Expr npcFace(const NpcS &n, const Skel &k, const Snap &s, vec3 eye, int lod);
+static Expr dexFace(const Snap &s, const Skel &k, vec3 eye);
 // ---- the pose of a passer-by, a policeman or anybody else in Snap::npc -----------
 // COWER and HANDSUP: a is how far into it, 0..1. RUN: b > 0 throws the arms up in panic. AIM: a pitch of the gun, b recoil 0..1. PUNCH: a seconds into it, b 0
 // jab, 1 cross, 2 hook, 3 kick, 4 bat. FALLEN: lying still, a varies it. The phase of anyone faster than a walk advances by speed * dt * TAU / strideOf(speed).

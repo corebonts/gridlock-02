@@ -4632,7 +4632,8 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       } else if (len(hd - vw.eye) < .5f) {
       } else if (me || (Z < 13 && crews < 3)) {
         crews++;
-        drawPerson(cm, driverSkel(o), me ? skaterLook(s.outfit) : CarArt::crewLook(o.gen, o.driver), me || Z < 7 ? 0 : 1);
+        const Skel sit = driverSkel(o);
+        drawPerson(cm, sit, me ? skaterLook(s.outfit) : CarArt::crewLook(o.gen, o.driver), me || Z < 7 ? 0 : 1, me ? dexFace(s, sit, vw.eye) : Z < 7 && faceSeen(sit, vw.eye) ? aliveFace(s.t, (int)o.gen) : Expr());
       } else
         R.inst(&A.sitter[0][o.driver == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}));
       if (k == VK_POLICE && id >> 5 & 1) R.inst(&A.sitter[1][CarArt::CREW - 1], in({sp.seat.x, sp.seat.y, -sp.seat.z}));

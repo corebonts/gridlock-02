@@ -122,8 +122,9 @@ static float curve(const float (*t)[2], int n, float x) {  // smooth lookup in a
 // measured at the height of the eyes. A template vertex of skin stores
 //   c[0] slot     c[1] shade     m[0] below 128 blood, from 128 on the colour of the lips     m[1] beard     m[2] goatee     m[3] cropped hair of the head
 //   c[2] jaw: the share (255 all) in which it swings with the jaw, round an axis through HINGE from ear to ear
-//   c[3] lid: 128 + the way it moves up when the eye shuts, in tenths of a millimetre of the template; what moves must stay EYE_R + .0014 from EYE to clear the ball
-// Eyeballs are the vertices with slot C_WHITE or C_IRIS (left z < 0, right z > 0); they turn round EYE. Behind the lips lies a dark strip that spreads when they part.
+//   c[3] lid: 128 + the way it moves up when the eye shuts, in tenths of a millimetre of the template; what moves must stay EYE_R + .0014 from EYE to clear the ball.
+//        0: the two edges of the dark strip behind the lips; the teeth show at the upper one when they part
+// Eyeballs are the vertices with slot C_WHITE or C_IRIS (left z < 0, right z > 0); they turn round EYE. See Mien for how all of it moves.
 static const float EYE_R = .0220f, EYE_IN = .0165f, EYE_OUT = .0500f, EYE_Y = .004f, MOUTH = .0292f, MOUTH_Y = -.0705f, CHEEK = .0735f;
 static const vec3 EYE{.0570f, .0040f, .0320f}, HINGE{.004f, -.012f, 0};
 static float skullWidth(float y) {
@@ -314,10 +315,11 @@ static void sculpt(const Shape &f, float old, bool fem, float a, float yc, int e
       r.goat = r.beard * (yc > -.075f ? smooth(.043f, .028f, az + n) : smooth(.040f, .022f, az + n)) * ROW(smooth(-.128f, -.118f, yc));
     }
     r.crop = smooth(-.004f, .005f, yc - COL(hairline(a)) - n);
-    r.jaw = COL(smooth(1.45f, .75f, a)) * (ml < 0 ? 1.f : COL(smooth(.8f, 1.25f, mz)) * ROW(smooth(.040f, 0, ml)));
-    if (edge == E_LIP_UP || edge == E_LIP_UP_IN) r.jaw = 0;
-    if (edge == E_LIP_LOW || edge == E_LIP_LOW_IN) r.jaw = 1;
-    if (edge >= E_LIP_LOW) r.jaw = lerp(r.jaw, .5f, COL(smooth(.8f, 1.f, mz)) * COL(smooth(1.6f, 1.f, mz)));
+    {  // the lips part up to the corner, which goes half the way; beyond it the cheek stretches in one piece
+      const bool low = ml < 0 || edge == E_LIP_LOW || edge == E_LIP_LOW_IN;
+      const float corner = mz < 1 ? COL(.5f * smooth(.70f, 1.f, mz)) : COL(lerp(.5f, .92f, smooth(1.f, 1.8f, mz)));
+      r.jaw = COL(smooth(1.45f, .75f, a)) * (low ? lerp(mz < 1 ? 1 - corner : corner, 1.f, ROW(smooth(0, -.022f, ml))) : corner * ROW(smooth(.042f, 0, ml)));
+    }
     r.shade = sh;
     r.p = p;
     *both++ = r;
@@ -426,6 +428,7 @@ static void headGrid(Mesh &o, const Shape &f, float old, bool fem, int q) {
       }
       o.v.push_back(skinVtx(k));
       o.v.back().uv.x = th[i] * .085f;
+      if (g.r[j].e == E_LIP_UP_IN || g.r[j].e == E_LIP_LOW_IN) o.v.back().c[3] = 0;
     }
   }
   auto P = [&](int i, int j) { return o.v[b + j * w + i].p; };
@@ -693,7 +696,71 @@ struct Growth {
   vec3 col, brow;
   float cover, thick;
 };
-static void stampHead(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, const Growth &g) {  // like stamp, but on skin one thing passes into the other
+// An expression worked out for stamping. It moves the vertices of a template on their way into the world, never the template itself.
+struct Mien {
+  float up, low, brow, knit, jaw, lips, smile, eyeZ;  // up, low: how far each lid is on its way
+  vec3 axis{0, 0, 1};                                 // the eyes turn round it
+  float turn, ts, tc, teeth;
+  Mien(const Expr &e, float eyeZ_) : brow(e.brow), knit(e.knit), jaw(e.jaw), lips(e.lips), smile(e.smile), eyeZ(EYE.z + .0030f * eyeZ_) {
+    // the lids go with the eye when it looks up or down, and a narrowed eye is shut mostly from below
+    const float d = std::max(0.f, -e.pitch), u = std::max(0.f, e.pitch), n = std::max(0.f, e.lids), w = std::max(0.f, -e.lids);
+    up = clampf(lerp(1.85f * d - 1.0f * u + .24f * n - .26f * w, 1.f, e.blink), -.45f, 1);
+    low = clampf(lerp(-1.6f * d + 1.1f * u + .95f * n - .30f * w, 1.f, e.blink), -.8f, 1);
+    turn = sqrtf(e.yaw * e.yaw + e.pitch * e.pitch);
+    if (turn > 1e-4f) axis = vec3{0, -e.yaw, e.pitch} / turn;
+    ts = sinf(turn), tc = cosf(turn);
+    teeth = smooth(.06f, .34f, jaw);
+  }
+  static float shadow(float y) { return 1 - .52f * smooth(.0010f, .0062f, y) - .12f * smooth(-.003f, -.006f, y); }  // of the lids on the ball, see eyes()
+  static vec3 round(vec3 v, vec3 k, float s, float c) { return v * c + cross(k, v) * s + k * (dot(k, v) * (1 - c)); }
+  void ball(const Vtx &q, vec3 &p, vec3 &n, float &s) const {  // the iris turns as it is, the white is dragged along less and less towards its edge under the lids
+    const vec3 c{EYE.x, EYE.y, q.p.z < 0 ? -eyeZ : eyeZ};
+    if (q.c[0] == C_LACE && up > .3f) p = lerp(p, c, .12f * smooth(.3f, .7f, up));  // not through the lid
+    if (turn <= 1e-4f) return;
+    float w = 1;
+    if (q.c[0] != C_IRIS) w = q.c[0] == C_LACE ? .5f : sat((dot(q.n, vec3{.9963f, .0100f, q.p.z < 0 ? -.0847f : .0847f}) - .51f) / .42f);  // C_LACE: the sky mirrored in it
+    if (w <= 0) return;
+    const float ws = w < 1 ? sinf(turn * w) : ts, wc = w < 1 ? cosf(turn * w) : tc;
+    p = c + round(p - c, axis, ws, wc), n = round(q.n, axis, ws, wc);
+    if (q.c[0] != C_LACE) s *= shadow(p.y - EYE.y) / shadow(q.p.y - EYE.y);
+  }
+  void skin(const Vtx &q, vec3 &p, vec3 &n, float &s) const {
+    const vec3 r = q.p;
+    if (r.x < .010f) return;
+    const float az = fabsf(r.z), sd = r.z < 0 ? -1.f : 1.f;
+    if ((brow != 0 || knit != 0) && r.y > .004f && r.y < .062f && az < .064f) {
+      const float v = hump(r.y - .0275f, .0130f) * smooth(.064f, .050f, az), in = v * smooth(.036f, .010f, az), k = std::max(0.f, knit);
+      p.y += .0046f * brow * v - .0044f * knit * in + .0010f * knit * (v - in);
+      p.z -= sd * .0026f * k * in * smooth(.002f, .010f, az);
+      p.x += .0012f * k * in;
+      s *= 1 - .20f * k * hump(az - .0050f, .0030f) * hump(r.y - .0240f, .0090f);
+    }
+    if (const int l = q.c[3] - 128; l && q.c[3]) {
+      const float go = l * 1e-4f * (l < 0 ? up : low);
+      p.y += go;
+      const float dz = az - eyeZ, y0 = r.y - EYE.y, y1 = p.y - EYE.y, q0 = EYE_R * EYE_R - y0 * y0 - dz * dz, q1 = EYE_R * EYE_R - y1 * y1 - dz * dz;
+      if (q1 > 0) {  // what lay on the ball slides over it, the rest is pushed out of its way
+        const float b1 = EYE.x + sqrtf(q1) + .0006f * std::max(0.f, up) * (l < 0), off = q0 > 0 ? r.x - EYE.x - sqrtf(q0) : 1, hug = 1 - smooth(.0016f, .0040f, off);
+        p.x = lerp(std::max(p.x, b1 + .0014f), b1 + off, hug);
+        if (l < 0 && up > 0) n = norm(lerp(n, vec3{p.x - EYE.x, y1, sd * dz} / EYE_R, .8f * hug * up));
+      }
+    }
+    const float my = r.y - MOUTH_Y, k = jaw * (q.c[2] / 255.f);
+    if (my > -.036f && my < .036f && az < .058f && r.x > .04f) {
+      const float m = hump(my, .0150f), w = m * smooth(.052f, .026f, az), corner = m * hump(az - .031f, .0115f);
+      p.z += r.z * w * ((lips < 0 ? .26f : .10f) * lips - .10f * jaw);
+      p.x -= lips < 0 ? lips * .0050f * w * hump(az, .024f) : .0012f * lips * w;
+      p.y += .0034f * smile * corner + .0032f * (jaw - k) * hump(my - .003f, .011f) * smooth(.030f, .014f, az);
+      p.z += sd * .0022f * smile * corner;
+    }
+    if (k > 0) {
+      const float a = k * .22f, c = 1 - a * a * .5f, t = a * (1 - a * a / 6), x = p.x - HINGE.x, y = p.y - HINGE.y, nx = n.x;
+      p.x = HINGE.x + x * c + y * t, p.y = HINGE.y + y * c - x * t;
+      n.x = nx * c + n.y * t, n.y = n.y * c - nx * t;
+    }
+  }
+};
+static void stampHead(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, const Growth &g, const Mien *e = nullptr) {  // like stamp, but on skin one thing passes into the other
   auto &o = *m.out;
   const uint32_t b = (uint32_t)o.v.size();
   o.v.resize(b + t.v.size());
@@ -703,10 +770,11 @@ static void stampHead(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, co
   if (!lift[0])
     for (int i = 0; i < 256; i++) lift[i] = powf(1 - .47f * i / 255.f, -.4545f);
   for (const Vtx &q : t.v) {
-    vec3 p = q.p, c;
+    vec3 p = q.p, n = q.n, c;
     float s = q.c[1] / 180.f, rough;
     const Finish &f = pal[q.c[0]];
     if (q.c[0] == C_SKIN || q.c[0] == C_BROW) {
+      if (e) e->skin(q, p, n, s);
       c = skin.col;
       float blood = q.m[0] * (.6f / 127), grown, cover;
       if (q.m[0] > 127) {
@@ -722,15 +790,22 @@ static void stampHead(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, co
         grown = std::max(crop, hair) / 255.f;
         cover = crop > hair ? .84f : g.cover;
         c = lerp(c, g.col, grown * cover);
-        if (hair > crop) p += q.n * (g.thick * grown);
+        if (hair > crop) p += n * (g.thick * grown);
       }
       c = c * lift[(int)(grown * 255)];
+      if (e && !q.c[3]) {  // lit from below: no sky shines into a mouth
+        const bool low = q.c[2] > 127;
+        n = norm(lerp(n, low ? vec3{.45f, -.90f, 0} : vec3{.80f, -.30f, 0}, e->teeth));
+        if (!low) p.y -= .0016f * e->teeth;
+        c = lerp(c * s, low ? vec3{.040f, .012f, .010f} : lerp(vec3{.07f, .03f, .025f}, vec3{.30f, .245f, .20f}, smooth(.026f, .016f, fabsf(q.p.z))), e->teeth), s = 1;
+      }
       rough = .5f + .5f * (blood * (1 - grown) - grown);
     } else {
+      if (e) e->ball(q, p, n, s);
       c = q.m[1] ? lerp(f.col, skin.col, q.m[1] / 255.f) : f.col;
       rough = f.rough;
     }
-    *d++ = {xform(X, p), xdir(X, q.n), q.uv, {MB::b8(c.x * s), MB::b8(c.y * s), MB::b8(c.z * s), 255}, {f.mat, MB::b8(rough), 0, MB::b8(f.param)}};
+    *d++ = {xform(X, p), xdir(X, n), q.uv, {MB::b8(c.x * s), MB::b8(c.y * s), MB::b8(c.z * s), 255}, {f.mat, MB::b8(rough), 0, MB::b8(f.param)}};
   }
   const size_t k = o.i.size();
   o.i.insert(o.i.end(), t.i.begin(), t.i.end());
@@ -2127,6 +2202,117 @@ static const Cut TROUSERS[] = {{0, .066f, .066f, 1, 1.35f, 0, .94f, 0},         
                               {1.15f, .0435f, .0480f, 1.04f, 1, 1, 1, 2},   {1.25f, .0435f, .0475f, 1.05f, 1, 1, 1, 1}, {1.40f, .0395f, .0455f, 1.03f, 1, 1, 1, 0},
                               {1.52f, .0355f, .0435f, 1, 1, 1, 1, 1},       {1.62f, .032f, .0420f, 1, 1, 1, 1, 2},     {1.71f, .0295f, .0410f, 1, 1, 1, 1, 1},
                               {1.79f, .028f, .0405f, 1, 1, .8f, 1, 0}};
+// ---- what a face does by itself ----
+float roll(int id, int k, int salt) {
+  uint32_t h = (uint32_t)id * 0x9e3779b1u ^ (uint32_t)k * 0x85ebca6bu ^ (uint32_t)salt * 0xc2b2ae35u;
+  h = (h ^ h >> 15) * 0x2c1b3c6du;
+  h = (h ^ h >> 12) * 0x297a2d39u;
+  return (h >> 8 & 0xffff) / 65536.f;
+}
+// Time goes in stretches of a length of his own, and somewhere in most of them he blinks, now and then twice.
+float blinkAt(float t, int id) {
+  const float P = 3.0f + 2.4f * roll(id, 0, 1), x = t / P + roll(id, 0, 2);
+  const int k = (int)floorf(x);
+  if (roll(id, k, 3) < .08f) return 0;
+  const auto lid = [](float s) {  // quick to shut, slower to open
+    const float o = 1 - sat((s - .105f) / .24f);
+    return s < .075f ? smooth(0, .075f, s) : o * o;
+  };
+  const float s = (x - k - .74f * roll(id, k, 4)) * P;
+  return s < 0 || s > .75f ? 0 : std::max(lid(s), roll(id, k, 5) < .13f ? .9f * lid(s - .36f) : 0.f);
+}
+bool eyesTo(const Skel &s, vec3 at, vec2 &a) {
+  const vec3 h = s.j[J_HEAD], f = norm(s.j[J_LOOK] - h), u = norm(projPlane(h - s.j[J_NECK], f)), r = cross(f, u), d = at - h - u * (EYE.y * .9f);
+  const float x = dot(d, f);
+  a = {atan2f(dot(d, r), x), atan2f(dot(d, u), sqrtf(x * x + dot(d, r) * dot(d, r)))};
+  return x > 0 && fabsf(a.x) < .95f && a.y > -.70f && a.y < .55f;
+}
+// The eyes rest on one thing for a third of a second to a second and a half and then jump to the next in a twentieth of a second. They stay with a person for a
+// few of these rests, moving about in his face, and then go elsewhere for a while: after five seconds and a half at the latest, or it would be staring.
+void gazeAt(Expr &e, float t, int id, const vec2 *to, float share) {
+  static constexpr float D = .92f;
+  const float x = t / D + roll(id, 0, 6);
+  int k = (int)floorf(x);
+  const auto edge = [&](int i) { return i + .72f * roll(id, i, 7); };
+  if (x < edge(k)) k--;
+  const auto spot = [&](int i) {
+    const float a = roll(id, i, 8) * 2 - 1, b = roll(id, i, 9) * 2 - 1;
+    if (to && (i >> 1 & 3) != (id & 3) && roll(id, i >> 1, 10) < share / .75f && roll(id, i, 11) > .08f) return vec2{to->x + .020f * a, to->y + .020f * b - .010f};
+    return vec2{.05f * a + .20f * a * fabsf(a), -.035f + .06f * b - (to && roll(id, i, 12) < .5f ? .10f : 0)};
+  };
+  const vec2 p = spot(k - 1), q = spot(k);
+  const float w = smooth(0, 1, (x - edge(k)) * D / .05f);
+  e.yaw = clampf(lerp(p.x, q.x, w), -EYE_YAW, EYE_YAW);
+  const float side = 1 - .35f * (e.yaw * e.yaw) / (EYE_YAW * EYE_YAW);  // the opening is narrow towards its corners
+  e.pitch = clampf(lerp(p.y, q.y, w), -EYE_DOWN * side, EYE_UP * side);
+}
+// Every group of vowels is a syllable: the jaw drops for it, more for an a than for an i, and in a stressed word more than in a small one. B, m and p shut the
+// lips, o and u round them, a comma is a short pause and the end of a sentence a long one.
+void sayLine(Expr &e, const char *text, float t, float dur, float loud) {
+  if (t <= 0 || t >= dur) return;
+  struct Kind {
+    float len, open, wide, shut;
+  };
+  const auto kind = [](char c) -> Kind {
+    if (c >= 'A' && c <= 'Z') c += 32;
+    switch (c) {
+      case 'a': return {1.1f, 1.f, .15f, 0};
+      case 'o': return {1.1f, .80f, -.9f, 0};
+      case 'e': return {1, .62f, .55f, 0};
+      case 'i': case 'y': return {1, .46f, .65f, 0};
+      case 'u': return {1, .48f, -.9f, 0};
+      case 'w': return {1, 0, -.9f, 0};
+      case 'b': case 'm': case 'p': return {1, 0, 0, 1};
+      case 'f': case 'v': return {.9f, 0, 0, .7f};
+      case ' ': return {.5f, 0, 0, 0};
+      case ',': case ';': case ':': return {4, 0, 0, 0};
+      case '.': case '!': case '?': return {6, 0, 0, 0};
+      case '-': return {2, 0, 0, 0};
+      case '\'': case '"': return {0, 0, 0, 0};
+    }
+    return c >= '0' && c <= '9' ? Kind{3, .6f, .2f, 0} : Kind{.8f, 0, 0, 0};
+  };
+  float all = 0;
+  const char *end = text;
+  for (const char *c = text; *c; c++)
+    if (const Kind k = kind(*c); all += k.len, k.len < 4 && k.len != .5f) end = c;  // the pause after the last word is no part of it
+  for (const char *c = end + 1; *end && *c; c++) all -= kind(*c).len;
+  if (all <= 0) return;
+  const float at = t / dur * all, pace = all / dur;                          // letters gone by, and letters a second
+  const float hw = std::max(1.5f, .10f * pace), hs = std::max(1.f, .055f * pace);  // half as long as a vowel and a closed mouth take
+  float jaw = 0, wide = 0, shut = 0, x = 0;
+  int word = 0, letters = 0;
+  const auto near_ = [](float d) { d = 1 - d * d; return d > 0 ? d * d : 0; };
+  for (const char *c = text; c <= end && x < at + 8; c++) {
+    const Kind k = kind(*c);
+    if (*c == ' ') word++, letters = 0;
+    else if (!letters)
+      while (c[letters] && c[letters] != ' ') letters++;
+    const float d = at - x - k.len * .5f;
+    x += k.len;
+    if (d > 8) continue;
+    const float stress = lerp(.55f, 1.f, roll(word, (int)all, 13)) * (letters < 4 ? .72f : 1);
+    jaw = std::max(jaw, k.open * stress * near_(d / hw));
+    wide += k.wide * near_(d / (hw * 1.3f));
+    shut = std::max(shut, k.shut * near_(d / hs));
+  }
+  jaw *= 1 - shut;
+  e.jaw = std::max(e.jaw, sat(.36f * loud * jaw));
+  e.lips = clampf(e.lips + .75f * wide * (1 - .5f * shut), -1, 1);
+}
+void chatter(Expr &e, float t, int id, float loud) {
+  // Nobody reads these. They are here for their rhythm.
+  static const char *const S_[] = {"So I told him, forget about it, you can keep the deposit.", "Yeah. No, I know.", "It was twenty dollars last week, and now, what, it's thirty?",
+                                   "She moved out to Queens, near her mother.", "Wait, which one? The tall guy?", "I waited forty minutes for that bus, and then two of them came.",
+                                   "Right.", "You have to try the place on Ninth, I mean it, best soup in the city.", "He never calls. Not once.", "Well, that's what I said.",
+                                   "They're tearing the whole building down in the spring.", "Oh, come on! Again?"};
+  static constexpr float P = 4.3f;  // seconds for one of them and the pause after it
+  const float x = t / P + roll(id, 0, 14);
+  const int k = (int)floorf(x);
+  const char *s = S_[(int)(roll(id, k, 15) * std::size(S_))];
+  const float dur = std::min(P * .92f, strlen(s) * .064f), free = P - dur;
+  sayLine(e, s, (x - k) * P - free * roll(id, k, 16) * .8f, dur, loud * lerp(.8f, 1.1f, roll(id, k, 17)));
+}
 // ---- what things are made of ----
 static void dress(Look &l);
 static Finish cloth(vec3 c, int fab, float fold = .15f) { return S(c, M_CLOTH, fold, 0, fab / 255.f); }
@@ -2224,7 +2410,7 @@ int CloseUps::lod(int key, const Look &l, float d, bool talks, int lod) {
   return closeParts(l, made != now) ? -1 : lod;
 }
 int lodFor(float dist) { return dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
-void drawPerson(MB &m, const Skel &s, const Look &in, int lod) {
+void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr) {
   Look own;
   if (!in.hero) dress(own = in);
   const Look &L = in.hero ? in : own;
@@ -3279,7 +3465,11 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod) {
   const vec3 whisker = L.hair * lerp(vec3{1, 1, 1}, vec3{1.03f, .97f, .90f}, grey);  // grey looks blue on skin unless it is a warm grey
   const Growth grow{L.beard == 2 ? 1.f : L.beard == 3 ? .72f : 0.f, L.beard == 1 ? 1.f : 0.f, L.hairT == 3 ? .85f : L.hairT == 7 || L.hairT == 2 ? .85f : L.hairT == 8 ? .16f : 0.f,
                     whisker, lerp(lerp(whisker, vec3{.30f, .20f, .13f}, .35f * (1 - grey)) * lerp(.62f, .40f, grey), L.skin * .45f, .12f + .20f * grey), L.beard == 3 ? .34f + .25f * grey : .92f, L.beard == 3 ? 0 : .0045f};
-  stampHead(m, headMesh(Q, faceIndex(L), L.fem, L.age), X, pal, grow);
+  if (!Q && expr.blink > .5f) pal[C_WHITE] = pal[C_IRIS] = flesh(L.skin, 0, F_STUBBLE);
+  const Expr &e = expr;
+  const bool moves = Q && (e.blink != 0 || e.lids != 0 || e.yaw != 0 || e.pitch != 0 || e.jaw != 0 || e.lips != 0 || e.brow != 0 || e.knit != 0 || e.smile != 0);
+  const Mien mien(e, SHAPE[faceIndex(L)].eyeZ);
+  stampHead(m, headMesh(Q, faceIndex(L), L.fem, L.age), X, pal, grow, moves ? &mien : nullptr);
   if (L.hairT != 3) {
     Growth g = grow;
     g.crop = 1;

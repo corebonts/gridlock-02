@@ -280,7 +280,8 @@ struct CastMember {
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
     const Skel sk = npcSkel(n, look, s);
-    drawPerson(b, sk, look, gClose.lod(1 << 28 | who, look, d, near_, lodFor(d)));
+    const int lod = gClose.lod(1 << 28 | who, look, d, near_, lodFor(d));
+    drawPerson(b, sk, look, lod, npcFace(n, sk, s, v.eye, lod));
     if (who == C_RUTH && d < 14) {
       MB pager(b.out);
       pager.X = mAt(sk.j[J_PELVIS], n.yaw);
@@ -1305,6 +1306,21 @@ struct Missions {
     return hero.riding() && hero.mode == PM_CAR ? cars.v[hero.veh].at(cars.v[hero.veh].s().seat + vec3{0, .72f, 0})
            : hero.mode == PM_BOARD              ? sk8.sk.j[J_HEAD]
                                                 : player.sk.j[J_HEAD];
+  }
+  // Passes on to the faces what can be read on the screen at time t: the line of a talking scene and what people in the street call out.
+  void overhear(float t) const {
+    gSpeech.begin(t);
+    if (!gDash.line.empty()) {
+      const auto &l = gDash.line.front();
+      const int who = (int)(std::find(CAST_NAME, CAST_NAME + C_ROLES, l.who) - CAST_NAME);
+      if (who < C_ROLES) gSpeech.hear(Speech::cast(who), l.text.c_str(), l.dur, headOf(who), headOf(who == C_DEX && talking() ? act[with].who : C_DEX));
+    }
+    for (int i = 0; i < NPC_ALL; i++)
+      if (const auto &n = life.npc[i]; n.on && n.say && n.sayT > 0) {
+        const bool cross = std::find(L_ANGRY.v, L_ANGRY.v + L_ANGRY.n, n.say) != L_ANGRY.v + L_ANGRY.n || std::find(L_BUMP.v, L_BUMP.v + L_BUMP.n, n.say) != L_BUMP.v + L_BUMP.n;
+        gSpeech.hear(i << 16 | (uint16_t)n.id, n.say, n.sayT, n.p + vec3{0, 1.56f, 0}, {}, cross ? .7f : 0);
+      }
+    gSpeech.end();
   }
   // Last word on the camera: talking scenes, the jump camera and the dip to black.
   void film(View &v) const {

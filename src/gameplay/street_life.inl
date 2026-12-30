@@ -4242,7 +4242,7 @@ struct Life {
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       if (!lod) lod = gClose.lod(q[k].i << 16 | (uint16_t)o.id, l, q[k].d, false, lod);
       Skel sk = personSkel(o, l, s);
-      drawPerson(b, sk, l, lod);
+      drawPerson(b, sk, l, lod, npcFace(o, sk, s, v.eye, lod));
       fx.feet(sk, len(o.p - v.eye));
       if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod < 1);
     }

@@ -674,6 +674,7 @@ struct Game {
     MB b(&m);
     const Snap &s = shown;
     gClose.frame(rp);
+    if (!rp) missions.overhear(s.t);
     Kit::westLive(b, v.eye);
     player.draw(b, s, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))

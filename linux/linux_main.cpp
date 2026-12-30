@@ -1944,12 +1944,14 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
 }
 
 // Character look-dev: people in the real scene shader, on the ground at `at`, seen from the side `eye` lies on.
-// spec: who,pose,turn[,frame[,lod[,count[,time]]]]
+// spec: who,pose,turn[,frame[,lod[,count[,time[,face]]]]]
 //   who    dex[:<top>:<legs>:<shoes>:<hat>, styles of PlayerOutfit] | cast:<CastId> | role:<Role>:<seed> | crowd:<seed> | face:<0-7 men, 8-15 women, 16+ enum FaceId + 8>:<age 0-100>:<hairT 0-9, plus 10 for each further cut> bareheaded in a T-shirt
 //   pose   idle walk run sit (on the ground) bench (at the height of a seat) aim talk phone hands fallen crouch
 //   turn   degrees away from facing the camera
-//   frame  face | low (the face from below) | bust | body | a distance in metres (then the shot's fov applies)
+//   frame  face | low (the face from below) | eyes | mouth | bust | body | a distance in metres (then the shot's fov applies)
 //   lod    0 near, 1 middle, 2 far, 3 a long way off, -1 the closest the game has    count: that many people abreast, seeds counting up    time: seconds, for motion strips
+//   face   nothing: at rest | live: as in the game at that time, with Dex where the camera is; whoever talks says a line from second 0 on if he is Dex or one of the cast
+//          | fields of Expr such as blink=.5;yaw=20;jaw=1 (yaw and pitch in degrees)
 static bool renderPersonShot(const std::string &path, const std::string &spec, vec3 eye, vec3 at, float hour, int pw, int ph, float scale, float fov,
                              float rain, float fog) {
   std::vector<std::string> f;
@@ -1960,7 +1962,7 @@ static bool renderPersonShot(const std::string &path, const std::string &spec, v
     a = c + 1;
   }
   if (f.size() < 3) return false;
-  f.resize(7);
+  f.resize(8);
   int which = 0, seed = 0, hair = 3;
   enum { DEX, CAST, ROLE, CROWD, FACE } who;
   int worn[4] = {-1, -1, -1, -1};
@@ -1986,6 +1988,17 @@ static bool renderPersonShot(const std::string &path, const std::string &spec, v
   s = game.shown;
   s.t = time;
   const vec3 away = norm(flat(eye - at)), side_ = cross(vec3{0, 1, 0}, away);
+  const bool live = f[7] == "live";
+  Expr set;
+  for (size_t a = 0; !live && a < f[7].size();) {
+    static const std::pair<const char *, float Expr::*> known[] = {{"blink", &Expr::blink}, {"lids", &Expr::lids}, {"yaw", &Expr::yaw},   {"pitch", &Expr::pitch}, {"jaw", &Expr::jaw},
+                                                                   {"lips", &Expr::lips},   {"brow", &Expr::brow}, {"knit", &Expr::knit}, {"smile", &Expr::smile}};
+    const size_t e = std::min(f[7].find(';', a), f[7].size()), q = f[7].find('=', a);
+    const auto k = std::find_if(std::begin(known), std::end(known), [&](const auto &x) { return q < e && f[7].substr(a, q - a) == x.first; });
+    if (k == std::end(known)) return false;
+    set.*k->second = (float)atof(f[7].c_str() + q + 1) * (k->second == &Expr::yaw || k->second == &Expr::pitch ? PI / 180 : 1);
+    a = e + 1;
+  }
   static Mesh m;
   m.clear();
   MB b(&m);
@@ -2019,13 +2032,24 @@ static bool renderPersonShot(const std::string &path, const std::string &spec, v
     mv.speed = n.speed;
     mv.phase = n.phase;
     const Skel sk = who == DEX && (pose == "idle" || pose == "talk" || n.speed > 0) ? solveBody(moveBody(n.p, n.yaw, mv, l, time)) : personSkel(n, l, s);
-    drawPerson(b, sk, l, lod);
     if (count == 1) head = sk.j[J_HEAD];
+    Expr e = set;
+    if (live) {
+      const vec3 lens = head + away * 1.15f;
+      gSpeech = Speech();
+      if (pose == "talk" && (who == DEX || who == CAST))
+        gSpeech.hear(Speech::cast(who == DEX ? 0 : which), "Listen to me. I drove a cab in this town for thirty years, and nobody ever paid me to stop. You understand? Good.", 9, head, lens);
+      if (who == DEX) s.sk = sk, e = dexFace(s, sk, lens);
+      else s.sk.j[J_HEAD] = lens, s.flags = 0, e = npcFace(n, sk, s, lens, std::min(lod, 1));
+      printf("FACE %.3f blink %.2f lids %.2f yaw %.3f pitch %.3f jaw %.2f lips %.2f brow %.2f knit %.2f smile %.2f\n", time, e.blink, e.lids, e.yaw, e.pitch, e.jaw, e.lips, e.brow, e.knit, e.smile);
+    }
+    drawPerson(b, sk, l, lod, e);
   }
   View v;
   v.fov = fov;
   if (frame_ == "face") v.at = head + vec3{0, .01f, 0}, v.fov = .36f, v.eye = v.at + away * 1.15f;
   else if (frame_ == "low") v.at = head + vec3{0, .01f, 0}, v.fov = .36f, v.eye = v.at + away * 1.04f - vec3{0, .50f, 0};
+  else if (frame_ == "eyes" || frame_ == "mouth") v.at = head + vec3{0, frame_ == "eyes" ? .008f : -.062f, 0}, v.fov = .15f, v.eye = v.at + away * 1.15f;
   else if (frame_ == "bust") v.at = head - vec3{0, .22f, 0}, v.fov = .46f, v.eye = v.at + away * 2.1f + vec3{0, .1f, 0};
   else if (frame_ == "body") {
     v.at = at + vec3{0, .90f, 0};

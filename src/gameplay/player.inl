@@ -2928,7 +2928,7 @@ struct Player {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
-    drawPerson(b, s.sk, skaterLook(s.outfit), 0);
+    drawPerson(b, s.sk, skaterLook(s.outfit), 0, dexFace(s, s.sk, v.eye));
     drawItem(s.sk, s.item, s.aim);
     if (s.mode == PM_GLIDE) drawGlide(b, s);
     if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_GLIDE) fx.feet(s.sk, len(s.pos - v.eye));
@@ -4841,7 +4841,8 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     if (L > 130 || (dot(d, f) < -3 && L > 14)) continue;
     const Look &k = faces[n.id & 63];
     Skel q = npcSkel(n, k, s);
-    drawPerson(b, q, k, gClose.lod(i << 16 | (uint16_t)n.id, k, L * coarse, false, lodFor(L * coarse)));
+    const int lod = gClose.lod(i << 16 | (uint16_t)n.id, k, L * coarse, false, lodFor(L * coarse));
+    drawPerson(b, q, k, lod, npcFace(n, q, s, v.eye, lod));
     fx.feet(q, L);
     if (L < 60) player.drawItem(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
   }

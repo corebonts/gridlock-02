@@ -3,6 +3,7 @@ set -euo pipefail
 
 MODE="dev"
 CLEAN=0
+PARTS_ONLY=0
 USE_CCACHE=1
 CHECK_TU=""
 CXX="${CXX:-g++}"
@@ -14,6 +15,7 @@ while [ "$#" -gt 0 ]; do
     --asan) MODE="asan" ;;
     --audit) MODE="audit" ;;
     --clean) CLEAN=1 ;;
+    --parts) PARTS_ONLY=1 ;;
     --no-ccache) USE_CCACHE=0 ;;
     --check)
       shift
@@ -34,11 +36,12 @@ while [ "$#" -gt 0 ]; do
       ;;
     --cxx=*) CXX="${1#--cxx=}" ;;
     -h|--help)
-      echo "Usage: $0 [--dev | --release | --asan | --audit] [--clean] [--no-ccache] [--check <tu>] [--cxx <compiler>]"
+      echo "Usage: $0 [--dev | --release | --asan | --audit] [--parts] [--clean] [--no-ccache] [--check <tu>] [--cxx <compiler>]"
       echo "  --dev        Fast incremental dev build (-O1) [default]"
       echo "  --release    Optimized release build (-O3)"
       echo "  --asan       Debug build with AddressSanitizer + UBSan"
       echo "  --audit      Geometry audit build (source lines for tools/geometry_report.py)"
+      echo "  --parts      Only the objects a game test links against: no gridlock.o, no game binary"
       echo "  --clean      Clean cached object files for the selected mode before building"
       echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
       echo "  --check TU   Run -fsyntax-only on one TU (core|audio_dsp|world_kit|characters|vehicle_art|gridlock)"
@@ -141,7 +144,8 @@ for pair in "characters:src/entities/characters.cpp" "vehicle_art:src/entities/v
     [ -n "$found" ] && TUS+=("$name:$found")
   fi
 done
-TUS+=("gridlock:$ROOT_DIR/src/gridlock.cpp" "voices:$ROOT_DIR/src/audio/voices.S")
+[ "$PARTS_ONLY" -eq 1 ] || TUS+=("gridlock:$ROOT_DIR/src/gridlock.cpp")
+TUS+=("voices:$ROOT_DIR/src/audio/voices.S")
 
 if [ -n "$CHECK_TU" ]; then
   CHECK_SRC=""
@@ -205,7 +209,7 @@ sys.exit(1)
 PY
 }
 
-echo "==> Compiling Linux host [$MODE_LABEL] with ${CC_PREFIX[*]:+${CC_PREFIX[*]} }$CXX (${#TUS[@]} TUs)..."
+[ "$PARTS_ONLY" -eq 1 ] || echo "==> Compiling Linux host [$MODE_LABEL] with ${CC_PREFIX[*]:+${CC_PREFIX[*]} }$CXX (${#TUS[@]} TUs)..."
 PIDS=()
 NAMES=()
 OBJS=()
@@ -224,7 +228,7 @@ for entry in "${TUS[@]}"; do
     NAMES+=("$name")
     REBUILT=1
   else
-    echo "    [up-to-date] $name.o"
+    [ "$PARTS_ONLY" -eq 1 ] || echo "    [up-to-date] $name.o"
   fi
 done
 
@@ -251,7 +255,7 @@ if [ "$NEED_FONTS" -eq 1 ]; then
   NAMES+=("embedded_fonts")
   REBUILT=1
 else
-  echo "    [up-to-date] embedded_fonts.o"
+  [ "$PARTS_ONLY" -eq 1 ] || echo "    [up-to-date] embedded_fonts.o"
 fi
 
 FAIL=0
@@ -264,6 +268,12 @@ done
 if [ "$FAIL" -ne 0 ]; then
   exit 1
 fi
+[ "$PARTS_ONLY" -eq 0 ] || exit 0
+
+# A --parts build may have renewed an object since the game was last linked.
+for obj in "${OBJS[@]}"; do
+  if [ "$obj" -nt "$BIN_OUT" ]; then REBUILT=1; fi
+done
 
 MODE_STAMP="$BUILD_DIR/.mode-$(basename "$BIN_OUT")"
 PREV_MODE=""

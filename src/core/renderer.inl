@@ -1231,6 +1231,9 @@ void main(){
   amb*=mix(mix(2.6,1.65,sn),1.8,uNight)*(1.+.3*uRain);      // light thrown up by the pavement and from the shop windows, which reaches a person and not the wall behind
 #endif
   vec3 F0=mix(vec3(spec),alb,metal); vec3 dcol=alb*(1.-metal);
+#ifdef P_WORN
+  float dl_=dot(dcol,vec3(.32,.52,.32)),dim=mix((1.-sn*min(uSunCol.g*1.2,1.))*smoothstep(-.5,.6,ndl),.66+.24*N.y+.24*ndl,max(uNight,uRain)); dcol=mix(dcol,vec3(dl_),.24*dim)*(1.+.0050*dim/(dl_*dl_+.0021));      // the eye opens up in dim light: what is dark gains by it and colours lose a little, the more on the side that faces the bright part of the sky. In the sun nothing changes
+#endif
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);
   vec3 R=reflect(-V,N); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
@@ -1246,7 +1249,7 @@ void main(){
   if((id==18||id==11)&&uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
 #endif
 #ifdef P_WORN
-  { float e=pow(1.-nv,3.); c+=dcol*(uSunCol*dif+amb*1.6)*sheen*e;                      // fuzz catches the light at the edges
+  { float e=pow(1.-nv,3.); c+=dcol*(uSunCol*dif+amb*1.6)*sheen*e+amb*(.05*dim*e);                      // fuzz catches the light at the edges
     if(dot(strand,strand)>0.){ float t=dot(strand,H),s=sqrt(max(1.-t*t,0.)); c+=(uSunCol*sn*max(ndl+.2,0.)*.040+amb*.04)*pow(s,28.)*(.30+dcol*2.4); } }
   if(id==18) c+=vec3(.375,.10,.045)*dcol*uSunCol*smoothstep(-.35,.15,ndl)*smoothstep(.45,.05,ndl)*sn*.5;
   if(uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether

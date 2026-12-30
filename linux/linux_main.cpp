@@ -1949,7 +1949,7 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
 //   pose   idle walk run sit (on the ground) bench (at the height of a seat) aim talk phone hands fallen crouch
 //   turn   degrees away from facing the camera
 //   frame  face | low (the face from below) | bust | body | a distance in metres (then the shot's fov applies)
-//   lod    0 near, 1 middle, 2 far, 3 drawFar, -1 the closest the game has    count: that many people abreast, seeds counting up    time: seconds, for motion strips
+//   lod    0 near, 1 middle, 2 far, 3 a long way off, -1 the closest the game has    count: that many people abreast, seeds counting up    time: seconds, for motion strips
 static bool renderPersonShot(const std::string &path, const std::string &spec, vec3 eye, vec3 at, float hour, int pw, int ph, float scale, float fov,
                              float rain, float fog) {
   std::vector<std::string> f;
@@ -2019,8 +2019,7 @@ static bool renderPersonShot(const std::string &path, const std::string &spec, v
     mv.speed = n.speed;
     mv.phase = n.phase;
     const Skel sk = who == DEX && (pose == "idle" || pose == "talk" || n.speed > 0) ? solveBody(moveBody(n.p, n.yaw, mv, l, time)) : personSkel(n, l, s);
-    if (lod > 2) drawFar(b, sk, l);
-    else drawPerson(b, sk, l, lod);
+    drawPerson(b, sk, l, lod);
     if (count == 1) head = sk.j[J_HEAD];
   }
   View v;

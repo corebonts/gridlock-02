@@ -54,6 +54,10 @@ struct Look {
   int face = 0, cut = 0, specs = 0;  // face: one of eight shapes of either sex, or enum FaceId; cut: a variation on hairT; specs: enum Specs, if he wears glasses
   float age = .3f;                   // 0 twenty, .5 in the forties, 1 past seventy
   vec3 eye{.33f, .20f, .11f};        // iris
+  // What faceOf adds to a finished look without a change to what it holds: shoulders and hips from slight (-1) to broad (1), stomach on top of belly, how far the hair
+  // has gone grey, how much of a bright colour is left (1 all of it), and the skin's own shade. None of it counts for Dex.
+  float broad = 0, seat = 0, paunch = 0, grey = 0, calm = 1;
+  vec3 tone{1, 1, 1};
 };  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
     // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
     // bun   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
@@ -174,8 +178,29 @@ struct Cloths {
 };  // what each piece is made of, enum Fabric
 Cloths clothsOf(const Look &L);
 int lodFor(float dist);
-void drawPerson(MB &m, const Skel &s, const Look &L, int lod);
+void drawPerson(MB &m, const Skel &s, const Look &L, int lod);  // lod -1 closest, 0 near, 1 middle, 2 far, 3 a long way off
 void buildBoard(MB &m, vec4 graphic, int deck = 0);
+// Who gets the closest level besides Dex: whoever of the cast he talks to, and the two people nearest to the camera. Everybody who is drawn asks for it with
+// lod(); who gets it is settled between two frames, and whoever has it keeps it until he is clearly farther off than the next one. The finest heads are made
+// when first needed, one part a frame, and until they are there their owners stay at the level they had.
+struct CloseUps {
+  static constexpr int CROWD = 2, CAST = 2, MOST = 3, KEPT = 8;  // of the crowd, of the cast, altogether; finest heads kept in memory
+  static constexpr float NEAR_ = 4.f, FAR_ = 5.f, EDGE = .8f, TALK = 7.f;
+  struct One {
+    int key;
+    float d;
+    bool talks;
+    int gone;  // frames since he was last drawn
+  };
+  One on[MOST], asked[24];
+  int n = 0, m = 0;
+  uint32_t now = 0, made = 0;  // frames so far, and the last one in which a part was made
+  void frame(bool off);        // before anybody is drawn; off: nobody but Dex, as in replays
+  int lod(int key, const Look &l, float d, bool talks, int lod);
+};
+extern CloseUps gClose;
+int closeHeads();             // how many of the finest heads there are
+bool closeHead(const Look &l);  // whether his is among them
 Pose restPose();
 float deckRise(float x);
 Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look, vec3 grabPt);

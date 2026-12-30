@@ -47,6 +47,8 @@ Update **all** applicable files together so nothing drifts out of sync:
 
 ## Step 4: Verify & Regenerate Index
 
+Run `python3 tools/gridlock_kit.py geometry` after any geography change: land that is walkable but not drawn, shore gaps and overlapping road or pad surfaces show up there (`--at X Z R` while iterating).
+
 1. Compile and run static audits + targeted verification suite:
    ```sh
    ./linux/build.sh --dev

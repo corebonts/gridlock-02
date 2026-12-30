@@ -3564,7 +3564,8 @@
     Finish wall = m.st;
     m.quad({x, y, 0}, {x, y, -dp}, {x, y1, -dp}, {x, y1, 0});
     m.quad({x1, y, -dp}, {x1, y, 0}, {x1, y1, 0}, {x1, y1, -dp});
-    m.quad({x, y1, -dp}, {x1, y1, -dp}, {x1, y1, 0}, {x, y1, 0});
+    const float head = kind == 0 ? -.02f : 0.f;  // the lintel's underside covers the last of the reveal
+    m.quad({x, y1, -dp}, {x1, y1, -dp}, {x1, y1, head}, {x, y1, head});
     m.st = S(trim, M_STONE, .8f, 0, 1);
     m.bbox({x - .08f, y - .1f, -dp}, {x1 + .08f, y, .09f}, 16);
     if (kind == 0) {
@@ -3605,7 +3606,7 @@
     m.st = S(0x6a6a62, M_CORRUGATE, .7f);
     m.bbox({cx - .28f, y + .05f, .30f}, {cx + .28f, y + .37f, .305f}, 31);
     m.st = S(0x2a2c2c, M_METAL, .6f);
-    m.bbox({cx - .3f, y - .03f, 0}, {cx + .3f, y, .28f}, 16);
+    m.bbox({cx - .3f, y - .034f, 0}, {cx + .3f, y - .004f, .28f}, 16);
   }
   // Leaf cards scattered in an ellipsoid; flower = share of coloured ones.
   static void foliage(MB &m, vec3 c, vec3 h, int n, Rng &r, float size, float flower = 0) {
@@ -3834,17 +3835,18 @@
     if (!(open & 1)) m.quad({a, y, z1}, {a, y, z0}, {a, H, z0}, {a, H, z1});
     if (!(open & 2)) m.quad({b, y, z0}, {b, y, z1}, {b, H, z1}, {b, H, z0});
     m.st = S(0xd8d4c8, M_PLAIN, .8f, .10f);
-    m.quad({a, H, z0}, {b, H, z0}, {b, H, z1}, {a, H, z1});
+    const float lift = cornerLift(m), top = H - lift;
+      m.quad({a, top, z0}, {b, top, z0}, {b, top, z1}, {a, top, z1});
     int nx = std::max(2, (int)(w / .62f));
     for (int i = 0; i < nx; i++)
       for (int j = 0; j < 6; j++) {
         m.st = S((i + j) & 1 ? 0xb8b0a0 : 0x5a4c44, M_PLAIN, .35f, .06f);
         float p = lerp(a, b, (float)i / nx), q = lerp(a, b, (i + 1.f) / nx), c = lerp(-.1f, z1, j / 6.f), d = lerp(-.1f, z1, (j + 1) / 6.f);
-        m.quad({p, y, c}, {q, y, c}, {q, y, d}, {p, y, d});
+        m.quad({p, y + lift, c}, {q, y + lift, c}, {q, y + lift, d}, {p, y + lift, d});
       }
     int nl = std::max(1, (int)(w / 3));
     m.st = S(0xf4f8ff, M_GLOW, .5f, .30f);
-    for (int i = 0; i < nl; i++) m.box({lerp(a, b, (i + .5f) / nl), H - .05f, -1.9f}, {.62f, .03f, .09f});
+    for (int i = 0; i < nl; i++) m.box({lerp(a, b, (i + .5f) / nl), H - .06f, -1.9f}, {.62f, .03f, .09f});
     Finish dark = S(0x1c1c20, M_PLAIN, .5f, .02f), trim = S(rgb(s.trim) * .85f, M_PLAIN, .45f, .10f);
     if (kind == 's') {
       const unsigned *p = si == 14 ? wine : si == 10 ? tool : hot;
@@ -3873,9 +3875,9 @@
     if (kind == 'c') {
       float c1 = b - .9f;
       m.st = trim;
-      m.bbox({a, y, -2.45f}, {c1, 1.02f, -1.85f});
+      m.bbox({a + .006f, y, -2.45f}, {c1, 1.02f, -1.85f});  // clear of the side wall
       m.st = S(0xd8d4c8, M_PLAIN, .3f, .10f);
-      m.bbox({a, 1.02f, -2.5f}, {c1 + .04f, 1.07f, -1.8f});
+      m.bbox({a + .006f, 1.02f, -2.5f}, {c1 + .04f, 1.07f, -1.8f});
       m.st = dark;
       m.box({a + w * .55f, 1.2f, -2.1f}, {.2f, .13f, .18f});
       int np = std::max(2, (int)(w / 1.25f));
@@ -3974,9 +3976,9 @@
     float dx = left ? x0 + .35f : x0 + w - .35f - dw;
     Finish pil = S(trim, M_STONE, .8f, 0, .5f), kick = S(rgb(s.trim) * .9f, M_PLAIN, .5f);
     m.st = pil;
-    m.bbox({x0, 0, -.35f}, {x0 + .3f, h, .10f}, 16);
-    m.bbox({x0 + w - .3f, 0, -.35f}, {x0 + w, h, .10f}, 16);
-    m.bbox({x0, st, -.35f}, {x0 + w, h, .12f}, 16);
+    m.bbox({x0 + .004f, 0, -.35f}, {x0 + .3f, h, .10f}, 16);  // 4 mm short of the ends: at a corner the side lies in the next wall's plane
+    m.bbox({x0 + w - .3f, 0, -.35f}, {x0 + w - .004f, h, .10f}, 16);
+    m.bbox({x0 + .004f, st, -.35f}, {x0 + w - .004f, h + cornerLift(m), .12f}, 16);
     m.st = S(0x1c1f20, M_PLAIN, .5f);
     m.bbox({x0 + .3f, gt, -.3f}, {x0 + w - .3f, sg, .02f}, 16);
     float a = x0 + .3f, b = x0 + w - .3f;
@@ -3984,8 +3986,8 @@
     pane.X = m.X;
     pane.st = S(0x6a7c78, M_PANE, .08f);
     m.st = kick;
-    m.bbox({a, 0, -.25f}, {dx, bh, 0}, 16);
-    m.bbox({dx + dw, 0, -.25f}, {b, bh, 0}, 16);
+    m.bbox({a, 0, -.25f}, {dx, bh, 0}, 16 | 2);
+    m.bbox({dx + dw, 0, -.25f}, {b, bh, 0}, 16 | 1);
     m.st = S(0x101214, M_PLAIN);
     m.bbox({dx, 0, -1.1f}, {dx + dw, .03f, 0});
     auto glassSeg = [&](float p, float q) {
@@ -4028,7 +4030,10 @@
       m.st = pil;
       m.quad({dx, 0, 0}, {dx, 0, -.7f}, {dx, gt, -.7f}, {dx, gt, 0});
       m.quad({dx + dw, 0, -.7f}, {dx + dw, 0, 0}, {dx + dw, gt, 0}, {dx + dw, gt, -.7f});
-      m.quad({dx, gt, -.75f}, {dx + dw, gt, -.75f}, {dx + dw, gt, 0}, {dx, gt, 0});
+      // Their other sides too: the shop window looks into the room, past the side of the doorway.
+      m.quadFacing({dx - .006f, 0, 0}, {dx - .006f, 0, -.7f}, {dx - .006f, gt, -.7f}, {dx - .006f, gt, 0}, {-1, 0, 0});
+      m.quadFacing({dx + dw + .006f, 0, -.7f}, {dx + dw + .006f, 0, 0}, {dx + dw + .006f, gt, 0}, {dx + dw + .006f, gt, -.7f}, {1, 0, 0});
+      m.quad({dx, gt, -.75f}, {dx + dw, gt, -.75f}, {dx + dw, gt, -.3f}, {dx, gt, -.3f});
       for (int i = 0; i < 2; i++) decal(m, {dx + .18f + i * .30f, 1.55f - i * .12f, -.69f}, {.24f, 0, 0}, {0, .33f, 0}, tPosters[r.i(12)]);
       float nx = dx > x0 + w * .5f ? a + .35f : dx + dw + .35f;
       decal(m, {nx, 2.12f, -.075f}, {1.35f, 0, 0}, {0, .52f, 0}, tNeon[si], .30f);
@@ -4113,6 +4118,9 @@
     m.bbox({cx - dw - .34f, top + 2.5f, 0}, {cx + dw + .34f, top + 2.85f, .30f}, 16);
     m.quad({cx - dw, top, 0}, {cx - dw, top, -.35f}, {cx - dw, top + 2.45f, -.35f}, {cx - dw, top + 2.45f, 0});
     m.quad({cx + dw, top, -.35f}, {cx + dw, top, 0}, {cx + dw, top + 2.45f, 0}, {cx + dw, top + 2.45f, -.35f});
+    m.st = S(0x1c120c, M_PLAIN, .7f);  // the recess is closed behind and above the transom, or one sees through the house
+    m.quad({cx - dw, top + 2.0f, -.40f}, {cx + dw, top + 2.0f, -.40f}, {cx + dw, top + 2.45f, -.40f}, {cx - dw, top + 2.45f, -.40f});
+    m.quadFacing({cx - dw, top + 2.45f, 0}, {cx + dw, top + 2.45f, 0}, {cx + dw, top + 2.45f, -.40f}, {cx - dw, top + 2.45f, -.40f}, {0, -1, 0});
     m.st = S(0x3a2016, M_CARPAINT, .35f);
     m.bbox({cx - dw, top, -.40f}, {cx + dw, top + 2.05f, -.34f});
     m.st = S(0x2c1810, M_CARPAINT, .35f);
@@ -4133,7 +4141,7 @@
       m.st = st;
       m.bbox({cx - dw - .12f, 0, 0}, {cx + dw + .12f, y1, z1}, 16 | 3 | 4);
       m.st = cap;
-      m.bbox({cx - dw - .12f, y1 - .035f, z1 - .3f}, {cx + dw + .12f, y1 + .002f, z1 + .02f}, 16);
+      m.bbox({cx - dw - .12f, y1 - .035f, z1 - .3f}, {cx + dw + .12f, y1 + .006f, z1 + .02f}, 16);
       vec3 c = wp(cx, z1 * .5f);
       solid(SOL_BOX, c, {z1 * .5f, 0, dw + .12f}, yaw, 0, o.y + y1, o.y + y1, SF_CONCRETE, true);
     }
@@ -4141,7 +4149,7 @@
     for (float q : {-1.f, 1.f}) {
       float x = cx + q * (dw + .26f), ya = .40f, yb = top + .42f, hw = .14f;
       m.st = st;
-      for (float s : {-1.f, 1.f}) m.quad({x + s * hw, 0, 0}, {x + s * hw, 0, zf}, {x + s * hw, ya, zf}, {x + s * hw, yb, 0});
+      for (float s : {-1.f, 1.f}) m.quadFacing({x + s * hw, 0, 0}, {x + s * hw, 0, zf}, {x + s * hw, ya, zf}, {x + s * hw, yb, 0}, {s, 0, 0});
       m.quad({x - hw, 0, zf}, {x + hw, 0, zf}, {x + hw, ya, zf}, {x - hw, ya, zf});
       m.st = cap;
       m.quad({x - hw - .03f, ya + .01f, zf + .02f}, {x + hw + .03f, ya + .01f, zf + .02f}, {x + hw + .03f, yb + .01f, 0}, {x - hw - .03f, yb + .01f, 0});
@@ -4297,8 +4305,9 @@
     decal(m, {x, y0, .05f}, {w, 0, 0}, {0, h, 0}, uv);
     if (tag >= 0) gateTags(m, x, y0, w, h, .06f, tag);
     m.st = S(0x565b5e, M_METAL, .5f, 0, .3f);
-    for (float q : {x - .09f, x + w}) m.bbox({q, y0, 0}, {q + .09f, y0 + h, .10f}, 16);
-    m.bbox({x - .09f, y0 + h, 0}, {x + w + .09f, y0 + h + .36f, .34f}, 16);
+    m.bbox({x - .086f, y0, 0}, {x, y0 + h, .10f}, 16);
+    m.bbox({x + w, y0, 0}, {x + w + .086f, y0 + h, .10f}, 16);
+    m.bbox({x - .086f, y0 + h, 0}, {x + w + .086f, y0 + h + .36f, .34f}, 16);
   }
   void barWindow(MB &m, float x, float y, float w, float h, int k) {
     m.st = S(0xa89c88, M_STONE, .8f, 0, 1);

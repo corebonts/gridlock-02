@@ -84,9 +84,9 @@
     void course(const Poly &p, float y, float h, float d, Finish f) {
       for (size_t i = 0; i < p.size(); i++) {
         vec2 a = p[i], b = p[(i + 1) % p.size()];
-        MB w = fr(a, b, y);
+        MB w = fr(a, b, y + edgeLift(i, p.size(), b - a));
         w.st = f;
-        w.bbox({-d, 0, -.3f}, {len(b - a) + d, h, d}, nr ? 16 : 16 | 3);
+        w.bbox({-d + .005f, 0, -.3f}, {len(b - a) + d - .005f, h, d}, nr ? 16 : 16 | 3);  // an end cap never in the next run's face
       }
     }
     void cornice(const Poly &p, float y, float h, float d, Finish f, bool dentils = true) {
@@ -97,12 +97,12 @@
       for (size_t i = 0; i < p.size(); i++) {
         vec2 a = p[i], b = p[(i + 1) % p.size()];
         float L = len(b - a);
-        MB w = fr(a, b, y);
+        MB w = fr(a, b, y + edgeLift(i, p.size(), b - a));
         w.st = f;
-        w.bbox({-d * .3f, 0, 0}, {L + d * .3f, h * .3f, d * .3f}, 16);
-        w.bbox({-d * .55f, h * .3f, 0}, {L + d * .55f, h * .55f, d * .55f}, 16);
-        w.bbox({-d, h * .55f, -.4f}, {L + d, h * .86f, d}, 16);
-        w.bbox({-d * 1.1f, h * .86f, -.4f}, {L + d * 1.1f, h, d * 1.1f}, 16);
+        w.bbox({-d * .3f + .005f, 0, 0}, {L + d * .3f - .005f, h * .3f, d * .3f}, 16);
+        w.bbox({-d * .55f + .005f, h * .3f, 0}, {L + d * .55f - .005f, h * .55f, d * .55f}, 16);
+        w.bbox({-d + .005f, h * .55f, -.4f}, {L + d - .005f, h * .86f, d}, 16);
+        w.bbox({-d * 1.1f + .005f, h * .86f, -.4f}, {L + d * 1.1f - .005f, h, d * 1.1f}, 16);
         if (dentils) {
           float s = std::max(.7f, h * .5f);
           int n = (int)(L / s);
@@ -113,9 +113,9 @@
     void parapet(const Poly &p, float y, float h, Finish f, float t = .35f) {
       for (size_t i = 0; i < p.size(); i++) {
         vec2 a = p[i], b = p[(i + 1) % p.size()];
-        MB w = fr(a, b, y);
+        MB w = fr(a, b, y + edgeLift(i, p.size(), b - a));
         w.st = f;
-        w.bbox({0, 0, -t}, {len(b - a), h, 0}, 4);
+        w.bbox({0, 0, -t}, {len(b - a), h, .006f}, 4);
       }
     }
     // Vertical piers standing off a wall, one per `step`, so that a tall flat wall catches the light.
@@ -203,7 +203,7 @@
         w.st = in;
         for (float s : {-1.f, 1.f}) {
           float x = a.cx + s * a.hw;
-          w.quad({x, a.sill, s < 0 ? -t : 0}, {x, a.sill, s < 0 ? 0 : -t}, {x, a.spring, s < 0 ? 0 : -t}, {x, a.spring, s < 0 ? -t : 0});
+          w.quadFacing({x, a.sill, 0}, {x, a.sill, -t}, {x, a.spring, -t}, {x, a.spring, 0}, {-s, 0, 0});
         }
         if (a.sill > y0 + .01f) w.quad({a.cx - a.hw, a.sill, 0}, {a.cx + a.hw, a.sill, 0}, {a.cx + a.hw, a.sill, -t}, {a.cx - a.hw, a.sill, -t});
       }
@@ -414,13 +414,19 @@
       }
       const float D = 5.5f, H = h - .5f;
       w.st = S(0xb8b0a0, M_STONE, .25f, .03f, .9f);
-      w.quad({0, .03f, 0}, {L, .03f, 0}, {L, .03f, -D}, {0, .03f, -D});
+      const float lift = cornerLift(w), lo = .03f + lift, hi = H - lift;
+      w.quadFacing({0, lo, 0}, {L, lo, 0}, {L, lo, -D}, {0, lo, -D}, {0, 1, 0});
       w.st = S(seed & 1 ? 0xa8845a : 0xc4b89e, M_STONE, .4f, .06f, 1);
       w.quad({0, 0, -D}, {L, 0, -D}, {L, H, -D}, {0, H, -D});
-      w.quad({0, 0, -D}, {0, 0, 0}, {0, H, 0}, {0, H, -D});
-      w.quad({L, 0, 0}, {L, 0, -D}, {L, H, -D}, {L, H, 0});
+      w.quadFacing({.004f, 0, -D}, {.004f, 0, 0}, {.004f, H, 0}, {.004f, H, -D}, {1, 0, 0});  // inside the corner, not in the next wall's plane
+      w.quadFacing({L - .004f, 0, 0}, {L - .004f, 0, -D}, {L - .004f, H, -D}, {L - .004f, H, 0}, {-1, 0, 0});
+      // And the other sides of all three: at a corner the room round the side looks at them from behind.
+      w.st = S(0x6a6254, M_STONE, .4f, .03f, 1);
+      w.quadFacing({0, 0, -D - .02f}, {L, 0, -D - .02f}, {L, H, -D - .02f}, {0, H, -D - .02f}, {0, 0, -1});
+      w.quadFacing({-.012f, 0, -D}, {-.012f, 0, 0}, {-.012f, H, 0}, {-.012f, H, -D}, {-1, 0, 0});
+      w.quadFacing({L + .012f, 0, 0}, {L + .012f, 0, -D}, {L + .012f, H, -D}, {L + .012f, H, 0}, {1, 0, 0});
       w.st = S(0xe8e0cc, M_PLAIN, .8f, .08f);
-      w.quad({0, H, 0}, {L, H, 0}, {L, H, -D}, {0, H, -D});  // a marble hall with lifts, a desk and hanging lamps behind the glass
+      w.quadFacing({0, hi, 0}, {L, hi, 0}, {L, hi, -D}, {0, hi, -D}, {0, -1, 0});  // a marble hall with lifts, a desk and hanging lamps behind the glass
       int nl = std::max(2, (int)(L / 4.4f));
       for (int i = 0; i < nl; i++) {
         float x = L * (i + .5f) / nl;
@@ -3733,7 +3739,7 @@
         for (int i = 0; i <= n; i++) {
           float u = lerp(-L, L, (float)i / n), o = r.r(.5f, 1.4f) * (s ? 1 : -1);
           vec3 a = P(u, e, 0), b{c.x + u, gy(c.x + u, c.z + e + o) - .3f, c.z + e + o};
-          if (i) m.quad(pa[s], a, b, pb[s]);
+          if (i) m.quadFacing(pa[s], a, b, pb[s], {0, 1, 0});
           pa[s] = a;
           pb[s] = b;
         }
@@ -3982,15 +3988,15 @@
         float yt = y0 + H;
         auto q3 = [](vec2 p, float y) { return vec3{p.x, y, p.y}; };
         m.st = dk;
-        m.quad(q3(lip[e], yt), q3(lip[f], yt), q3(out[f], yt), q3(out[e], yt));
+        m.quadFacing(q3(lip[e], yt), q3(lip[f], yt), q3(out[f], yt), q3(out[e], yt), {0, 1, 0});
         m.st = S(0x5a6a34, M_GRASS, .95f);
-        m.quad(q3(out[e], yt), q3(out[f], yt), q3(foot[f], gy(foot[f].x, foot[f].y) - .25f), q3(foot[e], gy(foot[e].x, foot[e].y) - .25f));
+        m.quadFacing(q3(out[e], yt), q3(out[f], yt), q3(foot[f], gy(foot[f].x, foot[f].y) - .25f), q3(foot[e], gy(foot[e].x, foot[e].y) - .25f), {0, 1, 0});
         if (nr) {
           m.st = S(0xc8ccd0, M_METAL, .28f, 0, .95f);
           m.cyl(q3(lip[e], yt), q3(lip[f], yt), .035f, .035f, 8, false);
           m.st = S(0x3a6a8a, M_PAINT, .7f);
           vec2 l2 = mid(lip[e], in[e], .10f), l3 = mid(lip[f], in[f], .10f);
-          m.quad(q3(l2, yt - .30f), q3(l3, yt - .30f), q3(mid(lip[f], in[f], .03f), yt - .10f), q3(mid(lip[e], in[e], .03f), yt - .10f));
+          m.quadFacing(q3(l2, yt - .30f), q3(l3, yt - .30f), q3(mid(lip[f], in[f], .03f), yt - .10f), q3(mid(lip[e], in[e], .03f), yt - .10f), o * -1.f);
         }
         if (!nr) continue;
         vec2 c = (in[e] + in[f]) * .5f;

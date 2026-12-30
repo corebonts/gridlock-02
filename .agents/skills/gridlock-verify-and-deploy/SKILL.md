@@ -32,6 +32,18 @@ Valid `--only <suite>` values: `landmarks`, `vehicles`, `casino`, `airfields`, `
 
 Add `--landmark <slug>`, `--vehicle <slug>`, or `--vignette <slug>` when verifying a specific extension addition.
 
+### Geometry gate (z-fighting, missing faces, holes)
+
+`verify` (whole city with `all`, or just the named `--landmark` / `--vignette` / `--vehicle`) builds `linux/build/gridlock-audit` and fails on any finding that is new or larger than in `tools/geometry_baseline.json`.
+
+```sh
+python3 tools/gridlock_kit.py geometry                      # whole city, about 3 minutes plus the build
+python3 tools/gridlock_kit.py geometry --at -1800 -1220 60  # only around a point
+python3 tools/gridlock_kit.py geometry --write-baseline     # accept what is left, then give each new entry a reason
+```
+
+Kinds: `zfight` (two faces in one plane), `seethrough` (a one-sided face seen from behind), `backlit` (a two-sided face seen from behind), `hole` (walkable land with nothing drawn). Each comes with the source line and an `--inspect-point` command; all of them are in `/tmp/gridlock-inspect/geometry/geometry.json`. In shot specs `fov` is in radians.
+
 ## 2. Multi-Shot Visual Capture & Before/After Diffs
 
 Use `tools/shot.py` instead of writing ad-hoc Python PIL scripts or copying `linux_main.cpp` to `/tmp`. It wraps `linux/build/gridlock --headless --no-audio --inspect-batch ...` in a **single startup**, converts PPM→PNG automatically, and builds a labeled contact sheet.

@@ -17,7 +17,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace linux_host {
@@ -196,6 +198,7 @@ struct Options {
   std::string inspectVignette;
   std::string inspectBatch;
   std::string verifySuite;
+  vec3 auditAt{};  // --audit-at X,Z,R: keep the geometry audit to this circle (z holds R)
   std::string outDir;
   std::string screenshot;
   std::string fontsDir;
@@ -223,7 +226,7 @@ static std::string trimCopy(const std::string &s) {
 }
 
 static bool validateVerifySuite(const std::string &csv) {
-  static const char *const kValid[] = {"landmarks", "vehicles", "casino", "airfields", "launcher", "south", "tunnel", "all"};
+  static const char *const kValid[] = {"landmarks", "vehicles", "casino", "airfields", "launcher", "south", "tunnel", "geometry", "all"};
   if (csv.empty()) return false;
   size_t pos = 0;
   bool sawAny = false;
@@ -240,7 +243,7 @@ static bool validateVerifySuite(const std::string &csv) {
         }
       }
       if (!ok) {
-        fprintf(stderr, "Unknown --verify-suite entry: '%s' (valid: landmarks,vehicles,casino,airfields,launcher,south,tunnel,all)\n", tok.c_str());
+        fprintf(stderr, "Unknown --verify-suite entry: '%s' (valid: landmarks,vehicles,casino,airfields,launcher,south,tunnel,geometry,all)\n", tok.c_str());
         return false;
       }
     }
@@ -353,6 +356,9 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       opt.verifyAllExt = true;
       opt.headless = true;
       opt.noAudio = true;
+    } else if (strcmp(a, "--audit-at") == 0) {
+      const char *v = needVal(a);
+      if (!v || !parseVec3Arg(v, opt.auditAt)) return false;
     } else if (strcmp(a, "--check-replay") == 0) {
       opt.checkReplay = true;
       opt.headless = true;
@@ -458,6 +464,7 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
           "  --verify-all-ext    Audit all registered extension landmarks, vehicles, vignettes\n"
           "  --verify-suite CSV  Run a subset of --verify-all-ext suites:\n"
           "                      landmarks,vehicles,casino,airfields,launcher,south,tunnel,all\n"
+          "  --audit-at X,Z,R    Keep the geometry suite to a circle (build with --audit)\n"
           "  --check-replay      Verify replay camera/playback in headless mode\n"
           "  --test-destruction  Run destruction verification suite & render shots to --out-dir\n"
           "  --inspect-landmark SLUG  Audit & render 3 angles of an extension landmark to --out-dir\n"
@@ -1937,6 +1944,7 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
 }
 
 #include "casino_checks.inl"
+#include "geometry_checks.inl"
 
 static int auditLandmarkCell(const ExtLandmarkDesc &d, const std::string &outDir, int pw, int ph, float scale) {
   int rc = 0;
@@ -2462,6 +2470,12 @@ static int runHeadless(const Options &opt) {
       __android_log_print(errors ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "Gridlock02",
                           "SOUTH GRID %s blocks=%d errors=%d", errors ? "FAIL" : "PASS", blocks, errors);
       if (errors) rc = 1;
+    }
+    // Never part of "all": the findings need linux/build.sh --audit and tools/geometry_report.py to be judged.
+    if (opt.verifySuite.find("geometry") != std::string::npos) {
+      const std::string dir = opt.outDir.empty() ? "/tmp/gridlock-inspect/geometry" : opt.outDir;
+      ensureDir(dir);
+      if (GeoAudit::run(dir + "/geometry.tsv", {opt.auditAt.x, opt.auditAt.y}, opt.auditAt.z)) rc = 1;
     }
     // Palisade Under-River Tunnel, Maintenance Complex, Caisson Skate Park & Secret Tape audit
     if (runTunnel) {

@@ -83,10 +83,11 @@
     float a = o - th * .5f, b = o + th * .5f;
     for (size_t i = i0; i < i1; i++) {
       m.st = f;
-      m.quad(w.off(i, b, y0), w.off(i + 1, b, y0), w.off(i + 1, b, y1), w.off(i, b, y1));
-      m.quad(w.off(i + 1, a, y0), w.off(i, a, y0), w.off(i, a, y1), w.off(i + 1, a, y1));
+      const vec3 out = w.off(i, b, y0) - w.off(i, a, y0);
+      m.quadFacing(w.off(i, b, y0), w.off(i + 1, b, y0), w.off(i + 1, b, y1), w.off(i, b, y1), out);
+      m.quadFacing(w.off(i + 1, a, y0), w.off(i, a, y0), w.off(i, a, y1), w.off(i + 1, a, y1), out * -1.f);
       m.st = cap;
-      m.quad(w.off(i, b, y1), w.off(i + 1, b, y1), w.off(i + 1, a, y1), w.off(i, a, y1));
+      m.quadFacing(w.off(i, b, y1), w.off(i + 1, b, y1), w.off(i + 1, a, y1), w.off(i, a, y1), {0, 1, 0});
     }
   }
   // Painted line along a road; dash > 0 breaks it into dashes with gaps.
@@ -245,7 +246,7 @@
           float X = tx + x + n.x * .3f;
           bar({X, b, BR_Z + z0}, {X, b, BR_Z + z1}, n, .7f);
           bar({X, a, BR_Z + z0}, {X, b, BR_Z + z1}, n, .5f);
-          bar({X, a, BR_Z + z1}, {X, b, BR_Z + z0}, n, .5f);
+          bar(vec3{X, a, BR_Z + z1} + n * .006f, vec3{X, b, BR_Z + z0} + n * .006f, n, .5f);  // braces cross in front of one another
         }
         for (float z : {z0, z1}) {
           vec3 n{0, 0, z == z1 ? s : -s};
@@ -253,7 +254,7 @@
           bar({tx - HX, b, Z}, {tx + HX, b, Z}, n, .7f);
           m.st = dk;
           bar({tx - HX, a, Z}, {tx + HX, b, Z}, n, .5f);
-          bar({tx + HX, a, Z}, {tx - HX, b, Z}, n, .5f);
+          bar(vec3{tx + HX, a, Z} + n * .006f, vec3{tx - HX, b, Z} + n * .006f, n, .5f);
           m.st = st;
         }
         if (fine && (i % 2)) {
@@ -693,8 +694,8 @@
     if (E1 >= x0 && E1 < x1) {
       float top = bridgeY(-466) - 1.4f, z0 = BR_Z - 17.5f, z1 = BR_Z + 17.5f, a = -471.2f, b = -461.8f, sp = 4.4f, cr = 8.6f;
       m.st = st;
-      m.bbox({E0, -4, z0}, {a, top, z1}, 4);
-      m.bbox({b, -4, z0}, {E1, top, z1}, 4);
+      m.bbox({E0, -4, z0}, {a, top - .01f, z1}, 4);
+      m.bbox({b, -4, z0}, {E1, top - .01f, z1}, 4);
       m.st = tr;
       m.bbox({E0 - .35f, top - 1.6f, z0 - .35f}, {E1 + .35f, top, z1 + .35f});
       m.bbox({E0 - .3f, 0, z0 - .3f}, {a, 1.4f, z1 + .3f}, 2);
@@ -707,8 +708,8 @@
       for (int i = 0; i < N; i++) {
         vec2 p = A(i), q = A(i + 1);
         m.st = st;
-        for (float z : {z0, z1}) m.quad({p.x, p.y, z}, {q.x, q.y, z}, {q.x, top, z}, {p.x, top, z});
-        m.quad({p.x, p.y, z1}, {q.x, q.y, z1}, {q.x, q.y, z0}, {p.x, p.y, z0});
+        for (float z : {z0, z1}) m.quadFacing({p.x, p.y, z}, {q.x, q.y, z}, {q.x, top, z}, {p.x, top, z}, {0, 0, z == z0 ? -1.f : 1.f});
+        m.quadFacing({p.x, p.y, z1}, {q.x, q.y, z1}, {q.x, q.y, z0}, {p.x, p.y, z0}, {0, -1, 0});
         if (fine) {
           m.st = tr;
           for (float z : {z0 - .12f, z1 + .12f}) {
@@ -838,8 +839,9 @@
             slope(a, b, H, c.y < 3 ? 4.f : 1.1f, 0, SF_ASPHALT, false, .3f);
         }
         m.st = S(0x8c8678, M_STONE, .9f, 0, 1);
-        m.quad(E(i, -H * .7f, -1.5f), E(i + 1, -H2 * .7f, -1.5f), E(i + 1, H2 * .7f, -1.5f), E(i, H * .7f, -1.5f));
-        for (float s : {-1.f, 1.f}) m.quad(E(i, s * H * .7f, -1.5f), E(i + 1, s * H2 * .7f, -1.5f), E(i + 1, s * H2, -.35f), E(i, s * H, -.35f));
+        m.quadFacing(E(i, -H * .7f, -1.5f), E(i + 1, -H2 * .7f, -1.5f), E(i + 1, H2 * .7f, -1.5f), E(i, H * .7f, -1.5f), {0, -1, 0});
+        for (float s : {-1.f, 1.f})
+          m.quadFacing(E(i, s * H * .7f, -1.5f), E(i + 1, s * H2 * .7f, -1.5f), E(i + 1, s * H2, -.35f), E(i, s * H, -.35f), E(i, s * H, -.35f) - E(i, 0, -.35f));
         for (int e = 0; e < 2; e++) {  // parapets, left out where another road runs through them
           float o = (e ? 1 : -1) * (H + .05f), o2 = (e ? 1 : -1) * (H2 + .05f);
           vec3 q = c + (w.s[i] + w.s[i + 1]) * (o * .5f);
@@ -867,7 +869,7 @@
           m.st = conc;
           for (float s : {-1.f, 1.f}) {
             vec3 A = w.off(i, s * H), B = w.off(i + 1, s * H);
-            m.quad({A.x, -6, A.z}, {B.x, -6, B.z}, B, A);
+            m.quadFacing({A.x, -6, A.z}, {B.x, -6, B.z}, B, A, A - w.off(i, 0));
           }
         }
         if ((int)((w.d[i + 1] + 10) / 24) != (int)((w.d[i] + 10) / 24)) {
@@ -930,7 +932,8 @@
   void pier(float x0, float x1, float z0, float z1, bool fine, Finish top, float y = CURB, bool curb = true) {
     MB m = mb();
     m.st = top;
-    m.quad({x0, y, z1}, {x1, y, z1}, {x1, y, z0}, {x0, y, z0});
+    const float t = y + .004f;  // the shore end laps onto the esplanade
+    m.quad({x0, t, z1}, {x1, t, z1}, {x1, t, z0}, {x0, t, z0});
     m.st = S(0x6b6154, M_STONE, .9f, 0, .6f);
     m.bbox({x0, y - .9f, z0}, {x1, y - .001f, z1}, 12);
     m.st = S(0x14171a, M_PLAIN, .95f);
@@ -1520,8 +1523,8 @@
     Way w({a, b});
     ribbon(w, 0, 1, -3.8f, 3.8f, .012f, S(0x4a4a4c, M_ASPHALT, .9f));
     m.st = S(0xb8b0a0, M_STONE, .85f, 0, 1);
-    m.quad({a.x, CURB, -232.2f}, {b.x, CURB, -232.2f}, {b.x, b.y, -232.2f}, {a.x, a.y, -232.2f});
-    m.quad({b.x, CURB, -232.2f}, {b.x, CURB, -239.8f}, {b.x, b.y, -239.8f}, {b.x, b.y, -232.2f});
+    m.quadFacing({a.x, CURB, -232.2f}, {b.x, CURB, -232.2f}, {b.x, b.y, -232.2f}, {a.x, a.y, -232.2f}, {0, 0, 1});
+    m.quadFacing({b.x, CURB, -232.2f}, {b.x, CURB, -239.8f}, {b.x, b.y, -239.8f}, {b.x, b.y, -232.2f}, {b.x - a.x, 0, 0});
     m.bbox({-586, CURB, -240}, {-574, H, -232.2f}, 4);
     wall(w, 0, 1, -3.7f, .24f, 0, .8f, S(0xb8b0a0, M_STONE, .85f, 0, 1), S(0xc4bdae, M_STONE));
     m.st = S(0xb8b0a0, M_STONE, .85f, 0, 1);
@@ -2108,7 +2111,7 @@
         padPoly(q, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
         if (fine) solidPoly(q, RIVERBED, CURB, SF_CONCRETE);
         m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
-        m.quad({xa, RIVERBED, z}, {xb, RIVERBED, zn}, {xb, CURB, zn}, {xa, CURB, z});
+        m.quad({xa, RIVERBED, z}, {xb, RIVERBED, zn}, {xb, 0, zn}, {xa, 0, z});  // the slab's own side covers the kerb
         if (n >= 60) {
           float xm = std::max(xa, xb) + 3.5f;
           if (xm < bikeX((z + zn) * .5f) - 2.6f) lawn(xm, bikeX((z + zn) * .5f) - 2.6f, z, zn, CURB + .02f);
@@ -2159,7 +2162,7 @@
       m.st = S(0x9a938a, M_STONE, .8f, 0, 1);
       m.bbox({xe - 1.2f, 0, q.x}, {xe + 1.2f, .34f, q.y}, 4);
       m.st = S(0x64763e, M_GRASS, .9f);
-      m.quad({xe - .95f, .35f, q.y - .25f}, {xe + .95f, .35f, q.y - .25f}, {xe + .95f, .35f, q.x + .25f}, {xe - .95f, .35f, q.x + .25f});
+      m.quadFacing({xe - .95f, .35f, q.y - .25f}, {xe + .95f, .35f, q.y - .25f}, {xe + .95f, .35f, q.x + .25f}, {xe - .95f, .35f, q.x + .25f}, {0, 1, 0});
     }
     piers(n, fine);
     ramps(za, zb, fine);
@@ -2466,9 +2469,9 @@
         for (int i = 0; i < N; i++) {
           vec2 u = p[i], v = p[(i + 1) % N];
           float mx = (u.x + v.x) * .5f - x;
-          if (mx < -R0 * .5f) continue;
+          if (mx < -R0 * .5f && terrainY(x - R0, zc) > top - .1f) continue;  // the cliff behind hides this side, where there is one
           m.st = S(c * (.9f + .2f * r.f()), M_ROCK, .95f);
-          m.quad({v.x, base, v.y}, {u.x, base, u.y}, {u.x, top, u.y}, {v.x, top, v.y});
+          m.quadFacing({v.x, base, v.y}, {u.x, base, u.y}, {u.x, top, u.y}, {v.x, top, v.y}, {mx, 0, (u.y + v.y) * .5f - zc});
         }
         m.st = k == 0 && r.chance(.8f) ? S(0x687a40, M_GRASS, .95f) : S(c * 1.12f, M_ROCK, .95f);
         uint32_t i0 = 0;
@@ -3327,7 +3330,7 @@
           for (float s : {-1.2f, 1.2f}) prop(PR_GASPUMP, {q.x + s, y + .16f, q.z});
         }
       }
-    blk({c.x - 9, y, c.z - 15}, {c.x + 9, y + 3.9f, c.z - 7}, S(0xe8e4d8, M_PLAIN, .6f), fine);
+    blk({c.x - 9, y, c.z - 15}, {c.x + 9, y + 3.89f, c.z - 7}, S(0xe8e4d8, M_PLAIN, .6f), fine);
     m.st = S(0xd8301f, M_PLAIN, .5f);
     m.bbox({c.x - 9.1f, y + 3.1f, c.z - 15.1f}, {c.x + 9.1f, y + 3.9f, c.z - 6.9f}, 4);
     sign({c.x - 5, y + 3.15f, c.z - 6.86f}, {10, 0, 0}, {0, .68f, 0}, tTown[1], .5f);
@@ -3585,6 +3588,9 @@
         MB m = facade(a, r, n);
         m.st = br;
         m.quad({0, 4.2f, 0}, {w, 4.2f, 0}, {w, h, 0}, {0, h, 0});
+        flatWall(m, 0, .2f, 0, 4.2f);  // the brick beside and above the shopfront
+        flatWall(m, w - .2f, w, 0, 4.2f);
+        flatWall(m, .2f, w - .2f, 4.f, 4.2f);
         storefront(m, .2f, w - .4f, (seed + k * 5) % 21, 4.0f, 0xd8ccb0, g, g.chance(.15f));
       } else {
         wallq(a, p1, br);
@@ -3979,7 +3985,7 @@
         float d0 = fill ? a.y - Y : 1.1f, d1 = fill ? b.y - Y : 1.1f;
         for (float s : {-1.f, 1.f}) {
           vec3 u = a + vec3{s * HW, 0, 0}, v = b + vec3{s * HW, 0, 0};
-          m.quad(u - vec3{0, d0, 0}, v - vec3{0, d1, 0}, v, u);
+          m.quadFacing(u - vec3{0, d0, 0}, v - vec3{0, d1, 0}, v, u, {s, 0, 0});
           wall(*q, i, i + 1, s * (HW - .15f), .3f, 0, .8f, c, cp);
           if (fine) {
             vec3 e{s * (HW - .15f), 0, 0};
@@ -3987,11 +3993,11 @@
             rail({a + e + vec3{0, .82f, 0}, b + e + vec3{0, .82f, 0}}, SF_CONCRETE, "Dead End Flyover");
           }
         }
-        m.quad(a - vec3{HW, d0, 0}, a - vec3{-HW, d0, 0}, b - vec3{-HW, d1, 0}, b - vec3{HW, d1, 0});
+        m.quadFacing(a - vec3{HW, d0, 0}, a - vec3{-HW, d0, 0}, b - vec3{-HW, d1, 0}, b - vec3{HW, d1, 0}, {0, -1, 0});
         for (int e = 0; e < 2; e++) {
           vec3 z = e ? b : a;
           float d = e ? d1 : d0;
-          m.quad(z - vec3{HW, d, 0}, z - vec3{-HW, d, 0}, z + vec3{HW, 0, 0}, z - vec3{HW, 0, 0});
+          m.quadFacing(z - vec3{HW, d, 0}, z - vec3{-HW, d, 0}, z + vec3{HW, 0, 0}, z - vec3{HW, 0, 0}, e ? b - a : a - b);
         }
         if (fine) slope(a, b, HW, fill ? std::min(a.y, b.y) - Y + .5f : 1.1f, 0, SF_CONCRETE);
       }
@@ -4447,6 +4453,12 @@
     // Northern NJ plateau blocks (between -1350..-1220 and -1220..-1060)
     {
       const float znBand[3] = {NJ_ST_N[1], NJ_ST_N[0], NJ_ST[0]};
+      // The cross streets end at the outer avenues: beyond them the verges of the blocks join up.
+      for (int k = 0; k < 2; k++) {
+        const float z0 = znBand[k] - HW, z1 = znBand[k] + HW;
+        for (const Rect &c : {Rect{-1960, NJ_AV[2] - HW, z0, z1}, Rect{NJ_AV[0] + HW, xe, z0, z1}})
+          if (t.meets(c.x0 - 3, c.x1 + 3, c.z0 - 3, c.z1 + 3)) slabIn(t, c.x0, c.x1, c.z0, c.z1, Y, pave, fine, &c, S(0x64763e, M_GRASS, .95f));
+      }
       for (int k = 0; k < 2; k++) {
         float za = znBand[k] + HW, zb = znBand[k + 1] - HW;
         const float y = Y + CURB;
@@ -5816,7 +5828,7 @@
         m.st = S(0x8f8674, M_STONE, .9f, 0, 1);
         m.bbox({-.22f, lo, -.24f}, {.22f, hi + .25f, .24f}, 4);
         m.bbox({.22f, hi - .14f, -.18f}, {w - .22f, hi + .1f, .18f});
-        m.bbox({.22f, hi - 1.5f, .12f}, {w - .22f, hi - 1.36f, .17f}, 32);
+        m.bbox({.22f, hi - 1.5f, .12f}, {w - .22f, hi - 1.36f, .17f}, 16);  // the side on the wall, not the one one sees
         solidBox({std::min(u.x, v.x) - .15f, lo, std::min(u.y, v.y) - .15f}, {std::max(u.x, v.x) + .15f, hi, std::max(u.y, v.y) + .15f}, SF_CONCRETE);
         if (r.chance(.22f)) {
           const float h = r.r(.9f, 2.1f);
@@ -6067,7 +6079,7 @@
       padPoly(ep, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
       if (fine) solidPoly(ep, RIVERBED, CURB, SF_CONCRETE);
       m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
-      m.quad({eb, RIVERBED, zn}, {ea, RIVERBED, z}, {ea, CURB, z}, {eb, CURB, zn});
+      m.quad({eb, RIVERBED, zn}, {ea, RIVERBED, z}, {ea, 0, z}, {eb, 0, zn});  // the slab's own side covers the kerb
       float em = std::min(ea, eb);
       if (em > SHORE_E + 6.f) lawn(xe + 4.f, em - 3.5f, z, zn, CURB + .02f);
     }
@@ -6085,7 +6097,7 @@
       // Fuel barge transfer wharf extending from East River esplanade + moored fuel barge
       const float wx0 = eastShoreX(722.f) - 2.f, wx1 = wx0 + 18.f;
       m.st = S(0x7c766c, M_SIDEWALK, .92f);
-      m.quad({wx0, CURB, 742}, {wx1, CURB, 742}, {wx1, CURB, 702}, {wx0, CURB, 702});
+      m.quad({wx0, CURB + .004f, 742}, {wx1, CURB + .004f, 742}, {wx1, CURB + .004f, 702}, {wx0, CURB + .004f, 702});  // laps onto the esplanade
       m.st = S(0x5c5448, M_STONE, .95f);
       m.bbox({wx0, RIVERBED, 702}, {wx1, CURB - .02f, 742}, 4);
       if (fine) {
@@ -6118,7 +6130,7 @@
         m.quad({x0, CURB + H, v}, {x1, CURB + H, v}, {x1, CURB + H, u}, {x0, CURB + H, u});
         m.st = S(0xc8bfa8, M_STONE, .8f, 0, 1);
         m.bbox({x0 - .15f, CURB + H - .8f, u - .1f}, {x1 + .15f, CURB + H + .9f, v + .1f}, 12);
-        m.bbox({x0 - .1f, CURB, u}, {x1 + .1f, CURB + 4.6f, v}, 12);
+        m.bbox({x0 - .1f, CURB, u - .1f}, {x1 + .1f, CURB + 4.6f, v + .1f}, 12);
         if (fine) {
           solidBox({x0, 0, u}, {x1, CURB + H, v}, SF_BRICK);
           for (float z = u + 2; z < v - 3; z += 4.4f) {
@@ -6199,7 +6211,7 @@
         float h = 11 + 5 * powf(fabsf(u - .5f) * 2, 1.6f);
         return vec3{lerp(1885, 1861.5f, v), h, lerp(-4, -66, u)};
       });
-      for (float z : {-66.f, -4.f}) m.quad({1861.5f, CURB, z}, {1885, CURB, z}, {1885, 16, z}, {1861.5f, 16, z});
+      for (float z : {-66.f, -4.f}) m.quadFacing({1861.5f, CURB, z}, {1885, CURB, z}, {1885, 16, z}, {1861.5f, 16, z}, {0, 0, z < -35 ? -1.f : 1.f});
       m.st = S(0x8fb0a0, M_METAL, .4f, 0, .5f);
       lathe(m, {1873, 11.0f, -38}, {0, 1, 0}, {{9, 0}, {9, 1.2f}, {8, 2.6f}, {5, 4.2f}, {.1f, 5}}, fine ? 28 : 12);
       m.st = S(0x24343a, M_METAL, .12f, 0, .85f);

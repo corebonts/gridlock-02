@@ -73,14 +73,15 @@
     MB m = wAt(w);
     m.st = f;
     for (int i = 0; i <= n; i++) {
-      float x = clampf(lerp(x0, x1, (float)i / n), x0 + half, x1 - half);
+      float x = clampf(lerp(x0, x1, (float)i / n), x0 + half + .004f, x1 - half - .004f);  // the end piers stay inside the corner
       m.bbox({x - half, y0, -.02f}, {x + half, y1, d}, 20);
     }
   }
   void wBelt(const WWall &w, float y, float h, float d, Finish f) {
     MB m = wAt(w);
     m.st = f;
-    m.bbox({-d, y, -.02f}, {w.w + d, y + h, d}, 16);
+    const float u = y + cornerLift(m);
+    m.bbox({-d + .005f, u, -.02f}, {w.w + d - .005f, u + h, d}, 16);  // an end cap never in the face of the belt round the corner
   }
   enum { WM_NOSOLID = 1, WM_PLAINTOP = 2, WM_PIERS = 4, WM_CORNICE = 8 };
   // A block of building over a convex outline, y measured from the pavement. On the side that faces "shops" the wall starts above them: they have rooms of
@@ -106,7 +107,7 @@
         m.st = f.mat == M_CURTAIN ? S(0x3a3e42, M_METAL, .5f, 0, .4f) : S(f.col * .92f, brick ? M_BRICK : M_STONE, .9f, 0, .7f);
         m.bbox({0, y1, -.3f}, {w.w, y1 + .95f, .02f}, 4);
         m.st = t;
-        m.bbox({-.05f, y1 + .95f, -.36f}, {w.w + .05f, y1 + 1.1f, .08f});
+        m.bbox({-.05f, y1 + .95f, -.36f}, {w.w + .05f, y1 + 1.1f + cornerLift(m), .08f});
       }
     if (k & WM_PIERS)
       for (auto &w : ws)
@@ -2345,8 +2346,8 @@
     // portico: pavilions at the ends, five pairs of columns, a wide middle bay
     m.st = gr;
     m.quad({xb, CURB + F, z1}, {xs, CURB + F, z1}, {xs, CURB + F, z0}, {xb, CURB + F, z0});
-    m.quad({xb, 0, z1}, {xs, 0, z1}, {xs, CURB + F, z1}, {xb, CURB + F, z1});
-    m.quad({xs, 0, z0}, {xb, 0, z0}, {xb, CURB + F, z0}, {xs, CURB + F, z0});
+    m.quad({xb, 0, z1 - .004f}, {xs, 0, z1 - .004f}, {xs, CURB + F, z1 - .004f}, {xb, CURB + F, z1 - .004f});  // behind the pavilions' fronts
+    m.quad({xs, 0, z0 + .004f}, {xb, 0, z0 + .004f}, {xb, CURB + F, z0 + .004f}, {xs, CURB + F, z0 + .004f});
     for (float s : {-1.f, 1.f}) {
       float a = s < 0 ? z0 : z1 - 6, c = a + 6;
       Poly pv = wRect(xb, xs - .6f, a, c);
@@ -2576,8 +2577,9 @@
       for (auto &w : wWalls(lo)) {
         MB q = wAt(w);
         q.st = side;
-        q.quad({0, 0, 0}, {w.w, 0, 0}, {w.w, L2, 0}, {0, L2, 0});
-        bool south = w.n.z > .5f;
+        const bool south = w.n.z > .5f;
+        const float to = south ? L2 : L2 - .4f;  // the louvres above start this low, in the same plane on every front but the south
+        q.quad({0, 0, 0}, {w.w, 0, 0}, {w.w, to, 0}, {0, to, 0});
         if (!south) wGlass(w, 1, w.w - 1, 2, nr, 4.4f);
         if (south && nr) {
           for (int i = 0; i < 12; i++) {
@@ -2704,7 +2706,7 @@
     wSlope({xh, CURB + L2, zb}, {119, CURB + R1, zb}, hw, rd, side, SF_ASPHALT, nr);
     padPoly(wRect(x0, 119, 484.9f, 503.4f), CURB + R1 + .01f, deck, Finish(), 0);
     m.st = side;
-    m.quad({119, 0, 503.4f}, {x0, 0, 503.4f}, {x0, CURB + R1, 503.4f}, {119, CURB + R1, 503.4f});
+    m.quadFacing({119, 0, 503.4f}, {x0, 0, 503.4f}, {x0, CURB + R1, 503.4f}, {119, CURB + R1, 503.4f}, {0, 0, 1});
     m.quad({x0, 0, 485}, {x0, 0, 503.4f}, {x0, CURB + R1, 503.4f}, {x0, CURB + R1, 485});
     m.quad({x0, 0, 467.5f}, {x0, 0, 485}, {x0, CURB + R1, 485}, {x0, CURB + R1, 467.5f});
     m.quad({197, 0, 467.5f}, {x0, 0, 467.5f}, {x0, CURB + R1, 467.5f}, {197, CURB + R1, 467.5f});

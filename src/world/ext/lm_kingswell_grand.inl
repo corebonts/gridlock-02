@@ -100,7 +100,7 @@ void lm_kingswell_grand_build(const Block &b, bool nr) {
   // Park Avenue porte-cochere. Keep the north-south cab lane open.
   extPlaza(pad.x0, west, pad.z0, pad.z1, CURB+.025f, 0x908b82, nr);
   box(west-6, cz, 6, 10, 4.6f, 6.4f, bronze, SF_METAL);
-  for (float y : {4.6f, 6.3f}) box(west-6, cz, 6.1f, 10.1f, y, y+.14f, brass);
+  for (float y : {4.59f, 6.3f}) box(west-6, cz, 6.1f, 10.1f, y, y+.14f, brass);  // under the canopy, not in its face
   sign({west-12.04f,4.77f,cz-8}, {0,0,16}, {0,1.5f,0}, lm_kingswell_grand_tSign, .3f);
   for (int s : {-1, 1}) {
     box(west-11, cz+s*9, .38f, .38f, CURB, 4.6f, bronze, SF_METAL);

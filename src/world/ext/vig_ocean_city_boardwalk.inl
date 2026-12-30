@@ -228,8 +228,8 @@ struct OceanCity {
     Finish accent = S(colors[i], M_WOOD, .88f);
     box({-13, 0, a}, {-.45f, h, b}, S(i%2 ? 0xb47c54 : 0x91503c, M_BRICK, .9f), SF_BRICK);
     box({-13.25f, h, a}, {1.35f, h + .18f, b}, S(0x584a40, M_ROOF, .95f));
-    box({-.46f, 3.18f, a}, {1, h, b}, accent, SF_WOOD);
-    box({-13.2f, h - .21f, a}, {1.42f, h, b}, cream);
+    box({-.46f, 3.18f, a}, {1, h - .004f, b}, accent, SF_WOOD);
+    box({-13.2f, h - .21f, a}, {1.42f, h - .008f, b}, cream);
     box({-13.1f, .24f, a + .1f}, {-13, .57f, b - .1f}, cream);
     lettering({1.02f, h - 1.43f, z}, w - .6f, 2.28f, fascia[i]);
     lettering({-13.03f, h - 1.63f, z}, w - 1, 2.24f, fascia[i], -1);

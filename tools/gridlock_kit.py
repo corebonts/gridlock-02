@@ -14,6 +14,8 @@ Commands:
   scaffold shop     --name "NAME" --sub "SUB" --interior s|c|b|n|w
   verify [--landmark SLUG] [--vehicle SLUG] [--vignette SLUG ...] [--all] [--all-vignettes]
          [--only CSV] [--no-build] [--summary] [--asan] [--android]
+  geometry [--at X Z R] [--write-baseline] [--no-build] [--limit N]
+                                            Z-fighting, missing / inside-out faces and ground holes
 """
 
 import argparse
@@ -1145,12 +1147,63 @@ def run_headless(bin_path: Path, extra_args: list, summary: bool = False):
         sys.exit(res.returncode)
 
 
+def cmd_geometry(args):
+    import geometry_report
+
+    if args.write_baseline and args.at:
+        raise SystemExit("ERROR: the baseline covers the whole city: drop --at")
+    rc = geometry_report.run(args.at, args.write_baseline, args.limit, build=not args.no_build)
+    sys.exit(rc)
+
+
+def geometry_circle(kind: str, slug: str):
+    """Where the geometry audit must look for one extension: (x, z, radius); a negative radius means vehicle models only."""
+    if kind == "vehicle":
+        return (0.0, 0.0, -1.0)
+    entries = parse_ext_landmarks() if kind == "landmark" else parse_ext_vignettes()
+    d = next((e for e in entries if e["slug"] == slug), None)
+    if d is None:
+        raise SystemExit(f"ERROR: no registered {kind} '{slug}'")
+    if kind == "vignette":
+        return (d["x"], d["z"], d["radius"] + 16.0)
+    x0, _, _, z1 = block_rect(d["av"], d["st"])
+    _, x1, z0, _ = block_rect(d["av"] + d["av_span"] - 1, d["st"] + d["st_span"] - 1)
+    return ((x0 + x1) / 2, (z0 + z1) / 2, math.hypot(x1 - x0, z1 - z0) / 2 + 12.0)
+
+
 def cmd_verify(args):
     if not audit_static(quiet=args.summary):
         sys.exit(1)
 
+    items = [("landmark", args.landmark)] if args.landmark else []
+    items += [("vehicle", args.vehicle)] if args.vehicle else []
+    items += [("vignette", slug) for slug in args.vignette]
+    if args.only:
+        suite_csv = args.only.strip()
+    elif args.all or args.all_vignettes or not items:
+        suite_csv = "all"
+    else:
+        parts = []
+        if args.landmark or args.vignette:
+            parts.append("landmarks")
+        if args.vehicle:
+            parts.append("vehicles")
+        suite_csv = ",".join(parts)
+    suites = {s.strip().lower() for s in suite_csv.split(",") if s.strip()}
+
+    # Geometry runs from its own build (linux/build/gridlock-audit): the whole city, or just the named extensions.
+    geometry = []
+    if "all" in suites or ("geometry" in suites and not items):
+        geometry = [None]
+    elif items and ("geometry" in suites or not args.only):
+        geometry = [geometry_circle(kind, slug) for kind, slug in items]
+    game_csv = ",".join(s.strip() for s in suite_csv.split(",") if s.strip() and s.strip().lower() != "geometry")
+    need_game = bool(game_csv) or bool(items) or args.all or args.all_vignettes
+
     bin_path = ROOT / ("linux/build/gridlock-asan" if args.asan else "linux/build/gridlock")
-    if args.no_build:
+    if not need_game:
+        pass
+    elif args.no_build:
         if not bin_path.exists():
             raise SystemExit(f"ERROR: --no-build specified, but binary not found: {bin_path}")
         if not args.summary:
@@ -1166,26 +1219,14 @@ def cmd_verify(args):
                 sys.stderr.write((b_res.stderr or "")[-2000:])
             sys.exit(b_res.returncode)
 
-    if args.only:
-        suite_csv = args.only.strip()
-    elif args.all or args.all_vignettes or (not args.landmark and not args.vehicle and not args.vignette):
-        suite_csv = "all"
-    else:
-        parts = []
-        if args.landmark or args.vignette:
-            parts.append("landmarks")
-        if args.vehicle:
-            parts.append("vehicles")
-        suite_csv = ",".join(parts) if parts else "all"
-
-    suites = {s.strip().lower() for s in suite_csv.split(",") if s.strip()}
-    if not args.summary:
-        print(f"==> Running --verify-suite {suite_csv} & --smoke-test...")
-    run_headless(
-        bin_path,
-        ["--headless", "--no-audio", "--verify-suite", suite_csv, "--smoke-test", "--width", "320", "--height", "180"],
-        summary=args.summary,
-    )
+    if game_csv:
+        if not args.summary:
+            print(f"==> Running --verify-suite {game_csv} & --smoke-test...")
+        run_headless(
+            bin_path,
+            ["--headless", "--no-audio", "--verify-suite", game_csv, "--smoke-test", "--width", "320", "--height", "180"],
+            summary=args.summary,
+        )
 
     if "all" in suites or "airfields" in suites:
         for field in ("hudson_municipal", "palisade_airfield", "vigilance"):
@@ -1238,6 +1279,18 @@ def cmd_verify(args):
                 sys.stderr.write((a_res.stderr or "")[-2000:])
             sys.exit(a_res.returncode)
         print("PASS: Android ARM64 dev APK built.")
+
+    # Last, so that everything else has reported before a finding stops the run.
+    if geometry:
+        import geometry_report
+
+        failed = 0
+        for i, at in enumerate(geometry):
+            if not args.summary:
+                print("==> Checking geometry" + (" of the whole city..." if at is None else f" at {at}..."))
+            failed |= geometry_report.run(at, build=not args.no_build and i == 0)
+        if failed:
+            sys.exit(1)
 
     print("PASS: ALL VERIFICATION CHECKS PASSED!")
 
@@ -1321,6 +1374,13 @@ def main():
     p_ver.add_argument("--width", type=int, default=640)
     p_ver.add_argument("--height", type=int, default=360)
     p_ver.set_defaults(func=cmd_verify)
+
+    p_geo = sub.add_parser("geometry", help="Audit for z-fighting, missing / inside-out faces and ground holes")
+    p_geo.add_argument("--at", nargs=3, type=float, metavar=("X", "Z", "R"), help="Keep to a circle (a few seconds instead of minutes)")
+    p_geo.add_argument("--write-baseline", action="store_true", help="Accept the current findings (then give each new entry a reason)")
+    p_geo.add_argument("--no-build", action="store_true", help="Use the existing linux/build/gridlock-audit")
+    p_geo.add_argument("--limit", type=int, default=25)
+    p_geo.set_defaults(func=cmd_geometry)
 
     args = ap.parse_args()
     args.func(args)

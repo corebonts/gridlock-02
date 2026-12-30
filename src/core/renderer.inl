@@ -47,6 +47,9 @@ struct Vtx {
   vec2 uv;
   uint8_t c[4];
   uint8_t m[4];
+#ifdef GRIDLOCK_GEOMETRY_AUDIT
+  uint32_t who = 0;  // which call chain emitted it (linux/build.sh --audit)
+#endif
 };  // m = material, roughness, emissive, parameter
 struct Finish {
   vec3 col{.8f, .8f, .8f};
@@ -79,6 +82,12 @@ static Finish S(vec3 c, Mat m = M_PLAIN, float r = .7f, float e = 0, float p = 0
 }
 static Finish S(unsigned h, Mat m = M_PLAIN, float r = .7f, float e = 0, float p = 0) { return S(rgb(h), m, r, e, p); }
 
+#ifdef GRIDLOCK_GEOMETRY_AUDIT
+uint32_t geometryWho();                    // core.cpp
+std::string geometryWhoText(uint32_t id);  // its return addresses, as addr2line takes them
+extern std::vector<Mesh> geometryUploads;  // the models handed to the GPU, kept for the audit
+#endif
+
 struct MB {  // mesh builder: writes into a Mesh through a transform
   Mesh *out;
   mat4 X;
@@ -98,6 +107,9 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
     v.m[1] = b8(st.rough);
     v.m[2] = b8(st.emis);
     v.m[3] = b8(st.param);
+#ifdef GRIDLOCK_GEOMETRY_AUDIT
+    v.who = geometryWho();
+#endif
     out->v.push_back(v);
     return (uint32_t)out->v.size() - 1;
   }
@@ -141,6 +153,11 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
     if (!(skip & 1)) quad({a.x, a.y, a.z}, {a.x, a.y, b.z}, {a.x, b.y, b.z}, {a.x, b.y, a.z});
     if (!(skip & 8)) quad({a.x, b.y, b.z}, {b.x, b.y, b.z}, {b.x, b.y, a.z}, {a.x, b.y, a.z});
     if (!(skip & 4)) quad({a.x, a.y, a.z}, {b.x, a.y, a.z}, {b.x, a.y, b.z}, {a.x, a.y, b.z});
+  }
+  // The quad a b c d wound so that it faces the side `toward` points to: ground and masonry are only drawn from the side they face.
+  void quadFacing(vec3 a, vec3 b, vec3 c, vec3 d, vec3 toward) {
+    if (dot(cross(c - a, d - b), toward) < 0) std::swap(b, d);
+    quad(a, b, c, d);
   }
   void bbox(vec3 lo, vec3 hi, int skip = 0) { box((lo + hi) * .5f, (hi - lo) * .5f, skip); }
   void roundBox(vec3 c, vec3 h, float r) {  // box with chamfered edges; catches highlights
@@ -582,6 +599,7 @@ out float vClip;
 #ifdef COLOUR
 layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uBlastP[24],uBlastI[24]; };
 out vec4 vN; out vec4 vC;
+uniform vec3 uCam;
 #endif
 #if defined(COLOUR)||defined(CUTDEPTH)
 out vec3 vP; out vec2 vUV; flat out int vId;
@@ -621,10 +639,18 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
     float dx=(.21*.125*cos(p1)-.14*.175*cos(p2)+.095*.065*cos(p3)+.055*.24*cos(p4)-.075*.09*cos(p5))*wa;
     float dz=(.21*.085*cos(p1)+.14*.155*cos(p2)-.095*.215*cos(p3)+.055*.19*cos(p4)-.075*.135*cos(p5))*wa;
     n=normalize(vec3(-dx,1.,-dz)); }      // asymmetric 5-wave harbor swells (exact match in C++ boating.inl)
+#ifdef COLOUR
+  gl_Position=uVP*vec4(w.xyz-uCam,1.);      // uVP looks out from the eye: a float matrix that carried the eye's own position would round by more than thin layers are apart
+#else
   gl_Position=uVP*w;
+#endif
 #ifdef COLOUR
   vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if((m==17||aTint.w>1.5)&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
+#ifdef REVERSED_Z
+  if(m==19||m==6) gl_Position.z+=gl_Position.w*2.5e-7+gl_Position.z*2e-5;  // paint and posters win over the surface they lie on, near or far
+#else
   if(m==19||m==6) gl_Position.z-=gl_Position.w*5e-7;                 // paint and posters win over the surface they lie on, however far away
+#endif
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
   vB=aP; vK=sq;
@@ -1188,7 +1214,12 @@ void main(){ int id=vId&255; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.0
 )GLSL";
 
 static const char *VS_FULL = R"GLSL(
-out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(q*2.-1.,.99999,1.); }
+out vec2 q; void main(){ q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+#ifdef REVERSED_Z
+  gl_Position=vec4(q*2.-1.,0.,1.); }
+#else
+  gl_Position=vec4(q*2.-1.,.99999,1.); }
+#endif
 )GLSL";
 
 static const char *FS_SKY = R"GLSL(
@@ -1243,7 +1274,11 @@ in vec2 vQ; in vec3 vC; out vec4 o; void main(){ float a=(1.-abs(vQ.x))*smoothst
 )GLSL";
 
 static const char *FS_LINZ = R"GLSL(
-out vec4 o; uniform sampler2DMS uDepth; uniform mat4 uP; void main(){ o=vec4(uP[3][2]/(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0).r*2.-1.+uP[2][2])); }        // half-size view depth
+out vec4 o; uniform sampler2DMS uDepth; uniform mat4 uP; void main(){ float d=texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0).r;   // half-size view depth
+#ifndef REVERSED_Z
+  d=d*2.-1.;
+#endif
+  o=vec4(uP[3][2]/(d+uP[2][2])); }
 )GLSL";
 // Reflections on wet streets and water: follows the mirrored ray through the picture itself, half size. What it cannot find there comes from the sky and the
 // stand-in canyon.
@@ -1310,7 +1345,12 @@ in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ vec2 e=1./vec2(textu
 )GLSL";
 static const char *FS_POST = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex,uBloom,uAO,uZ,uMeter; uniform sampler2DMS uDepth; uniform vec3 uSunS; uniform float uVhs,uDof,uFocus,uFade,uSat,uNear,uFar;
-float lin(vec2 u){ ivec2 sz=textureSize(uDepth); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
+float lin(vec2 u){ ivec2 sz=textureSize(uDepth); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r;
+#ifdef REVERSED_Z
+  return uNear*uFar/(uNear+z*(uFar-uNear)); }
+#else
+  return 2.*uNear*uFar/(uFar+uNear-(z*2.-1.)*(uFar-uNear)); }
+#endif
 vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; float w=clamp((.96-.42*smoothstep(.55,2.1,lum(c)*uExp))*mix(1.08,1.,uNight),0.,1.); return c*mix(1.,texture(uAO,u).r,w); }        // occlusion mostly dims ambient light
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){ vec2 u=q; float t=uTime;
@@ -1366,6 +1406,7 @@ static std::string shaderHeader() {
       "precision highp usampler2D;\n"
       "precision highp sampler2DMS;\n";
   if (gGlesCaps.hasDepthClamp) hdr += "#define HAS_DEPTH_CLAMP 1\n";
+  if (gGlesCaps.hasClipControl) hdr += "#define REVERSED_Z 1\n";
   return hdr;
 }
 static GLuint submitStage(GLenum t, const char *src, bool common, const std::string &defs) {
@@ -1751,6 +1792,12 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
     const float t = k == M_SCREEN ? .01f : .8f;
     return fabsf(d.x) < t && fabsf(d.y) < t && abs(m.v[a].c[0] - m.v[b].c[0]) + abs(m.v[a].c[1] - m.v[b].c[1]) + abs(m.v[a].c[2] - m.v[b].c[2]) < 12;
   };
+  // Faces that look the same way but lie a few millimetres apart are layers (a sign on its board, glass in front of a room): merging their points would slide one
+  // through the other, so such points are never merged.
+  auto level = [&](uint32_t a, uint32_t b) {
+    const Vtx &p = m.v[a], &q = m.v[b];
+    return dot(p.n, q.n) < .995f || fabsf(dot(q.p - p.p, p.n)) < .002f;
+  };
   for (int l = 1; l < LODS; l++) {  // merge points of one material that face the same way and share a cell of this level's size
     auto cl = cellsOf(m, 1 / LOD_SIZE[l]);
     std::vector<uint32_t> tag(m.v.size());
@@ -1761,7 +1808,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
                (uint32_t)(v.m[2] >> 5) << 20;
     }
     auto rep = firstOf((uint32_t)m.v.size(), [&](uint32_t i) { return cl[i].mix() ^ tag[i] * 40503u; },
-                       [&](uint32_t a, uint32_t b) { return tag[a] == tag[b] && cl[a] == cl[b] && near_(a, b); });
+                       [&](uint32_t a, uint32_t b) { return tag[a] == tag[b] && cl[a] == cl[b] && level(a, b) && near_(a, b); });
     for (auto &c : o.ch) {
       uint32_t f = (uint32_t)o.i.size();
       for (uint32_t k = c.first[0], e = k + c.n[0]; k < e; k += 3) {
@@ -1875,6 +1922,9 @@ struct GpuMesh {
     for (auto &q : ch) n += (GLsizei)q.n[0];
   }
   void upload(const Mesh &m, bool dyn = false) {
+#ifdef GRIDLOCK_GEOMETRY_AUDIT
+    if (!dyn && !m.i.empty()) geometryUploads.push_back(m);
+#endif
     if (!dyn) return commit(cook(m, 0));
     static Cooked o;
     brew(m, o);
@@ -3760,6 +3810,16 @@ struct Renderer {
     M.m[13] = 2 * plane;
     mat4 RVP = P * Vm * M;
     vec3 rcam{v.eye.x, 2 * plane - v.eye.y, v.eye.z};
+    // VP and RVP are for culling and screen positions. What is drawn into the depth buffer uses Pd; the scene's own shaders also take the eye's position
+    // out of the view (Vr), and in the mirror, whose eye is rcam, only turn the height over.
+    mat4 Pd = P, Vr = Vm, flip;
+    if (gGlesCaps.hasClipControl) {
+      Pd.m[10] = nearZ / (farZ - nearZ);
+      Pd.m[14] = farZ * nearZ / (farZ - nearZ);
+    }
+    Vr.m[12] = Vr.m[13] = Vr.m[14] = 0;
+    flip.m[5] = -1;
+    const mat4 VPd = Pd * Vm, RVPd = Pd * Vm * M, VPeye = Pd * Vr, RVPeye = Pd * Vr * flip;
     const float px = 2 * tanf(v.fov * .5f) / H * (lite ? 2.8f : 1.6f), crude = lite ? 6.f : 3.f;
     auto TX = [crude](int c) { return R[c] / SM * crude; };
     const Cull view(VP, true);
@@ -3871,6 +3931,7 @@ struct Renderer {
     all.push_back(&dyn);
     for (auto &q : fades)
       if (!q.rest) all.erase(std::find(all.begin(), all.end(), q.m));
+    gridlockReverseDepth(true);
     if (mirror) {  // mirrored scene for the puddles; only the part of the screen that shows them is worth drawing
       full(refl);
       glEnable(GL_SCISSOR_TEST);
@@ -3879,12 +3940,12 @@ struct Renderer {
       glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
       see(Cull(RVP, true), all, rcam, px * 3, 0, 260);
       float w = (float)refl.w, h = (float)refl.h;
-      opaque(low, RVP, rcam, w, h, inMirror);
+      opaque(low, RVPeye, rcam, w, h, inMirror);
       drawSky(RVP, rcam, w, h);
       glEnable(GL_BLEND);
       glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
       glDepthMask(GL_FALSE);
-      drawParts(RVP, rcam, w, h);
+      drawParts(RVPd, rcam, w, h);
       glDepthMask(GL_TRUE);
       glDisable(GL_BLEND);
       glDisable(GL_SCISSOR_TEST);
@@ -3898,7 +3959,7 @@ struct Renderer {
     glClearColor(0, 0, 0, 0);
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     see(view, all, v.eye, px, 0, 1e9f, &veil);
-    opaque(scene, VP, v.eye, fw, fh, inMain);
+    opaque(scene, VPeye, v.eye, fw, fh, inMain);
     if (!fades.empty()) {
       static const GLbitfield some[] = {0, 1, 9, 11, 15};
       glEnable(GL_SAMPLE_MASK);
@@ -3906,7 +3967,7 @@ struct Renderer {
         const GLbitfield b = some[(int)(q.k * 4 + .5f)];
         glSampleMaski(0, q.rest ? 15 & ~b : b);
         see(view, {q.m}, v.eye, px, 0, 1e9f, &veil);
-        opaque(scene, VP, v.eye, fw, fh, {});
+        opaque(scene, VPeye, v.eye, fw, fh, {});
       }
       glDisable(GL_SAMPLE_MASK);
     }
@@ -3923,7 +3984,7 @@ struct Renderer {
     };
     thinly([&](const std::vector<Batch> &b) {
       see(view, {}, v.eye, px);
-      opaque(scene, VP, v.eye, fw, fh, b);
+      opaque(scene, VPeye, v.eye, fw, fh, b);
     });
     drawSky(VP, v.eye, fw, fh);
     glEnable(GL_BLEND);
@@ -3931,20 +3992,21 @@ struct Renderer {
     glDepthMask(GL_FALSE);
     see(view, glassy, v.eye, px, 0, 1e9f, &veil);
     common(scene[FM_PANE], v.eye, fw, fh);
-    scene[FM_PANE].m("uVP", VP);
+    scene[FM_PANE].m("uVP", VPeye);
     play(FM_PANE);
     play(inMain, FM_PANE);
     thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
-    drawParts(VP, v.eye, fw, fh);
+    drawParts(VPd, v.eye, fw, fh);
     if (gEnv.rain > .02f) {
       common(rainP, v.eye, fw, fh);
-      rainP.m("uVP", VP);
+      rainP.m("uVP", VPd);
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * 14000);
     }
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
+    gridlockReverseDepth(false);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, msFb);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
     glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
@@ -3961,7 +4023,7 @@ struct Renderer {
     full(zT);
     linz.use();
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
-    linz.m("uP", P);
+    linz.m("uP", Pd);
     tri();
     tex(TU_B, GL_TEXTURE_2D, zT.tex);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);

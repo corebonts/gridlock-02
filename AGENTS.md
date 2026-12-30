@@ -32,6 +32,12 @@
    - `save.txt` holds player progress and options (`src/ui/saves.inl`). Never rename, remove, or change the meaning of existing keys, and never reorder or change the enum values or bitmask indices stored in saves (built-in `VK_*`/`BK_*`, jobs, guns, tapes, jumps, races, spots, wanted vehicles, lessons, rides, etc.).
    - Add new fields with safe defaults so old saves load; missing keys fall back to defaults and unknown keys are skipped. Any unavoidable format change needs a `Saves::VERSION` bump plus migration of older saves, not invalidation.
 
+7. **No z-fighting, no missing or inside-out faces, no holes.**
+   - `verify` runs the geometry gate (`tools/gridlock_kit.py geometry`); a new or grown finding fails it. It names the source line and prints a camera for it.
+   - Two faces must not share a plane: keep them ≥ 4 mm apart, or drop the hidden one (`bbox` skip bits).
+   - Brick, stone, window, facade, curtain, asphalt, sidewalk, paver and paint faces are one-sided. Use `MB::quadFacing(a, b, c, d, toward)` when the winding is not obvious, and give a wall its other side if it can be seen from behind (rooms behind glass, door recesses).
+   - `tools/geometry_baseline.json` holds what was there when the gate arrived. Fix new findings; only add to the baseline when the person agrees, with a reason on each entry.
+
 ## Fast Commands & Efficiency Rules
 
 - **Orient before searching**: Run `python3 tools/gen_index.py` (`docs/CODE_MAP.md` is generated, not committed), then read `docs/CODE_MAP.md` and `docs/WORLD_COORDS.md` before grepping large `.inl` monoliths. Read targeted 250–400-line slices, never whole 4k–6k files.
@@ -40,6 +46,7 @@
   ./linux/build.sh --check <tu>                                      # fast -fsyntax-only single-TU check
   ./linux/build.sh --dev                                             # incremental -O1 build (or --asan); auto-ccache
   python3 tools/gridlock_kit.py audit-static                         # static header/atlas/save safety audit
+  python3 tools/gridlock_kit.py geometry [--at X Z R]                # z-fighting / missing faces / holes (city ~3 min; a circle is quicker)
   python3 tools/gridlock_kit.py verify --no-build --only <suite> --summary
   python3 tools/gridlock_kit.py probe <X> <Z>                        # ground height & district check
   python3 tools/gridlock_kit.py check-blocks A11:41 A9:48 --compact  # batch block check

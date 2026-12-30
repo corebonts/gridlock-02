@@ -50,6 +50,8 @@ Rules to prevent common failures:
 
 ## Step 5: Verify Build, Audit & Visual Contact Sheet
 
+Verify also runs the geometry gate for this landmark (z-fighting, missing or inside-out faces, holes). Fix every new finding it names; see rule 7 in `AGENTS.md`.
+
 ```sh
 python3 tools/gridlock_kit.py verify --landmark <slug>
 ```

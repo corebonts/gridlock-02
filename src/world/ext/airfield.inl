@@ -7,12 +7,12 @@ void airfield(int i, bool fine) {
   float shore = (i ? AIRPORT_RD : SHORE_W) - o.x;
   auto block = [&](vec3 c, vec3 h, unsigned color, int mat, bool solid, float rough = .76f, float param = 0.f) {
     m.st = S(color, (Mat)mat, rough, 0.f, param);
-    m.box(o + c, h);
+    m.box(o + c, h, c.y - h.y < .2f ? 4 : 0);  // what stands on the ground has no underside to fight with the slab's
     if (fine && solid) solidBox(o + c - h, o + c + h, mat == M_ASPHALT ? SF_ASPHALT : SF_CONCRETE);
   };
   auto glowBox = [&](vec3 c, vec3 h, unsigned color, float emis = .9f) {
     m.st = S(color, M_GLOW, .45f, emis);
-    m.box(o + c, h);
+    m.box(o + c, h, c.y - h.y < .2f ? 4 : 0);  // what stands on the ground has no underside to fight with the slab's
   };
   auto slopedQuad = [&](vec3 a, vec3 b, vec3 c_, vec3 d, unsigned color, int mat, float rough = .55f, float param = .4f) {
     m.st = S(color, (Mat)mat, rough, 0.f, param);
@@ -21,7 +21,7 @@ void airfield(int i, bool fine) {
 
   // ---- 1. Main Runway Deck & Expanded Apron ----
   block({0, -6, 0}, {42, 6, 180}, 0x454547, M_ASPHALT, true, .88f);
-  block({(shore + 42) / 2, -6, 0}, {(fabsf(shore) - 42) / 2, 6, 6}, 0x787777, M_STONE, true, .86f);
+  block({(shore + 42) / 2, -6.004f, 0}, {(fabsf(shore) - 42) / 2 - .004f, 6, 6}, 0x787777, M_STONE, true, .86f);
 
   if (!i) {
     // Hudson Municipal: expanded east pier aprons north & south of skate plaza + connecting collar
@@ -222,7 +222,7 @@ void airfield(int i, bool fine) {
     // Interior concrete slab slightly raised
     block({hx, .04f, h1z}, {hw - .2f, .04f, hd - .2f}, 0x8b8a84, M_STONE, false, .9f);
     // Back wall & side walls (open front facing runway!)
-    block({hx + side * (hw - .45f), wallH * .5f, h1z}, {.45f, wallH * .5f, hd}, h1Wall, M_BRICK, true, .9f);
+    block({hx + side * (hw - .45f), wallH * .5f - .004f, h1z}, {.45f, wallH * .5f - .004f, hd}, h1Wall, M_BRICK, true, .9f);  // the side walls cap the corners
     for (float a : {-1.f, 1.f}) {
       block({hx, wallH * .5f, h1z + a * (hd - .45f)}, {hw, wallH * .5f, .45f}, h1Wall, M_BRICK, true, .9f);
       // Indiana limestone pilasters & base plinth

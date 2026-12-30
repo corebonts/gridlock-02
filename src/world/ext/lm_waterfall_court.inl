@@ -19,7 +19,7 @@ void lm_waterfall_court_build(const Block& b, bool nr) {
     if (nr) extRooftopKit(a - 27, a + 27, z - 25, z + 25, h, b.id + side, true);
     for (int i = -4; i <= 4; i++) {
       m.st = S(0xdacfb9, M_STONE);
-      m.bbox({a + i * 6 - .35f, y, z - 25.4f}, {a + i * 6 + .35f, h, z + 25.4f});
+      m.bbox({a + i * 6 - .35f, y, z - 25.4f}, {a + i * 6 + .35f, h - .02f, z + 25.4f});
     }
     for (int i = -2; i <= 2; i++) {
       float u = x + side * 14, c = z + i * 10;

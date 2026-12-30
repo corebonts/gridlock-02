@@ -160,6 +160,10 @@ using GLsync = struct __GLsync *;
 #define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
 
 #define GL_DEPTH_CLAMP 0x864F
+#define GL_LOWER_LEFT_EXT 0x8CA1
+#define GL_NEGATIVE_ONE_TO_ONE_EXT 0x935E
+#define GL_ZERO_TO_ONE_EXT 0x935F
+#define GL_GEQUAL 0x0206
 
 #define GL_RGBA32F 0x8814
 #define GL_RGBA16F 0x881A
@@ -199,6 +203,7 @@ using GLsync = struct __GLsync *;
 #define GL_TEXTURE_2D_MULTISAMPLE 0x9100
 
 using PFNGLGETQUERYOBJECTUI64VEXTPROC_GL = void (*)(GLuint id, GLenum pname, GLuint64 *params);
+using PFNGLCLIPCONTROLEXTPROC_GL = void (*)(GLenum origin, GLenum depth);
 
 // ---- Dynamic GLES 3.2 dispatch table ----
 struct GridlockGlesProcs {
@@ -306,6 +311,7 @@ struct GridlockGlesProcs {
 
   // Optional extension entry points
   PFNGLGETQUERYOBJECTUI64VEXTPROC_GL GetQueryObjectui64vEXT = nullptr;
+  PFNGLCLIPCONTROLEXTPROC_GL ClipControlEXT = nullptr;
 };
 
 extern GridlockGlesProcs gGles;
@@ -437,6 +443,7 @@ bool gridlockLoadGles3(void *(*getProc)(const char *)) {
   loadReq(gGles.Viewport, "glViewport");
 
   loadOpt(gGles.GetQueryObjectui64vEXT, "glGetQueryObjectui64vEXT");
+  loadOpt(gGles.ClipControlEXT, "glClipControlEXT");
   return ok;
 }
 #endif
@@ -602,6 +609,7 @@ struct GlesCaps {
   bool hasAniso = false;
   float maxAniso = 1.0f;
   bool hasDepthClamp = false;
+  bool hasClipControl = false;
   bool hasTimerQuery = false;
   bool hasColorBufferFloat = false;
   bool hasNorm16 = false;
@@ -646,6 +654,7 @@ struct GlesCaps {
     hasAniso = checkExt("GL_EXT_texture_filter_anisotropic");
     if (hasAniso) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAniso);
     hasDepthClamp = checkExt("GL_EXT_depth_clamp");
+    hasClipControl = checkExt("GL_EXT_clip_control") && gGles.ClipControlEXT && !getenv("GRIDLOCK_NO_CLIP_CONTROL");  // the variable tries the fallback
     hasTimerQuery = checkExt("GL_EXT_disjoint_timer_query");
     hasColorBufferFloat = checkExt("GL_EXT_color_buffer_float");
     hasNorm16 = checkExt("GL_EXT_texture_norm16");
@@ -658,13 +667,22 @@ struct GlesCaps {
       if (!getQueryObjectui64vEXT) hasTimerQuery = false;
     }
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02",
-                        "GLES Caps: aniso=%d(%.0f) depthClamp=%d timerQuery=%d fp16RT=%d norm16=%d parShader=%d progBin=%d(%d)",
-                        hasAniso, maxAniso, hasDepthClamp, hasTimerQuery, hasColorBufferFloat, hasNorm16, hasParallelShaderCompile, hasProgramBinary,
+                        "GLES Caps: aniso=%d(%.0f) depthClamp=%d clipControl=%d timerQuery=%d fp16RT=%d norm16=%d parShader=%d progBin=%d(%d)",
+                        hasAniso, maxAniso, hasDepthClamp, hasClipControl, hasTimerQuery, hasColorBufferFloat, hasNorm16, hasParallelShaderCompile, hasProgramBinary,
                         (int)numBinFmts);
   }
 };
 
 extern GlesCaps gGlesCaps;
+
+// Depth for the world's passes: reversed (1 at the lens, 0 far away) spreads a float depth buffer evenly over the distance, so that layers a few millimetres
+// apart stay apart. Without the extension, and for everything else, depth stays the ordinary way round.
+static inline void gridlockReverseDepth(bool on) {
+  on = on && gGlesCaps.hasClipControl;
+  if (gGlesCaps.hasClipControl) gGles.ClipControlEXT(GL_LOWER_LEFT_EXT, on ? GL_ZERO_TO_ONE_EXT : GL_NEGATIVE_ONE_TO_ONE_EXT);
+  glDepthFunc(on ? GL_GEQUAL : GL_LEQUAL);
+  glClearDepthf(on ? 0.f : 1.f);
+}
 
 static inline void gridlockDrawBufferNone() {
   const GLenum none = GL_NONE;

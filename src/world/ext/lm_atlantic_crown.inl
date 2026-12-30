@@ -48,14 +48,14 @@ void lm_atlantic_crown_build(const Block &b, bool nr) {
         if (nr) box(u,s*(t.hd+.57f),.15f,.08f,base,t.y1,bronze);
       }
       for (int i = -3; i <= 3; ++i)
-        box(s*t.hw,(t.hd-.8f)*i/3,.57f,.65f,base,t.y1+1.3f,stone);
+        box(s*t.hw,(t.hd-.8f)*i/3,.57f,.65f,base,t.y1+1.27f,stone);  // under the corner piers of the other faces
     }
   }
 
   // Observation galleries and descending ranks of pointed metal fins.
   for (int i = 0; i < 3; ++i) {
     float r = 12-i*3, y = 321+i*9;
-    box(0,0,r,r-2,y,y+9,window,SF_METAL);
+    box(0,0,r,r-2,y,y+8.98f,window,SF_METAL);  // its top stays under the silver band
     box(0,0,r+.5f,r-1.5f,y+1,y+2,gold);
     box(0,0,r+.6f,r-1.4f,y+7,y+9,silver);
     for (int s : {-1,1})

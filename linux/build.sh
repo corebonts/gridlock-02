@@ -12,6 +12,7 @@ while [ "$#" -gt 0 ]; do
     --dev) MODE="dev" ;;
     --release) MODE="release" ;;
     --asan) MODE="asan" ;;
+    --audit) MODE="audit" ;;
     --clean) CLEAN=1 ;;
     --no-ccache) USE_CCACHE=0 ;;
     --check)
@@ -33,10 +34,11 @@ while [ "$#" -gt 0 ]; do
       ;;
     --cxx=*) CXX="${1#--cxx=}" ;;
     -h|--help)
-      echo "Usage: $0 [--dev | --release | --asan] [--clean] [--no-ccache] [--check <tu>] [--cxx <compiler>]"
+      echo "Usage: $0 [--dev | --release | --asan | --audit] [--clean] [--no-ccache] [--check <tu>] [--cxx <compiler>]"
       echo "  --dev        Fast incremental dev build (-O1) [default]"
       echo "  --release    Optimized release build (-O3)"
       echo "  --asan       Debug build with AddressSanitizer + UBSan"
+      echo "  --audit      Geometry audit build (source lines for tools/geometry_report.py)"
       echo "  --clean      Clean cached object files for the selected mode before building"
       echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
       echo "  --check TU   Run -fsyntax-only on one TU (core|audio_dsp|world_kit|characters|vehicle_art|gridlock)"
@@ -68,6 +70,8 @@ OBJ_DIR="$BUILD_DIR/obj/$MODE"
 
 if [ "$MODE" = "asan" ]; then
   BIN_OUT="$BUILD_DIR/gridlock-asan"
+elif [ "$MODE" = "audit" ]; then
+  BIN_OUT="$BUILD_DIR/gridlock-audit"
 else
   BIN_OUT="$BUILD_DIR/gridlock"
 fi
@@ -99,6 +103,11 @@ case "$MODE" in
     OPT_FLAGS=(-O3 -DNDEBUG)
     LINK_FLAGS=()
     MODE_LABEL="RELEASE (-O3)"
+    ;;
+  audit)
+    OPT_FLAGS=(-O1 -g -fno-omit-frame-pointer -DGRIDLOCK_GEOMETRY_AUDIT)
+    LINK_FLAGS=()
+    MODE_LABEL="GEOMETRY AUDIT (-O1 -g)"
     ;;
   asan)
     OPT_FLAGS=(-O1 -g1 -fsanitize=address,undefined -fno-omit-frame-pointer)

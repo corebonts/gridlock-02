@@ -1499,6 +1499,15 @@
   }
   // ---- building it: walls, ground floors, roofs. farView keeps the outline, colours and signs and drops the rest ----
   static vec3 alongOf(const MB &m) { return {m.X.m[0], 0, m.X.m[2]}; }
+  // Cornices, copings and floors that follow two sides of a plot overlap in the corner square. Raising each run by a few millimetres according to the way it
+  // heads keeps their faces apart, and clear of a roof or pavement at the plain height, so they do not flicker.
+  static float cornerLift(vec2 d) { return .004f + .016f * fabsf(d.x) / std::max(len(d), 1e-4f); }
+  static float cornerLift(const MB &m) { return cornerLift({m.X.m[0], m.X.m[2]}); }
+  // The same for runs laid round a polygon, edge i of n heading d: neighbouring edges never share a height, whatever the angle between them.
+  static float edgeLift(size_t i, size_t n, vec2 d) {
+    const int odd = i + 1 == n && (n & 1) ? 2 : (int)(i & 1);
+    return .004f + .007f * odd + .003f * fabsf(d.x) / std::max(len(d), 1e-4f);
+  }
   void hold(const MB &m, vec3 lo, vec3 hi, int surf, bool thin = true) {
     if (farView) return;
     vec3 c = xform(m.X, (lo + hi) * .5f), r = alongOf(m);
@@ -1588,16 +1597,17 @@
     Finish pil = S(trim, M_STONE, .8f, 0, .5f), dark = S(0x1c1f20, M_PLAIN, .5f),
            met = S(s.look == 1 || s.trade == 'q' ? 0x8a7444 : 0xa8acae, M_METAL, .35f, 0, .8f);
     m.st = pil;
-    for (float q : {x0, b}) m.bbox({q, 0, -.3f}, {q + .28f, sg, .08f}, 16 | 4 | 8);
+    m.bbox({x0 + .004f, 0, -.3f}, {x0 + .28f, sg, .08f}, 16 | 4 | 8);  // 4 mm short of the outer ends: at a corner the side lies in the next wall's plane
+    m.bbox({b, 0, -.3f}, {b + .276f, sg, .08f}, 16 | 4 | 8);
     m.st = S(rgb(s.bg) * .82f, M_PLAIN, .55f);
-    m.bbox({x0 + .05f, sg, -.3f}, {x0 + w - .05f, st, .15f}, 16);
+    m.bbox({x0 + .05f, sg, -.3f}, {x0 + w - .05f, st + cornerLift(m), .15f}, 16);
     m.st = pil;
     flatWall(m, x0, x0 + w, st, G);
     m.st = S({.82f, .82f, .82f}, M_SIGN, .5f, .05f, 1);
     m.quadUV({c - sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f + sw / 8, .156f},
              {c - sw * .5f, sg + .03f + sw / 8, .156f}, tFascia[k]);
     if (shut) {
-      rollGate(m, a, 0, b - a, gt - .3f, tGate, r.chance(.7f) ? r.i(8) : -1);
+      rollGate(m, a, 0, b - a, sg - .36f, tGate, r.chance(.7f) ? r.i(8) : -1);  // its housing closes up to the sign
       return;
     }
     shopSpill(m, a, b, hours);
@@ -1607,19 +1617,19 @@
       float u0_ = u + std::min(p - a, rw), u1_ = u + std::min(q - a, rw);
       m.quadUV({p, y0, z}, {q, y0, z}, {q, gt, z}, {p, gt, z}, {u0_, y0, u1_, gt});
     };
-    if (dx - a > .2f) pane(a, dx, bh, -.12f);
-    if (b - dx - dw > .2f) pane(dx + dw, b, bh, -.12f);
+    if (dx - a > .02f) pane(a, dx, bh, -.12f);  // a door set to one end still leaves a strip to glaze
+    if (b - dx - dw > .02f) pane(dx + dw, b, bh, -.12f);
     pane(dx + .1f, dx + dw - .1f, .15f, -.75f);
     m.st = S(rgb(s.trim) * .8f, M_PLAIN, .5f);
-    m.bbox({a, 0, -.2f}, {dx, bh, -.02f}, 16 | 4);
-    m.bbox({dx + dw, 0, -.2f}, {b, bh, -.02f}, 16 | 4);
+    m.bbox({a, 0, -.2f}, {dx, bh, -.02f}, 16 | 4 | 2);
+    m.bbox({dx + dw, 0, -.2f}, {b, bh, -.02f}, 16 | 4 | 1);
     m.st = dark;
     m.bbox({a, gt, -.2f}, {b, sg, .02f}, 16 | 8 | 3);
-    m.quad({dx, .012f, -.02f}, {dx + dw, .012f, -.02f}, {dx + dw, .012f, -.8f}, {dx, .012f, -.8f});
+    m.quad({dx, .016f, -.02f}, {dx + dw, .016f, -.02f}, {dx + dw, .016f, -.8f}, {dx, .016f, -.8f});
     m.st = pil;
-    m.quad({dx, 0, -.02f}, {dx, 0, -.75f}, {dx, gt, -.75f}, {dx, gt, -.02f});
-    m.quad({dx + dw, 0, -.75f}, {dx + dw, 0, -.02f}, {dx + dw, gt, -.02f}, {dx + dw, gt, -.75f});
-    m.quad({dx, gt, -.78f}, {dx + dw, gt, -.78f}, {dx + dw, gt, -.02f}, {dx, gt, -.02f});
+    // Thin closed leaves: they stand proud of the glass, so the window side sees them too.
+    for (float q : {dx - .012f, dx + dw}) m.bbox({q, 0, -.75f}, {q + .012f, gt, -.021f}, 16 | 8 | 4);
+    m.quad({dx, gt, -.78f}, {dx + dw, gt, -.78f}, {dx + dw, gt, -.2f}, {dx, gt, -.2f});
     m.st = met;
     for (float q : {dx + .06f, dx + dw - .06f}) m.bbox({q - .05f, 0, -.78f}, {q + .05f, gt, -.70f}, 16 | 12);
     m.bbox({dx, 2.2f, -.78f}, {dx + dw, 2.27f, -.70f}, 19);
@@ -1638,12 +1648,12 @@
     for (int i = r.i(3); i < 4; i++) {
       float q = r.r(a + .1f, b - .7f);
       if (q > dx - .62f && q < dx + dw) continue;
-      decal(m, {q, r.r(bh + .1f, 1.7f), -.112f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
+      decal(m, {q, r.r(bh + .1f, 1.7f), -.112f + i * .003f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
     }
-    if (strchr("rbyp", s.trade)) decal(m, {dx > c ? dx - .6f : dx + dw + .1f, 1.1f, -.10f}, {.5f, 0, 0}, {0, .42f, 0}, tMenuBoard);
+    if (strchr("rbyp", s.trade)) decal(m, {dx > c ? dx - .6f : dx + dw + .1f, 1.1f, -.094f}, {.5f, 0, 0}, {0, .42f, 0}, tMenuBoard);
     if (r.chance(.45f)) {
       float q = dx > c ? a + .3f : b - 1.6f;
-      decal(m, {q, 2.1f, -.105f}, {1.2f, 0, 0}, {0, .46f, 0}, tNeon[s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr]], .30f);
+      decal(m, {q, 2.1f, -.097f}, {1.2f, 0, 0}, {0, .46f, 0}, tNeon[s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr]], .30f);
     }
     if (strchr("dgrylnc", s.trade) && r.chance(.62f)) {  // awning, striped or plain with a scalloped edge
       bool stripe = r.chance(.4f);
@@ -1669,7 +1679,7 @@
       }
     if (r.chance(.22f)) {
       m.st = S(0x5a5e60, M_METAL, .5f, 0, .4f);
-      m.quad({a + .3f, .012f, .35f}, {a + 1.7f, .012f, .35f}, {a + 1.7f, .012f, 1.5f}, {a + .3f, .012f, 1.5f});
+      m.quad({a + .3f, .016f, .35f}, {a + 1.7f, .016f, .35f}, {a + 1.7f, .016f, 1.5f}, {a + .3f, .016f, 1.5f});
       m.bbox({a + .98f, .012f, .35f}, {a + 1.02f, .03f, 1.5f}, 20);
     }  // cellar doors in the sidewalk
   }
@@ -1724,7 +1734,7 @@
     m.st = S(0x9ab0b4, M_PLAIN, .06f);
     m.bbox({c - .28f, 1.05f, -.28f}, {c + .28f, 1.9f, -.272f}, 16);
     m.st = S(0xffd9a0, M_GLOW, .5f, .10f);
-    m.bbox({c - d, 2.12f, -.3f}, {c + d, t, -.29f}, 16);
+    m.bbox({c - d, 2.1f, -.3f}, {c + d, t, -.29f}, 16);  // down to the door: a slit there looks through the house
     m.st = S(0xb8a060, M_METAL, .3f, 0, .8f);
     m.bbox({c + d + .03f, 1.2f, .1f}, {c + d + .17f, 1.55f, .12f}, 16);
     m.ball({c + .4f, 1.05f, -.24f}, {.03f, .03f, .03f}, 6, 4);
@@ -1739,8 +1749,9 @@
       return;
     }
     m.st = pier;
-    for (float q : {x0, x0 + w - .45f}) m.bbox({q, 0, -.6f}, {q + .45f, top, .06f}, 16 | 12);
-    m.bbox({x0, top, -.6f}, {x0 + w, l.G, .1f}, 16 | 8);
+    m.bbox({x0 + .004f, 0, -.6f}, {x0 + .45f, top, .06f}, 16 | 12);
+    m.bbox({x0 + w - .45f, 0, -.6f}, {x0 + w - .004f, top, .06f}, 16 | 12);
+    m.bbox({x0 + .004f, top, -.6f}, {x0 + w - .004f, l.G, .1f}, 16 | 8);
     float a = x0 + .45f, b = x0 + w - .45f, c = (a + b) * .5f;
     vec3 mar = lerp(rgb(l.trim), rgb(0xd8c8a8), .5f);
     static const unsigned core[] = {0x4a3028, 0x2c3a34, 0x6a5038, 0x3a3436, 0x7a6248, 0x26282c};
@@ -1751,12 +1762,17 @@
       m.quad(A, B, B + vec3{0, top, 0}, A + vec3{0, top, 0});
     };
     wall({a, 0, -d}, {b, 0, -d}, cw, .035f);
-    wall({a, 0, -d}, {a, 0, -.1f}, mar * .85f, .045f);
-    wall({b, 0, -.1f}, {b, 0, -d}, mar * .85f, .045f);
+    wall({a, 0, -.6f}, {a, 0, -d}, mar * .85f, .045f);  // from the pier back
+    wall({b, 0, -d}, {b, 0, -.6f}, mar * .85f, .045f);
+    // Seen from outside too: at a corner, the lobby round the side looks at these from behind.
+    wall({a - .02f, 0, -d}, {a - .02f, 0, -.6f}, mar * .6f, .03f);
+    wall({b + .02f, 0, -.6f}, {b + .02f, 0, -d}, mar * .6f, .03f);
+    wall({b, 0, -d - .02f}, {a, 0, -d - .02f}, cw * .6f, .02f);
     m.st = S(look % 2 ? 0x8a8078 : 0x4c443e, M_STONE, .12f, .03f, 1);
-    m.quad({a, .02f, -.1f}, {b, .02f, -.1f}, {b, .02f, -d}, {a, .02f, -d});
+    const float lift = cornerLift(m);
+    m.quad({a, .02f + lift, -.1f}, {b, .02f + lift, -.1f}, {b, .02f + lift, -d}, {a, .02f + lift, -d});
     m.st = S(0xe0d2b4, M_PLAIN, .6f, .085f);
-    m.quad({a, top, -d}, {b, top, -d}, {b, top, -.1f}, {a, top, -.1f});
+    m.quad({a, top - lift, -d}, {b, top - lift, -d}, {b, top - lift, -.6f}, {a, top - lift, -.6f});
     m.st = S(0xffe2b4, M_GLOW, .5f, .4f);
     if (look < 3)
       for (float z : {-1.4f, -3.6f}) m.box({c, top - .03f, z}, {(b - a) * .38f, .02f, .07f}, 8);
@@ -1779,9 +1795,9 @@
       m.bbox({a, 2.95f, -d}, {b, 3.0f, -d + .04f}, 16 | 3);
       static const unsigned art_[] = {0xb0442c, 0x2a5a7a, 0xc8a03c, 0x3a6a4a};
       m.st = S(art_[l.seed % 4], M_PLAIN, .8f, .05f);
-      m.quad({a + .03f, 1.2f, -d + 1.1f}, {a + .03f, 1.2f, -1.5f}, {a + .03f, 2.7f, -1.5f}, {a + .03f, 2.7f, -d + 1.1f});
+      m.quadFacing({a + .03f, 1.2f, -d + 1.1f}, {a + .03f, 1.2f, -1.5f}, {a + .03f, 2.7f, -1.5f}, {a + .03f, 2.7f, -d + 1.1f}, {1, 0, 0});
       m.st = S(art_[(l.seed + 1) % 4], M_PLAIN, .8f, .05f);
-      m.quad({a + .04f, 1.5f, -d + 1.9f}, {a + .04f, 1.4f, -2.2f}, {a + .04f, 2.4f, -2.6f}, {a + .04f, 2.5f, -d + 1.4f});
+      m.quadFacing({a + .04f, 1.5f, -d + 1.9f}, {a + .04f, 1.4f, -2.2f}, {a + .04f, 2.4f, -2.6f}, {a + .04f, 2.5f, -d + 1.4f}, {1, 0, 0});
     }
     if (art >= 0 && w > 4.5f) {
       float e = std::min(b - .2f, c + 3.4f);
@@ -2113,11 +2129,11 @@
       m.bbox({c - .4f, .55f, -.2f}, {c + .4f, .72f, .44f}, 16);
       m.bbox({c - .42f, fr - .32f, -.2f}, {c + .42f, fr, .46f}, 16);
     }
+    m.st = wallOf(l, .9f);
+    flatWall(m, x0, x0 + w, .5f, fr, -.35f);  // one wall behind the columns too: they are round and do not cover a gap in it
     for (int i = 0; i < n; i++) {
       float a = x0 + i * q + .34f, b = x0 + (i + 1) * q - .34f;
       bool door = i == n / 2;
-      m.st = wallOf(l, .9f);
-      m.quad({a, .5f, -.35f}, {b, .5f, -.35f}, {b, fr, -.35f}, {a, fr, -.35f});
       float c = (a + b) * .5f, ww = std::min(1.25f, (b - a) * .4f);
       if (door) {
         m.st = S(0x6a5428, M_METAL, .35f, 0, .8f);
@@ -2313,7 +2329,8 @@
       bool front = t.face[i] >= FC_STREET;
       if (farView && t.face[i] == FC_PARTY) continue;
       m.st = front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
-      flatWall(m, 0, w, 0, ph);
+      // just proud of a taller wall that carries on in the same plane; a shared one laps up over its coping, which stops short
+      flatWall(m, 0, w, 0, front || farView ? ph : ph + .05f, .006f);
       if (farView) {
         if (corn && front) {
           m.st = S(l.trim, M_PLAIN, .7f);
@@ -2323,21 +2340,22 @@
       }
       m.quad({w, 0, -.28f}, {0, 0, -.28f}, {0, ph, -.28f}, {w, ph, -.28f});
       m.st = S(rgb(l.trim) * .9f, M_STONE, .8f, 0, 1);
-      m.bbox({0, ph, -.32f}, {w, ph + .08f, .04f}, 3);
+      const float stagger = .0025f * (l.seed % 5), lift = edgeLift(i, n, {rr.x, rr.z}) + stagger;  // next door's cornice overlaps this one a little
+      m.bbox({0, ph - .02f + lift, -.32f}, {w, ph + .08f + lift, front ? .04f : -.006f}, 3);  // a shared wall's coping stays on its own side
       if (!front) continue;
       if (corn) {
         m.st = S(l.trim, M_PLAIN, .7f);
-        m.bbox({-.03f, -.25f, 0}, {w + .03f, .1f, .22f}, 16);
-        m.bbox({-.08f, .1f, 0}, {w + .08f, .36f, .5f}, 16);
-        m.bbox({-.1f, .36f, -.05f}, {w + .1f, .46f, .64f});
+        m.bbox({-.03f, -.25f + stagger, 0}, {w + .03f, .1f + lift, .22f + stagger}, 16);
+        m.bbox({-.08f, .1f + lift, 0}, {w + .08f, .36f + lift, .5f + stagger}, 16);
+        m.bbox({-.1f, .36f + lift, -.05f}, {w + .1f, .46f + lift, .64f + stagger});
         int nd = std::max(3, (int)(w / .8f));
         for (int k = 0; k <= nd; k++) {
           float x = lerp(.12f, w - .12f, (float)k / nd);
           m.bbox({x - .08f, -.2f, .22f}, {x + .08f, .1f, .44f}, 16 | 8);
         }
       } else if (l.mat == M_FACADE && l.style != 4 && l.style != 2) {
-        m.bbox({-.05f, -.3f, 0}, {w + .05f, .05f, .3f}, 16);
-        m.bbox({-.1f, .05f, 0}, {w + .1f, .22f, .45f}, 16);
+        m.bbox({-.05f, -.3f, 0}, {w + .05f, .05f + lift, .3f}, 16);
+        m.bbox({-.1f, .05f + lift, 0}, {w + .1f, .22f + lift, .45f}, 16);
       }
     }
     // room for a stair head, tanks and machines
@@ -2937,7 +2955,8 @@
           vec2 a = in[e], b = in[(e + 1) % in.size()];
           MB q = mb();
           q.st = S(f % 2 ? 0xf07820 : 0x3a78c0, M_CLOTH, .9f);
-          if ((f + e) % 3) q.quad({a.x, y, a.y}, {b.x, y, b.y}, {b.x, y + 1.3f, b.y}, {a.x, y + 1.3f, a.y});
+          const vec3 o = norm({a.y - b.y, 0, b.x - a.x}) * .012f, A{a.x + o.x, y, a.y + o.z}, Z{b.x + o.x, y, b.y + o.z};  // the netting hangs clear of the slab
+          if ((f + e) % 3) q.quad(A, Z, Z + vec3{0, 1.3f, 0}, A + vec3{0, 1.3f, 0});
         }
     }
     for (size_t i = 0; i < l.p.size(); i++)
@@ -3510,7 +3529,7 @@
         float hl = rg.r(.8f, 4), hw = rg.r(.5f, 1.1f);
         m.st = S(rgb(0x3a3a3c) * rg.r(.55f, 1.3f), M_ASPHALT, .95f);
         vec3 e = d * hl, n = r * hw;
-        c.y = .004f;
+        c.y = .003f + .002f * hl;  // patches that overlap lie at different heights
         m.quad(c - e + n, c + e + n, c + e - n, c - e - n);
         m.st = white;
       }

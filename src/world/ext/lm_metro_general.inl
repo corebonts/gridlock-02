@@ -67,7 +67,7 @@ void lm_metro_general_build(const Block& b, bool nr) {
   }
   // The enclosed link spans the drive without a ground-level collision box.
   box({22, 9, -11}, {46, 14, -4}, S(0x567983, M_CURTAIN, .22f), SF_METAL);
-  for (float h : {9.f, 13.7f}) box({22, h, -11.2f}, {46, h + .35f, -3.8f}, stone);
+  for (float h : {9.f, 13.7f}) box({22, h - .006f, -11.2f}, {46, h + .35f, -3.8f}, stone);
   box({22, 6, 8}, {46, 6.6f, 21}, steel, SF_METAL);
   for (float s : {-1.f, 1.f}) {
     float a = 34 + s * 9;

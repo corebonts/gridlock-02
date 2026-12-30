@@ -38,6 +38,8 @@ Use vignettes for small environmental storytelling spots without replacing a ful
 - `south` (`VZ_SOUTH`): Battery Point, Battery skatepark & Liberty Island (`z >= stZ(ST_LO)`)
 
 ### Steps
+
+Verify also runs the geometry gate for this vignette (z-fighting, missing or inside-out faces, holes). Fix every new finding it names; see rule 7 in `AGENTS.md`.
 1. Probe ground elevation and check for open clearance (away from road centerlines and building walls):
    ```sh
    python3 tools/gridlock_kit.py probe <X> <Z>

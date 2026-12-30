@@ -647,8 +647,8 @@ void tunnelSkateBuild(bool fine) {
       solidBox({x0 - 1.f, y - 2.f, z0}, {x1 + 1.f, y, z1}, SF_CONCRETE);
       solidBox({x0 - 1.f, cy, z0}, {x1 + 1.f, cy + 1.2f, z1}, SF_CONCRETE);
     }
-    tunWall({x0 - 1.2f, y, z0}, {x0, cy, z1}, conc, SF_CONCRETE, fine);
-    tunWall({x1, y, z0}, {x1 + 1.2f, cy, z1}, conc, SF_CONCRETE, fine);
+    tunWall({x0 - 1.2f, y, z0 + .004f}, {x0 - .004f, cy, z1 - .004f}, conc, SF_CONCRETE, fine);  // just clear of the rooms' walls
+    tunWall({x1 + .004f, y, z0 + .004f}, {x1 + 1.2f, cy, z1 - .004f}, conc, SF_CONCRETE, fine);
 
     if (fine) {
       // Concrete support ribs & overhead conduits every 7.5m
@@ -824,7 +824,7 @@ void tunnelSkateBuild(bool fine) {
       // ---- Big North Quarter Pipe + Elevated Secret Maintenance Catwalk (for the Secret Tape!) ----
       const float CAT_Y = -16.7f;
       // Elevated catwalk deck along the north wall (x = -828..-762, z = 874.2..881.5)
-      tunWall({-828.f, Y, 874.2f}, {-762.f, CAT_Y, 881.5f}, conc, SF_CONCRETE, true);
+      tunWall({-828.f, Y, 874.2f}, {-762.f, CAT_Y - .004f, 881.5f}, conc, SF_CONCRETE, true);  // the ramps' decks lap over it
       // Safety pipe handrails flanking the elevated catwalk (with gap at center for Big Quarter Pipe drop-in!)
       pipeRail({-827.f, CAT_Y + .95f, 881.2f}, {-809.f, CAT_Y + .95f, 881.2f}, .04f, pipeYel, "Secret Catwalk Rail", 3.5f);
       pipeRail({-781.f, CAT_Y + .95f, 881.2f}, {-763.f, CAT_Y + .95f, 881.2f}, .04f, pipeYel, "Secret Catwalk Rail", 3.5f);

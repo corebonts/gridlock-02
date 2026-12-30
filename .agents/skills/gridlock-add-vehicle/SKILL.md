@@ -38,6 +38,8 @@ Inside `namespace veh_ext_<slug>`:
 
 ## Step 4: Verify Build, Physics, ASan & 4-Angle Turntable
 
+Verify also runs the geometry gate for this vehicle's models (z-fighting, missing or inside-out faces, holes). Fix every new finding it names; see rule 7 in `AGENTS.md`.
+
 ```sh
 python3 tools/gridlock_kit.py verify --vehicle <slug> --asan
 ```

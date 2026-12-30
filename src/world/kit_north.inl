@@ -68,6 +68,25 @@ void headland(bool north, int n, float x0, float x1, float z0, float z1) {
       }
     }
   }
+  // Where a shore crosses the tile's side between two rows, the clamped lattice
+  // cuts the corner and leaves a wedge of land undrawn.
+  for (int side : {-1, 1}) {
+    const float e = side < 0 ? x0 : x1;
+    for (int j = 0; j < nz; ++j) {
+      const float a = rowZ(j), b = rowZ(j + 1);
+      const float sa = side < 0 ? westShoreX(a) : eastShoreX(a), sb = side < 0 ? westShoreX(b) : eastShoreX(b);
+      const bool outA = side * (sa - e) > 0, outB = side * (sb - e) > 0;
+      if (outA == outB) continue;
+      const float in = outA ? sb : sa, inZ = outA ? b : a;
+      if (in < x0 || in > x1) continue;
+      vec2 p[3] = {{in, inZ}, {e, lerp(a, b, (e - sa) / (sb - sa))}, {e, outA ? a : b}};
+      const vec2 g = p[1] - p[0], h = p[2] - p[0];
+      if (g.x * h.y - g.y * h.x > 0) std::swap(p[1], p[2]); // face up
+      const uint32_t d = (uint32_t)mesh.v.size();
+      for (const vec2 q : p) m.vert({q.x, northwoodY(q.x, q.y) - .045f, q.y}, nx == 1 ? vec3{0, 1, 0} : terrainN(q.x, q.y), q);
+      m.tri(d, d + 1, d + 2);
+    }
+  }
   for (int side : {-1, 1}) {
     auto bank = [&](float z) { return side < 0 ? westShoreX(z) : eastShoreX(z); };
     for (int j = 0; j < nz; ++j) {
@@ -75,6 +94,8 @@ void headland(bool north, int n, float x0, float x1, float z0, float z1) {
       vec3 u{bank(a), 0, a}, v{bank(b), 0, b}, c = (u + v) * .5f;
       if (!owns(c.x, c.z)) continue;
       if (side > 0) std::swap(u, v);
+      if (!alongside)  // the rock bank stops at the grass: a lip above it would be seen from behind
+        for (vec3 *q : {&u, &v}) q->y = northwoodY(q->x, q->z) - .045f;
       vec3 down{0, RIVERBED, 0};
       m.st = S(alongside ? 0x827a6a : 0x665f55, alongside ? M_STONE : M_ROCK, .94f, 0, .7f);
       m.quad(u + down, v + down, v, u);

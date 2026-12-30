@@ -37,10 +37,10 @@ void lm_tudor_overlook_build(const Block &b, bool nr) {
       float u = w+t*11;
       for (int i = 0; i < 8; ++i) {
         float a = z+t*12;
-        extBox({w-13+i*1.5f,66.f+i,a-1},{w+13-i*1.5f,67.f+i,a+1},brick,-1,nr);
+        extBox({w-13+i*1.5f,66.f+i,a-1},{w+13-i*1.5f,66.99f+i,a+1},brick,-1,nr);
         extBox({w-13.2f+i*1.5f,66.8f+i,a-1.1f},{w+13.2f-i*1.5f,67.f+i,a+1.1f},stone,-1,nr);
       }
-      extBox({u-1.4f,66,z-3},{u+1.4f,76,z+3},brick,SF_BRICK,nr);
+      extBox({u-1.4f,66,z-3},{u+1.4f,75.99f,z+3},brick,SF_BRICK,nr);
       extBox({u-1.6f,75,z-3.2f},{u+1.6f,76,z+3.2f},stone,-1,nr);
       for (int j : {-1,1})
         extBox({u-.65f,76,z+j*1.5f-.65f},{u+.65f,77.5f,z+j*1.5f+.65f},brick,-1,nr);

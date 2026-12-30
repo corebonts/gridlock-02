@@ -608,7 +608,7 @@ struct Engine {
           extraHits.push_back(K_MUSIC);
       }
       if (gHit(ASRC_GP_DRIGHT)) {
-        if (missions.failed >= 0)
+        if (missions.canRetry())
           extraHits.push_back(K_T);
         else if (hero.mode == PM_FOOT)
           extraHits.push_back(K_CAM);

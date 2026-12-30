@@ -443,6 +443,14 @@ struct Game {
         return;
       }
     }
+    if (mode == PLAY && missions.desk >= 0) {
+      const int desk = missions.desk;
+      missions.desk = -1;
+      mode = PAUSE;
+      front.openSelector(flightSelector(desk / 2, desk % 2), true);
+      memset(in.hit, 0, sizeof in.hit);
+      return;
+    }
     if (mode != PAUSE || (front.page != Front::OUTFIT && front.page != Front::RESIDENCE))
       front.apply(dt, mode == PLAY);
     if (mode == TITLE || mode == PAUSE) {

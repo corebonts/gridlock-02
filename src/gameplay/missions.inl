@@ -852,7 +852,7 @@ struct Missions {
       t = total = 0;
       enter = true;
       cnt = 0;
-      failed = -1;
+      failed = againCourse = -1;
       failT = 0;
       for (auto &h : host) h.on = false;
       if (gDash.pinOn && near2(gDash.pin, DEF[m].at, 2)) gDash.pinOn = false;
@@ -1037,6 +1037,7 @@ struct Missions {
   void fail(const std::string &why) {
     int m = cur;
     bool s = story;
+    if (againCourse >= 0) againCourse = -1, failT = 0;  // the newest failure is the one on offer
     clean();
     cur = -1;
     story = false;
@@ -1045,6 +1046,9 @@ struct Missions {
     snd.play(SX_FAILED, .65f);
     if (s) {
       failed = m;
+      failT = 25;
+    } else if (m == FLIGHT_SCHOOL) {
+      againCourse = cnt;
       failT = 25;
     }
   }
@@ -1211,6 +1215,14 @@ struct Missions {
   int streak = 0, level = 0;
   float best = 0;
   uint32_t beaten = 0, raced = 0, flights = 0;
+  uint32_t flightGold = 0;    // a bit for each course flown within its gold time
+  float flightBest[32] = {};  // seconds; 0: none on record
+  int lastFlight = -1;        // the course flown last, since the game was started
+  int desk = -1;              // set while he asks at a Flight School: field * 2 + tier, for Game::menu
+  void flyCourse(int n, int kind);
+  // A failed course is offered again, in the same kind of plane, while failT runs.
+  int againCourse = -1, againPlane = 0;
+  bool canRetry() const { return failT > 0 && (failed >= 0 || againCourse >= 0); }  // what T and its pad button are for
   int airJobs = 0;
   std::string where;
   void coldFront(float dt);
@@ -2740,6 +2752,7 @@ void Missions::sideBegin(int kind, int n) {
   t = total = 0;
   enter = true;
   cnt = n;
+  if (againCourse >= 0) againCourse = -1, failT = 0;  // something else was taken up
   shift = 0;
   streak = 0;
   for (auto &q : num) q = 0;
@@ -3243,10 +3256,12 @@ void Missions::flightSchool(float dt) {
     return;
   }
   num[7] = 0;
+  againPlane = c->kind;
   if (fresh) {
     num[0] = d.time;
     num[1] = 0;  // elapsed
     num[2] = 0;  // current ring index
+    lastFlight = cnt;
     gDash.say(d.name, d.brief, 0x48c4ff, 3.6f);
     gDash.talk("FLIGHT SCHOOL", d.brief);
   }
@@ -3291,11 +3306,15 @@ void Missions::flightSchool(float dt) {
     bool first = !(flights >> cnt & 1);
     bool gold = num[1] <= d.goldTime;
     flights |= 1u << cnt;
+    if (gold) flightGold |= 1u << cnt;
+    if (flightBest[cnt] <= 0 || num[1] < flightBest[cnt]) flightBest[cnt] = num[1];
     long pay = first ? d.pay : d.pay / 3;
     if (gold) pay += 400;
     places.pay(pay, d.name);
     gDash.say(gold ? "GOLD WINGS" : "COURSE PASSED",
-              fmt("%s  %.1fs  %d/%d  $%s", d.name, num[1], __builtin_popcount(flights), FLIGHT_N, commas(pay).c_str()), 0x48c4ff, 4.5f);
+              fmt("%s  %.1fs  %d/%d  $%s", d.name, num[1], __builtin_popcount(flights), FLIGHT_N, commas(pay).c_str()) +
+                  (gold ? std::string() : fmt("  (gold: %.0fs)", d.goldTime)),
+              0x48c4ff, 4.5f);
     const uint32_t tier = cnt < 4 ? 0x0fu : 0xf0u;  // the four basic courses, or the four advanced ones
     if (first && (flights & tier) == tier) {
       places.pay(cnt < 4 ? 6000 : 12000, cnt < 4 ? "Ace Pilot: all Flight School courses cleared" : "Daredevil: all advanced courses cleared");
@@ -3586,16 +3605,13 @@ void Missions::idle(float dt) {
       sideBegin(AIR_COURIER, field);
       return;
     }
-    // Flight School beacons beside Hangar 2, basic and advanced: pick the first uncleared course of the two at this field (or cycle)
+    // Flight School beacons beside Hangar 2, basic and advanced: either opens the list of courses
     for (int tier = 0; tier < 2; tier++) {
       int c0 = tier * 4 + field * 2, c1 = c0 + 1;
-      int pickCourse = !(flights >> c0 & 1) ? c0 : !(flights >> c1 & 1) ? c1 : (((int)(gTime / 6.f)) & 1 ? c1 : c0);
       bool bothDone = ((flights >> c0 & 1) && (flights >> c1 & 1));
       if (spot(flightSchoolSpot(field, tier), tier ? 0xff5a78 : 0x48c4ff, BI_JOB, tier ? "ADVANCED FLIGHT SCHOOL" : "FLIGHT SCHOOL",
-               fmt("%s%s, $%s", FLIGHTS[pickCourse].name, (flights >> pickCourse & 1) ? " (passed)" : "",
-                   commas(FLIGHTS[pickCourse].pay).c_str()),
-               inPlane, "taxi an aircraft here to start Flight School", 10.f, bothDone)) {
-        sideBegin(FLIGHT_SCHOOL, pickCourse);
+               "choose a course", inPlane, "taxi an aircraft here to start Flight School", 10.f, bothDone)) {
+        desk = field * 2 + tier;
         return;
       }
     }
@@ -3692,10 +3708,21 @@ void Missions::step(float dt) {
   }
   if (failT > 0 && cur < 0 && !hero.dead && !hero.busted) {
     failT -= dt;
-    gDash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
-    if (gKeys.retry) {
-      failT = 0;
-      begin(failed, true, true);
+    if (againCourse >= 0) {
+      // not under the police's eyes, nor while he is still tumbling
+      if (hero.heat <= 1 && hero.mode != PM_RAGDOLL && !places.busy()) {
+        gDash.hint(fmt("T: fly %s again", FLIGHTS[againCourse].name), .2f);
+        if (gKeys.retry) {
+          failT = 0;
+          flyCourse(againCourse, againPlane);
+        }
+      }
+    } else {
+      gDash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
+      if (gKeys.retry) {
+        failT = 0;
+        begin(failed, true, true);
+      }
     }
   }
   police.cap = cur < 0 ? 5.f : 0.f;

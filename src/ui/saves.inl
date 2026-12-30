@@ -30,6 +30,9 @@ struct SaveData {
   int rideMods[32] = {};
   // Proximity-based map discovery masks (append-only, safe zero defaults)
   uint64_t seenTapes = 0, seenSecretTapes = 0, seenBoards = 0;
+  // Flight School records (append-only): older saves have none
+  uint64_t flightGold = 0;
+  float flightBest[32] = {};
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -98,6 +101,8 @@ struct SaveData {
     v.set("seen_tapes", seenTapes, TAPE_N);
     v.set("seen_secret_tapes", seenSecretTapes, SECRET_TAPE_N);
     v.set("seen_boards", seenBoards, SMASH_BOARD_N);
+    v.set("flight_gold", flightGold, FLIGHT_N);
+    v.row("flight_best", flightBest, FLIGHT_N, 0, 3600);
   }
   // What fits by itself but not together.
   void mend() {
@@ -113,8 +118,10 @@ struct SaveData {
     seenSecretTapes |= secretTapes;
     seenBoards |= boards;
     if (pick >= (int)rides.size()) pick = 0;
+    flightGold &= flights;
   }
 };
+static_assert(FLIGHT_N <= 32, "Missions keeps a bit and a best time for each course");
 static_assert(TAPE_N <= 64 && SECRET_TAPE_N <= 64 && SMASH_BOARD_N <= 64 && JUMP_N <= 64, "a set has 64 places");
 
 struct SaveOut {
@@ -213,7 +220,7 @@ struct Saves {
   std::string dir, last, lastIdle;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 10> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
+  std::array<long, 12> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
                                 // is safe. ours: that is this one, or there was none. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
@@ -316,7 +323,7 @@ struct Saves {
   void keep(SaveData &d) const;
   void options() const;
   void apply(const SaveData &d);
-  std::array<long, 10> marks() const;  // 83_progress.inc, once the menus are known
+  std::array<long, 12> marks() const;  // 83_progress.inc, once the menus are known
   void resume() {
     apply(held);
     start(true);

@@ -71,7 +71,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, RESIDENCE, OUTFIT } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, RESIDENCE, OUTFIT, SELECT } page = HOME;
   static const int STAT_TAB_N = 3;
   int sel = 0, opt = 0, tab = GU_FOOT, statTab = 0;
   float t = 0, pageT = 0;
@@ -301,9 +301,11 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     if (!title) {
-      std::vector<std::pair<const char *, int>> choices = {{"RESUME", 0}, {"MAP", 1}, {"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4}};
+      std::vector<std::pair<const char *, int>> choices = {{"RESUME", 0}, {"MAP", 1}};
+      if (missions.flights || missions.lastFlight >= 0) choices.push_back({"FLIGHT SCHOOL", 9});
+      choices.insert(choices.end(), {{"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4}});
       if (missions.story && missions.cur >= 0 && !missions.talking() && !places.busy())
-        choices.push_back({asked && sel == 5 ? "CANCEL JOB?" : "CANCEL JOB", 8});
+        choices.push_back({asked && sel == (int)choices.size() ? "CANCEL JOB?" : "CANCEL JOB", 8});
       choices.push_back({!asked || sel != (int)choices.size() ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5});
       return choices;
     }
@@ -351,6 +353,7 @@ struct Front {
     return -1;
   }
   #include "wardrobe.inl"
+  #include "selector.inl"
   Act steer(Input &in, float dt) {
     pageT += dt;
     refillFlash = std::max(0.f, refillFlash - dt);
@@ -376,6 +379,8 @@ struct Front {
     int at = over();
     if (page == RESIDENCE || page == OUTFIT)
       return propertyInput(in,dy,dx ? dx : wh>0 ? -1 : wh<0 ? 1 : 0,ok,esc,ck ? at : -1);
+    if (ok && page == SELECT) in.down[K_OLLIE] = false;  // not a brake, once back in the street
+    if (page == SELECT) return selectorInput(dy ? dy : wh > 0 ? -1 : wh < 0 ? 1 : 0, dx, ok, esc, ck ? at : -1);
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
@@ -448,6 +453,11 @@ struct Front {
           case 4:
             go(OPTIONS);
             break;
+          case 9: {
+            const int was = sel;
+            openSelector(flightSelector(), false);
+            sel = was;  // so that Back lands on the entry it came from
+          } break;
           case 8:
             if (asked) {
               missions.cancelStory();
@@ -583,6 +593,7 @@ struct Front {
     const float W_ = ink.W, H = ink.H;
     spots.clear();
     if (page == RESIDENCE || page == OUTFIT) return propertyMenu();
+    if (page == SELECT) return selectorScreen();
     if (page == CHART) {
       chart.big(s, dt);
       return;
@@ -1103,8 +1114,9 @@ void Saves::anew() {
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
   start(false);
 }
-std::array<long, 10> Saves::marks() const {
-  long w = 0;
+std::array<long, 12> Saves::marks() const {
+  long w = 0, times = 0;
+  for (float q : missions.flightBest) times += (long)(q * 100);
   for (int k : missions.wanted) w |= 1L << k;
   return {(long)missions.done,
           missions.bought,
@@ -1115,7 +1127,9 @@ std::array<long, 10> Saves::marks() const {
           w,
           places.tapes + places.secretTapes * 1000L,
           places.jumps + freeroam.totalSpeedStars() * 1000L + freeroam.boardsSmashed * 100000L,
-          places.spent};
+          places.spent,
+          (long)(missions.flights | (uint64_t)missions.flightGold << 32),
+          times};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1141,6 +1155,8 @@ SaveData Saves::take() const {
   d.races = M.raced;
   d.spots = M.beaten;
   d.flights = M.flights;
+  d.flightGold = M.flightGold;
+  std::copy(M.flightBest, M.flightBest + 32, d.flightBest);
   d.airJobs = M.airJobs;
   d.lap = M.best;
   for (int i = 0; i < TAPE_N; i++) d.tapes |= (uint64_t)places.tape[i] << i;
@@ -1200,7 +1216,7 @@ void Saves::apply(const SaveData &d) {
   M.cur = -1;
   M.story = M.rerun = M.face = M.fresh = M.enter = false;
   M.after = nullptr;
-  M.failed = M.save.m = -1;
+  M.failed = M.againCourse = M.save.m = -1;
   M.failT = M.restT = 0;
   M.call.clear();
   M.callT = 2.5f;
@@ -1217,6 +1233,9 @@ void Saves::apply(const SaveData &d) {
   M.beaten = (uint32_t)d.spots;
   player.look = skaterLook(d.outfit);
   M.flights = (uint32_t)d.flights;
+  M.flightGold = (uint32_t)d.flightGold;
+  std::copy(d.flightBest, d.flightBest + 32, M.flightBest);
+  M.lastFlight = M.desk = -1;
   M.airJobs = d.airJobs;
   M.best = d.lap;
   M.wanted.clear();

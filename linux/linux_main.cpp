@@ -1228,7 +1228,7 @@ struct LinuxInput {
         else extraHits.push_back(K_MUSIC);
       }
       if (gHit(GP_DRIGHT)) {
-        if (missions.failed >= 0) extraHits.push_back(K_T);
+        if (missions.canRetry()) extraHits.push_back(K_T);
         else if (hero.mode == PM_FOOT) extraHits.push_back(K_CAM);
         else extraHits.push_back(K_RESET);
       }

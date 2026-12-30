@@ -47,6 +47,7 @@ static void shot(const std::string &name, vec3 eye, vec3 at, int w = 1280, int h
   const std::string dir = "linux/build/street-scenes";
   mkdir(dir.c_str(), 0755);
   mkdir((dir + "/batch1").c_str(), 0755);
+  mkdir((dir + "/batch2").c_str(), 0755);
   W.stream(at, {}, true);
   game.shown = game.cur;
   View v;
@@ -1286,9 +1287,529 @@ static void vendor() {
   }
 }
 
+// ---- pastimes: anglers, chess, pigeon feeders, stretching, tai chi ----
+static const vec3 PROMENADE{westShoreX(-350) + 9, .14f, -350}, LANDING{1079, .14f, -2277.6f}, TABLES{484, 3.5f, -1036.2f}, LAWN{588, .2f, -928};
+static const NpcS &shownAs(int i) { return game.cur.npc[i]; }
+static Skel skelOf(int i) { return personSkel(shownAs(i), life.npc[i].look, game.cur); }
+static int leftThings() {
+  int c = 0;
+  for (const auto &o : life.left_) c += o.hold != HD_NONE;
+  return c;
+}
+// Nobody keeps a rod or a chess pose who is not at it any more, and nobody in a pastime is anywhere he should not be.
+static void tidy() {
+  static const int hold[] = {HD_ROD, HD_CHESS, HD_CRUMBS, HD_STRETCH, HD_TAICHI};
+  assert(life.scenes() <= Life::SCENE_MAX);
+  for (int i = 0; i < NPC_N; i++) {
+    const auto &n = life.npc[i];
+    if (!n.on) continue;
+    assert(Game::fine(n.p) && Game::fine(n.v) && std::isfinite(n.yaw) && std::isfinite(n.petPh) && Game::fine(n.pet));
+    const bool held = std::find(hold, hold + 5, n.hold) != hold + 5, ran = n.mode == Life::M_FLEE || n.mode == Life::M_COWER || n.mode == Life::M_HANDS || n.rag >= 0 || n.mode == Life::M_FIGHT;
+    if (held && ran) printf("    hold %d in mode %d, rag %d, act %d\n", n.hold, n.mode, n.rag, n.act);
+    assert(!held || !ran);
+    if (n.act == Life::AC_FISH || n.act == Life::AC_TAICHI) assert(!inRiver(n.p.x, n.p.z) || W.ground(n.p.x, n.p.z, n.p.y + .4f).y > WATER_Y + .5f);
+  }
+}
+static void calmRun(int ticks) {
+  for (int i = 0; i < ticks; i++) {
+    run(1);
+    hero.heat = 0;
+    if (i % 12 == 0) tidy();
+  }
+}
+static void look2(const std::string &name, vec3 at, float yaw, float dist, float h = 1.5f, float up = .95f) {
+  if (shooting) shot("batch2/" + name, at + yawDir(yaw) * dist + vec3{0, h, 0}, at + vec3{0, up, 0});
+}
+static int firstOf(int act, int nth = 0) {
+  for (int i = 0; i < NPC_N; i++)
+    if (life.npc[i].on && life.npc[i].act == act && life.pastime(life.npc[i]) && nth-- == 0) return i;
+  return -1;
+}
+
+// The coordinates and the scripts that the scenes go by.
+static void spots() {
+  for (const auto &s : Life::ANGLER_SPOTS) {
+    W.stream({s.x, 1, s.z}, {}, true);
+    const Ground g = W.ground(s.x, s.z, 1.3f);
+    const vec3 F = yawDir(s.yaw);
+    const float rail = W.ray({s.x, g.y + .93f, s.z}, F, 2, true);
+    printf("  angler at %.2f %.2f: ground %.2f, rail %.2f m ahead, water %d\n", s.x, s.z, g.y, rail, inRiver(s.x + F.x * 3, s.z + F.z * 3));
+    assert(g.y > WATER_Y + 1 && inRiver(s.x + F.x * 3, s.z + F.z * 3) && inRiver(s.x + F.x * 9, s.z + F.z * 9) && rail > .3f && rail < .7f);
+  }
+  place(LANDING, 7);
+  run(60);
+  for (const auto &s : Life::ANGLER_SPOTS)
+    assert(count([&](const Life::Npc &n) { return n.act == Life::AC_FISH && len(vec2{n.p.x - s.x, n.p.z - s.z}) < .2f && fabsf(n.p.y - .14f) < .05f; }) == 1);
+  const int seats = sizeof Life::CHESS_SEATS / sizeof Life::CHESS_SEATS[0];
+  assert(seats % 2 == 0);
+  for (int k = 0; k < seats; k += 2) {
+    const auto &a = Life::CHESS_SEATS[k], &b = Life::CHESS_SEATS[k + 1];
+    W.stream({a.x, 1, a.z}, {}, true);
+    const float y = W.ground(a.x, a.z, terrainY(a.x, a.z) + 1.4f).y, z = W.ground(b.x, b.z, terrainY(b.x, b.z) + 1.4f).y, m = W.ground((a.x + b.x) / 2, (a.z + b.z) / 2, y + .7f).y;
+    const vec3 d{b.x - a.x, 0, b.z - a.z};
+    printf("  seats at %.1f %.1f: tops %.2f and %.2f above the ground, table %.2f above them\n", a.x, a.z, y - terrainY(a.x, a.z), z - terrainY(b.x, b.z), m - y);
+    assert(fabsf(y - z) < .03f && m - y > .25f && m - y < .48f && dot(norm(d), yawDir(a.yaw)) > .99f && dot(norm(d), yawDir(b.yaw)) < -.99f);
+  }
+  for (int g = 0; g < Life::LAWNS; g++) {
+    const auto &s = Life::TAICHI_LAWNS[g];
+    W.stream({s.x, 1, s.z}, {}, true);
+    float lo = 1e9f, hi = -1e9f;
+    int shut = 0;
+    for (int j = 0; j < Life::TAI_MAX; j++) {
+      const vec3 p = Life::taiSpot(g, j), F = yawDir(s.yaw);
+      for (float a = -.3f; a < 1.3f; a += .2f) {
+        const vec3 q = p + F * a;
+        const float y = W.ground(q.x, q.z, p.y + .5f).y;
+        lo = std::min(lo, y), hi = std::max(hi, y);
+        shut += Life::blocked(vec3{q.x, y, q.z}, .3f);
+      }
+    }
+    printf("  lawn at %.0f %.0f for %d: rises %.2f m, %d places blocked\n", s.x, s.z, Life::taiSize(g), hi - lo, shut);
+    assert(hi - lo < .5f && !shut);
+  }
+  for (int g = 0; g < CHESS_GAMES; g++)
+    for (int p = 0; p < chessPlies(g); p++) {  // a man of the right colour, onto a square that is free or the other's
+      int a, c;
+      chessMove(g, p, a, c);
+      const Men m = menAfter(g, p);
+      assert(m.sq[a] && (m.sq[a] < 0) == (p & 1) && (!m.sq[c] || (m.sq[c] < 0) != (m.sq[a] < 0)) && abs(m.sq[c]) != 6);
+    }
+}
+
+static void anglerLine(const char *when) {
+  const vec3 a = hero.p;
+  if (!shooting) return;
+  const int i = firstOf(Life::AC_FISH);
+  if (i >= 0) look2(std::string("fish_") + when, life.npc[i].p, life.npc[i].yaw + 2.2f, 4.2f, 1.7f);
+  (void)a;
+}
+static void anglers() {
+  for (vec3 at : {PROMENADE, LANDING}) {
+    const bool pier = at.x > 0;
+    place(at, 7);
+    run(240);
+    const int n0 = inAct(Life::AC_FISH);
+    printf("  %s at seven: %d places, %d anglers, %d people\n", pier ? "the landing" : "the promenade", (int)std::count_if(life.sites.begin(), life.sites.end(), [](const Life::Site &s) { return s.kind == Life::ST_FISH; }), n0, people());
+    assert(n0 >= (pier ? 4 : 2) && n0 <= Life::ANGLER_MAX);
+    if (pier) anglerLine("landing_day");
+    std::map<int, int> stages;
+    std::map<int, bool> pic;
+    float grip = 0, sink = 0;
+    int fish = 0;
+    for (int t = 0; t < 150 * 120; t++) {
+      run(1);
+      hero.heat = 0;
+      if (t % 6) continue;
+      tidy();
+      for (int i = 0; i < NPC_N; i++) {
+        const auto &n = life.npc[i];
+        if (!n.on || n.act != Life::AC_FISH) continue;
+        const auto &q = life.past[i];
+        const Ground g = W.ground(n.p.x, n.p.z, n.p.y + .4f);
+        const vec3 F = yawDir(q.yaw);
+        assert(fabsf(g.y - n.p.y) < .12f && g.y > WATER_Y + .8f);
+        assert(inRiver(n.p.x + F.x * 3, n.p.z + F.z * 3) && dot(yawDir(n.yaw), F) > .6f);
+        stages[q.stage]++;
+        const NpcS &o = shownAs(i);
+        const Skel k = skelOf(i);
+        const Rod r = rodOf(o, n.look);
+        if (o.phone > .99f && o.b > -.01f && !n.stun && n.sp < .1f) {
+          const float d = len(k.j[J_HAR] - r.g);
+          if (d > .08f && d > grip) printf("    stage %d: hand %.2f m off the rod, a %.2f b %.2f\n", q.stage, d, o.a, o.b);
+          grip = std::max(grip, d);
+        }
+        sink = std::max(sink, fabsf(std::min(k.j[J_SOL].y, k.j[J_SOR].y) - n.p.y));
+        assert(len(o.pet - n.p) < 25);
+        static const char *const nm[] = {"wait", "nibble", "fight", "land", "show", "stow", "free", "reel", "bait", "back", "throw", "pack", "gone"};
+        const int style = q.style + (q.stage ? 0 : 20);
+        if (shooting && !pic[q.stage * 100 + style] && q.t > q.len * (q.stage == Life::FS_THROW ? .22f : q.stage == Life::FS_BACK ? .8f : .55f) && len(n.p - hero.p) < 40) {
+          pic[q.stage * 100 + style] = true;
+          if (!pic[q.stage + 5000 + (q.stage ? 0 : style)]) {
+            pic[q.stage + 5000 + (q.stage ? 0 : style)] = true;
+            look2(std::string("fish_") + (pier ? "p_" : "") + nm[q.stage] + std::to_string(q.style) + "_a", n.p, q.yaw - .95f, 2.7f, 1.45f);
+            look2(std::string("fish_") + (pier ? "p_" : "") + nm[q.stage] + std::to_string(q.style) + "_b", n.p, q.yaw + 2.2f, 3.1f, 1.6f);
+          }
+        }
+      }
+      if (t == 40 * 120 || t == 80 * 120)
+        for (int i = 0; i < NPC_N; i++)
+          if (life.npc[i].on && life.npc[i].act == Life::AC_FISH && life.past[i].stage == Life::FS_WAIT) {
+            life.past[i].stage = Life::FS_NIBBLE, life.past[i].t = 0, life.past[i].len = 1.5f, fish++;  // a bite
+            break;
+          }
+    }
+    printf("  stages seen:");
+    for (auto &q : stages) printf(" %d:%d", q.first, q.second);
+    printf("; hand at most %.3f m off the rod, a foot always within %.3f m of the ground, %d bites given\n", grip, sink, fish);
+    assert(grip < .10f && sink < .05f && stages.size() >= 9);
+  }
+  // hours: few at noon, hardly any at night; and they pack up
+  place(PROMENADE, 7);
+  run(240);
+  const int early = inAct(Life::AC_FISH);
+  gEnv.hour = 13;
+  int gone = 0;
+  for (int t = 0; t < 110 * 120; t++) {
+    run(1);
+    hero.heat = 0;
+    if (t % 30 == 0) tidy();
+    for (int i = 0; i < NPC_N; i++)
+      if (life.npc[i].on && life.npc[i].hold == HD_ROD && life.past[i].stage == Life::FS_GONE && life.npc[i].act != Life::AC_FISH && life.npc[i].sp > .5f && !gone++) look2("fish_home_a", life.npc[i].p, life.npc[i].yaw + .9f, 3), look2("fish_home_b", life.npc[i].p, life.npc[i].yaw - 2.2f, 3);
+  }
+  printf("  %d at seven, %d left at one o'clock, on the way home for %d ticks\n", early, inAct(Life::AC_FISH), gone);
+  assert(inAct(Life::AC_FISH) < early && gone > 0);
+  place(PROMENADE, 2);
+  run(240);
+  assert(!inAct(Life::AC_FISH));
+}
+
+static void chess() {
+  place(TABLES, 14, -PI / 2);
+  run(120);
+  const int c = inAct(Life::AC_CHESS);
+  printf("  %d chess players\n", c);
+  assert(c == 4);
+  if (shooting) {
+    const int i = firstOf(Life::AC_CHESS);
+    const vec3 m = life.npc[i].pet;
+    look2("chess_day_a", m - vec3{0, .8f, 0}, .15f, 2.9f, 1.5f, .85f);
+    look2("chess_day_b", m - vec3{0, .8f, 0}, .9f, 2.4f, 1.9f, .8f);
+    look2("chess_day_c", {484, m.y - .8f, m.z}, .9f, 7, 2.2f, .8f);
+  }
+  std::map<int, int> moves;
+  std::map<int, bool> pic;
+  float off = 0, seat = 0;
+    float lean0 = 9, lean1 = -9;
+  for (int t = 0; t < 240 * 120; t++) {
+    run(1);
+    hero.heat = 0;
+    if (t % 4) continue;
+    if (t % 12 == 0) tidy();
+    assert(inAct(Life::AC_CHESS) == 4);
+    for (int i = 0; i < NPC_N; i++) {
+      const auto &n = life.npc[i];
+      if (!n.on || n.act != Life::AC_CHESS) continue;
+      const auto &q = life.past[i];
+      assert(n.mode == Life::M_SIT && n.a >= 1 && life.facing(i));
+      const auto &o = life.npc[q.foe];
+      const auto &z = life.past[q.foe];
+      assert(q.white != z.white && len(n.p - o.p) > 1.9f && len(n.p - o.p) < 2.1f && dot(yawDir(n.yaw), norm(flat(o.p - n.p))) > .99f);
+      assert(q.ply == z.ply && q.game == z.game && q.mode == z.mode);
+      const NpcS &s = shownAs(i);
+      const Skel k = skelOf(i);
+      const float up = k.j[J_PELVIS].y - n.p.y - .115f;
+      assert(up < .27f);  // he half rises for a man at the far side
+      if (q.u <= 0) seat = std::max(seat, fabsf(up));
+      lean0 = std::min(lean0, n.petYaw), lean1 = std::max(lean1, n.petYaw);
+      const ChessAt g = chessAt(s);
+      if (!g.mode && g.ply < g.len_ && (g.ply & 1) == (int)g.black && g.u > .24f && g.u < .56f) {
+        moves[i * 1000 + g.game * 200 + g.ply]++;
+        int a, b;
+        chessMove(g.game, g.ply, a, b);
+        const float d = len(k.j[J_HAR] - carried(g.square(a), g.square(b), g.u, .24f, .56f));
+        if (d > .20f && d > off) printf("    hand %.2f m from the man it moves: %c%c%c%c, scale %.2f\n", d, CHESS_GAME[g.game][g.ply * 4], CHESS_GAME[g.game][g.ply * 4 + 1], CHESS_GAME[g.game][g.ply * 4 + 2], CHESS_GAME[g.game][g.ply * 4 + 3], n.look.scale);
+        off = std::max(off, d);
+        if (shooting && pic.size() < 3 && g.u > .4f && !pic[a] ) pic[a] = true, look2("chess_move" + std::to_string(pic.size()), g.c - vec3{0, .8f, 0}, .5f + pic.size(), 2.2f, 1.6f, .85f);
+      }
+      if (shooting && g.mode == 1 && g.u > .5f && !pic[1001]) pic[1001] = true, look2("chess_setup", g.c - vec3{0, .8f, 0}, .5f, 2.2f, 1.6f, .85f);
+      if (shooting && n.petYaw < -.9f && !pic[1002]) pic[1002] = true, look2("chess_woe", g.c - vec3{0, .8f, 0}, n.yaw + .7f, 2.3f, 1.5f, .85f);
+      if (shooting && n.petYaw > .95f && !pic[1003]) pic[1003] = true, look2("chess_back", g.c - vec3{0, .8f, 0}, n.yaw - .7f, 2.3f, 1.5f, .85f);
+    }
+    if (t == 100 * 120)  // on to the end of a game
+      for (int i = 0; i < NPC_N; i++)
+        if (life.npc[i].on && life.npc[i].act == Life::AC_CHESS && life.past[i].white) life.past[i].ply = chessPlies(life.past[i].game) - 2;
+  }
+  printf("  %zu moves in four minutes, the hand at most %.2f m from the man, hips at most %.3f m off the seat, posture %.1f to %.1f\n", moves.size(), off, seat, lean0, lean1);
+  assert(moves.size() > 30 && off < .22f && seat < .06f && lean0 < -.5f && lean1 > .7f);
+  gEnv.hour = 23;  // they finish their game, or give it up, and go
+  int t = 0;
+  for (auto &q : life.past)
+    if (q.act == Life::AC_CHESS) q.ply = chessPlies(q.game) - 1;
+  while (inAct(Life::AC_CHESS) && t < 60 * 120) calmRun(12), t += 12;
+  printf("  at eleven at night they have left after %.0f s\n", t * DT);
+  assert(t < 60 * 120 && !leftThings());
+}
+
+static void feeding() {
+  static const vec3 benches[] = {TABLES + vec3{0, 0, 0}, {484, 2, -1110}, {592, 1, -925}, {1075, 1, -2280}, PROMENADE, {avX(A7) + 9, 1, stZ(43)}, {550, 1, -1250}, {700, 1, -1000}, {420, 1, -1000}};
+  int found = 0, birds = 0, eaten = 0;
+  for (vec3 at : benches) {
+    place(at, 11);
+    run(240);
+    int i = -1;
+    for (int t = 0; t < 40 * 120 && i < 0; t += 60) calmRun(60), i = firstOf(Life::AC_CRUMBS);
+    if (i < 0) {
+      printf("  nobody with crumbs at %.0f %.0f, %d on seats\n", at.x, at.z, atSite(Life::ST_SEAT));
+      continue;
+    }
+    found++;
+    const vec3 to = life.npc[i].pet;
+    const int id = life.npc[i].id;
+    int most = 0, peck = 0, t = 0;
+    bool pic = false;
+    for (; t < 40 * 120 && life.npc[i].on && life.npc[i].id == id && life.npc[i].act == Life::AC_CRUMBS; t += 6) {
+      calmRun(6);
+      int near_ = 0;
+      for (const auto &b : life.bird) near_ += b.st == 0 && len(b.p - to) < 2.6f, peck += b.st == 0 && len(b.p - to) < 2.6f && b.peck > 0;
+      most = std::max(most, near_);
+      const float u = fmodf(life.npc[i].petPh, 1.f);
+      if (shooting && !pic && u > .54f && u < .66f && near_ > 3) {
+        pic = true;
+        look2("feed" + std::to_string(found) + "_a", life.npc[i].p - vec3{0, .4f, 0}, life.npc[i].yaw + .8f, 3.6f, 1.5f, .6f);
+        look2("feed" + std::to_string(found) + "_b", life.npc[i].p - vec3{0, .4f, 0}, life.npc[i].yaw - 1.2f, 3.4f, 1.4f, .6f);
+      }
+      if (len(life.npc[i].p - hero.p) > 60) break;
+    }
+    printf("  crumbs at %.0f %.0f for %.0f s: up to %d pigeons, pecking %d\n", to.x, to.z, t * DT, most, peck);
+    birds = std::max(birds, most);
+    eaten += peck > 0;
+    if (found >= 3 && birds >= 5) break;
+  }
+  assert(found >= 2 && birds >= 4 && eaten);
+}
+
+static void stretching() {
+  int got = 0, back = 0;
+  std::map<int, bool> pic;
+  for (vec3 at : {PROMENADE, vec3{592, 1, -925}, vec3{484, 2, -1050}, vec3{700, 1, -1200}}) {
+    place(at, 8);
+    run(120);
+    std::map<int, int> who;
+    int joggers = 0;
+    for (int t = 0; t < 100 * 120; t += 6) {
+      calmRun(6);
+      for (int i = 0; i < NPC_N; i++) {
+        const auto &n = life.npc[i];
+        if (!n.on) continue;
+        joggers += n.jog;
+        if (n.act == Life::AC_STRETCH && n.mode == Life::M_ACT) {
+          if (!who[n.id]++) got++, printf("    %d stretches at %.1f %.1f for %.0f s\n", n.id, n.p.x, n.p.z, n.fuss);
+          const Skel k = skelOf(i);
+          if (n.t > 1) assert(fabsf(std::min(k.j[J_SOL].y, k.j[J_SOR].y) - n.p.y) < .10f);
+          const int kind = ((int)(n.t / STRETCH_EACH) + (int)n.b) % STRETCHES;
+          if (shooting && !pic[kind] && fmodf(n.t, STRETCH_EACH) > 2.2f && len(n.p - hero.p) < 40) pic[kind] = true, look2("stretch" + std::to_string(kind) + "_a", n.p, n.yaw + .7f, 2.8f, 1.3f, .85f), look2("stretch" + std::to_string(kind) + "_b", n.p, n.yaw - 1.6f, 2.8f, 1.3f, .85f);
+        } else if (who.count(n.id) && who[n.id] > 0 && n.jog && n.mode == Life::M_WALK && n.sp > 1.8f) {
+          assert(n.hold == HD_NONE || n.phone < .5f);
+          back++, who[n.id] = -100000;
+        }
+      }
+    }
+    printf("  at %.0f %.0f: %.1f joggers on average, %zu stretched\n", at.x, at.z, joggers / (100 * 120 / 6.f), who.size());
+    if (got >= 5 && back >= 3) break;
+  }
+  printf("  %d stretched, %d went on running\n", got, back);
+  assert(got >= 2 && back >= 1);
+}
+
+static void taichi() {
+  for (int g = 0; g < Life::LAWNS; g++) {
+    const auto &s = Life::TAICHI_LAWNS[g];
+    place(vec3{s.x + 3, .5f, s.z + 8}, 7, -PI / 2);
+    run(60);
+    const int c = inAct(Life::AC_TAICHI);
+    printf("  lawn %d: %d of %d\n", g, c, Life::taiSize(g));
+    assert(c == Life::taiSize(g) && c >= 4 && c <= 6);
+  }
+  place(vec3{Life::TAICHI_LAWNS[0].x + 3, .5f, Life::TAICHI_LAWNS[0].z + 8}, 7, -PI / 2);
+  run(60);
+  std::map<int, vec3> foot[2], hand;
+  double same = 0, moved = 0, slide = 0;
+  int c = 0;
+  float worst = 0, fast = 0, ground = 0;
+  std::map<int, float> firstUp;
+  std::vector<std::vector<float>> rise(NPC_N);
+  for (int t = 0; t < 57 * 120; t++) {
+    run(1);
+    hero.heat = 0;
+    if (t % 6) continue;
+    tidy();
+    for (int i = 0; i < NPC_N; i++) {
+      const auto &n = life.npc[i];
+      if (!n.on || n.act != Life::AC_TAICHI) continue;
+      const Skel k = skelOf(i);
+      const float sc = n.look.scale;
+      rise[i].push_back((k.j[J_HAL].y - n.p.y) / sc);
+      const vec3 F = yawDir(life.past[i].yaw);
+      const TaiNow now = taiAt(gTime - taiLag(n.id));
+      for (int q = 0; q < 2; q++) {
+        const vec3 p = k.j[q ? J_SOR : J_SOL];
+        const float lift = q ? now.liftR : now.liftL;
+        ground = std::max(ground, fabsf(p.y - n.p.y - lift * sc));
+        if (foot[q].count(i) && lift <= 0) slide = std::max(slide, (double)len(flat(p - foot[q][i])) / .05), c++;
+        if (lift > 0)
+          foot[q].erase(i);
+        else
+          foot[q][i] = p;
+      }
+      if (hand.count(i)) {
+        const float v = len(k.j[J_HAR] - hand[i]) / .05f;
+        fast = std::max(fast, v), moved += v;
+        worst = std::max(worst, v);
+      }
+      hand[i] = k.j[J_HAR];
+      (void)F;
+    }
+    if (shooting && t % 720 == 360) look2("tai_" + std::string(1, char('a' + t / 720)), {Life::TAICHI_LAWNS[0].x, life.me.y - .1f, Life::TAICHI_LAWNS[0].z}, .75f, 7.2f, 1.9f, .8f);
+  }
+  // hand heights of all members, one against the other
+  int pairs = 0;
+  double low = 1;
+  for (int a = 0; a < NPC_N; a++)
+    for (int b = a + 1; b < NPC_N; b++) {
+      if (rise[a].size() < 800 || rise[b].size() < 800) continue;
+      double ma = 0, mb = 0, ab = 0, aa = 0, bb = 0;
+      const size_t n = std::min(rise[a].size(), rise[b].size());
+      for (size_t i = 0; i < n; i++) ma += rise[a][i] / n, mb += rise[b][i] / n;
+      for (size_t i = 0; i < n; i++) ab += (rise[a][i] - ma) * (rise[b][i] - mb), aa += (rise[a][i] - ma) * (rise[a][i] - ma), bb += (rise[b][i] - mb) * (rise[b][i] - mb);
+      const double r = ab / sqrt(aa * bb);
+      low = std::min(low, r), same += r, pairs++;
+    }
+  printf("  %d pairs move together: correlation %.3f on average, %.3f at least; hands up to %.2f m/s; a standing foot slides %.3f m/s at most and is within %.3f m of the ground\n", pairs, same / pairs, low, fast, slide, ground);
+  assert(pairs >= 6 && low > .97 && fast < 1.2f && slide < .10 && ground < .08f);
+  gEnv.hour = 11;
+  int t = 0;
+  while (inAct(Life::AC_TAICHI) && t < 70 * 120) calmRun(12), t += 12;
+  printf("  at eleven they are done after %.0f s\n", t * DT);
+  assert(t < 70 * 120);
+}
+
+// Every pastime, spoilt in every way.
+static void spoilt() {
+  struct Scene {
+    const char *name;
+    int act;
+    vec3 at;
+    float hour;
+  };
+  const Scene scenes_[] = {{"anglers", Life::AC_FISH, PROMENADE, 7}, {"chess", Life::AC_CHESS, TABLES, 14}, {"tai chi", Life::AC_TAICHI, LAWN, 7}, {"crumbs", Life::AC_CRUMBS, {592, 1, -925}, 11}, {"stretching", Life::AC_STRETCH, {700, 1, -1200}, 8}};
+  static const char *const what[] = {"a shot", "a car", "an explosion", "a punch", "police", "the player leaves"};
+  for (const Scene &s : scenes_)
+    for (int how = 0; how < 6; how++) {
+      place(s.at, s.hour);
+      run(240);
+      int i = firstOf(s.act);
+      for (int k = 0; k < 150 && i < 0; k++) calmRun(60), i = firstOf(s.act);
+      if (s.act == Life::AC_STRETCH)
+        for (int k = 0; k < 400 && (i < 0 || life.npc[i].mode != Life::M_ACT); k++) calmRun(30), i = firstOf(s.act);
+      if (i < 0) {
+        printf("  %s: nobody\n", s.name);
+        assert(!"nobody at this pastime");
+      }
+      const int before = inAct(s.act), id = life.npc[i].id;
+      const vec3 p = life.npc[i].p;
+      int ran = 0, left = 0, looked = 0;
+      if (how == 0) push(EV_SHOT, p + vec3{3, 1, 1}, 1, -1, DR_CIVIL);
+      if (how == 1) {
+        life.hit(i, p + vec3{0, .8f, 0}, yawDir(life.npc[i].yaw + 1.6f) * 6.f + vec3{0, 1.5f, 0}, .25f);
+        push(EV_PED_HIT, p, 6, i, DR_CIVIL);
+      }
+      if (how == 2) push(EV_EXPLODE, p + vec3{6, .5f, 2}, 1, -1, DR_CIVIL);
+      if (how == 3) life.hit(i, p + vec3{0, 1.3f, 0}, yawDir(life.npc[i].yaw + 2.6f) * 1.6f, .03f);
+      if (how == 5) {
+        place(SKATE_BLOCK, s.hour);
+        calmRun(300);
+        assert(!inAct(s.act) || s.act == Life::AC_STRETCH || s.act == Life::AC_CRUMBS);
+        place(s.at, s.hour);
+        calmRun(300);
+        printf("  %s, %s: %d before, %d when he is back\n", s.name, what[how], before, inAct(s.act));
+        assert(inAct(s.act) > 0 || s.act == Life::AC_STRETCH || s.act == Life::AC_CRUMBS);
+        continue;
+      }
+      for (int t = 0; t < 12 * 120; t++) {
+        if (how == 0 && t < 360 && t % 60 == 0) push(EV_SHOT, p + vec3{3, 1, 1}, 1, -1, DR_CIVIL);
+        if (how == 4) hero.heat = t < 600 ? 2.5f : 0;
+        run(1);
+        if (how != 4) hero.heat = 0;
+        if (t % 4 == 0) tidy();
+        left = std::max(left, leftThings());
+        const auto &n = life.npc[i];
+        if (n.on && n.id == id) ran |= n.mode == Life::M_FLEE || n.mode == Life::M_COWER || n.rag >= 0;
+        for (int j = 0; j < NPC_N; j++) looked += life.npc[j].on && life.npc[j].act == s.act && j != i && life.past[j].held > 0;
+        if (t == 200 && how < 2 && s.act <= Life::AC_CHESS) look2(std::string("spoilt_") + s.name + char('0' + how), p, life.npc[i].yaw + 1, 5, 2.2f, .6f);
+      }
+      const int after = inAct(s.act);
+      // and in time it is as before
+      int t = 0;
+      if (how < 3) {
+        place(SKATE_BLOCK, s.hour);
+        calmRun(60);
+        assert(!leftThings());
+        place(s.at, s.hour);
+        calmRun(240);
+      }
+      for (; t < 60 * 120 && !inAct(s.act); t += 60) calmRun(60);
+      printf("  %s, %s: %d before, he %s, others looked for %d ticks, things left behind %d, %d after 12 s, %d later\n", s.name, what[how], before, ran ? "ran or fell" : "stayed", looked, left, after, inAct(s.act));
+      if (how == 0 || how == 1 || how == 2) assert(ran);
+      if ((how < 3) && (s.act == Life::AC_FISH || s.act == Life::AC_CHESS)) assert(left > 0);
+    }
+}
+
+// The limit holds everywhere, and what the scenes cost.
+static void limits() {
+  int most = 0;
+  std::map<std::string, int> full;
+  for (vec3 at : {PROMENADE, TABLES, LAWN, vec3{484, 2, -985}, LANDING}) {
+    for (float hour : {7.f, 9.f, 14.f, 18.f}) {
+      place(at, hour);
+      calmRun(600);
+      most = std::max(most, life.scenes());
+      assert(life.doing(0) <= Life::PASTIME_MAX && inAct(Life::AC_FISH) <= Life::ANGLER_MAX && inAct(Life::AC_CHESS) <= Life::CHESS_MAX && inAct(Life::AC_TAICHI) <= Life::TAI_MAX);
+      printf("  %.0f %.0f at %.0f: %d people, %d in scenes, fishing %d chess %d crumbs %d stretching %d tai chi %d\n", at.x, at.z, hour, people(), life.scenes(), inAct(Life::AC_FISH), inAct(Life::AC_CHESS), inAct(Life::AC_CRUMBS), inAct(Life::AC_STRETCH), inAct(Life::AC_TAICHI));
+    }
+  }
+  printf("  never more than %d in scenes\n", most);
+}
+static void cost() {
+  struct At {
+    const char *name;
+    vec3 p;
+    float hour;
+  };
+  for (const At &q : {At{"times square", SQUARE, 14}, At{"promenade", PROMENADE, 7}, At{"chess tables", TABLES, 14}, At{"tai chi lawn", LAWN, 7}}) {
+    place(q.p, q.hour);
+    run(600);
+    healthy(q.name);
+    timed(q.name, 900);
+    if (!life.doing(0)) continue;
+    for (int i = 0; i < NPC_N; i++)
+      if (life.npc[i].on && life.pastime(life.npc[i])) life.drop(i);
+    for (auto &z : life.sites)
+      if (z.kind >= Life::ST_FISH) z.cool = 1e6f;
+    timed("the same without them", 900);
+  }
+}
+// Every scene by day, at dusk and in the rain, for people to look at.
+static void gallery() {
+  shooting = true;
+  struct Time {
+    const char *name;
+    float hour, rain;
+  };
+  for (const Time &t : {Time{"day", 8.4f, 0}, Time{"dusk", 18.6f, 0}, Time{"rain", 9, .5f}}) {
+    gEnv.rain = t.rain;
+    gEnv.wet = t.rain > 0 ? .8f : 0;
+    for (int k = 0; k < 4; k++) {
+      static const char *const nm[] = {"promenade", "landing", "chess", "taichi"};
+      const vec3 at[] = {PROMENADE, LANDING, TABLES, LAWN};
+      static const int act[] = {Life::AC_FISH, Life::AC_FISH, Life::AC_CHESS, Life::AC_TAICHI};
+      place(at[k], k == 2 && t.hour < 10 ? 12 : t.hour);
+      for (int q = 0; q < 400; q++) run(1), gEnv.rain = t.rain;
+      printf("  %s, %s: %d\n", nm[k], t.name, inAct(act[k]));
+      const int i = firstOf(act[k]);
+      if (i < 0) continue;
+      const auto &n = life.npc[i];
+      const float y = n.yaw;
+      if (k < 2) look2(std::string("all_") + nm[k] + "_" + t.name, n.p, y + 2.4f, 6.5f, 2.1f, 1.f);
+      if (k == 2) look2(std::string("all_") + nm[k] + "_" + t.name, n.pet - vec3{0, .8f, 0}, .7f, 3.4f, 1.9f, .85f);
+      if (k == 3) look2(std::string("all_") + nm[k] + "_" + t.name, {Life::TAICHI_LAWNS[0].x, n.p.y, Life::TAICHI_LAWNS[0].z}, .6f, 7.5f, 1.9f, .85f);
+    }
+  }
+  gEnv.rain = gEnv.wet = 0;
+}
+
 int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
-  const std::pair<const char *, void (*)()> parts[] = {{"baseline", baseline}, {"picture", picture}, {"alarms", alarms}, {"row", row}, {"rows", rows}, {"owner", owner}, {"helper", helper}, {"dog", dog}, {"vendor", vendor}, {"poses", poses}, {"quiet", quiet}};
+  const std::pair<const char *, void (*)()> parts[] = {{"baseline", baseline}, {"picture", picture}, {"alarms", alarms}, {"row", row}, {"rows", rows}, {"owner", owner}, {"helper", helper}, {"dog", dog}, {"vendor", vendor}, {"poses", poses}, {"spots", spots}, {"anglers", anglers}, {"chess", chess}, {"feeding", feeding}, {"stretching", stretching}, {"taichi", taichi}, {"spoilt", spoilt}, {"limits", limits}, {"cost", cost}, {"gallery", gallery}, {"quiet", quiet}};
   const std::string only = argc > 1 ? argv[1] : "";
   ramming = argc > 2 && !strcmp(argv[2], "ram");
   shooting = argc > 2 && !strcmp(argv[2], "shots");

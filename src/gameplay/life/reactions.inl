@@ -360,7 +360,7 @@ int claim(int car) {
 }
 // On his own two feet, with free hands and nothing better to do.
 bool idle(const Npc &n) const {
-  return up(n) && !upset(n) && !scenic(n) && !n.vendor && !n.puppet && !n.jog && n.post < 0 && n.car < 0 && !n.kit && !n.look.hold && n.want > 0 &&
+  return up(n) && !upset(n) && (!scenic(n) || pastime(n)) && !n.vendor && !n.puppet && !n.jog && n.post < 0 && n.car < 0 && !(n.kit & ~KT_LEFT) && !n.look.hold && n.want > 0 &&
          n.stun <= 0 && n.dread <= 0 && n.limp <= 0 && n.hp > .6f;
 }
 // What he says and does to somebody's face. at: who, dent: what he points at. turn: it is his to speak. u: seconds into it.
@@ -605,7 +605,7 @@ int rescue(int v) {
     float bd = 13;
     for (int i = 0; i < NPC_N; i++) {
       const Npc &n = npc[i];
-      if (!idle(n) || i == v || n.guts < .45f || (n.mode != M_WALK && n.mode != M_GAWK && n.mode != M_GO) || fabsf(n.p.y - o.p.y) > 1) continue;
+      if (!idle(n) || i == v || n.guts < .45f || (n.mode != M_WALK && n.mode != M_GAWK && n.mode != M_GO && !(n.mode == M_STAND && pastime(n))) || fabsf(n.p.y - o.p.y) > 1) continue;
       if (std::find(no, no + tried, i) != no + tried) continue;
       if (const float d = len(flat(n.p - chest)); d > .8f && d < bd) bd = d, b = i;
     }
@@ -899,6 +899,7 @@ void dogHeld(Npc &n, float &speed, float &face, bool &turnTo, float &arm) {
 
 // ---- for all of them ----
 void sceneHear(const Event &e) {  // every event of the tick, after hear() has dealt with it
+  pastimeHear(e);
   if (e.type == EV_SHOT || e.type == EV_EXPLODE) {
     dangerP = e.p;
     dangerT = gTime;
@@ -915,6 +916,7 @@ void sceneHear(const Event &e) {  // every event of the tick, after hear() has d
   }
 }
 void sceneStep(float dt) {
+  pastimeStep(dt);
   for (int i = 0; i < NPC_N; i++) {
     Npc &n = npc[i];
     if (!n.on) continue;

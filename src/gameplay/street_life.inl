@@ -2914,7 +2914,7 @@ struct Life {
       for (size_t k = 0; k < sites.size(); k++) {
         Site &q = sites[k];
         vec3 d = q.p - n.p;
-        if (q.who >= 0 || q.cool > 0 || q.kind == ST_VEND || fabsf(d.x) > 8 || fabsf(d.z) > 8 || fabsf(d.y) > 1.2f || dot(d, l.d) < -1 || crowded(q.p, .5f, i))
+        if (q.who >= 0 || q.cool > 0 || q.kind == ST_VEND || q.kind >= ST_FISH || fabsf(d.x) > 8 || fabsf(d.z) > 8 || fabsf(d.y) > 1.2f || dot(d, l.d) < -1 || crowded(q.p, .5f, i))
           continue;
         float w = q.kind == ST_COUNTER  ? .5f
                   : q.kind == ST_BOOTH  ? .3f
@@ -3670,7 +3670,7 @@ struct Life {
       gz = wrapPi(toYaw(look_ - n.p) - n.yaw);
     else if (n.mode == M_WALK && !n.jog)
       gz = .35f * sinf(gTime * .31f + n.id) * smooth(.4f, .9f, sinf(gTime * .17f + n.id * 2.3f));
-    if (fabsf(gz) > 2.0f || (n.phone > .5f && n.hold != HD_CALL && n.hold != HD_SMOKE && n.hold != HD_FOLD && n.hold != HD_POINT && n.hold != HD_TONGS)) gz = 0;
+    if (fabsf(gz) > 2.0f || (n.phone > .5f && n.hold != HD_CALL && n.hold != HD_SMOKE && n.hold != HD_FOLD && n.hold != HD_POINT && n.hold != HD_TONGS && (n.hold < HD_ROD || n.hold > HD_CRUMBS))) gz = 0;
     n.gaze = damp(n.gaze, clampf(gz, -1.15f, 1.15f), 5, dt);
     return hit_;
   }
@@ -3731,6 +3731,7 @@ struct Life {
       h[n++] = {-3, CURB, 31};
       h[n++] = {-14, CURB, 24.6f};
     }
+    n = sceneNest(h, n);
     for (int k = 0; k < 60 && n < 3; k++) {
       vec3 p = me + yawDir(r.r(0, TAU)) * r.r(9, 48);
       int l = net.find(p, 14);
@@ -4145,7 +4146,7 @@ struct Life {
   }
   int tally() {
     count = 0;
-    for (auto &n : folk()) count += n.on;
+    for (auto &n : folk()) count += n.on && !pastime(n);  // they come on top of the usual crowd
     return count;
   }
   void fill() {
@@ -4298,6 +4299,7 @@ struct Life {
       sceneWrite(n, o);
       s.npc[i] = o;
     }
+    sceneLeft(s);
     for (int i = 0; i < FAR_N; i++) {
       const Fig &f = fig[i];
       FarS &o = s.far[i];

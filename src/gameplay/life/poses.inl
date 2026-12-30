@@ -26,9 +26,11 @@ static Skel planted(const NpcS &n, const Look &L, BodyIn b, float knee) {
   }
   return sized(k, n.p, s);
 }
+#include "pastime_poses.inl"
 static void scenePose(const NpcS &n, const Look &L, const Snap &s, Skel &k, vec3 &lk) {  // lk: which way the head is turned
   if (n.hold < HD_ROD || n.phone < .01f) return;
   const float w = smooth(0, 1, n.phone), sc = L.scale, t = s.t;
+  if (pastimePose(n, L, s, k, lk, w)) return;
   const vec3 F = yawDir(n.yaw), U{0, 1, 0}, Rt{-F.z, 0, F.x};
   const bool left = n.kit & KT_LEFT, busy = L.hold;
   vec3 *j = k.j;
@@ -123,4 +125,4 @@ static void scenePose(const NpcS &n, const Look &L, const Snap &s, Skel &k, vec3
       break;
   }
 }
-static void sceneProp(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap &s, bool fine) {}  // k: the skeleton after personSkel
+static void sceneProp(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap &s, bool fine) { pastimeProp(b, n, L, k, s, fine); }  // k: the skeleton after personSkel

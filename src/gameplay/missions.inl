@@ -2594,11 +2594,22 @@ static const TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400
 static const int SPOT_N = sizeof SPOTS / sizeof *SPOTS;
 struct FlightDef {
   const char *name, *brief;
-  int startField, landField;  // landField >= 0 requires landing on that airfield after the final ring
+  int startField, landField;  // landField >= 0: a flightStrip() to land on after the final ring
   float time, goldTime;
   long pay;
   std::vector<vec3> rings;
+  float gate = 20;  // how close to the middle of a ring the plane has to pass
 };
+// Where a course can end: the two airfields and the deck of USS Vigilance, clear of its island and of the planes parked at the stern.
+struct FlightStrip {
+  vec3 at;
+  float hx, hz;
+  const char *name;
+};
+static FlightStrip flightStrip(int i) {
+  if (i == 2) return {CARRIER_STERN + vec3{-132, 0, 0}, 80, 16, "USS Vigilance"};
+  return {AIRFIELD[i], 44, 182, i ? "Palisade Airfield" : "Hudson Municipal"};
+}
 static const FlightDef FLIGHTS[] = {
     {"HUDSON RIVER SLALOM",
      "Weave up the Hudson, duck under the bridge, and bank back over the river.",
@@ -2631,7 +2642,56 @@ static const FlightDef FLIGHTS[] = {
      135,
      88,
      2400,
-     {{-2020, 88, -580}, {-1520, 74, -740}, {-920, 22, -760}, {-660, 32, -420}, {-620, 34, 40}, {-736, 22, 620}}}};
+     {{-2020, 88, -580}, {-1520, 74, -740}, {-920, 22, -760}, {-660, 32, -420}, {-620, 34, 40}, {-736, 22, 620}}},
+    // Advanced courses, two to a field like the four above. Saves hold a bit for each course, so new ones go at the end.
+    {"SIXTH AVENUE CANYON",
+     "Up Sixth Avenue between the towers, around over the park and back down Madison. Stay off the glass.",
+     0,
+     -1,
+     200,
+     120,
+     3000,
+     {{-620, 70, 700}, {-80, 120, 960}, {360, 110, 930}, {616, 85, 760}, {616, 40, 480}, {616, 22, 230},
+      {616, 55, -30}, {616, 24, -300}, {616, 45, -600}, {616, 80, -900}, {660, 135, -1050}, {800, 170, -1110},
+      {930, 140, -1010}, {968, 75, -830}, {968, 28, -620}, {968, 60, -340}, {968, 24, -60}, {968, 40, 230},
+      {968, 110, 500}},
+     11},
+    {"NEEDLE THREADER",
+     "Corkscrew up the broadcast mast, then thread the Midtown towers.",
+     0,
+     -1,
+     200,
+     110,
+     3500,
+     {{-420, 100, 200}, {-176, 135, 133}, {-81, 180, 38}, {-176, 230, -57}, {-271, 280, 38}, {-176, 330, 133},
+      {40, 300, -40}, {200, 220, -320}, {346, 125, -404}, {530, 120, -402}, {714, 120, -384}, {770, 120, -372},
+      {794, 120, -296}, {872, 120, -258}, {928, 118, -240}, {957, 112, -220}, {967, 105, -188}, {968, 95, -110},
+      {971, 115, 30}, {971, 120, 54}, {964, 120, 71}, {946, 120, 79}, {874, 120, 77}, {814, 120, 79},
+      {797, 120, 72}, {789, 120, 54}, {791, 120, 34}, {787, 118, 17}, {775, 116, 5}, {756, 115, -1},
+      {700, 115, -1}, {642, 112, -3}, {621, 110, 4}, {613, 106, 24}, {614, 100, 110}, {614, 120, 240},
+      {614, 140, 370}, {616, 165, 520}},
+     13},
+    {"BRIDGE WEAVE",
+     "Under the Hudson Bridge, over the top and under again. Watch the cables.",
+     1,
+     -1,
+     170,
+     90,
+     4000,
+     {{-1600, 70, -560}, {-1000, 16, -620}, {-1000, 14, -760}, {-1000, 20, -880}, {-935, 55, -950}, {-870, 80, -870},
+      {-870, 82, -760}, {-870, 55, -640}, {-805, 25, -570}, {-740, 12, -660}, {-740, 12, -760}, {-740, 16, -880},
+      {-830, 30, -970}, {-1000, 22, -960}, {-1060, 12, -860}, {-1060, 12, -760}, {-1060, 18, -640}},
+     12},
+    {"CARRIER QUALIFICATION",
+     "Under the bridge, skim the river, then put her down on the deck of USS Vigilance.",
+     1,
+     2,
+     150,
+     80,
+     4500,
+     {{-1600, 75, -640}, {-1230, 55, -920}, {-1020, 18, -880}, {-1000, 12, -760}, {-920, 8, -560}, {-1040, 8, -360},
+      {-920, 8, -180}, {-1060, 14, -60}, {-1000, 26, 40}, {-880, 26, 46}, {-780, 22, 46}},
+     12}};
 static const int FLIGHT_N = sizeof FLIGHTS / sizeof *FLIGHTS;
 static const struct {
   int kind;
@@ -3204,28 +3264,28 @@ void Missions::flightSchool(float dt) {
   if (idx < totalRings) {
     vec3 curP = d.rings[idx];
     vec3 prevP = idx > 0 ? d.rings[idx - 1] : c->p;
-    vec3 nextP = idx + 1 < totalRings ? d.rings[idx + 1] : (d.landField >= 0 ? AIRFIELD[d.landField] : curP + (curP - prevP));
+    vec3 nextP = idx + 1 < totalRings ? d.rings[idx + 1] : (d.landField >= 0 ? flightStrip(d.landField).at : curP + (curP - prevP));
     vec3 dir = norm(nextP - prevP);
-    beacons.addRing(curP, 16.f, dir, 0x48c4ff);
+    beacons.addRing(curP, d.gate * .8f, dir, 0x48c4ff);
     if (idx + 1 < totalRings) {
       vec3 dir2 = idx + 2 < totalRings ? norm(d.rings[idx + 2] - curP) : norm(nextP - curP);
-      beacons.addRing(d.rings[idx + 1], 13.f, dir2, 0x265a78);
+      beacons.addRing(d.rings[idx + 1], d.gate * .65f, dir2, 0x265a78);
     }
     goal(curP, fmt("%s: fly through ring %d/%d", d.name, idx + 1, totalRings), 16, false);
-    if (len(c->p - curP) < 20.f) {
+    if (len(c->p - curP) < d.gate) {
       num[2] = (float)(idx + 1);
       snd.play(SX_CHECKPOINT, .85f);
       if (idx + 1 == totalRings && d.landField >= 0)
-        gDash.talk("TOWER", fmt("Cleared to land on %s. Bring her down smooth.", d.landField ? "Palisade Airfield" : "Hudson Municipal"));
+        gDash.talk("TOWER", fmt("Cleared to land on %s. Bring her down smooth.", flightStrip(d.landField).name));
     }
   }
   bool doneCourse = (int)num[2] >= totalRings;
   if (doneCourse && d.landField >= 0) {
-    vec3 runP = AIRFIELD[d.landField];
-    beacons.add(runP, 12.f, 0x5fe07a);
-    goal(runP, fmt("Touch down and stop on %s runway", d.landField ? "Palisade Airfield" : "Hudson Municipal"), 12, false);
-    vec3 rel = c->p - runP;
-    doneCourse = !c->airborne && fabsf(rel.x) < 44.f && fabsf(rel.z) < 182.f && fabsf(rel.y) < 3.5f && len(c->v) < 6.f;
+    const FlightStrip strip = flightStrip(d.landField);
+    beacons.add(strip.at, 12.f, 0x5fe07a);
+    goal(strip.at, fmt("Touch down and stop on %s", strip.name), 12, false);
+    vec3 rel = c->p - strip.at;
+    doneCourse = !c->airborne && fabsf(rel.x) < strip.hx && fabsf(rel.z) < strip.hz && fabsf(rel.y) < 3.5f && len(c->v) < 6.f;
   }
   if (doneCourse) {
     bool first = !(flights >> cnt & 1);
@@ -3236,9 +3296,11 @@ void Missions::flightSchool(float dt) {
     places.pay(pay, d.name);
     gDash.say(gold ? "GOLD WINGS" : "COURSE PASSED",
               fmt("%s  %.1fs  %d/%d  $%s", d.name, num[1], __builtin_popcount(flights), FLIGHT_N, commas(pay).c_str()), 0x48c4ff, 4.5f);
-    if (first && __builtin_popcount(flights) == FLIGHT_N) {
-      places.pay(6000, "Ace Pilot: all Flight School courses cleared");
-      gDash.talk("FLIGHT SCHOOL", "Four for four! You've got your Two-State Wings, kid.");
+    const uint32_t tier = cnt < 4 ? 0x0fu : 0xf0u;  // the four basic courses, or the four advanced ones
+    if (first && (flights & tier) == tier) {
+      places.pay(cnt < 4 ? 6000 : 12000, cnt < 4 ? "Ace Pilot: all Flight School courses cleared" : "Daredevil: all advanced courses cleared");
+      gDash.talk("FLIGHT SCHOOL", cnt < 4 ? "Four for four! You've got your Two-State Wings, kid."
+                                          : "Every advanced course, and the plane in one piece. I'm not even mad.");
     }
     snd.play(SX_CHEER, .85f);
     quit("");
@@ -3524,18 +3586,18 @@ void Missions::idle(float dt) {
       sideBegin(AIR_COURIER, field);
       return;
     }
-    // Flight School beacon beside Hangar 2: pick first uncleared course at this field (or cycle)
-    int c0 = field * 2, c1 = field * 2 + 1;
-    int pickCourse = !(flights >> c0 & 1) ? c0 : !(flights >> c1 & 1) ? c1 : (((int)(gTime / 6.f)) & 1 ? c1 : c0);
-    bool bothDone = ((flights >> c0 & 1) && (flights >> c1 & 1));
-    const float s = field ? -1.f : 1.f;
-    vec3 schoolP = AIRFIELD[field] + vec3{s * 44.f, 0, field ? 68.f : 82.f};
-    if (spot(schoolP, 0x48c4ff, BI_JOB, "FLIGHT SCHOOL",
-             fmt("%s%s, $%s", FLIGHTS[pickCourse].name, (flights >> pickCourse & 1) ? " (passed)" : "",
-                 commas(FLIGHTS[pickCourse].pay).c_str()),
-             inPlane, "taxi an aircraft here to start Flight School", 10.f, bothDone)) {
-      sideBegin(FLIGHT_SCHOOL, pickCourse);
-      return;
+    // Flight School beacons beside Hangar 2, basic and advanced: pick the first uncleared course of the two at this field (or cycle)
+    for (int tier = 0; tier < 2; tier++) {
+      int c0 = tier * 4 + field * 2, c1 = c0 + 1;
+      int pickCourse = !(flights >> c0 & 1) ? c0 : !(flights >> c1 & 1) ? c1 : (((int)(gTime / 6.f)) & 1 ? c1 : c0);
+      bool bothDone = ((flights >> c0 & 1) && (flights >> c1 & 1));
+      if (spot(flightSchoolSpot(field, tier), tier ? 0xff5a78 : 0x48c4ff, BI_JOB, tier ? "ADVANCED FLIGHT SCHOOL" : "FLIGHT SCHOOL",
+               fmt("%s%s, $%s", FLIGHTS[pickCourse].name, (flights >> pickCourse & 1) ? " (passed)" : "",
+                   commas(FLIGHTS[pickCourse].pay).c_str()),
+               inPlane, "taxi an aircraft here to start Flight School", 10.f, bothDone)) {
+        sideBegin(FLIGHT_SCHOOL, pickCourse);
+        return;
+      }
     }
   }
   int job = c && !c->wrecked ? vehicleJob(*c) : -1;

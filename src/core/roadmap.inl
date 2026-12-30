@@ -1716,6 +1716,9 @@ static inline vec3 aircraftStand(int field, int bay) {
 static inline vec3 airfieldDispatch(int field) {
   return AIRFIELD[field] + vec3{field ? -45.5f : 45.5f, 0, field ? -12.f : 36.f};
 }
+static inline vec3 flightSchoolSpot(int field, int tier) {  // beside Hangar 2; tier 1: the advanced courses
+  return AIRFIELD[field] + vec3{field ? -44.f : 44.f, 0, (field ? 68.f : 82.f) - tier * 23.f};
+}
 static inline vec3 airfieldServiceStand(int field, int slot) {
   // slot 0: Fuel Tanker by the fuel farm; slot 1: Ramp Tug by the dispatch / Hangar 1 apron.
   const float s = field ? -1.f : 1.f;

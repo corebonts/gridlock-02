@@ -598,13 +598,27 @@ def cmd_capture(args):
         print(f"  CONTACT SHEET READY: {sheet_path}")
 
 
+def crop_rgb(w: int, h: int, rgb: bytes, box):
+    """box: (left, top, right, bottom) as fractions of the image. Returns (w, h, rgb)."""
+    x0, y0 = int(box[0] * w), int(box[1] * h)
+    x1, y1 = max(x0 + 1, round(box[2] * w)), max(y0 + 1, round(box[3] * h))
+    rows = (rgb[(y * w + x0) * 3:(y * w + x1) * 3] for y in range(y0, y1))
+    return x1 - x0, y1 - y0, b"".join(rows)
+
+
 def cmd_sheet(args):
+    if args.crop:
+        left, top, right, bottom = args.crop
+        if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+            raise SystemExit("ERROR: --crop takes fractions with 0 <= LEFT < RIGHT <= 1 and 0 <= TOP < BOTTOM <= 1.")
     files = collect_images(args.inputs)
     if not files:
         raise SystemExit("ERROR: No .ppm or .png images found.")
     tiles = []
     for p in files:
         w, h, rgb = read_image(p)
+        if args.crop:
+            w, h, rgb = crop_rgb(w, h, rgb, args.crop)
         tiles.append((p.stem, w, h, rgb))
     out_path = Path(args.out)
     build_contact_sheet(tiles, out_path, cols=args.cols, tile_w=args.tile_w)
@@ -670,6 +684,8 @@ def main():
     p_sh.add_argument("--out", required=True, help="Output PNG path")
     p_sh.add_argument("--cols", type=int, default=2, help="Grid columns (default: 2)")
     p_sh.add_argument("--tile-w", type=int, default=640, help="Tile width in pixels (default: 640)")
+    p_sh.add_argument("--crop", type=float, nargs=4, metavar=("LEFT", "TOP", "RIGHT", "BOTTOM"),
+                      help="Keep this part of every image, as fractions (0.25 0 0.75 1 = the middle half)")
     p_sh.set_defaults(func=cmd_sheet)
 
     p_cmp = sub.add_parser("compare", help="Side-by-side BEFORE vs AFTER contact sheet")

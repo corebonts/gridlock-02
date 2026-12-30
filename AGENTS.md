@@ -40,6 +40,7 @@
 
 ## Fast Commands & Efficiency Rules
 
+- **Test narrowly while fixing, fully once at the end**: rerun only the failing scene, suite (`verify --only <suite>`) or circle (`geometry --at X Z R`), and run the full `verify` / city-wide gate when the fixes are done. Give a long multi-scene test a part-name argument so that one scene can run alone.
 - **Orient before searching**: Run `python3 tools/gen_index.py` (`docs/CODE_MAP.md` is generated, not committed), then read `docs/CODE_MAP.md` and `docs/WORLD_COORDS.md` before grepping large `.inl` monoliths. Read targeted 250–400-line slices, never whole 4k–6k files.
 - **Canonical Linux & audit commands**:
   ```sh
@@ -51,6 +52,7 @@
   python3 tools/gridlock_kit.py probe <X> <Z>                        # ground height & district check
   python3 tools/gridlock_kit.py check-blocks A11:41 A9:48 --compact  # batch block check
   python3 tools/shot.py capture --spec shots.json                    # single-startup multi-shot PNG + contact sheet
+  python3 tools/shot.py sheet DIR --out sheet.png --crop 0.25 0 0.75 1    # same part of every image (LEFT TOP RIGHT BOTTOM)
   python3 tools/shot.py compare --before A.png --after B.png --out diff.png
   ./tools/run_game_test.sh <test.cpp> [--dev|--asan]                 # standalone #define GAME_TEST probe
   ```
@@ -61,7 +63,7 @@
   ```
   Preflights ADB before building and fails fast in ≤3s if unreachable — ask the user for the current wireless `host:port` instead of port-scanning.
 - **Search tools**: Prefer `grep -rn` / `git grep -n` (check if `rg` is installed before assuming it), and cap output with `| head -n 60`.
-- **Token & time hygiene**: Run builds synchronously — never redirect to `/tmp/*.log` and poll with `tail`/`ps`. Never fork `linux_main.cpp` to `/tmp`, never hand-write PIL PPM→PNG scripts (use `tools/shot.py`), and do not spawn full-context forked subagents on overlapping files.
+- **Token & time hygiene**: Run builds and tests in the foreground (Bash timeout up to 600000 ms). For anything longer, use `run_in_background` and wait for the completion notice — never `sleep` or loop on a log or output file. Never fork `linux_main.cpp` to `/tmp`, never hand-write PIL PPM→PNG scripts (use `tools/shot.py`), and do not spawn full-context forked subagents on overlapping files.
 
 ## Workflows & References
 

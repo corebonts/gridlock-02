@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # ============================================================================
-#  Compile and run a standalone C++ test against GRIDLOCK '02 precompiled objects.
+#  Compile and run a standalone C++ test against GRIDLOCK '02 precompiled objects (brought up to date first).
 #
 #  Usage:
 #    ./tools/run_game_test.sh <test.cpp> [--dev|--asan] [-- args...]
+#
+#  The compiled program is linux/build/tests/<test>-<mode>, one per checkout, so that
+#  parallel sessions in other worktrees do not overwrite it. GAME_TEST_BIN=<path> names another.
 #
 #  Minimal #define GAME_TEST template:
 #    #define GAME_TEST
@@ -51,7 +54,8 @@ fi
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LINUX_DIR="$ROOT_DIR/linux"
 OBJ_DIR="$LINUX_DIR/build/obj/$MODE"
-OUT_BIN="/tmp/gridlock-game-test"
+OUT_BIN="${GAME_TEST_BIN:-$LINUX_DIR/build/tests/$(basename "${TEST_SRC%.*}")-$MODE}"
+mkdir -p "$(dirname "$OUT_BIN")"
 CXX="${CXX:-g++}"
 
 if ! command -v "$CXX" >/dev/null 2>&1; then
@@ -64,11 +68,10 @@ if command -v ccache >/dev/null 2>&1; then
   CC_PREFIX=(ccache)
 fi
 
-# Ensure precompiled objects exist for the requested mode.
-if [ ! -f "$OBJ_DIR/core.o" ] || [ ! -f "$OBJ_DIR/audio_dsp.o" ] || [ ! -f "$OBJ_DIR/world_kit.o" ] || [ ! -f "$OBJ_DIR/embedded_fonts.o" ] || [ ! -f "$OBJ_DIR/voices.o" ]; then
-  echo "==> Building missing Linux objects ($MODE)..."
-  "$LINUX_DIR/build.sh" "--$MODE"
-fi
+# Bring the objects the test links against up to date, so that it never runs old code.
+# The lock keeps two tests started together from writing the same object.
+mkdir -p "$LINUX_DIR/build"
+flock "$LINUX_DIR/build/.parts-$MODE.lock" "$LINUX_DIR/build.sh" "--$MODE" --parts
 
 COMMON_CXXFLAGS=(
   -std=c++17
@@ -103,11 +106,13 @@ if [ "${#OBJS[@]}" -eq 0 ]; then
 fi
 
 echo "==> Compiling game test [$MODE]: $TEST_SRC -> $OUT_BIN"
-"${CC_PREFIX[@]}" "$CXX" \
+# Compile and link apart: ccache can reuse a compiled object, but never a command that also links.
+"${CC_PREFIX[@]}" "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" -c "$TEST_SRC" -o "$OUT_BIN.o"
+"$CXX" \
   "${OPT_FLAGS[@]}" \
-  "${COMMON_CXXFLAGS[@]}" \
+  -pthread \
   "${LINK_FLAGS[@]}" \
-  "$TEST_SRC" \
+  "$OUT_BIN.o" \
   "${OBJS[@]}" \
   -o "$OUT_BIN" \
   -ldl -lpthread -lm

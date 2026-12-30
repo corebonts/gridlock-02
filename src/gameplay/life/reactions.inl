@@ -19,7 +19,7 @@ float dangerT = -99, kerbT = -99;
 uint32_t kerbGen = 0;
 
 bool scenic(const Npc &n) const {  // in a new scene, or on his way back into it
-  return (n.mode >= M_OWNER && n.mode <= M_ERRAND) || (n.act >= AC_FISH && n.act <= AC_BUSK) || n.role;
+  return (n.mode >= M_OWNER && n.mode <= M_ERRAND) || (n.act >= AC_FISH && n.act <= AC_BUSK) || n.role || skates(n);
 }
 int scenes() const {
   int c = 0;
@@ -84,7 +84,8 @@ static Yard yard(vec3 c, float R) {
 }
 static bool roomAt(vec3 p, float pad = .27f) { return yard(p, 1.f).free(p, pad); }
 // Lays n's way to `to`, or as close as one can get. Returns how far from it that ends; within `reach` is good enough.
-static float wayTo(Npc &n, vec3 goal, float reach = .2f) {
+// floor: he had rather stay on ground of this height than climb over ramps and boxes.
+static float wayTo(Npc &n, vec3 goal, float reach = .2f, float floor = -1e6f) {
   static constexpr int N = 33;
   static float cost[N * N];
   static int16_t from[N * N];
@@ -99,6 +100,14 @@ static float wayTo(Npc &n, vec3 goal, float reach = .2f) {
   const Yard y = yard(o + vec3{N / 2 * c, 0, N / 2 * c}, N / 2 * c);
   auto at = [&](int k) { return o + vec3{k % N * c, 0, k / N * c}; };
   auto left = [&](int k) { return len(flat(to - at(k))); };
+  auto raised = [&](vec3 p) { return floor > -1e5f && fabsf(W.ground(p.x, p.z, n.p.y + .45f).y - floor) > .05f; };
+  auto open = [&](vec3 a, vec3 b) {
+    if (!y.open(a, b, .27f)) return false;
+    if (floor > -1e5f)
+      for (float L = len(b - a), t = 0; t < L; t += .2f)
+        if (raised(a + (b - a) * (t / L))) return false;
+    return true;
+  };
   memset(st, 0, sizeof st);
   heap.clear();
   cost[start] = 0;
@@ -123,7 +132,7 @@ static float wayTo(Npc &n, vec3 goal, float reach = .2f) {
         st[e] = 3;
         continue;
       }
-      const float g = cost[k] + c * (a < 4 ? 1 : 1.414f);
+      const float g = cost[k] + c * (a < 4 ? 1 : 1.414f) * (raised(at(e)) ? 6 : 1);
       if (st[e] && g >= cost[e]) continue;
       cost[e] = g;
       from[e] = (int16_t)k;
@@ -136,11 +145,11 @@ static float wayTo(Npc &n, vec3 goal, float reach = .2f) {
   pt.clear();
   for (int k = best; k >= 0; k = from[k]) pt.push_back(at(k));
   std::reverse(pt.begin(), pt.end());
-  if (y.free(to, .27f) && y.open(pt.back(), to, .27f) && bd < 1.5f) pt.push_back({to.x, n.p.y, to.z});
+  if (y.free(to, .27f) && (open(pt.back(), to) || (y.open(pt.back(), to, .27f) && raised(to))) && bd < 1.5f) pt.push_back({to.x, n.p.y, to.z});
   n.wayN = n.wayAt = 0;
   for (size_t i = 0; i + 1 < pt.size() && n.wayN < 8;) {
     size_t e = i + 1;
-    while (e + 1 < pt.size() && y.open(pt[i], pt[e + 1], .27f)) e++;
+    while (e + 1 < pt.size() && open(pt[i], pt[e + 1])) e++;
     n.way[n.wayN++] = pt[e];
     i = e;
   }
@@ -841,11 +850,20 @@ void vendorMode(int i, float dt, float &speed, float &face, bool &turnTo, float 
 }
 
 // ---- dogs ----
-// Something on small loud wheels comes past within R of p: the player on his board.
+// Something on small loud wheels comes past within R of p: the player on his board, or one of the skaters. at_: the nearest.
 bool boardNear(vec3 p, float R, vec3 &at_) const {
-  if (hero.mode != PM_BOARD || spd < 1.2f || fabsf(me.y - p.y) > 1.5f || len(flat(me - p)) > R) return false;
-  at_ = me;
-  return true;
+  bool any = false;
+  auto test = [&](vec3 q, float v) {
+    const float d = len(flat(q - p));
+    if (v < 1.2f || fabsf(q.y - p.y) > 1.5f || d > R) return;
+    R = d;
+    at_ = q;
+    any = true;
+  };
+  if (hero.mode == PM_BOARD) test(me, spd);
+  for (int i = 0; i < NPC_N; i++)
+    if (rolling(i)) test(npc[i].p, ride[i].v);
+  return any;
 }
 static bool dogMinds(const Npc &n) { return (n.id * 37 + 11) % 100 < (int)(DOG_CHANCE * 100); }
 // The dog goes for it as far as the leash lets him. False when he has nothing of the kind in mind.
@@ -917,6 +935,7 @@ void sceneHear(const Event &e) {  // every event of the tick, after hear() has d
 }
 void sceneStep(float dt) {
   pastimeStep(dt);
+  skaterStep(dt);
   for (int i = 0; i < NPC_N; i++) {
     Npc &n = npc[i];
     if (!n.on) continue;
@@ -926,6 +945,11 @@ void sceneStep(float dt) {
       plight(i);
     if (n.vendor) {
       if (!(n.kit & KT_DOG)) n.barkCd -= dt;
+      if (vec3 b; (tick + i) % 12 == 0 && n.barkCd <= 0 && n.mode == M_STAND && !n.role && up(n) && boardNear(n.p, 4.5f, b)) {
+        n.barkCd = r.r(20, 45);
+        look(n, b, 2.5f);
+        if (r.chance(.6f)) speak(n, sayWheels());
+      }
       if (vec3 cart; (tick + i) % 40 == 0 && cartBroken(n.home, cart)) cartGone(i, cart);
     }
     if (!n.role) continue;

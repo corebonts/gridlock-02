@@ -307,6 +307,7 @@ struct Game {
       }
       gDestruct.crushWaves.clear();
     }
+    life.playerRun = missions.cur == Missions::TRICKS || sk8.cb.on;
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));

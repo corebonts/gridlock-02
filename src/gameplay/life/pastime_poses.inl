@@ -334,17 +334,18 @@ static void chessPose(const NpcS &n, const Look &L, const Snap &s, Skel &k, vec3
   }
   const float base = lerp(lerp(.60f, .12f, back), .80f, woe) + .03f * fid;
   auto torso = [&](float f) {
-    const float lean = base + std::min(f, 1.f) * std::max(.10f, 1.02f - base), up = std::max(0.f, f - 1);
-    BodyIn b = stance(n, L, 0, .06f * fid * (1 - hand) - .22f * hand, .115f, lean, .02f * fid, {.03f + .30f * up, .24f * up, 0});
+    const float lean = base + std::min(f, 1.f) * std::max(.10f, 1.02f - base), up = clampf(f - 1, 0, 1), far_ = std::max(0.f, f - 2);  // the last bit for short arms and the far corner
+    BodyIn b = stance(n, L, 0, .06f * fid * (1 - hand) - .22f * hand, .115f, lean, .02f * fid, {.03f + .30f * up + .22f * far_, .24f * up, 0});
     b.up = norm(U + F * (.62f * lean));
     return b;
   };
   float f = 0;
   if (hand > .01f) {
-    float lo = 0, hi = 2;
+    auto near_ = [&](float m) { return len(to - shoulderAt(torso(m), 1)) <= .50f; };
+    float lo = 0, hi = near_(2) ? 2 : 3;
     for (int i = 0; i < 9; i++) {
       const float m = (lo + hi) * .5f;
-      (len(to - shoulderAt(torso(m), 1)) > .50f ? lo : hi) = m;
+      (near_(m) ? hi : lo) = m;
     }
     f = hi * hand;
   }

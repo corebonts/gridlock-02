@@ -279,7 +279,7 @@ struct CastMember {
     float d = len(n.p - v.eye);
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
-    const Skel sk = npcSkel(n, look, s);
+    const Skel sk = npcSkel(n, look, s, strideOf(n.speed));
     const int lod = gClose.lod(1 << 28 | who, look, d, near_, lodFor(d));
     drawPerson(b, sk, look, lod, npcFace(n, sk, s, v.eye, lod));
     if (who == C_RUTH && d < 14) {

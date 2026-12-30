@@ -890,6 +890,142 @@
   {
    "name": "x-mid-angry",
    "person": "cast:1,idle,15,face,1,1,3,brow=-.45;knit=.77;lids=.4;smile=-.27;lips=-.1;jaw=.3"
+  },
+  {
+   "name": "m-stand0",
+   "person": "crowd:62,idle,15,body,0,5,3"
+  },
+  {
+   "name": "m-stand1",
+   "person": "crowd:62,idle,15,body,0,5,8"
+  },
+  {
+   "name": "m-stand2",
+   "person": "crowd:62,idle,15,body,0,5,13"
+  },
+  {
+   "name": "m-stand3",
+   "person": "crowd:62,idle,15,body,0,5,18"
+  },
+  {
+   "name": "m-stand4",
+   "person": "crowd:62,idle,15,body,0,5,23"
+  },
+  {
+   "name": "m-stand5",
+   "person": "crowd:62,idle,15,body,0,5,28"
+  },
+  {
+   "name": "m-shift0",
+   "person": "crowd:19,idle,10,body,0,1,5.7"
+  },
+  {
+   "name": "m-shift1",
+   "person": "crowd:19,idle,10,body,0,1,6.1"
+  },
+  {
+   "name": "m-shift2",
+   "person": "crowd:19,idle,10,body,0,1,6.5"
+  },
+  {
+   "name": "m-shift3",
+   "person": "crowd:19,idle,10,body,0,1,6.9"
+  },
+  {
+   "name": "m-shift4",
+   "person": "crowd:19,idle,10,body,0,1,7.3"
+  },
+  {
+   "name": "m-shift5",
+   "person": "crowd:19,idle,10,body,0,1,7.7"
+  },
+  {
+   "name": "m-gait003",
+   "person": "crowd:3,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait014",
+   "person": "crowd:14,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait034",
+   "person": "crowd:34,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait036",
+   "person": "crowd:36,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait043",
+   "person": "crowd:43,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait065",
+   "person": "crowd:65,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait080",
+   "person": "crowd:80,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait088",
+   "person": "crowd:88,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait111",
+   "person": "crowd:111,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-gait140",
+   "person": "crowd:140,walk,80,body,0,1,3.24"
+  },
+  {
+   "name": "m-dex0",
+   "person": "dex,idle,20,body,-1,1,3"
+  },
+  {
+   "name": "m-dex1",
+   "person": "dex,idle,20,body,-1,1,7"
+  },
+  {
+   "name": "m-dex2",
+   "person": "dex,idle,20,body,-1,1,11"
+  },
+  {
+   "name": "m-dex3",
+   "person": "dex,idle,20,body,-1,1,15"
+  },
+  {
+   "name": "m-dex4",
+   "person": "dex,idle,20,body,-1,1,19"
+  },
+  {
+   "name": "m-dex5",
+   "person": "dex,idle,20,body,-1,1,23"
+  },
+  {
+   "name": "m-load-hands",
+   "person": "crowd:16,hands,25,body,0,1,3"
+  },
+  {
+   "name": "m-load-aim",
+   "person": "crowd:16,aim,25,body,0,1,3"
+  },
+  {
+   "name": "m-load-crouch",
+   "person": "crowd:16,crouch,25,body,0,1,3"
+  },
+  {
+   "name": "m-load-run",
+   "person": "crowd:16,run,25,body,0,1,3"
+  },
+  {
+   "name": "m-load-phone",
+   "person": "crowd:16,phone,25,body,0,1,3"
+  },
+  {
+   "name": "m-load-talk",
+   "person": "crowd:16,talk,25,body,0,1,3"
   }
  ]
 }

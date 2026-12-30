@@ -1467,11 +1467,15 @@ static Expr dexFace(const Snap &s, const Skel &k, vec3 eye);
 // ---- the pose of a passer-by, a policeman or anybody else in Snap::npc -----------
 // COWER and HANDSUP: a is how far into it, 0..1. RUN: b > 0 throws the arms up in panic. AIM: a pitch of the gun, b recoil 0..1. PUNCH: a seconds into it, b 0
 // jab, 1 cross, 2 hook, 3 kick, 4 bat. FALLEN: lying still, a varies it. The phase of anyone faster than a walk advances by speed * dt * TAU / strideOf(speed).
-static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
+// cycle: see Manner; whoever moves by strideOf even when he walks passes strideOf(speed), the crowd nothing.
+static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s, float cycle = 0) {
   static const Clip *hits[] = {&CL_JAB, &CL_CROSS, &CL_HOOK, &CL_KICK, &CL_BAT};
   Move m;
   m.phase = n.phase;
   m.speed = n.speed;
+  const bool load = loaded(l);  // a bag in the right hand stays down whatever the left one does
+  Manner how;
+  how.t = s.t, how.cycle = cycle, how.gaze = n.gaze, how.heed = std::max(sat(n.talk), sat(fabsf(n.gaze) * 3)), how.busy = n.kit ? 1 : n.hold ? smooth(0, 1, n.phone) : 0;
   switch (n.pose) {
     case PK_RAGDOLL: {
       int i = (int)(n.a + .5f);
@@ -1481,34 +1485,50 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
     case PK_COWER: {
       PoseKey k = keyAt(CL_COWER, n.a);
       k.v[KP_Y] += .008f * sinf(s.t * 17 + n.id);
-      return sized(solveBody(poseBody(n.p, n.yaw, k, l)), n.p, l.scale);
+      BodyIn b = poseBody(n.p, n.yaw, k, l);
+      if (load) {  // stood on the ground beside him
+        const vec3 f = yawDir(n.yaw), o = cross(f, vec3{0, 1, 0});
+        reachTo(b, 1, n.p + o * .31f + f * .12f + vec3{0, l.bag == 3 ? .335f : l.fem ? .355f : .405f, 0} / l.scale, o - f * .5f, 1);
+        b.pmR = {};
+      }
+      return sized(solveBody(b), n.p, l.scale);
     }
-    case PK_HANDSUP:
-      return clipSkel(n.p, n.yaw, CL_HANDSUP, .5f + .5f * sinf(s.t * .9f + n.id), l);
+    case PK_HANDSUP: {
+      BodyIn b = poseBody(n.p, n.yaw, keyAt(CL_HANDSUP, .5f + .5f * sinf(s.t * .9f + n.id)), l);
+      if (load) hangLoad(b, yawDir(n.yaw), l);
+      return sized(solveBody(b), n.p, l.scale);
+    }
     case PK_FALLEN:
       return clipSkel(n.p, n.yaw, CL_FALLEN, n.a, l);
-    case PK_PUNCH:
-      return clipSkel(n.p, n.yaw, *hits[std::max(0, std::min(4, (int)(n.b + .5f)))], n.a, l, 1);
+    case PK_PUNCH: {
+      const int blow = std::max(0, std::min(4, (int)(n.b + .5f)));
+      BodyIn b = poseBody(n.p, n.yaw, keyAt(*hits[load && blow < 3 ? 0 : blow], n.a), l, 1);  // with the hand that is free
+      if (load && blow < 4) hangLoad(b, yawDir(n.yaw), l);
+      return sized(solveBody(b), n.p, l.scale);
+    }
     case PK_SIT:
-      return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id);
+      return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id, how);
     case PK_RUN: {
-      BodyIn b = moveBody(n.p, n.yaw, m, l, s.t);
+      BodyIn b = moveBody(n.p, n.yaw, m, l, s.t, n.id);
       if (n.b > .05f)
-        for (int q = 0; q < 2; q++) {
+        for (int q = 0; q < (load ? 1 : 2); q++) {
           vec3 f = yawDir(n.yaw), o = cross(f, vec3{0, 1, 0}) * (q ? 1.f : -1.f), sh = shoulderAt(b, q);
           reachTo(b, q, sh + f * .16f + vec3{0, .34f + .05f * sinf(s.t * 14 + q * 2 + n.id), 0} + o * .10f, o - vec3{0, .5f, 0}, n.b);
         }
+      if (load) hangLoad(b, yawDir(n.yaw), l), b.haR += yawDir(n.yaw) * (.10f * sinf(n.phase));
       return sized(solveBody(b), n.p, l.scale);
     }
     case PK_AIM: {
       m.crouch = n.cheer;
-      BodyIn b = moveBody(n.p, n.yaw, m, l, s.t);
+      m.steady = 1;
+      BodyIn b = moveBody(n.p, n.yaw, m, l, s.t, n.id);
       vec3 f = yawDir(n.yaw);
       aimPose(b, f * cosf(n.a) + vec3{0, sinf(n.a), 0}, false, 1, n.b);
+      if (load) hangLoad(b, f, l);
       return sized(solveBody(b), n.p, l.scale);
     }
     default:
       break;
   }
-  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id);
+  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, how);
 }

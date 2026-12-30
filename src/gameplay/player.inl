@@ -2444,6 +2444,7 @@ struct Player {
     m.lean = lean;
     m.acc = acc;
     m.crouch = std::max(sneaking ? .8f : 0, dip);
+    m.steady = aimW;
     if (aiming && m.speed > .1f) m.dir = wrapPi(atan2f(hv.z, hv.x) - hero.yaw);
     const float grip = hero.weapon ? 1.f : 0;
     if (act == A_CLIMB || act == A_VAULT || act == A_FENCE) {
@@ -3106,7 +3107,7 @@ void Police::hit(int k, vec3 at, vec3 dv, float dmg) {
       if (ragOf[i] < 0) {
         n.rag = i;
         ragOf[i] = k;
-        rag[i].start(walkSkel(n.p, n.yaw, n.phase, n.sp, 0, 0, false, n.look, n.id), n.v);
+        rag[i].start(walkSkel(n.p, n.yaw, n.phase, n.sp, 0, 0, false, n.look, n.id, {gTime, strideOf(n.sp)}), n.v);
         break;
       }
     if (n.rag < 0) {
@@ -4830,7 +4831,7 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     float L = len(d);
     if (L > 130 || (dot(d, f) < -3 && L > 14)) continue;
     const Look &k = faces[n.id & 63];
-    Skel q = npcSkel(n, k, s);
+    Skel q = npcSkel(n, k, s, strideOf(n.speed));
     const int lod = gClose.lod(i << 16 | (uint16_t)n.id, k, L * coarse, false, lodFor(L * coarse));
     drawPerson(b, q, k, lod, npcFace(n, q, s, v.eye, lod));
     fx.feet(q, L);

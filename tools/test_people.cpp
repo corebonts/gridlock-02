@@ -452,25 +452,141 @@ static void closest() {
   puts("PASS the closest level goes to the right people and nobody flickers");
 }
 
-// A planted foot stays where it is while the body moves over it.
+// A planted foot stays where it is while the body moves over it, with the phase running as the game runs it: Life::stride for the crowd, strideOf for the police and the cast.
 static void feet() {
-  float worst = 0;
-  for (int i = 0; i < 24; i++) {
-    Rng r(i * 7919 + 17);
-    const Look l = randomLook(r);
-    for (float v : {1.f, 1.4f, 1.8f, 3.1f, 4.5f}) {
-      const float dt = 1 / 120.f, per = v > 2.1f ? TAU / strideOf(v) : 4.75f;
-      Skel was{};
-      for (int k = 0; k < 480; k++) {
-        const Skel sk = walkSkelImpl({v * dt * k, 0, 0}, 0, per * v * dt * k / (v > 2.1f ? l.scale : 1), v, 0, 0, false, l, i, 0);
-        if (k)
-          for (int q : {(int)J_SOL, (int)J_SOR})
-            if (sk.j[q].y < .004f && was.j[q].y < .004f && v < 2.1f) worst = std::max(worst, len(flat(sk.j[q] - was.j[q])) / (v * dt));
-        was = sk;
+  Snap &s = *new Snap(game.shown);
+  static const char *name[] = {"the crowd", "the police", "the cast"};
+  for (int who = 0; who < 3; who++) {
+    float worst[2] = {};
+    for (int i = 0; i < 60; i++) {
+      Rng r(i * 7919 + 17), q(i * 31 + 5);
+      const Look l = who == 0 ? randomLook(r) : who == 1 ? roleLook(RL_COP, q) : castLook(i % C_ROLES, 7);
+      for (float v : {.9f, 1.f, 1.4f, 1.8f, 2.05f, 3.1f, 4.5f}) {
+        const float dt = 1 / 120.f, rate = who || v > 2.1f ? TAU / strideOf(v) : 4.75f / l.scale;
+        Skel was{};
+        for (int k = 0; k < 360; k++) {
+          NpcS n;
+          n.id = (int16_t)(who == 2 ? 900 + i % C_ROLES : i);
+          n.speed = v, n.phase = rate * v * dt * k, n.p = {v * dt * k, 0, 0};
+          s.t = 50 + k * dt;
+          const Skel sk = who ? npcSkel(n, l, s, strideOf(v)) : personSkel(n, l, s);
+          if (k)
+            for (int f : {(int)J_SOL, (int)J_SOR})
+              if (sk.j[f].y < .004f && was.j[f].y < .004f) worst[v > 2.1f] = std::max(worst[v > 2.1f], len(flat(sk.j[f] - was.j[f])) / (v * dt));
+          was = sk;
+        }
       }
     }
+    printf("worst slip of a planted foot of %s: %.4f of the speed walking, %.4f running\n", name[who], worst[0], worst[1]);
+    assert(worst[0] < .009f && worst[1] < .009f);
   }
-  printf("worst slip of a planted foot: %.3f of the walking speed\n", worst);
+  delete &s;
+  puts("PASS planted feet stay where they are");
+}
+
+// How people carry themselves: bones keep their length, nothing jumps, feet move only when they are lifted, the same moment always gives the same pose, whatever
+// the clock of the game says, and no two people stand alike.
+static void bearing() {
+  Snap &s = *new Snap(game.shown);
+  static const int bone[][2] = {{J_PELVIS, J_CHEST}, {J_CHEST, J_NECK}, {J_NECK, J_HEAD}, {J_HEAD, J_LOOK}, {J_PELVIS, J_HIPL}, {J_PELVIS, J_HIPR}, {J_HIPL, J_KNL}, {J_HIPR, J_KNR}, {J_KNL, J_ANL},
+                                {J_KNR, J_ANR}, {J_SHL, J_ELL}, {J_SHR, J_ELR}, {J_ELL, J_HAL}, {J_ELR, J_HAR}, {J_ANL, J_TOEL}, {J_ANR, J_TOER}, {J_ANL, J_SOL}, {J_ANR, J_SOR}};
+  static const float size[] = {.36f, .145f, .140f, .2f, 0, 0, THIGH, THIGH, SHIN, SHIN, UARM, UARM, FARM, FARM, .15f, .15f, ANKLE, ANKLE};
+  const auto same = [](const Skel &a, const Skel &b) { return !memcmp(&a, &b, sizeof a); };
+  enum { STAND, SEAT, GO, WALK, WAYS };
+  static const char *name[] = {"standing", "sitting", "setting off and stopping", "walking"};
+  float fast[WAYS][2] = {}, drag = 0, sway = 0;
+  int used[2] = {};  // hands that hang, and hands that do something else
+  for (int i = 0; i < 150; i++) {
+    Rng r(i * 7919 + 17);
+    const Look l = i < 140 ? randomLook(r) : castLook(i % C_ROLES, 7);
+    const int id = i < 140 ? i : 900 + i % C_ROLES;
+    for (int way = 0; way < WAYS; way++) {
+      Skel was{};
+      float phase = (float)i, still = 0;
+      vec3 p{}, lo{9, 9, 9}, hi{-9, -9, -9};
+      for (int k = 0; k < 60 * 45; k++) {
+        NpcS n;
+        n.id = (int16_t)id;
+        n.pose = way == SEAT ? PK_SIT : PK_NONE, n.a = 1;
+        n.speed = way == GO ? 1.4f * sat(.5f + 1.1f * sinf(k / 60.f * .8f + i)) : way == WALK ? 1.4f : 0;
+        phase += n.speed / 60 * 4.75f / l.scale, p.x += n.speed / 60;
+        n.phase = phase, n.p = p + vec3{0, way == SEAT ? .47f : 0, 0};
+        s.t = 200 + k / 60.f;
+        gTime = (float)k;  // must not matter
+        const Skel sk = personSkel(n, l, s);
+        for (int b = 0; b < 18; b++) {
+          const float want = size[b] ? size[b] : sqrtf(.095f * .095f + .03f * .03f), is = len(sk.j[bone[b][1]] - sk.j[bone[b][0]]) / l.scale;
+          assert(std::isfinite(is) && fabsf(is - want) < (size[b] ? 2e-4f : .012f));  // the hips tilt a little against the trunk
+        }
+        for (int j = 0; j < J_N && k; j++) {
+          const float v = len(sk.j[j] - was.j[j] - vec3{n.speed / 60, 0, 0}) * 60;
+          float &top = fast[way][j == J_HAL || j == J_HAR || j == J_PML || j == J_PMR || j == J_ELL || j == J_ELR];
+          if (way != GO || (j < J_HIPL || (j > J_ANR && j > J_SOR))) top = std::max(top, v);  // legs have to hurry when he sets off
+        }
+        if (way == STAND) {
+          for (int f : {(int)J_SOL, (int)J_SOR})
+            if (k && sk.j[f].y < .0005f && was.j[f].y < .0005f) drag = std::max(drag, len(flat(sk.j[f] - was.j[f])) * 60);
+          const vec3 c = sk.j[J_PELVIS] - p;
+          lo = {std::min(lo.x, c.x), std::min(lo.y, c.y), std::min(lo.z, c.z)}, hi = {std::max(hi.x, c.x), std::max(hi.y, c.y), std::max(hi.z, c.z)};
+          still = hi.z - lo.z;
+          used[sk.j[J_HAL].y > sk.j[J_PELVIS].y - .05f * l.scale]++;
+        }
+        was = sk;
+        if (k % 97 == 0) {
+          gTime = -3.f * k;
+          assert(same(sk, personSkel(n, l, s)));
+          if (i < 139 && way == STAND) {
+            n.id++;
+            assert(!same(sk, personSkel(n, l, s)));
+          }
+        }
+      }
+      if (way == STAND) sway = std::max(sway, still), assert(still > .01f && still < .12f);  // everybody shifts his weight in three quarters of a minute, nobody reels
+    }
+  }
+  for (int w = 0; w < WAYS; w++) printf("%s: hands and elbows move at %.2f m/s at most, everything else at %.2f\n", name[w], fast[w][1], fast[w][0]);
+  printf("somebody who stands moves his hips by %.1f cm at most and drags a foot at %.4f m/s at most; the left hand is busy %.0f%% of the time\n", sway * 100, drag, 100.f * used[1] / (used[0] + used[1]));
+  assert(fast[STAND][0] < .55f && fast[STAND][1] < 1.4f && fast[SEAT][0] < .45f && fast[SEAT][1] < .4f && fast[GO][1] < 3.5f && fast[GO][0] < .8f && drag < .05f);
+  // Dex too, at every pace
+  float dex = 0;
+  const Look d = skaterLook();
+  for (float v : {0.f, 1.2f, 3.f, 6.f}) {
+    Skel was{};
+    for (int k = 0; k < 60 * 30; k++) {
+      Move m;
+      m.speed = v, m.phase = TAU / strideOf(v) * v * k / 60;
+      const Skel sk = solveBody(moveBody({}, 0, m, d, k / 60.f));
+      if (k && v == 0)
+        for (int j = 0; j < J_N; j++) dex = std::max(dex, len(sk.j[j] - was.j[j]) * 60);
+      for (vec3 q : sk.j) assert(std::isfinite(dot(q, q)));
+      was = sk;
+    }
+  }
+  assert(dex > .005f && dex < .3f);
+  // A bag in the right hand stays down while the other hand goes up
+  int bags = 0;
+  for (int i = 0; i < 400; i++) {
+    Rng r(i * 7919 + 17);
+    const Look l = randomLook(r);
+    if (!loaded(l)) continue;
+    bags++;
+    for (int pose : {(int)PK_NONE, (int)PK_HANDSUP, (int)PK_AIM, (int)PK_RUN, (int)PK_PUNCH, (int)PK_COWER})
+      for (int hold : {(int)HD_NONE, (int)HD_CALL, (int)HD_CAMERA, (int)HD_FOLD, (int)HD_DANCE, (int)HD_HAIL})
+        for (int k = 0; k < 12; k++) {
+          NpcS n;
+          n.id = (int16_t)i, n.pose = (int16_t)pose, n.kit = KT_LEFT, n.hold = (int8_t)hold, n.phone = 1, n.talk = k % 2;
+          n.speed = pose == PK_RUN ? 4.2f : 0, n.phase = k * .5f, n.a = pose == PK_AIM ? 0 : k / 12.f, n.b = pose == PK_PUNCH ? k % 4 : pose == PK_RUN ? .85f : 0;
+          s.t = 20 + k * 1.7f;
+          const Skel sk = personSkel(n, l, s);
+          const float hand = sk.j[J_HAR].y;
+          if (pose == PK_COWER) assert(hand > .32f && hand < .44f);  // it stands on the ground beside him
+          else assert(hand < sk.j[J_SHR].y - .28f * l.scale && hand < sk.j[J_PELVIS].y + .12f);
+        }
+  }
+  printf("%d people carry a bag, and it stays down\n", bags);
+  gTime = s.t;
+  delete &s;
+  puts("PASS people move like themselves, smoothly, and the same in a replay");
 }
 
 // Cloth follows the body: between two moments close together no point of anybody's clothes goes much further than his joints do, so nothing pops, flips or swims.
@@ -559,6 +675,16 @@ static void cost() {
   }
   std::sort(ms.begin(), ms.end());
   printf("full street: %zu triangles, %zu vertices, %.3f ms (median), %.3f ms (best)\n", mesh.i.size() / 3, mesh.v.size(), ms[ms.size() / 2], ms[0]);
+  std::vector<NpcS> n(180);
+  for (int i = 0; i < 180; i++) n[i].id = (int16_t)i, n[i].speed = i % 3 ? 1.4f : 0, n[i].phase = (float)i;
+  double best = 1e9;
+  for (int pass = 0; pass < 200; pass++) {
+    s.t = pass * .1f;
+    auto t = std::chrono::steady_clock::now();
+    for (int i = 0; i < 180; i++) k[i] = personSkel(n[i], l[i], s);
+    best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+  }
+  printf("their skeletons: %.3f ms (best)\n", best);
   delete &s;
 }
 
@@ -578,6 +704,7 @@ int main() {
   alive();
   closest();
   feet();
+  bearing();
   motion();
   cost();
   W.shut();

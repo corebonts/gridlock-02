@@ -123,8 +123,9 @@ static float curve(const float (*t)[2], int n, float x) {  // smooth lookup in a
 //   c[0] slot     c[1] shade     m[0] below 128 blood, from 128 on the colour of the lips     m[1] beard     m[2] goatee     m[3] cropped hair of the head
 //   c[2] jaw: the share (255 all) in which it swings with the jaw, round an axis through HINGE from ear to ear
 //   c[3] lid: 128 + the way it moves up when the eye shuts, in tenths of a millimetre of the template; what moves must stay EYE_R + .0014 from EYE to clear the ball.
-//        0: the two edges of the dark strip behind the lips; the teeth show at the upper one when they part
+//        or enum Mouth, on the inner side of the lips
 // Eyeballs are the vertices with slot C_WHITE or C_IRIS (left z < 0, right z > 0); they turn round EYE. See Mien for how all of it moves.
+enum Mouth { M_DARK, M_GUM, M_TIP, M_THROAT, M_END };  // the edges of the dark behind the lips; upper and lower end of the teeth; where the dark goes on below them
 static const float EYE_R = .0220f, EYE_IN = .0165f, EYE_OUT = .0500f, EYE_Y = .004f, MOUTH = .0292f, MOUTH_Y = -.0705f, CHEEK = .0735f;
 static const vec3 EYE{.0570f, .0040f, .0320f}, HINGE{.004f, -.012f, 0};
 static float skullWidth(float y) {
@@ -317,7 +318,7 @@ static void sculpt(const Shape &f, float old, bool fem, float a, float yc, int e
     r.crop = smooth(-.004f, .005f, yc - COL(hairline(a)) - n);
     {  // the lips part up to the corner, which goes half the way; beyond it the cheek stretches in one piece
       const bool low = ml < 0 || edge == E_LIP_LOW || edge == E_LIP_LOW_IN;
-      const float corner = mz < 1 ? COL(.5f * smooth(.70f, 1.f, mz)) : COL(lerp(.5f, .92f, smooth(1.f, 1.8f, mz)));
+      const float corner = mz < 1 ? COL(.5f * smooth(.30f, 1.f, mz)) : COL(lerp(.5f, .92f, smooth(1.f, 1.8f, mz)));
       r.jaw = COL(smooth(1.45f, .75f, a)) * (low ? lerp(mz < 1 ? 1 - corner : corner, 1.f, ROW(smooth(0, -.022f, ml))) : corner * ROW(smooth(.042f, 0, ml)));
     }
     r.shade = sh;
@@ -374,7 +375,7 @@ static Vtx skinVtx(const Skin1 &k) {  // uv.x is the caller's
   v.c[0] = C_SKIN;
   v.c[1] = MB::b8(k.shade * (180 / 255.f));
   v.c[2] = MB::b8(k.jaw);
-  v.c[3] = (uint8_t)clampf(128 + k.lid * 1e4f, 1, 255);
+  v.c[3] = (uint8_t)clampf(128 + k.lid * 1e4f, M_END, 255);
   v.m[0] = k.lip > .01f ? 128 + (int)(127 * sat(k.lip)) : (int)(127 * sat(k.blood));
   v.m[1] = MB::b8(k.beard);
   v.m[2] = MB::b8(k.goat);
@@ -424,11 +425,12 @@ static void headGrid(Mesh &o, const Shape &f, float old, bool fem, int q) {
       Skin1 &k = i < half ? sides[half - i][1] : sides[i - half][0];
       if (!q) {  // too small for eyes: they are painted
         if (g.r[j].y == EYE_Y && az[i] == .034f) k.shade *= .72f;
-        if (j == 3 && az[i] < .02f) k.shade *= .80f;
+        if (g.r[j].y == EYE_Y && az[i] == .0165f) k.shade *= .74f;
+        if (j == 3 && az[i] < .02f) k.shade *= .92f, k.lip *= fem ? .50f : .22f;  // a row here is as wide as the whole mouth: the patch between the lips says the rest
       }
       o.v.push_back(skinVtx(k));
       o.v.back().uv.x = th[i] * .085f;
-      if (g.r[j].e == E_LIP_UP_IN || g.r[j].e == E_LIP_LOW_IN) o.v.back().c[3] = 0;
+      if (g.r[j].e == E_LIP_UP_IN || g.r[j].e == E_LIP_LOW_IN) o.v.back().c[3] = M_DARK;
     }
   }
   auto P = [&](int i, int j) { return o.v[b + j * w + i].p; };
@@ -485,12 +487,28 @@ static void headGrid(Mesh &o, const Shape &f, float old, bool fem, int q) {
       const int e0 = g.r[j].e, e1 = g.r[j + 1].e;
       const float z0 = std::min(az[i], az[i + 1]), z1 = std::max(az[i], az[i + 1]);
       if (e0 && e1) {
-        if (e0 == E_LID_LOW_IN) continue;
+        if (e0 == E_LID_LOW_IN || (q && e0 == E_LIP_LOW_IN)) continue;
         if (e0 < E_LIP_LOW ? z0 < EYE_IN - 1e-5f || z1 > EYE_OUT + 1e-5f : z1 > MOUTH + 1e-5f) continue;
       }
       const uint32_t k = b + j * w + i;
       for (uint32_t x : {k, k + w, k + w + 1, k, k + w + 1, k + 1}) o.i.push_back(x);
     }
+  if (!q) return;
+  // Behind the lips: the upper teeth, and the dark below them. As long as the mouth is shut the teeth have no height, and the dark goes all the way.
+  int low = 0, first = 0;
+  while (g.r[low].e != E_LIP_LOW_IN) low++;
+  while (az[first] > MOUTH + 1e-5f) first++;
+  const int n = w - 2 * first;  // columns
+  const uint32_t t = (uint32_t)o.v.size(), lo = b + low * w + first, hi = lo + w;
+  for (int row : {(int)M_GUM, (int)M_TIP, (int)M_THROAT})
+    for (int i = 0; i < n; i++) {
+      Vtx v = o.v[hi + i];
+      v.c[3] = (uint8_t)row;
+      if (row != M_THROAT) v.c[1] = MB::b8((row == M_GUM ? .62f : 1) * ((i ^ n / 2) & 1 ? 1 : .80f) * (180 / 255.f));  // every other column runs between two teeth
+      o.v.push_back(v);
+    }
+  for (int i = 0; i + 1 < n; i++)
+    for (uint32_t x : {t + n + i, t + i, t + i + 1, t + n + i, t + i + 1, t + n + i + 1, lo + i, t + 2 * n + i, t + 2 * n + i + 1, lo + i, t + 2 * n + i + 1, lo + i + 1}) o.i.push_back(x);
 }
 static void eyes(Mesh &o, const Shape &f, int q) {
   const int seg = q == 2 ? 20 : 12;
@@ -653,7 +671,7 @@ static const Mesh &headMesh(int q, int face, bool fem, float age) {
   if (q == 2) o.v.reserve(3600), o.i.reserve(17000);
   headGrid(o, f, old, fem, q);
   ears(o, f, old, fem, q);
-  if (!q) {  // a patch each for white, iris, upper lid and brow, and one between the lips, laid on the coarse skin
+  if (!q) {  // a patch each for white, iris, upper lid and brow, and one for the lips, laid on the coarse skin
     const auto patch = [&](float z0, float z1, float y0, float y1, float dip, int slot_, float shade, float off, float hair = 0) {
       const uint32_t b = (uint32_t)o.v.size();
       const auto skin = [&](float z, float y) {  // on the triangles of headGrid between its columns, whose rows lie at -.013, .004 and .023 there
@@ -684,7 +702,7 @@ static const Mesh &headMesh(int q, int face, bool fem, float age) {
       patch(e - s * .0160f, e + s * .0165f, .0066f, .0098f, .5f, C_SKIN, fem ? .20f : .34f, .0050f);
       patch(e - s * .0190f, e + s * .0200f, .0195f + .0022f * f.browY, (fem ? .0238f : .0262f) + .0022f * f.browY, .55f, C_BROW, .88f, .0036f, .85f);
     }
-    patch(-.0215f, .0215f, MOUTH_Y - .0012f, MOUTH_Y + .0012f, 0, C_SKIN, .42f, .0030f);
+    patch(-.0235f, .0235f, MOUTH_Y - .0036f, MOUTH_Y + .0032f, .7f, C_LIP, fem ? .62f : .52f, .0030f);
   } else {
     eyes(o, f, q);
     brows(o, f, old, fem, q);
@@ -700,29 +718,30 @@ struct Growth {
 struct Mien {
   float up, low, brow, knit, jaw, lips, smile, eyeZ;  // up, low: how far each lid is on its way
   vec3 axis{0, 0, 1};                                 // the eyes turn round it
-  float turn, ts, tc, teeth;
+  float turn, ts, tc, open, bite;                     // open: how far the dark behind the lips has turned into the inside of a mouth, bite: how much of the teeth shows
   Mien(const Expr &e, float eyeZ_) : brow(e.brow), knit(e.knit), jaw(e.jaw), lips(e.lips), smile(e.smile), eyeZ(EYE.z + .0030f * eyeZ_) {
     // the lids go with the eye when it looks up or down, and a narrowed eye is shut mostly from below
     const float d = std::max(0.f, -e.pitch), u = std::max(0.f, e.pitch), n = std::max(0.f, e.lids), w = std::max(0.f, -e.lids);
-    up = clampf(lerp(1.85f * d - 1.0f * u + .24f * n - .26f * w, 1.f, e.blink), -.45f, 1);
-    low = clampf(lerp(-1.6f * d + 1.1f * u + .95f * n - .30f * w, 1.f, e.blink), -.8f, 1);
+    up = clampf(lerp(std::min(2.7f * d - 1.4f * u + .24f * n - .26f * w, .92f), 1.05f, e.blink), -.45f, 1.05f);  // shut, it laps over the lower one
+    low = clampf(lerp(std::max(-5.0f * d + 1.1f * u + .95f * n - .30f * w, -1.7f), 1.f, e.blink), -1.7f, 1);
     turn = sqrtf(e.yaw * e.yaw + e.pitch * e.pitch);
     if (turn > 1e-4f) axis = vec3{0, -e.yaw, e.pitch} / turn;
     ts = sinf(turn), tc = cosf(turn);
-    teeth = smooth(.06f, .34f, jaw);
+    open = smooth(.06f, .34f, jaw), bite = .0056f * smooth(.10f, .62f, jaw);
   }
   static float shadow(float y) { return 1 - .52f * smooth(.0010f, .0062f, y) - .12f * smooth(-.003f, -.006f, y); }  // of the lids on the ball, see eyes()
   static vec3 round(vec3 v, vec3 k, float s, float c) { return v * c + cross(k, v) * s + k * (dot(k, v) * (1 - c)); }
   void ball(const Vtx &q, vec3 &p, vec3 &n, float &s) const {  // the iris turns as it is, the white is dragged along less and less towards its edge under the lids
     const vec3 c{EYE.x, EYE.y, q.p.z < 0 ? -eyeZ : eyeZ};
     if (q.c[0] == C_LACE && up > .3f) p = lerp(p, c, .12f * smooth(.3f, .7f, up));  // not through the lid
-    if (turn <= 1e-4f) return;
+    if (turn <= 1e-4f && up <= 0) return;
     float w = 1;
     if (q.c[0] != C_IRIS) w = q.c[0] == C_LACE ? .5f : sat((dot(q.n, vec3{.9963f, .0100f, q.p.z < 0 ? -.0847f : .0847f}) - .51f) / .42f);  // C_LACE: the sky mirrored in it
-    if (w <= 0) return;
-    const float ws = w < 1 ? sinf(turn * w) : ts, wc = w < 1 ? cosf(turn * w) : tc;
-    p = c + round(p - c, axis, ws, wc), n = round(q.n, axis, ws, wc);
-    if (q.c[0] != C_LACE) s *= shadow(p.y - EYE.y) / shadow(q.p.y - EYE.y);
+    if (w > 0 && turn > 1e-4f) {
+      const float ws = w < 1 ? sinf(turn * w) : ts, wc = w < 1 ? cosf(turn * w) : tc;
+      p = c + round(p - c, axis, ws, wc), n = round(q.n, axis, ws, wc);
+    }
+    if (q.c[0] != C_LACE) s *= shadow(p.y - EYE.y + .0062f * std::max(0.f, up)) / shadow(q.p.y - EYE.y);  // it comes down with the lid
   }
   void skin(const Vtx &q, vec3 &p, vec3 &n, float &s) const {
     const vec3 r = q.p;
@@ -735,13 +754,14 @@ struct Mien {
       p.x += .0012f * k * in;
       s *= 1 - .20f * k * hump(az - .0050f, .0030f) * hump(r.y - .0240f, .0090f);
     }
-    if (const int l = q.c[3] - 128; l && q.c[3]) {
-      const float go = l * 1e-4f * (l < 0 ? up : low);
-      p.y += go;
+    if (const int l = q.c[3] - 128; q.c[3] >= M_END && (l || p.y != r.y)) {  // lids, and whatever a brow drags over the ball
+      p.y += l * 1e-4f * (l < 0 ? up : low);
       const float dz = az - eyeZ, y0 = r.y - EYE.y, y1 = p.y - EYE.y, q0 = EYE_R * EYE_R - y0 * y0 - dz * dz, q1 = EYE_R * EYE_R - y1 * y1 - dz * dz;
-      if (q1 > 0) {  // what lay on the ball slides over it, the rest is pushed out of its way
-        const float b1 = EYE.x + sqrtf(q1) + .0006f * std::max(0.f, up) * (l < 0), off = q0 > 0 ? r.x - EYE.x - sqrtf(q0) : 1, hug = 1 - smooth(.0016f, .0040f, off);
-        p.x = lerp(std::max(p.x, b1 + .0014f), b1 + off, hug);
+      if (q1 > 0) {  // what lay on the ball slides over it, the rest is pushed out of its way; the fold above the lid smooths out
+        const float b1 = EYE.x + sqrtf(q1) + .0006f * std::max(0.f, up) * (l < 0), off0 = q0 > 0 ? r.x - EYE.x - sqrtf(q0) : 1, hug = 1 - smooth(.0016f, .0040f, off0),
+                    off = off0 > 0 && off0 < .0016f ? lerp(off0, .0016f, smooth(0, .0012f, fabsf(p.y - r.y))) : off0;
+        const float on = lerp(std::max(p.x, b1 + .0014f), b1 + off, hug);
+        p.x = l ? on : std::max(p.x, on);  // skin that only the brow moves is never pulled in
         if (l < 0 && up > 0) n = norm(lerp(n, vec3{p.x - EYE.x, y1, sd * dz} / EYE_R, .8f * hug * up));
       }
     }
@@ -793,11 +813,17 @@ static void stampHead(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, co
         if (hair > crop) p += n * (g.thick * grown);
       }
       c = c * lift[(int)(grown * 255)];
-      if (e && !q.c[3]) {  // lit from below: no sky shines into a mouth
-        const bool low = q.c[2] > 127;
-        n = norm(lerp(n, low ? vec3{.45f, -.90f, 0} : vec3{.80f, -.30f, 0}, e->teeth));
-        if (!low) p.y -= .0016f * e->teeth;
-        c = lerp(c * s, low ? vec3{.040f, .012f, .010f} : lerp(vec3{.07f, .03f, .025f}, vec3{.30f, .245f, .20f}, smooth(.026f, .016f, fabsf(q.p.z))), e->teeth), s = 1;
+      if (e && q.c[3] < M_END) {
+        const int part = q.c[3];
+        const float side = std::min(1.f, fabsf(q.p.z) / MOUTH);
+        if (part == M_TIP || part == M_THROAT) p.y -= e->bite * (1 - side * side * side) + e->open * (1 - side) * (q.p.y - MOUTH_Y + .0004f);  // in an even curve, whatever the lip does
+        if (part == M_GUM || part == M_TIP) {
+          n = norm(vec3{1, -.25f, q.p.z * 24});
+          c = lerp(vec3{.05f, .02f, .016f}, vec3{.64f, .575f, .49f}, smooth(1.f, .40f, side));
+        } else {  // lit from below: no sky shines into a mouth
+          n = norm(lerp(n, vec3{.45f, -.90f, 0}, e->open));
+          c = lerp(c * s, part == M_DARK && q.c[2] > 127 ? vec3{.13f, .034f, .029f} : vec3{.040f, .011f, .009f}, e->open), s = 1;
+        }
       }
       rough = .5f + .5f * (blood * (1 - grown) - grown);
     } else {

@@ -1,5 +1,5 @@
 // ./tools/run_game_test.sh tools/test_people.cpp --dev
-// People: every look at every level of detail gives a sound mesh, everybody keeps the clothes he always had, and what a full street costs.
+// People: every look at every level of detail gives a sound mesh, everybody keeps the clothes he always had, faces move without breaking, and what a full street costs.
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
 #include "linux/linux_main.cpp"
@@ -143,6 +143,226 @@ static void faces() {
   assert(top[0] <= 22000 && top[1] <= 15000 && top[2] <= 3500 && top[3] <= 650 && top[4] <= 260);
   delete &s;
   printf("PASS %d heads: every face, age, cut, hat and pair of glasses\n", seen);
+}
+
+// What a face can do at the utmost: every weight at both ends, alone and together. Turning of the eyes as far as gazeAt lets them.
+static std::vector<Expr> extremes() {
+  std::vector<Expr> l;
+  const auto add = [&](std::initializer_list<std::pair<float Expr::*, float>> w) {
+    Expr e;
+    for (const auto &[k, v] : w) e.*k = v;
+    l.push_back(e);
+  };
+  for (float b : {.25f, .5f, .75f, 1.f})
+    for (const vec2 g : {vec2{0, 0}, {EYE_YAW, 0}, {-EYE_YAW, -EYE_DOWN * .65f}, {0, -EYE_DOWN}, {0, EYE_UP}}) add({{&Expr::blink, b}, {&Expr::yaw, g.x}, {&Expr::pitch, g.y}});
+  for (float y : {-EYE_YAW, 0.f, EYE_YAW})
+    for (float p : {-EYE_DOWN, -.12f, EYE_UP})
+      for (float n : {-1.f, 0.f, 1.f}) add({{&Expr::yaw, y}, {&Expr::pitch, p}, {&Expr::lids, n}});
+  for (float j : {0.f, .15f, .36f, .6f, 1.f})
+    for (float w : {-1.f, 1.f}) add({{&Expr::jaw, j}, {&Expr::lips, w}, {&Expr::smile, w}}), add({{&Expr::jaw, j}, {&Expr::lips, w}, {&Expr::smile, -w}});
+  for (float b : {-1.f, 1.f})
+    for (float k : {-1.f, 1.f}) add({{&Expr::brow, b}, {&Expr::knit, k}, {&Expr::lids, k}, {&Expr::jaw, .5f}, {&Expr::smile, -k}, {&Expr::blink, b > 0 ? .3f : 0}});
+  return l;
+}
+
+// Every face of every age, and everybody in the cast, with every extreme expression: whole meshes that have the same vertices as at rest, lids that lie on the
+// eyeballs and never in them, eyes that are really shut and really open, and teeth behind the lips.
+static void expressions() {
+  const std::vector<Expr> all = extremes();
+  Mesh rest, mesh;
+  MB a(&rest), b(&mesh);
+  Snap &s = *new Snap(game.shown);
+  size_t drawn = 0;
+  float nearest[2] = {9, 9}, teeth[2] = {9, 0};
+  const auto skin = [](const Vtx &v) { return v.m[0] == M_SKIN && v.m[3] & F_STUBBLE; };
+  auto test = [&](const Look &l, int id, bool bare) {
+    NpcS n;
+    n.id = (int16_t)id;
+    const Skel k = personSkel(n, l, s);
+    const vec3 hd = k.j[J_HEAD], fw = norm(k.j[J_LOOK] - hd), up = norm(projPlane(norm(hd - k.j[J_NECK]), fw)), rt = cross(fw, up);
+    const auto in = [&](vec3 p) { return vec3{dot(p - hd, fw), dot(p - hd, up), dot(p - hd, rt)}; };  // seen from the head: forward, up, right
+    for (int lod = -1; lod < 4; lod++) {
+      rest.clear();
+      drawPerson(a, k, l, lod);
+      const bool eyes = lod < 1;
+      std::vector<vec3> r0(rest.v.size()), r1(rest.v.size());
+      for (size_t i = 0; i < r0.size(); i++) r0[i] = in(rest.v[i].p);
+      vec3 ball[2], axis[2];
+      float R = 0;
+      std::vector<uint32_t> wet[2], lid[2], front[2], row;  // of each eye: vertices of the ball, triangles of the lids, and all the skin around it. row: see below
+      if (eyes) {
+        for (uint32_t i = 0; i < r0.size(); i++)
+          if (rest.v[i].m[0] == M_SKIN && rest.v[i].m[3] & F_WET) wet[r0[i].z > 0].push_back(i);
+        assert(wet[0].size() > 40 && wet[0].size() == wet[1].size());
+        const auto &o = rest.v;
+        const uint32_t p = wet[1].front(), q = wet[1].back();  // the pupil and the rim: where their normals start from is the middle
+        R = dot(o[p].p - o[q].p, o[p].n - o[q].n) / dot(o[p].n - o[q].n, o[p].n - o[q].n) * len(o[q].n);  // the normals are as long as the head is large
+        assert(R > .015f && R < .03f);
+        for (int e : {0, 1}) {
+          ball[e] = in(o[wet[e].back()].p - norm(o[wet[e].back()].n) * R);
+          axis[e] = norm(r0[wet[e].front()] - ball[e]);
+          for (size_t t = 0; t < rest.i.size(); t += 3) {
+            const uint32_t *x = &rest.i[t];
+            const vec3 c = (r0[x[0]] + r0[x[1]] + r0[x[2]]) / 3.f - ball[e];
+            if (!(skin(o[x[0]]) && skin(o[x[1]]) && skin(o[x[2]])) || c.x < 0 || len(vec3{0, c.y, c.z}) > .034f) continue;
+            front[e].push_back((uint32_t)t);
+            float lo = 9;
+            for (int j = 0; j < 3; j++) lo = std::min(lo, len(r0[x[j]] - ball[e]) - R);
+            if (lo > .0002f && std::max(x[0], std::max(x[1], x[2])) < wet[0].front()) lid[e].push_back((uint32_t)t);  // not the inner edges, which end in the ball, nor the brows, which come after the eyes
+          }
+          assert(lid[e].size() > 30);
+        }
+        for (uint32_t i = 0; i < r0.size(); i++)
+          if (skin(o[i]) && fabsf(r0[i].z) < .004f && r0[i].y < -.05f && r0[i].y > -.08f && r0[i].x > .05f) row.push_back(i);
+      }
+      const auto covered = [&](int e, vec3 p) {  // by skin that lies in front of it
+        for (uint32_t t : front[e]) {
+          const vec3 x = r1[rest.i[t]] - p, y = r1[rest.i[t + 1]] - p, z = r1[rest.i[t + 2]] - p;
+          const float u = y.y * z.z - y.z * z.y, v = z.y * x.z - z.z * x.y, w = x.y * y.z - x.z * y.y, sum = u + v + w;
+          if (fabsf(sum) > 1e-12f && u / sum >= -1e-4f && v / sum >= -1e-4f && w / sum >= -1e-4f && (x.x * u + y.x * v + z.x * w) / sum > 0) return true;
+        }
+        return false;
+      };
+      for (const Expr &x : all) {
+        mesh.clear();
+        drawPerson(b, k, l, lod, x);
+        assert(mesh.v.size() == rest.v.size() && mesh.i == rest.i);
+        for (size_t i = 0; i < mesh.v.size(); i++) {
+          const Vtx &v = mesh.v[i];
+          assert(std::isfinite(dot(v.p, v.p)) && std::isfinite(dot(v.n, v.n)) && (lod > 2 || (dot(v.n, v.n) > .5f && dot(v.n, v.n) < 1.5f)));
+          assert(len(v.p - rest.v[i].p) < .04f);
+          r1[i] = in(v.p);
+        }
+        drawn++;
+        if (!eyes || !bare) continue;
+        for (int e : {0, 1}) {
+          for (uint32_t t : lid[e]) {
+            const vec3 p = r1[mesh.i[t]] - ball[e], q = r1[mesh.i[t + 1]] - ball[e], o = r1[mesh.i[t + 2]] - ball[e];
+            for (vec3 c : {p, (p + q) * .5f, (q + o) * .5f, (o + p) * .5f, (p + q + o) / 3.f})
+              if (len(cross(c, axis[e])) < R * .85f) nearest[lod + 1] = std::min(nearest[lod + 1], len(c) - R);  // the ball ends beyond that
+          }
+          const vec3 pupil = r1[wet[e].front()];
+          if (x.blink == 1) {
+            for (uint32_t i : wet[e])
+              if (len(r0[i] - r0[wet[e].front()]) < .0165f) assert(covered(e, r1[i]));  // nothing shows of a closed eye
+          } else if (x.blink == 0 && x.lids <= 0 && (x.yaw == 0 || fabsf(x.pitch) < .13f))
+            assert(!covered(e, pupil));  // and of an open one the pupil does, wherever it looks
+        }
+        // the teeth: in the middle of the mouth four points coincide at rest, and two of them come down when it opens, but not onto the lower lip
+        float top = -9, tip = 9, low = -9;
+        for (uint32_t i : row) {
+          int same = 0;
+          for (uint32_t j : row) same += len(r0[i] - r0[j]) < 1e-6f;
+          if (same == 4) top = std::max(top, r1[i].y), tip = std::min(tip, r1[i].y);
+        }
+        assert(top > -9);
+        for (uint32_t i : row) {
+          bool under = false;
+          for (uint32_t j : row) {
+            int same = 0;
+            for (uint32_t q : row) same += len(r0[j] - r0[q]) < 1e-6f;
+            if (same == 4 && fabsf(r0[i].z - r0[j].z) < 1e-5f && r0[i].y < r0[j].y - .001f && r0[i].y > r0[j].y - .0035f && fabsf(r0[i].x - r0[j].x) < .003f) under = true;
+          }
+          if (under) low = std::max(low, r1[i].y);
+        }
+        if (x.jaw == 0) assert(top - tip < .0045f);  // as uneven as the lips themselves
+        if (x.jaw > .1f) assert(tip > low);
+        if (x.jaw == .6f) teeth[0] = std::min(teeth[0], top - tip), teeth[1] = std::max(teeth[1], top - tip);
+      }
+    }
+  };
+  for (int f = 0; f < 16 + FC_END - FC_DEX; f++)
+    for (int age = 0; age < 3; age++) {
+      Look l;
+      l.fem = f < 16 ? f > 7 : f % 2;
+      l.face = f < 16 ? f % 8 : f - 8;
+      l.age = age * .5f, l.hairT = 3, l.beard = l.fem ? 0 : age, l.hatT = 0;
+      test(l, f, true);
+    }
+  for (int c = 0; c < C_ROLES; c++) test(castLook(c, 7), 900 + c, false);
+  test(skaterLook(), 0, false);
+  printf("lids stay %.2f mm in front of the ball at the closest level and %.2f mm at the near one; teeth of %.1f to %.1f mm in a mouth that shouts\n", nearest[0] * 1000, nearest[1] * 1000, teeth[0] * 1000, teeth[1] * 1000);
+  assert(nearest[0] > 0 && nearest[1] > -.0002f && teeth[0] > .003f && teeth[1] < .009f);
+  delete &s;
+  printf("PASS %zu expressions: the same vertices as at rest, eyes that shut and open, lids in front of the ball\n", drawn);
+}
+
+// A face is a matter of the time and of whose it is, whatever was asked before, and it blinks and looks about at a human pace.
+static void alive() {
+  const auto same = [](const Expr &a, const Expr &b) { return !memcmp(&a, &b, sizeof a); };
+  const auto sound = [](const Expr &e) {
+    assert(e.blink >= 0 && e.blink <= 1 && e.jaw >= 0 && e.jaw <= 1 && fabsf(e.yaw) <= EYE_YAW && e.pitch <= EYE_UP && e.pitch >= -EYE_DOWN);
+    for (float v : {e.lids, e.lips, e.brow, e.knit, e.smile}) assert(v >= -1 && v <= 1);
+  };
+  Snap &s = *new Snap(game.shown);
+  for (auto &n : s.npc) n.id = -1;
+  std::vector<Expr> was;
+  float wide = 0;
+  const auto one = [&](int i, bool again) {
+    NpcS &n = s.npc[i % 7];
+    Rng r(i * 7919 + 17);
+    const Look l = randomLook(r);
+    static const int pose[] = {PK_NONE, PK_NONE, PK_SIT, PK_RUN, PK_COWER, PK_HANDSUP, PK_AIM, PK_PUNCH, PK_FALLEN};
+    static const int hold[] = {HD_NONE, HD_CALL, HD_TEXT, HD_PAPER, HD_SMOKE, HD_EAT, HD_MAP, HD_TONGS, HD_FOLD, HD_LIMP, HD_NONE};
+    n = NpcS();
+    n.id = (int16_t)i;
+    n.pose = (int16_t)pose[i % 9], n.hold = (int16_t)hold[i % 11];
+    n.phone = n.hold ? 1 : 0, n.talk = i % 3 == 0, n.cheer = i % 5 == 0, n.react = i % 13 == 0, n.gaze = i % 4 ? 0 : .3f, n.a = .5f, n.b = i % 2;
+    s.t = 100 + (i * 37 % 1000) * .061f;
+    const Skel k = personSkel(n, l, s);
+    const vec3 h = k.j[J_HEAD];
+    s.sk.j[J_HEAD] = h + norm(k.j[J_LOOK] - h) * (.8f + i % 5) + vec3{0, (i % 7 - 4) * .2f, (i % 3 - 1) * .3f};
+    s.flags = 0;
+    const Expr e = npcFace(n, k, s, s.sk.j[J_HEAD], 0);
+    n.id = -1;
+    sound(e);
+    wide = std::max(wide, e.jaw);
+    if (again) assert(same(e, was[i]));
+    else was.push_back(e);
+  };
+  for (int i = 0; i < 4000; i++) one(i, false);
+  for (int i = 4000; i-- > 0;) one(i, true);  // backwards, as a replay may go
+  delete &s;
+  float least = 99, most = 0, sum = 0, longest = 0;
+  size_t shut = 0, all = 0;
+  bool differ = false;
+  for (int id = 0; id < 300; id++) {
+    int n = 0, run = 0;
+    float b = 0;
+    for (int i = 0; i < 120 * 120; i++) {
+      const float t = 100 + i / 120.f, now = blinkAt(t, id);
+      assert(now >= 0 && now <= 1 && now == blinkAt(t, id));
+      differ |= now != blinkAt(t, id + 1);
+      n += now > .5f && b <= .5f;
+      run = now > .5f ? run + 1 : 0;
+      longest = std::max(longest, run / 120.f);
+      shut += now > .5f, all++;
+      b = now;
+      if (i % 40 == 0) {
+        Expr e, f;
+        const vec2 to{.2f, -.5f};
+        gazeAt(e, t, id, i % 80 ? &to : nullptr, .75f), chatter(e, t, id, 1.6f), sound(e);
+        gazeAt(f, t, id, i % 80 ? &to : nullptr, .75f), chatter(f, t, id, 1.6f);
+        assert(same(e, f));
+      }
+    }
+    least = std::min(least, n * .5f), most = std::max(most, n * .5f), sum += n * .5f;
+  }
+  const float share = (float)shut / all;
+  printf("%.1f blinks a minute, %.1f to %.1f from one person to the next, %.0f ms at most, eyes shut %.1f%% of the time; widest mouth in the street %.2f\n", sum / 300, least, most, longest * 1000, share * 100, wide);
+  assert(differ && sum / 300 > 10 && sum / 300 < 22 && least > 5 && most < 35 && longest < .45f && share < .05f && wide < .8f);
+  // a line of text moves the mouth from its beginning to its end and shuts it at both
+  const char *line = "Listen to me. I drove a cab in this town for thirty years.";
+  float open = 0;
+  for (float t = -.5f; t < 5; t += .01f) {
+    Expr e;
+    sayLine(e, line, t, 4);
+    sound(e);
+    if (t <= 0 || t >= 4) assert(e.jaw == 0 && e.lips == 0);
+    open = std::max(open, e.jaw);
+  }
+  assert(open > .15f && open < .5f);
+  puts("PASS the same moment gives the same face, and eyes and mouths move at a human pace");
 }
 
 // Who gets the closest level: the nearest two within four metres and whoever talks to Dex, for as long as nobody is clearly nearer, a part of a head at a time.
@@ -354,6 +574,8 @@ int main() {
   looks();
   meshes();
   faces();
+  expressions();
+  alive();
   closest();
   feet();
   motion();

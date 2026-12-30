@@ -186,7 +186,7 @@ struct Expr {
   float brow = 0, knit = 0;   // -1 lowered .. 1 raised; their inner ends: -1 pushed up (worry) .. 1 drawn down and together (anger)
   float smile = 0;            // corners of the mouth, -1 down .. 1 up
 };
-inline constexpr float EYE_YAW = .42f, EYE_UP = .24f, EYE_DOWN = .36f;  // how far the eyes turn
+inline constexpr float EYE_YAW = .42f, EYE_UP = .24f, EYE_DOWN = .30f;  // how far the eyes turn
 void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Expr &e = {});  // lod -1 closest, 0 near, 1 middle, 2 far, 3 a long way off
 // All of these depend on their arguments alone, so a replay shows the same face. t: Snap::t, id: whose face it is.
 float roll(int id, int k, int salt);                     // 0 .. 1, the same for the same three numbers

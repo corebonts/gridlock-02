@@ -138,7 +138,7 @@ static Expr npcFace(const NpcS &n, const Skel &k, const Snap &s, vec3 eye, int l
     }
   }
   gazeAt(e, t, id, looks ? &a : nullptr, share);
-  if (n.hold == HD_TEXT || n.hold == HD_PAPER || n.hold == HD_MAP || n.hold == HD_TONGS) e.yaw *= 1 - .4f * w, e.pitch = lerp(e.pitch, -.20f + .5f * e.pitch, w);
+  if (n.hold == HD_TEXT || n.hold == HD_PAPER || n.hold == HD_MAP || n.hold == HD_TONGS) e.yaw *= 1 - .4f * w, e.pitch = std::max(lerp(e.pitch, -.20f + .5f * e.pitch, w), -EYE_DOWN);
   if (m.fear > .3f) e.yaw = clampf(e.yaw * 1.25f, -EYE_YAW, EYE_YAW);
   m.on(e);
   e.blink = std::max(e.blink, blinkAt(t, id));

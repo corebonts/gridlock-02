@@ -1948,7 +1948,7 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
 //   who    dex[:<top>:<legs>:<shoes>:<hat>, styles of PlayerOutfit] | cast:<CastId> | role:<Role>:<seed> | crowd:<seed> | face:<0-7 men, 8-15 women, 16+ enum FaceId + 8>:<age 0-100>:<hairT 0-9, plus 10 for each further cut> bareheaded in a T-shirt
 //   pose   idle walk run sit (on the ground) bench (at the height of a seat) aim talk phone hands fallen crouch
 //   turn   degrees away from facing the camera
-//   frame  face | low (the face from below) | eyes | mouth | bust | body | a distance in metres (then the shot's fov applies)
+//   frame  face | low (the face from below) | eyes | mouth | chin (the mouth from below) | bust | body | a distance in metres (then the shot's fov applies)
 //   lod    0 near, 1 middle, 2 far, 3 a long way off, -1 the closest the game has    count: that many people abreast, seeds counting up    time: seconds, for motion strips
 //   face   nothing: at rest | live: as in the game at that time, with Dex where the camera is; whoever talks says a line from second 0 on if he is Dex or one of the cast
 //          | fields of Expr such as blink=.5;yaw=20;jaw=1 (yaw and pitch in degrees)
@@ -2050,6 +2050,7 @@ static bool renderPersonShot(const std::string &path, const std::string &spec, v
   if (frame_ == "face") v.at = head + vec3{0, .01f, 0}, v.fov = .36f, v.eye = v.at + away * 1.15f;
   else if (frame_ == "low") v.at = head + vec3{0, .01f, 0}, v.fov = .36f, v.eye = v.at + away * 1.04f - vec3{0, .50f, 0};
   else if (frame_ == "eyes" || frame_ == "mouth") v.at = head + vec3{0, frame_ == "eyes" ? .008f : -.062f, 0}, v.fov = .15f, v.eye = v.at + away * 1.15f;
+  else if (frame_ == "chin") v.at = head - vec3{0, .062f, 0}, v.fov = .15f, v.eye = v.at + away * 1.02f - vec3{0, .53f, 0};
   else if (frame_ == "bust") v.at = head - vec3{0, .22f, 0}, v.fov = .46f, v.eye = v.at + away * 2.1f + vec3{0, .1f, 0};
   else if (frame_ == "body") {
     v.at = at + vec3{0, .90f, 0};

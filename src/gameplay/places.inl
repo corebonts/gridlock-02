@@ -147,8 +147,8 @@ static void paintPlaces() {
     p.frame(0x9a7a4a, 7, 14);
     p.text("LORRAINE'S", F_MARK, 34, 128, 282, 0xf6f1df, 220);
     p.text("ADOPTION LIST", F_MARK, 26, 128, 250, 0xf5b52a, 220);
-    static const char *l[] = {"a sporty one",          "a long one",      "a loud one",         "something with a siren",
-                              "two wheels, big heart", "a van. any van.", "a bus (long story)", "a truck. with a hat."};
+    static const char *l[] = {"new names every time.", "eight at a go.", "", "walk right up and",
+                              "ask who's wanted.",     "", "no scratches, hon.", "no police. EVER."};
     for (int i = 0; i < 8; i++) p.text(l[i], F_MARK, 20, 34, 214 - i * 25.f, 0xe8e6da, 200, -1);
   });
   tMotors = gAtlas.add(192, 256, [](Paint &p) {

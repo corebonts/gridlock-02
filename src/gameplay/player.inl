@@ -50,11 +50,12 @@ struct Player {
   vec3 st0;
   bool jacked = false;
   VehMode oldMode = VM_PARKED;
+  static const int ALARM_N = 4, ALARM_LIGHTS = VL_LEFT | VL_RIGHT | VL_HORN;
   struct Alarm {
     int id = -1;
     uint32_t gen = 0;
-    float t = 0;
-  } alarm;
+    float t = 0;  // seconds left
+  } alarms[ALARM_N];
   int nearVeh = -1;  // nearVeh: something he could get into from here, for the HUD. sitD: how long climbing in takes
   int lockNpc = -1, lockCar = -1;
   bool lockHeli = false;
@@ -1539,7 +1540,7 @@ struct Player {
         c.broken |= 1u << g;
         vec3 w = c.at({c.s().door.x, c.s().cy + c.s().half.y * .6f, side * c.s().half.z * .9f});
         fx.shards(w, {0, 1, 0}, 26);
-        alarm = {target, c.gen, 14};
+        startAlarm(target, 14);
         gEvents.push(EV_CRASH, w, 2, target, 0);
       }
       if (stT > .42f) {
@@ -2242,6 +2243,46 @@ struct Player {
     toFoot(p, q.yaw);
     board = true;
   }
+  // The car of an alarm, or nothing when it has been taken away or its slot given to another.
+  static Vehicle *alarmCar(const Alarm &a) {
+    if (a.id < 0) return nullptr;
+    Vehicle &c = cars.v[a.id];
+    return c.on && c.gen == a.gen ? &c : nullptr;
+  }
+  static void stopAlarm(Alarm &a) {
+    if (Vehicle *c = alarmCar(a)) c->lights &= ~ALARM_LIGHTS;
+    a = Alarm();
+  }
+  // A car that is sounding already only has its time extended. With every alarm taken, the one nearest its end gives way.
+  void startAlarm(int car, float seconds) {
+    if (car < 0 || car >= VEH_MAX || !cars.v[car].on) return;
+    const uint32_t gen = cars.v[car].gen;
+    Alarm *slot = &alarms[0];
+    for (auto &a : alarms) {
+      if (a.id == car && a.gen == gen) {
+        a.t = std::max(a.t, seconds);
+        return;
+      }
+      if (a.t < slot->t) slot = &a;
+    }
+    stopAlarm(*slot);
+    *slot = {car, gen, seconds};
+  }
+  // Blinks the lights and sounds the horn of the cars whose alarm is running.
+  void alarmLights() const {
+    for (auto &a : alarms)
+      if (Vehicle *c = alarmCar(a); c && c->driver < 0 && !c->wrecked)
+        c->lights = (c->lights & ~ALARM_LIGHTS) | (fmodf(a.t, .8f) < .4f ? ALARM_LIGHTS : 0);
+  }
+  void stepAlarms(float dt) {
+    for (auto &a : alarms) {
+      if (a.id < 0) continue;
+      const Vehicle *c = alarmCar(a);
+      a.t -= dt;
+      if (!c || c->driver >= 0 || c->wrecked || a.t <= 0) stopAlarm(a);
+    }
+    alarmLights();
+  }
   void events() {
     for (auto &e : gEvents.last) {
       if (e.type == EV_BAIL && hero.veh >= 0 && e.who == hero.veh) {
@@ -2261,6 +2302,10 @@ struct Player {
           fx.shards(c.at({c.s().half.x * .3f, c.s().cy + c.s().half.y * .6f, 0}), c.fwd() * 6, 40);
           thrown(c.fwd() * (e.mag * .62f) + vec3{0, 3.6f, 0}, c.right() * -2.5f);
         }
+      } else if (e.type == EV_CRASH && e.mag > 3 && e.who >= 0 && e.who < VEH_MAX && len(e.p - hero.p) < 90) {
+        const Vehicle &c = cars.v[e.who];
+        if (parkedStreetCar(c))
+          if (const float seconds = carAlarmSeconds(c.gen); seconds > 0) startAlarm(e.who, seconds);
       } else if (e.type == EV_PUNCH && e.who == PED_HERO && !hero.dead) {
         hero.hurt(e.mag * .02f);
         shake = std::max(shake, sat(e.mag * .12f));
@@ -2399,15 +2444,7 @@ struct Player {
         }
       }
     }
-    if (alarm.t > 0 && alarm.id >= 0) {
-      Vehicle &c = cars.v[alarm.id];
-      alarm.t -= dt;
-      bool on = fmodf(alarm.t, .8f) < .4f && alarm.t > 0 && c.driver < 0;
-      if (c.gen == alarm.gen && c.driver < 0)
-        c.lights = on ? VL_LEFT | VL_RIGHT | VL_HORN : 0;
-      else
-        alarm.id = -1;
-    }
+    stepAlarms(dt);
     events();
     static const Input none;
     const bool over = hero.dead || hero.busted;
@@ -2961,6 +2998,7 @@ struct Player {
     }
   }
   void write(Snap &s) const {
+    alarmLights();  // again, because cars.step takes the horn off a car that is still sliding, and the cars are written after this
     s.outfit = look.outfit;
     s.mode = hero.mode;
     s.veh = hero.veh;

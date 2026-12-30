@@ -560,6 +560,11 @@ inline void Traffic::sweep(vec3 p, float R) {
 
 // The player has been moved: start again around the new place, with queues at the lights as if it had always been there.
 inline void Traffic::reset(vec3 c) {
+  for (auto &q : stray)
+    if (int who; cars.v[q.car].on && cars.v[q.car].gen == q.gen && q.car != hero.veh && life.owner(q.car, q.gen, who) && life.npc[who].keeps) {
+      cars.remove(q.car);  // he and his car stay behind together
+      life.drop(who);
+    }
   for (auto &a : ag)
     if (a.on) {
       if (a.car >= 0 && a.car == hero.veh)
@@ -771,6 +776,11 @@ inline void Traffic::step(float dt, vec3 c) {
   for (int i = 0; i < AG; i++) {
     Agent &a = ag[i];
     if (!a.on) continue;
+    if (a.car >= 0 && cars.v[a.car].door != 0 && player.target != a.car) {  // shuts the door once he sits
+      Vehicle &v = cars.v[a.car];
+      v.door = sgn(v.door) * std::max(0.f, fabsf(v.door) - dt * 3.5f);
+      if (v.door == 0) noiseAt(SX_DOOR, v.p, .5f);
+    }
     if (a.st != T_DRIVE) {
       crashed(i, dt);
       continue;
@@ -959,9 +969,20 @@ inline void Traffic::parked(vec3 c) {
       i++;
       continue;
     }
+    if (int who; v.driver == DR_NONE && !v.wrecked)
+      if (const int o = life.owner(v.id, v.gen, who)) {  // nobody else touches it while its owner is about
+        if (o == 2 && home(v.id, who)) {
+          stray[i] = stray.back();
+          stray.pop_back();
+          continue;
+        }
+        stray[i].t = gTime;
+        i++;
+        continue;
+      }
     const float d = len(flat(v.p - c)), t = gTime - stray[i].t;
     if (v.driver == DR_NONE && !v.stolen && !v.isPolice() && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
-        (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id)) {
+        (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id, t > 45)) {
       stray[i] = stray.back();
       stray.pop_back();
       continue;
@@ -1785,6 +1806,8 @@ inline void Traffic::hear(vec3) {
     } else if (e.type == EV_CRASH && e.mag > 4)
       for (auto &a : ag)
         if (a.on && a.st == T_DRIVE && a.honk < -3 && len(a.p - e.p) < 30 && r.chance(.12f)) blow(a, .4f);
+    if (e.type == EV_CRASH && e.by == DR_PLAYER && e.who >= 0 && e.who < VEH_MAX && parkedStreetCar(cars.v[e.who]))
+      life.rammed(e.who, e.mag, carAlarmSeconds(cars.v[e.who].gen) > 0);
   }
   if (tick % 15 == 0)
     for (auto &v : cars.v)
@@ -1826,7 +1849,10 @@ inline void Traffic::getOut(Agent &a, int mood) {
   const vec3 d = c.s().door;
   vec3 q = c.at({d.x, 0, d.z * (a.kind == VK_BUS ? 1.05f : 1.f)});
   q.y = W.ground(q.x, q.z, c.p.y + .8f).y;
-  life.stepOut(q, atan2f(hero.p.z - q.z, hero.p.x - q.x) + (mood ? PI : 0), who, mood);
+  const int slot_ = life.stepOut(q, atan2f(hero.p.z - q.z, hero.p.x - q.x) + (mood ? PI : 0), who, mood);
+  if (const int i = slot_; i >= 0 && a.kind != VK_BUS && VEH[a.kind].cls == VC_CAR && a.drv == DR_CIVIL && !c.mission && !c.stolen && !c.wrecked &&
+                             c.fireT <= 0 && c.health > .35f && c.up().y > .8f && a.panic > 0)
+    life.own(i, a.car, true);  // he runs from the shooting and comes back for it
   noiseAt(SX_DOOR, q, .5f);
   if (!mood) noiseAt(SX_SHOUT, q + vec3{0, 1.6f, 0}, .8f, who.fem ? 1.6f : 1);
   c.driver = DR_NONE;
@@ -1839,6 +1865,67 @@ inline void Traffic::getOut(Agent &a, int mood) {
   stray.push_back({a.car, a.gen, gTime});
   a.on = false;
   a.car = -1;
+}
+static constexpr float ROW_SCRATCH = 1.5f, ROW_BANG = 7.5f, ROW_MOST = .9f, ROW_JAM = .3f;  // impact in m/s at which nobody and at which ROW_MOST get out
+// A driver has just been hit, has hit somebody or has driven into a wall. Whether he climbs out over it: hardly ever for a scratch, mostly after a real bang.
+inline bool Traffic::rowPlace(const Agent &a) const {
+  const Vehicle &c = cars.v[a.car];
+  int stuck = 0;  // the queues at far lights are no reason, but the one around him is
+  for (auto &q : ag) stuck += q.on && q.wait > 25 && fabsf(q.p.x - c.p.x) < 50 && fabsf(q.p.z - c.p.z) < 50;
+  const Lane &l = gMap.lane[std::max(0, a.plan[0])];
+  const int k = gMap.road[l.link ? gMap.lane[geo[a.plan[0]].from].road : l.road].kind;
+  return a.drv == DR_CIVIL && VEH[a.kind].cls == VC_CAR && a.kind != VK_BUS && a.kind != VK_POLICE && (a.kind < VK_EXT_FIRST || !vehMeta(a.kind).hasSiren) &&
+         !c.mission && !c.stolen && !c.siren && c.up().y > .95f && a.panic <= 0 && gTime >= a.calm && k != RK_BRIDGE && k != RK_TUNNEL && l.spd <= 16 &&
+         geo[a.plan[0]].level && jam < ROW_JAM && stuck < 4 && c.p.y > -.5f && c.p.y < 1 && life.calm(c.p);
+}
+inline bool Traffic::stepsOut(Agent &a, bool keeps) {
+  Vehicle &c = cars.v[a.car];
+  const float sd = Life::outSide(c);
+  if (sd == 0) return false;
+  const Look who = crewOf(c);
+  const int i = life.getsOut(a.car, sd, who, keeps, c.blame == DR_PLAYER);
+  if (i < 0) return false;
+  noiseAt(SX_DOOR, life.npc[i].p, .5f);
+  c.driver = DR_NONE;
+  c.locked = false;
+  c.in = VehCtl();
+  c.in.hand = true;
+  if (c.mode == VM_RAIL) c.mode = VM_SIM;
+  c.lane = -1;
+  c.lights |= VL_LEFT | VL_RIGHT;
+  slot[a.car] = 0;
+  stray.push_back({a.car, a.gen, gTime});
+  a.on = false;
+  a.car = -1;
+  return true;
+}
+inline bool Traffic::fuss(Agent &a) {
+  const Vehicle &c = cars.v[a.car];
+  const auto &b = life.bang[a.car];
+  const bool him = c.blame == DR_PLAYER, foe = !him && b.gen == c.gen && b.foe >= 0 && cars.v[b.foe].on && cars.v[b.foe].gen == b.foeGen;
+  if (!rowPlace(a) || !life.mayRow(c.p) || (him && len(hero.p - c.p) > 24)) return false;
+  if (!r.chance(ROW_MOST * smooth(ROW_SCRATCH, ROW_BANG, c.hitV) * (him ? 1 : foe ? .8f : .35f))) return false;
+  const int o = foe ? b.foe : -1;
+  if (!stepsOut(a, true)) return false;
+  if (o >= 0)
+    for (auto &q : ag)
+      if (q.on && q.car == o && q.st != T_DRIVE && r.chance(.75f)) q.called = r.r(.5f, 1.8f);
+  return true;
+}
+// The owner takes his seat again and drives on, the same man in the same car.
+inline bool Traffic::home(int car, int who) {
+  Vehicle &v = cars.v[car];
+  v.driver = DR_CIVIL;
+  v.in = VehCtl();
+  v.lights &= ~(VL_LEFT | VL_RIGHT);
+  if (!adopt(car, true)) {
+    v.driver = DR_NONE;
+    return false;
+  }
+  life.drop(who);
+  for (auto &a : ag)
+    if (a.on && a.car == car) a.calm = gTime + 60, a.limp = v.health < .55f;
+  return true;
 }
 // Physics has this car. When it has come to rest its driver collects himself and drives on, limps on, or gives up.
 inline void Traffic::crashed(int i, float dt) {
@@ -1869,19 +1956,22 @@ inline void Traffic::crashed(int i, float dt) {
   c.lights |= a.limp ? VL_LEFT | VL_RIGHT : 0;
   const bool bad = c.health < .22f || c.fireT > 0 || c.wrecked || c.up().y < .5f || c.broken >> VP_WHEEL_FL & 15, still = len(c.v) < .4f;
   if (bad && (still || c.fireT > 1.2f) && a.tm > .8f) {
-    getOut(a, c.fireT > 0 || c.health < .1f || (a.gen & 3) ? 1 : 0);
+    const bool runs = c.fireT > 0 || c.health < .1f || (a.gen & 3);
+    if (runs || !rowPlace(a) || !life.mayRow(c.p) || !stepsOut(a, false)) getOut(a, runs);
     return;
   }
   if (!still && a.st == T_HIT) return;
+  if (a.called > 0) {  // the other one is out already and shouting
+    if ((a.called -= dt) > 0) return;
+    if (rowPlace(a) && life.scenes() + 1 <= Life::SCENE_MAX && stepsOut(a, true)) return;
+  }
+  if (life.visited(a.car, a.gen)) return;
   if (a.st == T_HIT) {
     a.wait += dt;
     const float dazed = 1.0f + (a.gen % 13) * .16f + sat(c.hitV / 14) * 1.5f;
     if (a.wait < dazed) return;
+    if (fuss(a)) return;
     const bool him = c.blame == DR_PLAYER && len(hero.p - c.p) < 24;
-    if (him && c.hitV > 3 && (a.gen >> 3) % 100 < 30 && a.kind != VK_BUS && VEH[a.kind].cls == VC_CAR) {
-      getOut(a, (a.gen >> 6) % 3 == 0);
-      return;
-    }
     if (him) noiseAt(SX_SHOUT, c.p + vec3{0, 1, 0}, .7f, a.gen & 1 ? 1.6f : 1), a.honk = 0, blow(a, .5f);
     a.st = T_BACK;
     a.tm = 0;
@@ -2000,14 +2090,15 @@ inline bool Traffic::adopt(int car, bool steer) {
   return false;
 }
 // An abandoned car or motorcycle stands in the way: whoever walks closest goes there, gets in and drives on.
-inline bool Traffic::fetch(int car) {
+// late: people have tried and could not get at it.
+inline bool Traffic::fetch(int car, bool late) {
   Vehicle &v = cars.v[car];
   const vec3 f = yawDir(v.yaw()), to = v.p + vec3{f.z, 0, -f.x} * (v.up().y < .6f ? 1.3f : v.s().half.z + .45f);
   int b = -1;
   float bd = 26;
   for (int i = 0; i < NPC_N; i++) {
     auto &n = life.npc[i];
-    if (!n.on || n.rag >= 0 || n.puppet || n.vendor || n.kit || n.car >= 0) continue;
+    if (!n.on || n.rag >= 0 || n.puppet || n.vendor || n.kit || n.car >= 0 || life.scenic(n)) continue;
     const float D = len(flat(n.p - to));
     if ((n.mode == Life::M_GO || n.mode == Life::M_ACT) && len(flat(n.goal - to)) < .5f) {
       if (D > .8f && (n.t < 0 || D > 2.6f)) return false;
@@ -2023,7 +2114,9 @@ inline bool Traffic::fetch(int car) {
     }
     if (n.mode == Life::M_WALK && n.mate < 0 && fabsf(n.p.y - v.p.y) < 1.5f && D < bd) bd = D, b = i;
   }
-  if (b >= 0) {
+  if (b >= 0 && late && v.s().cls == VC_CAR && v.up().y > .95f && life.idle(life.npc[b]))
+    life.fetches(b, car);
+  else if (b >= 0) {
     auto &n = life.npc[b];
     n.mode = Life::M_GO;
     n.act = Life::AC_NONE;

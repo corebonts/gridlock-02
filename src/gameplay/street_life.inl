@@ -117,6 +117,38 @@ SAY(L_STARE, "Can I help you?", "You want somethin'?", "Do I know you?", "What a
     "I don't have any change.")
 SAY(L_THANKS, "Thanks, bub.", "Watch your step.", "'Scuse me.", "Pardon.", "Comin' through.")
 SAY(L_SPLASH, "He went IN!", "In the HUDSON?! Oh, buddy, no.", "Man overboard!", "You're gonna need shots for that.", "Hope he can swim!")
+// what happens to them and theirs: see life/reactions.inl
+SAY(L_DENT, "Look at that. LOOK at that.", "Eleven years, not a scratch.", "That's not coming out with a plunger.", "It's a lease. It's a LEASE!", "Oh, my baby...",
+    "I waxed it. Yesterday I waxed it.", "That door used to open.", "My deductible is five hundred bucks!", "There's paint on it. That's not even MY paint.",
+    "Okay. Okay. Deep breaths.", "My father-in-law is gonna love this.", "And the cup holder! Not the cup holder!")
+SAY(L_ARGUE, "You were on my bumper since Canal Street!", "The light was yellow!", "It was red as a tomato, pal!", "You ever hear of a blinker?",
+    "I was STOPPED! How do you hit a stopped car?", "So who taught you to park, a wrecking ball?", "Don't point at me. Don't you point at me.",
+    "Insurance? What insurance? You got insurance?", "My six-year-old brakes better than that!", "You came outta nowhere!", "I came outta the LANE!",
+    "Write it down. You got a pen? Who has a pen?", "I drive for a LIVING, pal!", "Forget it. You know what? Forget it.")
+SAY(L_YOUDID, "You see this? YOU did this!", "What are you, blind?", "I got a witness! Who's a witness?", "That's twelve hundred bucks, easy!",
+    "Put the thing in REVERSE, that's how you leave!", "You got a license or just a dream?", "Say you're sorry. Say it to the CAR.", "The brake's the wide one, genius!",
+    "I got one word for you: insurance.", "Is this funny? Am I laughing?", "There's eleven lanes of avenue. You took MINE.", "I was on my way to a christening!")
+SAY(L_MYCAR, "That's MY car!", "Hey! HEY! That one's mine!", "No no no no no. Not the car.", "I was gone five minutes!", "I finally found a spot, and THIS?",
+    "Forty minutes I circled for that spot!", "I can see it from here. I can see it from HERE.", "Tell me that's not my car.", "I just went in for a coffee!",
+    "I still have time on the meter!", "Who does that to a parked car?!", "It was STANDING there!")
+SAY(L_HELP, "Easy, easy. I got you.", "How many fingers? No, don't count the thumb.", "Take your time. Nobody's going anywhere.", "I took a class once. At the Y.",
+    "Don't move. Okay, move a little.", "You know what day it is? Me neither.", "Look at me. You're doing great.", "Up we go. On three.",
+    "Lean on me, pal. I'm not proud.", "You got somebody we can call?", "Breathe. In, out, like that.", "Nice and slow. It's not a race.")
+SAY(L_FETCHHELP, "Somebody get a doctor! Anybody!", "We need help over here!", "You with the phone! Call an ambulance!", "Is there a nurse? A dentist? Anybody?",
+    "Stay with me, buddy. Stay with me.", "Don't just stand there, get help!", "Out cold! Gimme some room here!", "Hey! Over here! HELP!",
+    "Come on, pal. Come on.", "Where's an ambulance when you need one?")
+SAY(L_HELPED, "You're a good egg.", "I'm okay. I think I'm okay.", "Didn't think anybody'd stop. In THIS town?", "Thanks, pal. I owe you a coffee.",
+    "Is my hat on straight?", "Nothing broken but my pride.", "God bless you, mister.", "Was that a bus? It felt like a bus.", "I can stand. See? Standing.",
+    "Tell my wife I was brave.", "You got a kind face. For a New Yorker.")
+SAY(L_CART, "Hey! HEY! The cart!", "You break it, you bought fifty hot dogs!", "Watch the umbrella!", "What are you, crazy? There's boiling water in here!",
+    "That's a licensed vehicle! It got a NUMBER!", "I got mustard on my shoes!", "Do I come to YOUR job and hit it?", "Back off the buns!",
+    "This cart was my uncle's!", "You want relish with that?!")
+SAY(L_CARTGONE, "Nineteen years! Nineteen years on this corner!", "My onions... look at my onions.", "Two hundred franks. On the ground.",
+    "Who's gonna eat that? Okay, the pigeons.", "I had the good spot. I had THE spot.", "The permit alone cost more than the cart!", "The umbrella. They got the umbrella.",
+    "That's it. I'm opening a laundromat.", "My wife said: 'Sell flowers.'", "I just filled the propane!", "The pretzels never hurt nobody.")
+SAY(L_PULL, "He hates those things.", "Easy, Duke! It's a kid on a plank!", "Sit. Sit! Why do I bother.", "Slow down, you're upsetting the dog!", "He thinks it's a squirrel.",
+    "My shoulder! Rocky, my SHOULDER!", "Forty bucks of obedience school. Forty!", "She's never like this. She's always like this.", "It's the wheels. He's got a thing about wheels.",
+    "Don't look at him! He takes it personal!")
 #undef SAY
 // ---- where people walk -------------------------------------------------------
 // Straight stretches of pavement, crosswalks, park paths, the bridge's walkways and the plaza, joined at nodes. Every link exists twice, once for each
@@ -590,7 +622,22 @@ enum Hold {
   HD_TONGS,
   HD_POINT,
   HD_FOLD,
-  HD_LIMP
+  HD_LIMP,
+  HD_ROD,
+  HD_CHESS,
+  HD_CRUMBS,
+  HD_STRETCH,
+  HD_TAICHI,
+  HD_KNEEL,
+  HD_BOX,
+  HD_SAX,
+  HD_BUCKET,
+  HD_DENT,
+  HD_WHAT,
+  HD_HEAD,
+  HD_FIST,
+  HD_STEADY,
+  HD_TUG
 };                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
 enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_PRAM = 4, KT_LEFT = 8 };  // LEFT: the right hand is loaded, so gestures use the left
 
@@ -621,6 +668,8 @@ static float petSize(int id) {
   static const float s[] = {1.f, .92f, .55f, .62f, 1.12f, .5f};
   return s[(unsigned)id * 7 % 6];
 }
+
+#include "life/poses.inl"
 
 static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (n.hold == HD_DIVE) return clipSkel(n.p, n.yaw, CL_ROLL, n.a, L);
@@ -793,6 +842,7 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
     vec3 d = norm(n.pet - n.p);
     reach(0, j[J_HIPL] - Rt * .12f + d * .16f + U * .05f, 1, -F - U * .4f - Rt * .4f, Rt * .07f);
   }
+  scenePose(n, L, s, k, lk);
   j[J_LOOK] = j[J_HEAD] + norm(lk) * (.2f * sc);
   return k;
 }
@@ -1031,7 +1081,7 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
       leash(b, j[J_HAL], n.pet + yawDir(n.petYaw) * (.33f * z) + vec3{0, .60f * z, 0});
     }
   }
-  (void)L;
+  sceneProp(b, n, L, k, s, fine);
 }
 
 static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
@@ -1109,7 +1159,11 @@ struct Life {
     M_DOWN,
     M_CHASE,
     M_HANDS,
-    M_PUPPET
+    M_PUPPET,
+    M_OWNER,
+    M_HELP,
+    M_SKATE,
+    M_ERRAND
   };  // GO: heading for a spot to do something; ACT: doing it. STAND: has a place of his own. CHASE: after the car that was taken from him. PUPPET: another
       // module moves this one
   enum Act {
@@ -1131,7 +1185,13 @@ struct Life {
     AC_WATCH,
     AC_COPS,
     AC_MAP,
-    AC_REST
+    AC_REST,
+    AC_FISH,
+    AC_CHESS,
+    AC_CRUMBS,
+    AC_STRETCH,
+    AC_TAICHI,
+    AC_BUSK
   };
   struct Npc {
     bool on = false;
@@ -1149,6 +1209,11 @@ struct Life {
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
           guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
           petV = 0, gy = 0;
+    int role = 0, stage = 0, owns = -1, foeCar = -1, foe = -1, wayN = 0, wayAt = 0, tries = 0;
+    uint32_t ownGen = 0, foeGen = 0;
+    bool keeps = false, meek = false, asked = false;
+    float st = 0, sceneT = 0, held = 0, bark = 0, barkIn = 0, barkCd = 0;
+    vec3 way[8], mark;  // the street scenes, see life/reactions.inl
     vec3 dir{1, 0, 0}, goal, home, slide, from, eye, pet,
         was;  // t: seconds left, or since it began. dread: until fear takes over, fuss: how long it then lasts, from: of what. eye: what he looks at for eyeT
               // seconds. guts: 0 timid .. 1 brave. was: where he stood when last checked for progress. gy: the floor under him
@@ -1169,7 +1234,11 @@ struct Life {
     ST_NEWS,
     ST_BUS,
     ST_BUSSEAT,
-    ST_LEDGE
+    ST_LEDGE,
+    ST_FISH,
+    ST_CHESS,
+    ST_TAICHI,
+    ST_BUSK
   };  // LEDGE: a wall or a rim that skaters use as well
   struct Bird {
     vec3 p, v, home, tgt;
@@ -1310,7 +1379,7 @@ struct Life {
   }
   void reset() {
     for (int i = 0; i < NPC_N; i++)
-      if (npc[i].on && !((npc[i].want == 0 || npc[i].mode == M_PUPPET) && len(npc[i].p - me) < 60)) drop(i);
+      if (npc[i].on && !((npc[i].want == 0 || npc[i].mode == M_PUPPET || (npc[i].owns >= 0 && npc[i].keeps)) && len(npc[i].p - me) < 60)) drop(i);
     sites.clear();
     seenVer = -1;
     for (Bird &b : bird) b.st = -1;
@@ -1648,7 +1717,9 @@ struct Life {
             for (float x : {-1.5f, 1.3f}) put(ST_BUS, q.p + f * x - s * .15f, wrapPi(q.yaw - PI / 2));
           }
         }
+        sceneSites(*t, R);
       }
+    sceneSpots(R);
     std::vector<int> to(old.size(), -1);
     for (size_t i = 0; i < old.size(); i++)
       if (old[i].who >= 0 || old[i].cool > 0)
@@ -1762,6 +1833,7 @@ struct Life {
         if (n.act == AC_PAPER) n.look.hold = 0, n.hold = HD_PAPER, n.lk = gWardrobe.put(n.look);
       }
     }
+    sceneStaff(now);
   }
 
   // ---- walking ----
@@ -2195,7 +2267,7 @@ struct Life {
     for (auto &n : folk()) c += n.on && n.mode == M_GAWK && len(n.eye - at_) < 6;
     for (int i = 0; i < NPC_N && c < 11; i++) {
       Npc &n = npc[i];
-      if (!up(n) || upset(n) || n.mode == M_GAWK || n.vendor || n.post >= 0 || n.jog || n.puppet || n.link < 0 || n.want == 0 ||
+      if (!up(n) || upset(n) || scenic(n) || n.mode == M_GAWK || n.vendor || n.post >= 0 || n.jog || n.puppet || n.link < 0 || n.want == 0 ||
           (n.mode == M_SIT && !r.chance(.3f)))
         continue;
       float d = len(n.p - at_);
@@ -2238,7 +2310,7 @@ struct Life {
     for (int k = 0, i0 = r.i(NPC_N); k < NPC_N; k++) {
       int i = (i0 + k) % NPC_N;
       Npc &n = npc[i];
-      if (!up(n) || n.puppet || n.vendor || n.mode == M_COWER || n.mode == M_FIGHT || n.mode == M_SIT || n.look.hold || n.kit) continue;
+      if (!up(n) || n.puppet || n.vendor || scenic(n) || n.mode == M_COWER || n.mode == M_FIGHT || n.mode == M_SIT || n.look.hold || n.kit) continue;
       float d = len(n.p - at);
       if (d > R || d < 5 || !r.chance(share) || !W.clear(n.p + vec3{0, 1.6f, 0}, at + vec3{0, 1.2f, 0})) continue;
       part(i);
@@ -2261,94 +2333,97 @@ struct Life {
     if (bailed && !wasBailed) gasp(me, L_GASP);
     wasBailed = bailed;
     calling -= dt;
-    for (const Event &e : gEvents.last) switch (e.type) {
-        case EV_SHOT:
-          alarm(e.p, 44, L_GUN, 11);
-          if (e.by == 0) report(e.p, 60, .3f);
-          break;
-        case EV_EXPLODE: {
-          float pwr = std::max(.6f, e.mag);
-          float R = clampf(9.5f * pwr, 6.f, 26.f);
-          for (int i = 0; i < NPC_N; i++)
-            if (npc[i].on) {
-              vec3 d = npc[i].p + vec3{0, .9f, 0} - e.p;
-              float l = len(d);
-              if (l < R) {
-                float k = 1 - l / R;
-                hit(i, npc[i].p + vec3{0, .8f, 0}, norm(d) * (3 + 12 * k * std::min(1.6f, pwr)) + vec3{0, 2 + 4.5f * k * std::min(1.5f, pwr), 0},
-                    k * 1.25f * std::max(.85f, pwr));
-              }
-            }
-          alarm(e.p, std::min(120.f, 62 * pwr), L_BOOM, 14);
-          report(e.p, std::min(150.f, 90 * pwr), .5f);
-          break;
-        }
-        case EV_WRECKED:
-          gather(e.p, 30, .3f, L_LOOK);
-          break;
-        case EV_PUNCH:
-          if (e.who >= 0 && e.who < PED_HERO) {
-            brawl(e.p, e.who);
-          }
-          break;
-        case EV_JACK:
-          if (e.by == 0) {
-            for (auto &n : folk())
-              if (up(n) && len(n.p - e.p) < 16) startle(n, e.p, .5f);
-            report(e.p, 45, .5f);
-          }
-          break;
-        case EV_CRASH:
-          if (e.mag > 4.5f) {
-            bool first = true;
-            for (auto &n : folk())
-              if (up(n) && !upset(n)) {
-                float d = len(n.p - e.p);
-                if (d > 12 + e.mag * 1.4f) continue;
-                startle(n, e.p, d < 9 ? .8f : .35f);
-                if (first && d < 22 && r.chance(.3f)) {
-                  speak(n, L_CRASH);
-                  first = false;
+    for (const Event &e : gEvents.last) {
+      switch (e.type) {
+          case EV_SHOT:
+            alarm(e.p, 44, L_GUN, 11);
+            if (e.by == 0) report(e.p, 60, .3f);
+            break;
+          case EV_EXPLODE: {
+            float pwr = std::max(.6f, e.mag);
+            float R = clampf(9.5f * pwr, 6.f, 26.f);
+            for (int i = 0; i < NPC_N; i++)
+              if (npc[i].on) {
+                vec3 d = npc[i].p + vec3{0, .9f, 0} - e.p;
+                float l = len(d);
+                if (l < R) {
+                  float k = 1 - l / R;
+                  hit(i, npc[i].p + vec3{0, .8f, 0}, norm(d) * (3 + 12 * k * std::min(1.6f, pwr)) + vec3{0, 2 + 4.5f * k * std::min(1.5f, pwr), 0},
+                      k * 1.25f * std::max(.85f, pwr));
                 }
               }
-            if (e.mag > 8 && gawkT <= 0) {
-              gawkT = 5;
-              gather(e.p, 26, .4f, L_LOOK);
-              if (e.by == 0) report(e.p, 40, .25f);
-            }
+            alarm(e.p, std::min(120.f, 62 * pwr), L_BOOM, 14);
+            report(e.p, std::min(150.f, 90 * pwr), .5f);
+            break;
           }
-          break;
-        case EV_PED_HIT:
-          struck(e);
-          break;
-        case EV_HORN: {
-          int c = 0;
-          for (auto &n : folk())
-            if (up(n) && !upset(n) && len(n.p - e.p) < 9 && ++c < 5) {
-              startle(n, e.p, len(n.p - e.p) < 5 ? .6f : .2f);
-              if (n.link >= 0 && at(n.link).kind == WalkNet::CROSS && r.chance(.3f)) speak(n, L_HORN);
+          case EV_WRECKED:
+            gather(e.p, 30, .3f, L_LOOK);
+            break;
+          case EV_PUNCH:
+            if (e.who >= 0 && e.who < PED_HERO) {
+              brawl(e.p, e.who);
             }
-          break;
-        }
-        case EV_TRICK:
-          applaud(e.p, sat(e.mag / 4000.f + .35f), 30, L_STUNT);
-          break;
-        case EV_AIR:
-          if (e.by == 0 && e.mag > .8f) applaud(e.p, sat(e.mag * .45f), 34, L_STUNT);
-          break;
-        case EV_BAIL:
-          if (e.by == 0) gasp(e.p, L_GASP);
-          break;
-        case EV_SPLASH:
-          gasp(e.p, L_SPLASH);
-          if (e.mag > 3) gather(e.p, 30, .3f, L_SPLASH);
-          break;
-        case EV_WASTED:
-          gather(e.p, 24, .4f, L_LOOK);
-          break;
-        default:
-          break;
+            break;
+          case EV_JACK:
+            if (e.by == 0) {
+              for (auto &n : folk())
+                if (up(n) && len(n.p - e.p) < 16) startle(n, e.p, .5f);
+              report(e.p, 45, .5f);
+            }
+            break;
+          case EV_CRASH:
+            if (e.mag > 4.5f) {
+              bool first = true;
+              for (auto &n : folk())
+                if (up(n) && !upset(n)) {
+                  float d = len(n.p - e.p);
+                  if (d > 12 + e.mag * 1.4f) continue;
+                  startle(n, e.p, d < 9 ? .8f : .35f);
+                  if (first && d < 22 && r.chance(.3f)) {
+                    speak(n, L_CRASH);
+                    first = false;
+                  }
+                }
+              if (e.mag > 8 && gawkT <= 0) {
+                gawkT = 5;
+                gather(e.p, 26, .4f, L_LOOK);
+                if (e.by == 0) report(e.p, 40, .25f);
+              }
+            }
+            break;
+          case EV_PED_HIT:
+            struck(e);
+            break;
+          case EV_HORN: {
+            int c = 0;
+            for (auto &n : folk())
+              if (up(n) && !upset(n) && len(n.p - e.p) < 9 && ++c < 5) {
+                startle(n, e.p, len(n.p - e.p) < 5 ? .6f : .2f);
+                if (n.link >= 0 && at(n.link).kind == WalkNet::CROSS && r.chance(.3f)) speak(n, L_HORN);
+              }
+            break;
+          }
+          case EV_TRICK:
+            applaud(e.p, sat(e.mag / 4000.f + .35f), 30, L_STUNT);
+            break;
+          case EV_AIR:
+            if (e.by == 0 && e.mag > .8f) applaud(e.p, sat(e.mag * .45f), 34, L_STUNT);
+            break;
+          case EV_BAIL:
+            if (e.by == 0) gasp(e.p, L_GASP);
+            break;
+          case EV_SPLASH:
+            gasp(e.p, L_SPLASH);
+            if (e.mag > 3) gather(e.p, 30, .3f, L_SPLASH);
+            break;
+          case EV_WASTED:
+            gather(e.p, 24, .4f, L_LOOK);
+            break;
+          default:
+            break;
       }
+      sceneHear(e);
+    }
     gawkT -= dt;
   }
   // A fight breaks out: some leave, some watch, somebody always knows better.
@@ -2548,7 +2623,7 @@ struct Life {
     if (i < 0) {
       float b = 0;
       for (int q = 0; q < NPC_N; q++)
-        if (npc[q].rag < 0 && !npc[q].puppet) {
+        if (npc[q].rag < 0 && !npc[q].puppet && !scenic(npc[q])) {
           float s = len(npc[q].p - p) + (seen(npc[q].p) ? 0 : 80) + (npc[q].want == 0 ? -200 : 0);
           if (s > b) {
             b = s;
@@ -2587,7 +2662,7 @@ struct Life {
     if (i < 0) {
       float b = 0;
       for (int q = 0; q < NPC_N; q++)
-        if (npc[q].rag < 0 && !npc[q].puppet) {
+        if (npc[q].rag < 0 && !npc[q].puppet && !scenic(npc[q])) {
           float s = len(npc[q].p - p) + (seen(npc[q].p) ? 0 : 80);
           if (s > b) {
             b = s;
@@ -2641,7 +2716,7 @@ struct Life {
     int i = slot();
     if (i < 0)
       for (int q = 0; q < NPC_N; q++)
-        if (npc[q].on && npc[q].rag < 0 && !npc[q].puppet && len(npc[q].p - me) > 25 && !seen(npc[q].p)) {
+        if (npc[q].on && npc[q].rag < 0 && !npc[q].puppet && !scenic(npc[q]) && len(npc[q].p - me) > 25 && !seen(npc[q].p)) {
           drop(q);
           i = q;
           break;
@@ -2758,7 +2833,7 @@ struct Life {
     hushT = r.r(1.6f, 4.2f);
     for (int k = 0, i0 = r.i(NPC_N); k < NPC_N; k++) {
       Npc &n = npc[(i0 + k) % NPC_N];
-      if (!up(n) || upset(n) || n.sayT > 0 || n.puppet) continue;
+      if (!up(n) || upset(n) || n.sayT > 0 || n.puppet || scenic(n)) continue;
       float d = len(n.p - me);
       if (d > 17) continue;
       if (d < 1.5f && spd < .3f && hero.veh < 0 && n.sp < .3f) {
@@ -2841,7 +2916,7 @@ struct Life {
       for (size_t k = 0; k < sites.size(); k++) {
         Site &q = sites[k];
         vec3 d = q.p - n.p;
-        if (q.who >= 0 || q.cool > 0 || q.kind == ST_VEND || fabsf(d.x) > 8 || fabsf(d.z) > 8 || fabsf(d.y) > 1.2f || dot(d, l.d) < -1 || crowded(q.p, .5f, i))
+        if (q.who >= 0 || q.cool > 0 || q.kind == ST_VEND || q.kind >= ST_FISH || fabsf(d.x) > 8 || fabsf(d.z) > 8 || fabsf(d.y) > 1.2f || dot(d, l.d) < -1 || crowded(q.p, .5f, i))
           continue;
         float w = q.kind == ST_COUNTER  ? .5f
                   : q.kind == ST_BOOTH  ? .3f
@@ -2945,7 +3020,10 @@ struct Life {
     n.sp = 0;
     n.react = 0;
     if (q.upT < 0) {
-      if (!out && q.settled() && q.t > .9f) q.rise();
+      if (!out && q.settled() && q.t > .9f) {
+        plight(i);
+        if (!awaits(n)) q.rise();
+      }
       return;
     }
     if (!q.standing()) return;
@@ -3004,6 +3082,7 @@ struct Life {
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
   void heel(Npc &n, float dt) {  // the dog: keeps to his left on a slack leash and stops to sniff
+    if (dogPulls(n, dt)) return;
     vec3 g = n.p + yawDir(n.yaw) * (n.sp > .3f ? .95f : .5f) - side(yawDir(n.yaw)) * .55f, d = flat(g - n.pet);
     float L = len(d);
     if (len(n.pet - n.p) > 4) {
@@ -3058,6 +3137,7 @@ struct Life {
       stride(n, dt);
       return false;
     }
+    if (n.mode == M_SKATE) return skate(i, dt, bailed);
     const vec3 to = flat(n.p - me), at0 = n.p;
     const float d = len(to), dy = me.y - n.p.y;
     const bool near = d < 38, slot_ = (tick + i) % 4 == 0;
@@ -3264,6 +3344,7 @@ struct Life {
             if (n.link >= 0) look(n, n.p + yawDir(n.face - .9f) * 9, .2f);
             break;
           default:
+            sceneAct(i, dt, face, arm, talk);
             break;
         }
         if (!stand && n.t > n.fuss && !excited) {
@@ -3293,6 +3374,7 @@ struct Life {
         }
         if (n.pal >= 0 && npc[n.pal].mode != M_SIT) n.pal = -1;
         if (n.act == AC_BUY) n.hold = HD_EAT, arm = n.a > .95f ? 1.f : 0.f;
+        sceneAct(i, dt, face, arm, talk);
         if (leaving && n.a <= 0) {
           unseat(n);
           resume(n);
@@ -3445,8 +3527,11 @@ struct Life {
         break;
       }
       default:
+        if (n.mode == M_OWNER || n.mode == M_HELP || n.mode == M_ERRAND) sceneMode(i, dt, speed, face, turnTo, arm, talk);
         break;
     }
+
+    if (n.kit & KT_DOG) dogHeld(n, speed, face, turnTo, arm);
 
     // ---- the player close by: a near miss gets a sidestep, contact a stumble
     const vec3 sd = spd > .1f ? flat(mv) / spd : vec3{1, 0, 0};
@@ -3587,7 +3672,7 @@ struct Life {
       gz = wrapPi(toYaw(look_ - n.p) - n.yaw);
     else if (n.mode == M_WALK && !n.jog)
       gz = .35f * sinf(gTime * .31f + n.id) * smooth(.4f, .9f, sinf(gTime * .17f + n.id * 2.3f));
-    if (fabsf(gz) > 2.0f || (n.phone > .5f && n.hold != HD_CALL && n.hold != HD_SMOKE && n.hold != HD_FOLD && n.hold != HD_POINT && n.hold != HD_TONGS)) gz = 0;
+    if (fabsf(gz) > 2.0f || (n.phone > .5f && n.hold != HD_CALL && n.hold != HD_SMOKE && n.hold != HD_FOLD && n.hold != HD_POINT && n.hold != HD_TONGS && (n.hold < HD_ROD || n.hold > HD_CRUMBS))) gz = 0;
     n.gaze = damp(n.gaze, clampf(gz, -1.15f, 1.15f), 5, dt);
     return hit_;
   }
@@ -3614,7 +3699,9 @@ struct Life {
         n.t = n.a = 0;
         n.fuss = 4;
       }
-    } else if (n.mode == M_STAND)
+    } else if (n.mode == M_OWNER || n.mode == M_HELP)
+      n.wayN = 0, n.tries++;
+    else if (n.mode == M_STAND)
       n.home = n.p;
     else if (n.mode == M_GAWK)
       n.goal = n.p;
@@ -3646,6 +3733,7 @@ struct Life {
       h[n++] = {-3, CURB, 31};
       h[n++] = {-14, CURB, 24.6f};
     }
+    n = sceneNest(h, n);
     for (int k = 0; k < 60 && n < 3; k++) {
       vec3 p = me + yawDir(r.r(0, TAU)) * r.r(9, 48);
       int l = net.find(p, 14);
@@ -3935,12 +4023,12 @@ struct Life {
   bool demote(int i) {
     Npc &n = npc[i];
     if (n.mode != M_WALK || n.link < 0 || n.rag >= 0 || n.dread > 0 || n.stun > 0 || n.limp > 0 || n.puppet || n.vendor || n.post >= 0 || n.car >= 0 ||
-        n.want == 0 || n.hp < .7f || n.cheer > .1f)
+        n.want == 0 || n.hp < .7f || n.cheer > .1f || scenic(n))
       return false;
     if (n.mate >= 0 && !n.lead) return demote(n.mate);
     int m = n.mate, a = blank();
     if (a < 0) return false;
-    if (m >= 0 && (npc[m].mode != M_WALK || npc[m].rag >= 0)) return false;
+    if (m >= 0 && (npc[m].mode != M_WALK || npc[m].rag >= 0 || scenic(npc[m]))) return false;
     auto put = [&](int k, const Npc &q) {
       Fig &f = fig[k];
       const auto &l = at(n.link);
@@ -4060,7 +4148,7 @@ struct Life {
   }
   int tally() {
     count = 0;
-    for (auto &n : folk()) count += n.on;
+    for (auto &n : folk()) count += n.on && !pastime(n);  // they come on top of the usual crowd
     return count;
   }
   void fill() {
@@ -4083,7 +4171,7 @@ struct Life {
     }
     int i = (int)(tick % NPC_N);
     Npc &n = npc[i];
-    if (n.on && !n.puppet) {
+    if (n.on && !n.puppet && !(n.owns >= 0 && n.keeps) && !(n.role && len(n.p - me) < 60)) {  // who has left a car standing is the traffic's to take away
       vec3 d = n.p - me;
       float L = len(flat(d));
       const bool hid = L > 24 && !seen(n.p);
@@ -4123,6 +4211,7 @@ struct Life {
     hushT -= dt;
     fightT -= dt;
     chatter();
+    sceneStep(dt);
     int hit = -1;
     for (int i = 0; i < NPC_N; i++)
       if (npc[i].on && person(i, dt, bailed)) hit = i;
@@ -4130,6 +4219,14 @@ struct Life {
     flock(dt);
     return hit;
   }
+
+  // ---- the street scenes, each kind in a file of its own ----
+#include "life/reactions.inl"
+#include "life/pastimes.inl"
+#include "life/skaters.inl"
+#include "life/errands.inl"
+#include "life/buskers.inl"
+
   void write(Snap &s) const {
     for (int i = 0; i < NPC_N; i++) {
       const Npc &n = npc[i];
@@ -4201,8 +4298,10 @@ struct Life {
             o.b = 0;
           }
       }
+      sceneWrite(n, o);
       s.npc[i] = o;
     }
+    sceneLeft(s);
     for (int i = 0; i < FAR_N; i++) {
       const Fig &f = fig[i];
       FarS &o = s.far[i];
@@ -4278,6 +4377,7 @@ struct Life {
       float L = len(d);
       if (L < 55 && dot(d, f) > -1) pigeon(b, o, i, L * zoom < 12);
     }
+    sceneDraw(b, s, v);
   }
 };
 static Life life;
@@ -4310,7 +4410,8 @@ struct Traffic {
     float pace = 1, head = 1.2f, s0 = 2, A = 2, off = 1,
           rude = 0;  // share of the speed limit, headway, standing gap, acceleration, distance kept from the stop line, 0 polite .. 1 cab driver on a bad day
     float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
-          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0;
+          roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, calm = 0,
+          called = 0;  // calm: until when (gTime) he will not get out again, called: seconds until he gets out because the other driver has
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
                    // he makes room by going on over the crossing, give: he stops short of it because one is coming from the side; way: seconds left of making
@@ -4420,7 +4521,7 @@ struct Traffic {
   // it. The second returns false when it does not stand on a lane.
   void release(int car);
   bool adopt(int car, bool steer = false);
-  bool fetch(int car);
+  bool fetch(int car, bool late);
   void sweep(vec3 p, float R);  // adopt: takes over a car with its driver, steer: also one that stands askew; fetch: somebody on foot takes what stands about;
                                 // sweep: nobody within R of p any more, for places nobody can see
   int count(int *moving = nullptr) const {
@@ -4465,6 +4566,10 @@ struct Traffic {
   void crashed(int i, float dt);
   bool rejoin(Agent &a);
   void getOut(Agent &a, int mood);
+  bool fuss(Agent &a);
+  bool rowPlace(const Agent &a) const;
+  bool stepsOut(Agent &a, bool keeps);
+  bool home(int car, int who);
   void parked(vec3 c);
   void hear(vec3 c);
   void blow(Agent &a, float loud);
@@ -4475,3 +4580,15 @@ struct Traffic {
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }
 };
 static Traffic traffic;
+// One of the cars the streets have left at the kerb, wherever it has been shoved since, with nobody in it and still whole.
+static bool parkedStreetCar(const Vehicle &c) {
+  return c.on && (c.gen & Traffic::PARKED) && c.driver < 0 && !c.stolen && !c.mission && !c.wrecked && c.health > 0 && c.fireT <= 0 && c.s().cls == VC_CAR &&
+         c.kind != VK_BUS;
+}
+// Two parked cars in five have an alarm, always the same ones. How many seconds it sounds, 9 to 14, or 0 for a car without one.
+static float carAlarmSeconds(uint32_t gen) {
+  uint32_t h = gen * 2654435761u;
+  h = (h ^ (h >> 16)) * 2246822519u;
+  h ^= h >> 13;
+  return h % 100 < 40 ? 9 + (h / 100 % 1000) * .005f : 0;
+}

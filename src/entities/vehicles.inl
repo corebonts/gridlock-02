@@ -1064,6 +1064,8 @@ enum BlipIcon {
   BI_FOR_SALE,
   BI_SPEED,
   BI_BOARD,
+  BI_TAPE,
+  BI_SECRET_TAPE,
   BI_N
 };
 struct Blip {
@@ -1078,7 +1080,7 @@ struct Blip {
 struct Dash {
   std::vector<Blip> blips;
   void blip(vec3 p, unsigned col, int icon = BI_DOT, bool edge = false, const char *name = nullptr, bool done = false) {
-    if (blips.size() < 320) blips.push_back({p, col, icon, edge, name, done});
+    if (blips.size() < 512) blips.push_back({p, col, icon, edge, name, done});
   }  // the list is emptied before every tick: add yours in step()
   bool goalOn = false;
   vec3 goal;

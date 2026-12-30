@@ -1138,7 +1138,7 @@ struct Chart {
   static int iconOf(int b) {
     static const int k[] = {IC_DOT, IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS, IC_SHIELD,
                             IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS, IC_HOME,
-                            IC_STAR, IC_FLAME};
+                            IC_STAR, IC_FLAME, IC_TAPE, IC_TAPE};
     return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
   }
   static bool pale(unsigned c) {
@@ -1691,7 +1691,7 @@ struct Chart {
     std::vector<unsigned> lc;
     static const char *what[] = {"",         "Destination", "Story job",   "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
                                  "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary", "Home for sale",
-                                 "Speed trap", "Smash board"};
+                                 "Speed trap", "Smash board", "Lost tape", "Secret tape"};
     bool anyDone = false;
     auto note = [&](const Blip &b) {
       if (b.done) anyDone = true;
@@ -1712,7 +1712,7 @@ struct Chart {
     const auto dests = travelDests();
     const char *blocked = travelBlock();
     const float tx = 24, ty = 114, tw = 228;
-    const float rowH = std::min(24.f, (H - ty - 62 - 220) / std::max<size_t>(1, dests.size()));
+    const float rowH = std::min(24.f, (H - ty - 62 - 254) / std::max<size_t>(1, dests.size()));
     const float delH = 30.f;
     const float th = 58 + dests.size() * rowH + delH + (blocked ? 22.f : 8.f);
     travelPanel = {tx, ty, tw, th};
@@ -1720,7 +1720,7 @@ struct Chart {
     for (size_t i = 0; i < dests.size(); i++) travelBoxes.push_back({tx + 8, ty + 46 + i * rowH, tw - 16, rowH});
     deliverBox = {tx + 8, ty + 50 + dests.size() * rowH, tw - 16, delH - 4};
     // City Mastery card tucked cleanly under Quick Travel
-    const float mx = tx, my = ty + th + 10.f, mw = tw, mh = 116.f;
+    const float mx = tx, my = ty + th + 10.f, mw = tw, mh = 134.f;
     used.push_back({tx - 4, ty - 4, tw + 8, th + mh + 18});
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
     used.push_back({0, 0, 330, 104});
@@ -1978,6 +1978,7 @@ struct Chart {
       mrow(my + 68, "SMASH BOARDS", fmt("%d/%d",   freeroam.boardsSmashed, SMASH_BOARD_N),        0xf5c518);
       mrow(my + 86, "STUNT JUMPS",  fmt("%d/%d",   places.jumps, JUMP_N),                         0xffc531);
       mrow(my + 104,"SKATE TAPES",  fmt("%d/%d",   places.tapes, TAPE_N),                         0xff5fa2);
+      mrow(my + 122,"SECRET TAPES", fmt("%d/%d",   places.secretTapes, SECRET_TAPE_N),            0xffd24a);
     }
     ink.plate(lx, ly, lw, lh, .84f);
     ink.text(FN_STEN, 19, lx + 16, ly + 22, Ink::C(Ink::CAB), "LEGEND", -1);

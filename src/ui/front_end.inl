@@ -840,14 +840,17 @@ struct Front {
     } else {
       double totalWay = 0;
       for (double m : tally.way) totalWay += m;
-      cell(0, 0, y + 96, 52, "Lost tapes", fmt("%d / %d%s", p.tapes, TAPE_N, places.secretTapes > 0 ? fmt(" +%d", places.secretTapes).c_str() : ""), (float)p.tapes / TAPE_N, Ink::CAB);
-      cell(1, 0, y + 96, 52, "Stunt jumps", fmt("%d / %d", p.jumps, JUMP_N), (float)p.jumps / JUMP_N, 0xffc531);
-      cell(0, 1, y + 96, 52, "Weapons unlocked", fmt("%d / %d", p.weapons, WP_N - 1), (float)p.weapons / (WP_N - 1), 0xff7a4a);
-      cell(1, 1, y + 96, 52, "Unique skate lines", fmt("%d", (int)sk8.spots.size()));
-      cell(0, 2, y + 96, 52, "Property damage", money(tally.damage));
-      cell(1, 2, y + 96, 52, "Buildings downed", fmt("%d", tally.demolished));
-      cell(0, 3, y + 96, 52, "Total distance", miles(totalWay));
-      cell(1, 3, y + 96, 52, "Money made", money(tally.earned));
+      cell(0, 0, y + 84, 38, "Lost tapes", fmt("%d / %d", p.tapes, TAPE_N), (float)p.tapes / TAPE_N, Ink::CAB);
+      cell(1, 0, y + 84, 38, "Secret tapes", fmt("%d / %d", places.secretTapes, SECRET_TAPE_N), (float)places.secretTapes / SECRET_TAPE_N, 0xffd24a);
+      cell(0, 1, y + 84, 38, "Stunt jumps", fmt("%d / %d", p.jumps, JUMP_N), (float)p.jumps / JUMP_N, 0xffc531);
+      cell(1, 1, y + 84, 38, "Smash boards", fmt("%d / %d", freeroam.boardsSmashed, SMASH_BOARD_N), (float)freeroam.boardsSmashed / SMASH_BOARD_N, 0xf5c518);
+      cell(0, 2, y + 84, 38, "Speed traps", fmt("%d / %d *", freeroam.totalSpeedStars(), SPEED_TRAP_N * 3), (float)freeroam.totalSpeedStars() / (SPEED_TRAP_N * 3), 0x42b8ff);
+      cell(1, 2, y + 84, 38, "Weapons unlocked", fmt("%d / %d", p.weapons, WP_N - 1), (float)p.weapons / (WP_N - 1), 0xff7a4a);
+      cell(0, 3, y + 84, 38, "Unique skate lines", fmt("%d", (int)sk8.spots.size()));
+      cell(1, 3, y + 84, 38, "Property damage", money(tally.damage));
+      cell(0, 4, y + 84, 38, "Buildings downed", fmt("%d", tally.demolished));
+      cell(1, 4, y + 84, 38, "Total distance", miles(totalWay));
+      cell(0, 5, y + 84, 38, "Money made", money(tally.earned));
       float by_ = y + 316, bw = w - 56;
       ink.text(FN_STEN, 20, x + 28, by_, C(Ink::CAB), "CITY COMPLETION");
       ink.text(FN_STEN, 24, x + 28 + bw, by_, C(p.pct >= 99.9f ? Ink::GO : 0xffffff), fmt("%.1f%%", p.pct), 1);
@@ -1095,6 +1098,8 @@ void Saves::options() const {
 }
 void Saves::anew() {
   player.look = skaterLook();
+  places.seenTapes = places.seenSecretTapes = 0;
+  freeroam.seenBoards = 0;
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
   start(false);
 }
@@ -1177,6 +1182,9 @@ SaveData Saves::take() const {
     d.speedBest[i] = freeroam.speedBest[i];
   }
   d.boards = freeroam.boardsMask;
+  d.seenTapes = places.seenTapes;
+  d.seenSecretTapes = places.seenSecretTapes;
+  d.seenBoards = freeroam.seenBoards;
   for (int i = 0; i < 32; i++) d.rideMods[i] = i < (int)M.ownMods.size() ? (int)M.ownMods[i] : 0;
   d.mend();
   return d;
@@ -1231,12 +1239,16 @@ void Saves::apply(const SaveData &d) {
     freeroam.speedStars[i] = d.speedStars[i];
     freeroam.speedBest[i] = d.speedBest[i];
   }
-  freeroam.boardsMask = d.boards;
-  freeroam.boardsSmashed = __builtin_popcountll(d.boards & ((1ull << SMASH_BOARD_N) - 1ull));
+  const uint64_t boardValidMask = SMASH_BOARD_N >= 64 ? ~0ull : ((1ull << SMASH_BOARD_N) - 1ull);
+  freeroam.boardsMask = d.boards & boardValidMask;
+  freeroam.boardsSmashed = __builtin_popcountll(freeroam.boardsMask);
+  freeroam.seenBoards = (d.seenBoards | freeroam.boardsMask) & boardValidMask;
   places.tapes = places.jumps = places.rage = 0;
   for (int i = 0; i < TAPE_N; i++) places.tapes += places.tape[i] = d.tapes >> i & 1;
   places.secretTapes = 0;
   for (int i = 0; i < SECRET_TAPE_N; i++) places.secretTapes += places.secretTape[i] = (d.secretTapes >> i & 1) || (i == 0 && d.secretTape);
+  places.seenTapes = d.seenTapes | d.tapes;
+  places.seenSecretTapes = d.seenSecretTapes | d.secretTapes;
   for (int i = 0; i < JUMP_N; i++) places.jumps += places.jump[i] = d.jumps >> i & 1;
   for (float &b : places.back) b = 0;
   places.coins.clear();

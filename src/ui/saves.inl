@@ -28,6 +28,8 @@ struct SaveData {
   float speedBest[SPEED_TRAP_N] = {};
   uint64_t boards = 0;
   int rideMods[32] = {};
+  // Proximity-based map discovery masks (append-only, safe zero defaults)
+  uint64_t seenTapes = 0, seenSecretTapes = 0, seenBoards = 0;
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -93,6 +95,9 @@ struct SaveData {
     v.row("outfit_styles", outfit.style, 5, 0, 255);
     v.row("outfit_colors", outfit.color, 4, 0, 255);
     v.row("outfit_logos", outfit.logo, 4, 0, 255);
+    v.set("seen_tapes", seenTapes, TAPE_N);
+    v.set("seen_secret_tapes", seenSecretTapes, SECRET_TAPE_N);
+    v.set("seen_boards", seenBoards, SMASH_BOARD_N);
   }
   // What fits by itself but not together.
   void mend() {
@@ -104,10 +109,13 @@ struct SaveData {
     if (!(guns >> weapon & 1)) weapon = WP_FISTS;
     if (secretTape) secretTapes |= 1ull;
     secretTape = (secretTapes & 1ull) != 0;
+    seenTapes |= tapes;
+    seenSecretTapes |= secretTapes;
+    seenBoards |= boards;
     if (pick >= (int)rides.size()) pick = 0;
   }
 };
-static_assert(TAPE_N <= 64 && SECRET_TAPE_N <= 64 && JUMP_N <= 64, "a set has 64 places");
+static_assert(TAPE_N <= 64 && SECRET_TAPE_N <= 64 && SMASH_BOARD_N <= 64 && JUMP_N <= 64, "a set has 64 places");
 
 struct SaveOut {
   std::string s;

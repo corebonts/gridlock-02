@@ -1,12 +1,12 @@
 // ============================================================================
 //  17b. FREE-ROAM STUNTS & EXPLORATION
-//       8 live NYPD Speed Traps, 25 "Lott Corp" Smash Boards (with progressive
-//       Fast Travel discount down to FREE at 25/25), and live driving skill
-//       chain triggers (100+ MPH Speeding, Oncoming Lane, Prop Wreckage).
+//       12 live NYPD Speed Traps, 50 "Lott Corp" Smash Boards (with progressive
+//       Fast Travel discount down to FREE at 50/50 and proximity discovery), and
+//       live driving skill chain triggers (100+ MPH, Oncoming Lane, Wreckage).
 // ============================================================================
 
-static constexpr int SPEED_TRAP_N = 8;
-static constexpr int SMASH_BOARD_N = 25;
+static constexpr int SPEED_TRAP_N = 12;
+static constexpr int SMASH_BOARD_N = 50;
 
 static vec4 tLottBoard, tRadarSign;
 static void paintFreeroamStunts() {
@@ -58,6 +58,11 @@ static const SpeedTrap SPEED_TRAPS[SPEED_TRAP_N] = {
     {"BROADWAY RUN",      {538.56f, 0.f, 570.f},         1.3876f,   8.5f,  {65.f, 85.f,  105.f}, false, false},
     {"CASINO BLVD",       {-2018.f, NJ_Y, -1890.f},      0.f,       8.5f,  {75.f, 95.f,  115.f}, false, false},
     {"RIVER ROAD",        {RIVER_RD, NJ_LOW, -200.f},    PI * .5f,  8.5f,  {70.f, 90.f,  110.f}, false, false},
+    // Appended indices 8..11 (preserves existing save.txt speed_stars/speed_best indices 0..7)
+    {"HUDSON RUNWAY",     {-736.f, 0.14f, 365.f},        PI * .5f,  22.0f, {90.f, 115.f, 140.f}, false, false},
+    {"PALISADE RUNWAY",   {-2340.f, 40.06f, -300.f},     PI * .5f,  22.0f, {90.f, 115.f, 140.f}, false, false},
+    {"NORTHWOOD DRIVE",   {682.f, 7.05f, -2215.f},       0.f,       6.5f,  {55.f, 75.f,  95.f},  false, false},
+    {"AIRPARK STRAIGHT",  {AIRPORT_RD, NJ_Y, 180.f},     PI * .5f,  8.5f,  {75.f, 95.f,  115.f}, false, false},
 };
 
 struct SmashBoard {
@@ -66,41 +71,86 @@ struct SmashBoard {
   float yaw;
 };
 
-// 25 authentic Fall 2002 Lott Corp wooden/illuminated smash boards across Manhattan & NJ.
-// Every coordinate sits on open ground (plazas, alleys, piers, parks, ramp aprons, yards).
+// 50 Fall 2002 Lott Corp wooden/illuminated smash boards across all 19 walkable regions:
+// open car-lot aisles, rooftops, jump approaches, under bridges, runways, islands, piers, parks & yards.
+// Every coordinate is verified clear of parked cars, walls, active road lanes, and other collectibles.
 static const SmashBoard SMASH_BOARDS[SMASH_BOARD_N] = {
-    {"HELL'S KITCHEN LOT",     {-42.f,   1.f,   22.f},    0.f},
-    {"WEST SIDE SPRAY LOT",    {-291.f,  1.f,   -44.f},   PI * .5f},
-    {"CLINTON COURTYARD",      {-20.f,   1.f,   -174.f},  0.f},
-    {"TIMES SQUARE PLAZA",     {422.f,   1.f,   76.f},    PI * .5f},
-    {"BRYANT PARK LAWN",       {662.f,   1.f,   412.f},   0.f},
-    {"HERALD SQUARE",          {598.f,   1.f,   988.f},   PI * .5f},
-    {"PARK AVE PLAZA",         {1132.f,  1.f,   -955.f},  0.f},
-    {"EAST 42ND RAMP",         {1882.f,  1.f,   380.f},   PI * .5f},
-    {"HUDSON SHORT PIER",      {-676.f,  1.f,   8.f},     PI * .5f},
-    {"HUDSON AIRFIELD PIER",   {-572.f,  1.f,   365.f},   PI * .5f},
-    {"SOUTH HUDSON PIER",      {-554.f,  1.f,   828.f},   0.f},
-    {"CENTRAL PARK WEST",      {415.f,   2.f,   -1045.f}, PI * .25f},
-    {"CENTRAL PARK POND",      {594.f,   2.f,   -1020.f}, PI * .5f},
-    {"CENTRAL PARK NORTH",     {536.f,   4.f,   -1245.f}, 0.f},
-    {"UPPER WEST SIDE",        {-232.f,  1.f,   -1054.f}, PI * .5f},
-    {"UPPER EAST ESPLANADE",   {1838.f,  4.f,   -1026.f}, 0.f},
-    {"LANTERN DISTRICT",       {1144.f,  1.f,   1140.f},  0.f},
-    {"BATTERY PROMENADE",      {616.f,   2.f,   1848.f},  0.f},
-    {"57TH BRIDGE APPROACH",   {-440.f,  1.f,   -456.f},  0.f},
-    {"PALISADE OVERLOOK",      {-1392.f, 41.f,  -548.f},  PI * .5f},
-    {"BERGENLINE LOT",         {-1712.f, 41.f,  152.f},   0.f},
-    {"NJ QUARRY FLOOR",        {-1698.f, 28.f,  560.f},   PI * .5f},
-    {"NJ EXPORT YARD",         {-1246.f, 3.f,   590.f},   PI * .5f},
-    {"SOUTH PORT WHARF",       {-1178.f, 3.f,   900.f},   PI * .5f},
-    {"CASINO CITY STRIP",      {-1975.f, 41.f,  -1755.f}, 0.f},
+    // Hell's Kitchen / West Midtown (5)
+    {"HELL'S KITCHEN CAR LOT", {-215.7f,   0.14f,   -24.5f},   0.f},
+    {"WEST 47TH CAR LOT",      {-290.3f,   0.14f,   -51.7f},   PI * .5f},
+    {"WEST 49TH CAR LOT",      {-176.5f,   0.14f,  -203.6f},   0.f},
+    {"BUS TERMINAL ROOF",      {148.0f,   13.54f,   476.0f},   0.f},
+    {"57TH UNDER-VIADUCT",     {-405.0f,   0.00f,  -760.0f},   PI * .5f},
+    // Midtown Core (8th - Park) (5)
+    {"MIDTOWN 35TH CAR LOT",   {357.7f,    0.14f,   887.5f},   0.f},
+    {"BRYANT PARK TERRACE",    {662.0f,    0.46f,   412.0f},   0.f},
+    {"GARMENT 38TH CAR LOT",   {312.2f,    0.14f,   661.1f},   PI * .5f},
+    {"ENGINE 48 PLAZA",        {0.0f,      0.70f,  -114.0f},   0.f},
+    {"ARENA ROOFTOP",          {352.0f,   27.14f,  1026.0f},   0.f},
+    // East Midtown / East River (3)
+    {"TUDOR OVERLOOK",         {1760.0f,   1.56f,   342.0f},   PI * .5f},
+    {"CITICORP PODIUM ROOF",   {1408.0f,  26.00f,  -494.0f},   0.f},
+    {"KINGSWELL GRAND ROOF",   {1232.0f,  56.55f,  -190.0f},   PI * .5f},
+    // Casino City, NJ (2 — slot 13 + slot 49)
+    {"CASINO LUCKY SEVEN",     {-1832.5f, 40.14f, -1822.5f},   0.f},
+    // Upper West Side (3)
+    {"ASHFORD HALL LAWN",      {176.0f,    0.17f, -1240.0f},   0.f},
+    {"RIVERSIDE PIER WALK",    {-468.0f,   0.14f, -1180.0f},   PI * .5f},
+    {"WEST 57TH CAR LOT",      {-238.4f,   0.14f,  -812.1f},   0.f},
+    // Central Park (3)
+    {"CENTRAL PARK WEST",      {415.0f,    1.70f, -1045.0f},   PI * .25f},
+    {"CENTRAL PARK POND",      {594.0f,    1.90f, -1020.0f},   PI * .5f},
+    {"CENTRAL PARK PATH",      {380.0f,    1.67f, -1120.0f},   0.f},
+    // Upper East Side (3)
+    {"FIFTH AVE COURT",        {880.0f,    0.17f, -1385.0f},   0.f},
+    {"UPPER EAST ESPLANADE",   {1865.0f,   0.14f, -1120.0f},   0.f},
+    {"NORTH GALLERY ROOF",     {880.0f,   24.37f, -1178.0f},   PI * .5f},
+    // North Headland (66th - 78th) (3)
+    {"HAMILTON HOIST JUMP",    {512.0f,    0.14f, -1786.0f},   0.f},
+    {"HAMILTON 71ST CAR LOT",  {842.8f,    0.14f, -1880.0f},   0.f},
+    {"NORTHWOOD LOOKOUT",      {510.0f,    8.14f, -2120.0f},   PI * .25f},
+    // South Manhattan / Village / Battery (4)
+    {"LANTERN MARKET PLAZA",   {968.0f,    0.00f,  1064.0f},   0.f},
+    {"VILLAGE FREIGHT JUMP",   {692.0f,    0.14f,  1634.0f},   PI},
+    {"SOUTH VILLAGE CAR LOT",  {-36.8f,    0.14f,  1343.6f},   0.f},
+    {"BATTERY LAWN",           {510.0f,    0.00f,  1890.0f},   0.f},
+    // Liberty Island (1)
+    {"LIBERTY ISLAND FORT",    {351.0f,    0.14f,  2096.0f},   0.f},
+    // Hudson Piers, USS Vigilance Carrier & Hudson Municipal Airfield (6)
+    {"HUDSON SHORT PIER",      {-676.0f,   0.14f,     8.0f},   PI * .5f},
+    {"PIER 38 TOW LOT",        {-560.0f,   0.14f,   648.0f},   0.f},
+    {"CRUISE TERMINAL ROOF",   {-668.0f,   9.00f,  -273.5f},   PI * .5f},
+    {"USS VIGILANCE DECK",     {-578.0f,  15.00f,    46.0f},   PI * .5f},
+    {"HUDSON RUNWAY NORTH",    {-736.0f,   0.14f,   195.0f},   0.f},
+    {"HUDSON AIRFIELD APRON",  {-676.0f,   0.14f,   455.0f},   PI * .5f},
+    // 57th St Bridge Under-Ramp & Palisade Tunnel (2)
+    {"BRIDGE EAST UNDER-RAMP", {-492.0f,   0.14f,  -640.0f},   0.f},
+    {"PALISADE TUNNEL BAY",    {-795.0f, -17.20f,   996.0f},   0.f},
+    // NJ Waterfront, Boardwalk & Yards (4)
+    {"NJ UNDER-BRIDGE BANK",   {-1288.0f,  2.00f,  -760.0f},   0.f},
+    {"OCEAN CITY BOARDWALK",   {-1240.0f,  2.14f, -1162.0f},   PI * .5f},
+    {"NJ EXPORT YARD AISLE",   {-1228.0f,  2.00f,   622.0f},   PI * .5f},
+    {"SOUTH PORT OIL WHARF",   {-1180.0f,  2.00f,   900.0f},   PI * .5f},
+    // NJ Palisade Heights & Quarry (3)
+    {"PALISADE OVERLOOK JUMP", {-1392.0f, 40.14f,  -548.0f},   PI * .5f},
+    {"BERGENLINE CAR LOT",     {-1712.0f, 40.14f,   152.0f},   0.f},
+    {"NJ QUARRY FLOOR",        {-1680.0f, 25.90f,   620.0f},   PI * .5f},
+    // NJ Industrial / Airpark & Palisade Airfield (3)
+    {"AIRPARK OVERPASS JUMP",  {-2048.0f, 40.14f,   300.0f},   PI * .5f},
+    {"AIR CARGO WAREHOUSE",    {-2046.0f, 40.14f,  -370.0f},   PI * .5f},
+    {"PALISADE RUNWAY NORTH",  {-2340.0f, 40.06f,  -470.0f},   0.f},
+    // Casino City, NJ (second board)
+    {"CASINO IMPERIAL PLAZA",  {-2017.5f, 40.14f, -1880.0f},   0.f},
 };
 
 struct FreeroamStunts {
   int speedStars[SPEED_TRAP_N] = {};
   float speedBest[SPEED_TRAP_N] = {};
   uint64_t boardsMask = 0;
+  uint64_t seenBoards = 0;
   int boardsSmashed = 0;
+  static constexpr float BOARD_DISCOVER_R = 85.f;
+  static constexpr float BOARD_DISCOVER_DY = 22.f;
 
   // Runtime tracking
   float trapCool[SPEED_TRAP_N] = {};
@@ -127,6 +177,7 @@ struct FreeroamStunts {
       flashT[i] = 0.f;
     }
     boardsMask = 0;
+    seenBoards = 0;
     boardsSmashed = 0;
     speedChainT = speedAwardCool = oncomingT = oncomingAwardCool = wreckT = 0.f;
     wreckCnt = 0;
@@ -141,7 +192,11 @@ struct FreeroamStunts {
     return stars >= 3 ? 0xffd24a : stars == 2 ? 0xd8e2ec : stars == 1 ? 0xe89448 : 0x42b8ff;
   }
   bool boardDone(int i) const { return i >= 0 && i < SMASH_BOARD_N && ((boardsMask >> i) & 1ull) != 0; }
-  int fastTravelCost() const { return std::max(0, 500 - 20 * boardsSmashed); }
+  bool boardSeen(int i) const { return i >= 0 && i < SMASH_BOARD_N && (((seenBoards | boardsMask) >> i) & 1ull) != 0; }
+  int fastTravelCost() const {
+    const int step = SMASH_BOARD_N > 0 ? std::max(1, 500 / SMASH_BOARD_N) : 20;
+    return boardsSmashed >= SMASH_BOARD_N ? 0 : std::max(0, 500 - step * boardsSmashed);
+  }
 
   static float trapGroundY(int i) {
     const SpeedTrap &t = SPEED_TRAPS[i];
@@ -152,7 +207,7 @@ struct FreeroamStunts {
   static vec3 boardPos(int i) {
     const SmashBoard &sb = SMASH_BOARDS[i];
     vec3 p = sb.p;
-    p.y = W.ground(p.x, p.z, p.y + 3.f).y;
+    p.y = W.ground(p.x, p.z, p.y + 2.5f).y;
     return p;
   }
 
@@ -294,6 +349,7 @@ struct FreeroamStunts {
   void smashBoard(int i, vec3 impactVel) {
     if (i < 0 || i >= SMASH_BOARD_N || boardDone(i)) return;
     boardsMask |= (1ull << i);
+    seenBoards |= (1ull << i);
     boardsSmashed++;
 
     const vec3 bp = boardPos(i);
@@ -319,7 +375,7 @@ struct FreeroamStunts {
     const int ftCost = fastTravelCost();
     if (boardsSmashed == SMASH_BOARD_N) {
       snd.play(SX_CHEER, .85f);
-      gDash.say("ALL 25 LOTT BOARDS SMASHED!", "Fast Travel is now FREE everywhere!  +$" + commas(totalPay), 0xffd24a, 5.0f);
+      gDash.say(fmt("ALL %d LOTT BOARDS SMASHED!", SMASH_BOARD_N), "Fast Travel is now FREE everywhere!  +$" + commas(totalPay), 0xffd24a, 5.0f);
     } else if (milestone) {
       snd.play(SX_STAR, .75f);
       gDash.say(fmt("SMASH BOARD %d/%d  -  BONUS!", boardsSmashed, SMASH_BOARD_N),
@@ -353,8 +409,12 @@ struct FreeroamStunts {
     }
     for (int i = 0; i < SMASH_BOARD_N; i++) {
       const bool done = boardDone(i);
-      const float d2 = len2(flat(SMASH_BOARDS[i].p - hero.p));
-      if (!done || d2 < 240.f * 240.f)
+      const vec3 d = SMASH_BOARDS[i].p - hero.p;
+      const float d2 = len2(flat(d));
+      const bool sameTunnelLayer = (SMASH_BOARDS[i].p.y < -6.f) == (hero.p.y < -6.f);
+      if (sameTunnelLayer && d2 <= BOARD_DISCOVER_R * BOARD_DISCOVER_R && fabsf(d.y) <= BOARD_DISCOVER_DY)
+        seenBoards |= (1ull << i);
+      if (boardSeen(i) && (!done || d2 < 240.f * 240.f))
         gDash.blip(SMASH_BOARDS[i].p, 0xf5c518, BI_BOARD, false, SMASH_BOARDS[i].area, done);
     }
 

@@ -312,77 +312,87 @@ static constexpr unsigned HOME_GREEN = 0x5fe07a, SALE_GOLD = 0xffc531;
 
 static const Booth WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
 
-// Sixty tapes of the skate video Mina shot all summer.
+// Sixty-four tapes of the skate video Mina shot all summer, distributed across all 19 walkable regions
+// (including car-lot aisles, drive-up roofs, under bridges, runways, islands, piers, parks & boardwalk).
 static const vec3 TAPES[] = {
-    {-17, 1, 25},
-    {60, 1, 7},
-    {-39, 3, 40},
-    {42, 1.6f, 25},
-    {6, 1, 90},
-    {-291, 1, -42},
-    {-172, 1, 120},
-    {-20, 1, -170},
-    {-517.3f, 1, 22.5f},
-    {-600, 9.6f, -262},
-    {-650, 15.6f, 50},
-    {-692, 1, 14},
-    {-531.8f, 1, -899.2f},
-    {-544.7f, 1, -130.2f},
-    {-599.7f, 1, 633.6f},
-    {-552.7f, 1, 828.6f},
-    {-596.6f, 1, 1037.6f},
-    {-349, 7, 960.9f},
-    {-225.5f, 9.2f, -751},
-    {-224.6f, 1, 720},
-    {-162.7f, 1, 947.7f},
-    {-231, 1, -1054.7f},
-    {20.3f, 1, -487.5f},
-    {-44.5f, 1, -643.1f},
-    {47.8f, 1, 264.4f},
-    {200, 14, 500},
-    {184, 13, 430},
-    {211.5f, 4, 1028.1f},
-    {126.7f, 1, -335.2f},
-    {176.8f, 1, 568},
-    {401, 1, 141},
-    {355.8f, 1, -857.5f},
-    {398.8f, 5.8f, -988.9f},
-    {524, 6.2f, -1169.9f},
-    {578, 1.5f, -962},
-    {685.5f, 0.8f, -1019.6f},
-    {550.4f, 1, 41.7f},
-    {573.2f, 1, 338.7f},
-    {528.3f, 1, 824},
-    {719.4f, 2.7f, -193.2f},
-    {764, 3.1f, 420.9f},
-    {702.8f, 1, -491.9f},
-    {821, 2, -265.2f},
-    {980.3f, 3.8f, 792.8f},
-    {1021.5f, 1.2f, -650.9f},
-    {1055.6f, 1, 129.2f},
-    {1132.5f, 1, -955.1f},
-    {1160, 7, 300},
-    {1303.4f, 4.8f, 276.4f},
-    {1391, 1.7f, -492.7f},
-    {1431.7f, 1.6f, 491.7f},
-    {1583.2f, 1, -427.8f},
-    {1836.3f, 3.8f, -1027.2f},
-    {1903.1f, 1, -295},
-    {1883.7f, 1, 759.7f},
-    {-1802.3f, 52.3f, -611},
-    {-1697.8f, 26.6f, 550.4f},
-    {-1583, 41, -345},
-    {-1215.3f, 0, -396.3f},
-    {-1277.4f, 3.6f, 106.2f},
-    // Appended indices 60..63 (preserves existing save.txt bit indices 0..59!)
-    {-2094.f, NJ_Y + 2.0f, -422.f},
-    {-1271.f, NJ_LOW + 2.0f, 734.f},
-    {-1342.f, 26.f, 920.f},
-    {-668.f, 2.0f, -647.f},
+    // 0..7: Hell's Kitchen / West Midtown (rebalanced & repaired)
+    {-17.0f,    0.20f,    25.0f},   // 0: The Block fountain court
+    {4.5f,      0.20f,   247.9f},   // 1: West 43rd car lot aisle (repaired parked-car proximity)
+    {-39.0f,    1.50f,    40.0f},   // 2: The Block deck
+    {-177.4f,   0.20f,   131.4f},   // 3: West 45th car lot aisle (repaired wall clip)
+    {6.0f,      0.20f,    90.0f},   // 4: Hell's Kitchen courtyard
+    {-238.5f,   0.20f,   798.7f},   // 5: West 36th car lot aisle (repaired parked-car overlap)
+    {-310.0f,   0.15f,  -760.0f},   // 6: Under 57th St Bridge viaduct (11th Ave)
+    {-205.9f,   0.20f,  -659.5f},   // 7: West 55th car lot aisle (repaired parked-car overlap)
+    // 8..16: Hudson Piers, Cruise Terminal Roof, Carrier Deck, Airfields & South Breakwater
+    {-517.3f,   0.20f,    22.5f},   // 8: Hudson Pier gangway apron
+    {-610.0f,   9.10f,  -273.5f},   // 9: Cruise Terminal Pier 50 roof aisle (repaired parked-car clip)
+    {-650.0f,  15.10f,    50.0f},   // 10: USS Vigilance flight deck
+    {-736.0f,   0.20f,   535.0f},   // 11: Hudson Municipal Airfield south runway blast pad
+    {-531.8f,   0.20f,  -899.2f},   // 12: North Hudson Pier
+    {-544.7f,   0.20f,  -130.2f},   // 13: Mid Hudson Pier
+    {-599.7f,   0.20f,   633.6f},   // 14: Pier 38 Tow Pound west apron
+    {-676.0f,   0.20f,   265.0f},   // 15: Hudson Municipal Airfield east apron (repaired wall clip)
+    {-566.0f,   0.20f,  1058.0f},   // 16: South Breakwater pier
+    // 17..24: West Midtown / South Manhattan / North Headland / UWS
+    {-349.0f,   6.50f,   960.9f},   // 17: 34th St Gap ramp
+    {-339.4f,   0.20f,  1083.4f},   // 18: South West 32nd car lot (relocated off 57th viaduct traffic lane)
+    {-212.2f,   0.20f,  1236.7f},   // 19: South West 30th car lot
+    {-63.0f,    0.20f,  1085.2f},   // 20: Hudson Freight / 32nd car lot
+    {-231.0f,   0.20f, -1054.7f},   // 21: Upper West Side courtyard (clear of boards)
+    {-289.2f,   0.20f,  -811.9f},   // 22: West 57th / 12th Ave car lot
+    {134.9f,    0.20f,  -252.4f},   // 23: Theater District 50th car lot
+    {203.5f,    0.20f,  -885.3f},   // 24: Columbus Circle 58th car lot
+    // 25..31: Bus Terminal Roofs, Midtown Core & North Headland
+    {200.0f,   13.60f,   500.0f},   // 25: Port Authority Bus Terminal south roof
+    {184.0f,   12.40f,   424.0f},   // 26: Port Authority Bus Terminal north roof
+    {211.5f,    3.60f,  1028.1f},   // 27: Main Post Office terrace
+    {566.3f,    0.20f, -1652.5f},   // 28: North Headland 68th car lot
+    {1090.8f,   0.20f, -1728.4f},   // 29: North Headland 69th car lot
+    {401.0f,    0.20f,   141.0f},   // 30: Times Square south
+    {355.8f,    0.20f,  -857.5f},   // 31: Central Park South west
+    // 32..35: Central Park
+    {398.8f,    5.40f,  -988.9f},   // 32: Central Park south-west ridge
+    {524.0f,    5.80f, -1169.9f},   // 33: Central Park Terrace Leap
+    {578.0f,    1.00f,  -962.0f},   // 34: Central Park south bowl
+    {682.0f,    7.15f, -2200.0f},   // 35: Northwood Park carriage loop (repaired CP wall clip & covers Northwood)
+    // 36..44: Midtown Core, Liberty Island & South Manhattan
+    {550.4f,    0.20f,    41.7f},   // 36: Midtown 46th plaza
+    {573.2f,    0.20f,   338.7f},   // 37: Bryant Park north edge
+    {313.9f,    0.20f,   814.0f},   // 38: Midtown 36th car lot (repaired wall clip)
+    {719.4f,    2.30f,  -193.2f},   // 39: Rink Side plaza
+    {764.0f,    2.70f,   420.9f},   // 40: Library terrace
+    {702.8f,    0.20f,  -491.9f},   // 41: Midtown 53rd plaza
+    {821.0f,    1.60f,  -265.2f},   // 42: Fifth Ave 50th steps
+    {980.3f,    3.40f,   792.8f},   // 43: Murray Hill terrace
+    {1021.5f,   0.80f,  -650.9f},   // 44: Midtown East 56th plaza
+    // 45..54: East Midtown, UES, North Headland, Battery & Liberty Island
+    {272.0f,    0.25f,  2096.0f},   // 45: Liberty Island west lawn (repaired wall clip)
+    {1132.5f,   0.20f,  -955.1f},   // 46: Park Ave 59th plaza (now clear of boards)
+    {1160.0f,   6.50f,   300.0f},   // 47: Grand Central viaduct ledge
+    {1303.4f,   4.40f,   276.4f},   // 48: Lexington 43rd terrace
+    {1391.0f,   1.30f,  -492.7f},   // 49: Citicorp plaza
+    {1431.7f,   1.20f,   491.7f},   // 50: East 40th court
+    {1408.0f,   0.25f, -1620.0f},   // 51: Lexington House lawn, North Headland (repaired wall clip)
+    {1836.3f,   0.20f, -1027.2f},   // 52: Upper East Side 60th court (now clear of boards)
+    {616.0f,    0.20f,  1848.0f},   // 53: Battery Promenade center
+    {1883.7f,   0.20f,   759.7f},   // 54: East River Station south
+    // 55..59: New Jersey (Heights, Quarry, Palisade Airfield, Casino City, Waterfront)
+    {-1802.3f, 51.90f,  -611.0f},   // 55: NJ Dead End Flyover ramp
+    {-1697.8f, 26.20f,   550.4f},   // 56: NJ Quarry north floor
+    {-1583.0f, 40.20f,  -345.0f},   // 57: Palisade Heights Firehouse plaza
+    {-1650.0f, 40.20f, -1905.0f},   // 58: Casino City Royal Mariner plaza (repaired low-water NJ shore)
+    {-1277.4f,  3.60f,   106.2f},   // 59: NJ Waterfront marina deck
+    // 60..63: Appended indices (must sit on valid walkable ground > WATER_Y+1 for test-destruction)
+    {-2094.0f, 41.20f,  -422.0f},   // 60: Foundry Banks DIY skatepark (NJ Industrial)
+    {-1271.0f,  2.10f,   734.0f},   // 61: Portside DIY skate plaza (NJ Waterfront)
+    {-2340.0f, 40.15f,  -130.0f},   // 62: Palisade Airfield south runway blast pad (repaired cliff drop)
+    {-1401.0f, 40.40f, -1687.5f},   // 63: Casino City Hudson Vista overlook
 };
 static const int TAPE_N = sizeof TAPES / sizeof *TAPES;
 
-// Hidden bonus reels (bit 0 preserves legacy save.txt `secret_tape`).
+// 20 hidden bonus reels across rooftops, jump apexes, under bridges, islands, tunnels & runways.
+// Bit 0 preserves legacy save.txt `secret_tape` (tunnel check); bit 4 preserves casino_skate check.
 struct SecretTape {
   vec3 p;
   bool snap;
@@ -395,6 +405,22 @@ static const SecretTape SECRET_TAPES[] = {
     {{1268.4f, 1.90f, 1556.0f}, true, "South Banks '02 — lost B-roll from South Village. $2,500", 2500},
     {{1935.0f, 1.20f, 1068.0f}, true, "East River Cut '02 — bonus reel at Ginkgo Point. $2,500", 2500},
     {{-1832.5f, NJ_Y + CURB + 3.1f, -1699.5f}, false, "High Roller '02 — over the Casino City gap. $2,500", 2500},
+    // Appended indices 5..19 (rooftops, jump apexes, under bridges, islands, runways & remote piers)
+    {{184.0f, 16.20f, 450.0f}, false, "Skyline Gap '02 — mid-air over the 41st St Bus Terminal jump. $2,500", 2500},
+    {{-676.0f, 15.10f, 46.0f}, true, "Flight Deck '02 — catapult bow of USS Vigilance. $2,500", 2500},
+    {{-590.0f, 116.10f, -760.0f}, true, "Suspension Cut '02 — atop the 57th St Bridge East Tower. $2,500", 2500},
+    {{1584.0f, 145.80f, 342.0f}, true, "Front Page '02 — high atop the Daily Globe roof. $2,500", 2500},
+    {{-352.0f, 28.25f, 798.0f}, true, "Glass Span '02 — on the Convention Center roof. $2,500", 2500},
+    {{176.0f, 30.25f, 1026.0f}, true, "Special Delivery '02 — atop the Main Post Office roof. $2,500", 2500},
+    {{312.0f, 30.95f, 2106.0f}, true, "Harbor Crown '02 — high on the Liberty Island pedestal. $2,500", 2500},
+    {{-2017.5f, 140.75f, -1822.5f}, true, "Penthouse Cut '02 — sky-high on the Imperial Casino roof. $2,500", 2500},
+    {{-2405.0f, 50.55f, -380.0f}, true, "Airspace '02 — perched on the Palisade Airfield hangar roof. $2,500", 2500},
+    {{-670.0f, -1.15f, 527.0f}, true, "Floatplane '02 — down on the Hudson Municipal seaplane dock. $2,500", 2500},
+    {{-1205.0f, 2.25f, -1162.0f}, true, "Saltwater Session '02 — end of the Ocean City Music Pier. $2,500", 2500},
+    {{1075.0f, 0.25f, -2280.0f}, true, "North Channel '02 — out at Anglers Landing. $2,500", 2500},
+    {{-1790.0f, 40.25f, -622.0f}, true, "Underpass '02 — tucked beneath the NJ Dead End Flyover. $2,500", 2500},
+    {{-762.0f, -17.10f, 995.0f}, true, "Valve Room '02 — hidden inside the Palisade Tunnel valve room. $2,500", 2500},
+    {{-2378.0f, 40.25f, 748.0f}, true, "Scrapyard Cut '02 — buried deep in Meadow Scrap. $2,500", 2500},
 };
 static const int SECRET_TAPE_N = sizeof SECRET_TAPES / sizeof *SECRET_TAPES;
 
@@ -456,9 +482,15 @@ struct Places {
   CopSlot copCar[Player::REFUGE_N];
   float back[PICK_N] = {};
   bool tape[TAPE_N] = {};
+  uint64_t seenTapes = 0;
   int tapes = 0;
   bool secretTape[SECRET_TAPE_N] = {};
+  uint64_t seenSecretTapes = 0;
   int secretTapes = 0;
+  static constexpr float TAPE_DISCOVER_R = 75.f;
+  static constexpr float TAPE_DISCOVER_DY = 22.f;
+  static constexpr float SECRET_DISCOVER_R = 65.f;
+  static constexpr float SECRET_DISCOVER_DY = 14.f;
   bool jump[JUMP_N] = {};
   int jumps = 0;
   float clock = 0;
@@ -1272,38 +1304,50 @@ struct Places {
         back[i] = q.kind == PU_MEDKIT ? 60 : q.kind == PU_BRIBE ? 180 : 120;
       }
     }
-    for (int i = 0; i < SECRET_TAPE_N; i++)
-      if (!secretTape[i] && len2(flat(SECRET_TAPES[i].p - hero.p)) < 45 * 45) {
-        vec3 p = SECRET_TAPES[i].snap ? onLand(SECRET_TAPES[i].p) : SECRET_TAPES[i].p;
-        if (fabsf(p.y - hero.p.y) < 10) gDash.blip(p, 0xffd24a, BI_DOT);
-        if (up && near2(p, hero.p, reach + .25f, 2.6f)) {
-          secretTape[i] = true;
-          secretTapes++;
-          pay(SECRET_TAPES[i].reward, "Secret tape");
-          snd.play(SX_TAPE, .85f, 0, 1.38f);
-          gDash.say("SECRET TAPE FOUND!", SECRET_TAPES[i].sub, 0xffd24a, 4.5f);
-        }
+    for (int i = 0; i < SECRET_TAPE_N; i++) {
+      if (secretTape[i]) continue;
+      const vec3 raw = SECRET_TAPES[i].p;
+      const float d2 = len2(flat(raw - hero.p));
+      const bool near45 = d2 < 45.f * 45.f;
+      vec3 p = (near45 && SECRET_TAPES[i].snap) ? onLand(raw) : raw;
+      const bool sameLayer = (raw.y < -6.f) == (hero.p.y < -6.f);
+      if (sameLayer && d2 <= SECRET_DISCOVER_R * SECRET_DISCOVER_R && fabsf(raw.y - hero.p.y) <= SECRET_DISCOVER_DY)
+        seenSecretTapes |= (1ull << i);
+      if (seenSecretTapes >> i & 1ull) gDash.blip(p, 0xffd24a, BI_SECRET_TAPE, false, "SECRET TAPE");
+      if (near45 && up && near2(p, hero.p, reach + .25f, 2.6f)) {
+        secretTape[i] = true;
+        seenSecretTapes |= (1ull << i);
+        secretTapes++;
+        pay(SECRET_TAPES[i].reward, "Secret tape");
+        snd.play(SX_TAPE, .85f, 0, 1.38f);
+        gDash.say("SECRET TAPE FOUND!", SECRET_TAPES[i].sub, 0xffd24a, 4.5f);
       }
-    for (int i = 0; i < TAPE_N; i++)
-      if (!tape[i] && len2(flat(TAPES[i] - hero.p)) < 45 * 45) {
-        vec3 p = onLand(TAPES[i]);
-        if (fabsf(p.y - hero.p.y) < 25) gDash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
-        if (up && near2(p, hero.p, reach + .2f, 2.6f)) {
-          tape[i] = true;
-          tapes++;
-          pay(50 + 5 * tapes);
-          snd.play(SX_TAPE, .7f, 0, 1.3f);
-          gDash.say(fmt("TAPE %d OF %d", tapes, TAPE_N),
-                    tapes == TAPE_N ? "That is the whole video. Mina is crying. In a good way."
-                    : tapes == 1    ? "Somebody lost the summer's skate video. All sixty reels of it."
-                                    : "",
-                    0xff5fa2, 3);
-          if (tapes % 10 == 0) {
-            pay(1000 * (tapes / 10), "Ten more tapes back");
-            if (tapes == TAPE_N) pay(20000, "The world premiere");
-          }
-        }
+    }
+    for (int i = 0; i < TAPE_N; i++) {
+      if (tape[i]) continue;
+      const vec3 raw = TAPES[i];
+      const float d2 = len2(flat(raw - hero.p));
+      const bool near45 = d2 < 45.f * 45.f;
+      vec3 p = near45 ? onLand(raw) : raw;
+      const bool sameLayer = (raw.y < -6.f) == (hero.p.y < -6.f);
+      if (sameLayer && d2 <= TAPE_DISCOVER_R * TAPE_DISCOVER_R && fabsf(raw.y - hero.p.y) <= TAPE_DISCOVER_DY)
+        seenTapes |= (1ull << i);
+      if (seenTapes >> i & 1ull) gDash.blip(p, PICK_COL[PU_TAPE], BI_TAPE, false, "LOST TAPE");
+      if (near45 && up && near2(p, hero.p, reach + .2f, 2.6f)) {
+        tape[i] = true;
+        seenTapes |= (1ull << i);
+        tapes++;
+        pay(50 + 5 * tapes);
+        snd.play(SX_TAPE, .7f, 0, 1.3f);
+        gDash.say(fmt("TAPE %d OF %d", tapes, TAPE_N),
+                  tapes == TAPE_N ? "That is the whole video. Mina is crying. In a good way."
+                  : tapes == 1    ? "Somebody lost the summer's skate video. All sixty-four reels of it."
+                                  : "",
+                  0xff5fa2, 3);
+        if (tapes % 10 == 0) pay(1000 * (tapes / 10), "Ten more tapes back");
+        if (tapes == TAPE_N) pay(20000, "The world premiere");
       }
+    }
     for (size_t i = 0; i < coins.size();) {
       Coin &c = coins[i];
       c.t += dt;
@@ -1695,7 +1739,8 @@ struct Places {
       if (back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || hero.heat > 0 || near_(PICKS[i].p, 40)))
         item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
     for (int i = 0; i < SECRET_TAPE_N; i++)
-      if (!secretTape[i] && near_(SECRET_TAPES[i].p, 90) && fabsf(SECRET_TAPES[i].p.y - hero.p.y) < 15)
+      if (!secretTape[i] && near_(SECRET_TAPES[i].p, 95) &&
+          ((SECRET_TAPES[i].p.y < -6.f) == (hero.p.y < -6.f)) && fabsf(SECRET_TAPES[i].p.y - hero.p.y) < 48.f)
         item(PU_TAPE, SECRET_TAPES[i].snap ? onLand(SECRET_TAPES[i].p) : SECRET_TAPES[i].p, s.t * 1.4f + i, false);
     for (int i = 0; i < TAPE_N; i++)
       if (!tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);

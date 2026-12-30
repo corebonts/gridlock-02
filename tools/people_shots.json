@@ -670,6 +670,114 @@
   {
    "name": "strip-skirt5",
    "person": "crowd:23,walk,70,body,-1,1,3.85"
+  },
+  {
+   "name": "crowd-shade",
+   "person": "crowd:40,idle,15,body,0,5",
+   "eye": [
+    98.5,
+    0,
+    -20
+   ],
+   "look": [
+    98.5,
+    0,
+    -38
+   ]
+  },
+  {
+   "name": "crowd-rain",
+   "person": "crowd:40,idle,15,body,0,5",
+   "rain": 1
+  },
+  {
+   "name": "face-crowd65-shade",
+   "person": "crowd:65,idle,20,face,-1",
+   "eye": [
+    98.5,
+    0,
+    -20
+   ],
+   "look": [
+    98.5,
+    0,
+    -38
+   ]
+  },
+  {
+   "name": "face-crowd3-night",
+   "person": "crowd:3,idle,25,face",
+   "hour": 22
+  },
+  {
+   "name": "paira4-closest",
+   "person": "crowd:40,walk,25,4,-1,5",
+   "fov": 1.1
+  },
+  {
+   "name": "paira4-near",
+   "person": "crowd:40,walk,25,4,0,5",
+   "fov": 1.1
+  },
+  {
+   "name": "paira9-near",
+   "person": "crowd:40,walk,25,9,0,8",
+   "fov": 0.8
+  },
+  {
+   "name": "paira9-middle",
+   "person": "crowd:40,walk,25,9,1,8",
+   "fov": 0.8
+  },
+  {
+   "name": "paira25-middle",
+   "person": "crowd:40,walk,25,25,1,8",
+   "fov": 0.288
+  },
+  {
+   "name": "paira25-far",
+   "person": "crowd:40,walk,25,25,2,8",
+   "fov": 0.288
+  },
+  {
+   "name": "paira58-far",
+   "person": "crowd:40,walk,25,58,2,8",
+   "fov": 0.1241
+  },
+  {
+   "name": "paira58-drawfar",
+   "person": "crowd:40,walk,25,58,3,8",
+   "fov": 0.1241
+  },
+  {
+   "name": "pairb9-near",
+   "person": "crowd:21,walk,25,9,0,8",
+   "fov": 0.8
+  },
+  {
+   "name": "pairb9-middle",
+   "person": "crowd:21,walk,25,9,1,8",
+   "fov": 0.8
+  },
+  {
+   "name": "pairb25-middle",
+   "person": "crowd:21,walk,25,25,1,8",
+   "fov": 0.288
+  },
+  {
+   "name": "pairb25-far",
+   "person": "crowd:21,walk,25,25,2,8",
+   "fov": 0.288
+  },
+  {
+   "name": "pairb58-far",
+   "person": "crowd:21,walk,25,58,2,8",
+   "fov": 0.1241
+  },
+  {
+   "name": "pairb58-drawfar",
+   "person": "crowd:21,walk,25,58,3,8",
+   "fov": 0.1241
   }
  ]
 }

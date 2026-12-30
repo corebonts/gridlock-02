@@ -183,6 +183,9 @@ static Look castLook(int who, uint32_t seed = 0) {
   l.specs = w.specs;
   l.age = w.age;
   l.eye = rgb(w.eye);
+  l.broad = l.seat = l.paunch = l.grey = 0;
+  l.tone = {1, 1, 1};
+  l.calm = who == C_MINA || who == C_MO ? .36f : who == C_CHIP || who == C_LORRAINE ? .58f : .78f;  // nobody is more colourful than Dex
   return l;
 }
 
@@ -252,7 +255,7 @@ struct CastMember {
       past.push_back({gTime, p, yaw, sp, ph});
     }
   }
-  void draw(MB &b, const Snap &s, const View &v, bool talking) const {
+  void draw(MB &b, const Snap &s, const View &v, bool talking, bool near_) const {  // near_: he and Dex are in conversation
     NpcS n;
     n.id = (int16_t)(900 + who);
     n.p = p;
@@ -277,7 +280,7 @@ struct CastMember {
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
     const Skel sk = npcSkel(n, look, s);
-    drawPerson(b, sk, look, lodFor(d));
+    drawPerson(b, sk, look, gClose.lod(1 << 28 | who, look, d, near_, lodFor(d)));
     if (who == C_RUTH && d < 14) {
       MB pager(b.out);
       pager.X = mAt(sk.j[J_PELVIS], n.yaw);
@@ -1364,7 +1367,7 @@ struct Missions {
   void draw(MB &b, const Snap &s, const View &v) {
     const std::string *w = gDash.line.empty() ? nullptr : &gDash.line.front().who;
     auto cast = [&](const CastMember &a) {
-      if (a.on || replay.on) a.draw(b, s, v, w && *w == CAST_NAME[a.who]);
+      if (a.on || replay.on) a.draw(b, s, v, w && *w == CAST_NAME[a.who], talking() || (w && *w == CAST_NAME[a.who]));
     };
     for (auto &a : act) cast(a);
     for (auto &a : host) cast(a);

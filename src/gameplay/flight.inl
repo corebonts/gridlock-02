@@ -89,8 +89,17 @@ static void fly(Vehicle& c, float dt) {
         steer = dot(c.right(), -old) > 0 ? 1 : -1;
         if (c.driver == DR_PLAYER) gDash.hint("AIRSPACE LIMIT - TURNING", .4f);
       }
-      bank = steer * (trainer ? .68f : 1.03f);
-      yaw += c.bank * turn * dt;
+      // Close to the ground the wings only bank as far as the lower tip stays clear of it. The rudder makes up for a part of the lost turn.
+      float floorY = std::max(ground, waterY(old.x, old.z));
+      for (float a : {-1.f, 1.f}) {
+        const vec3 tip = c.at({0, 0, a * c.s().half.z});
+        floorY = std::max(floorY, std::max(W.ground(tip.x, tip.z, old.y + 1).y, waterY(tip.x, tip.z)));
+      }
+      const float room = asinf(clampf((old.y - floorY + c.s().cy - .55f) / c.s().half.z, .05f, 1.f));
+      const float wanted = steer * (trainer ? .68f : 1.03f);
+      bank = clampf(wanted, -room, room);
+      if (fabsf(c.bank) > room) c.bank = damp(c.bank, clampf(c.bank, -room, room), 20, dt);
+      yaw += (c.bank + (wanted - bank) * .25f) * turn * dt;
       speed = std::max(speed, lift * .67f);
       float maxPitch = jet ? .72f : trainer ? .50f : .62f;
       float pitchRate = jet ? .75f : trainer ? .52f : .65f;
@@ -111,7 +120,8 @@ static void fly(Vehicle& c, float dt) {
         }
       }
     } else {
-      yaw += dt * steer * 1.35f * sat(speed / 3);
+      // The nose wheel turns sharply at walking pace and gently in the take-off roll.
+      yaw += dt * steer * std::min(1.35f * sat(speed / 3), 6.f / std::max(speed, 1.f));
       c.pitch = damp(c.pitch, 0.f, 4.f, dt);
       c.w.z = 0;
     }

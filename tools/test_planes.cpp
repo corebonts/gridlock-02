@@ -1,5 +1,6 @@
 // The planes: whoever flies one sits in its cockpit, on the ground and in the air. Run from the repository root with
 //   ./tools/run_game_test.sh tools/test_planes.cpp --dev                        the checks
+//   linux/build/tests/test_planes-dev "" hudson                                 the checks of one plane, once built; the three can run side by side
 //   ./tools/run_game_test.sh tools/test_planes.cpp --dev -- DIR [plane] [shot]  pictures of every plane into DIR, as PPM
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
@@ -64,6 +65,47 @@ static void shot(const std::string &path, vec3 eye, vec3 at, float fov) {
   const bool ok = linux_host::writePpmScreenshot(path, W_, H_);
   assert(ok);
   bad += linux_host::drainGlErrors(path.c_str());
+}
+
+// A take-off northwards, starting past the parked planes, with the stick pushed aside for a while: when = 0 during the roll, 1 as the wheels leave the
+// ground. The plane has to survive it, and still turn properly once it is up.
+static void takeOff(int kind, int when, float stick, float hold) {
+  const VehSpec &s = VEH[kind];
+  const vec3 p = AIRFIELD[0] + vec3{0, 0, 90};
+  game.in = Input();
+  W.stream(p, {}, true);
+  player.toFoot(onLand(p + vec3{12, 0, 0}), -PI / 2);
+  const int id = cars.spawn(kind, onLand(p), -PI / 2, VM_SIM);
+  assert(id >= 0);
+  Vehicle &c = cars.v[id];
+  player.enter(id);
+  run(10);
+  game.in.down[K_UP] = true;
+  for (int i = 0; i < 1200 && !c.wrecked && (when ? !c.airborne : len(c.v) < 14); i++) run(1);
+  const float yaw0 = c.yaw();
+  float bank = 0, low = 1e9f;
+  game.in.lx = stick;
+  for (int i = 0; i < int(hold / DT) && !c.wrecked; i++) {
+    run(1);
+    bank = std::max(bank, fabsf(c.bank));
+    for (float a : {-1.f, 1.f}) low = std::min(low, c.at({0, s.cy, a * s.half.z}).y - AIRFIELD[0].y);
+  }
+  const float turned = fabsf(wrapPi(c.yaw() - yaw0));
+  game.in.lx = 0;
+  for (int i = 0; i < int(2 / DT) && !c.wrecked; i++) run(1);
+  char what[160];
+  snprintf(what, sizeof what, "stick %+.1f for %.1f s %s: turned %.0f deg, bank %.0f deg, lowest wingtip %.2f m", stick, hold,
+           when ? "at lift-off" : "in the roll", turned * 57.3f, bank * 57.3f, low);
+  check(!c.wrecked, s.name, what);
+  if (when && !c.wrecked) {
+    c.p.y = AIRFIELD[0].y + 60;
+    game.in.lx = stick < 0 ? -1.f : 1.f;
+    run(int(1 / DT));
+    check(fabsf(c.bank) > (kind == VK_HUDSON ? .6f : .95f), s.name, "full bank higher up");
+  }
+  game.in = Input();
+  player.toFoot(onLand(p + vec3{12, 0, 0}), -PI / 2);
+  cars.remove(id);
 }
 
 int main(int argc, char **argv) {
@@ -136,6 +178,12 @@ int main(int argc, char **argv) {
     game.in = Input();
     player.toFoot(onLand(p + vec3{12, 0, 0}), yaw);
     cars.remove(id);
+    // A crash throws the pilot out and spoils what comes after it in the same run, so the rest is skipped. One case by itself: its number as [shot].
+    const int before = bad;
+    for (int k = 0; dir.empty() && k < 12 && bad == before; k++) {
+      static const float STICK[] = {.3f, 1, 1}, HOLD[] = {.5f, .25f, 1};
+      if (one.empty() || atoi(one.c_str()) == k) takeOff(kind, k / 3 % 2, (k < 6 ? -1 : 1) * STICK[k % 3], HOLD[k % 3]);
+    }
   }
   W.shut();
   egl.shutdown();

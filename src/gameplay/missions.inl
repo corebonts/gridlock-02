@@ -2633,18 +2633,61 @@ static const FlightDef FLIGHTS[] = {
      2400,
      {{-2020, 88, -580}, {-1520, 74, -740}, {-920, 22, -760}, {-660, 32, -420}, {-620, 34, 40}, {-736, 22, 620}}}};
 static const int FLIGHT_N = sizeof FLIGHTS / sizeof *FLIGHTS;
+// What Lorraine can ask for: road vehicles that turn up in the city and can be driven to the yard,
+// so nothing that flies or floats. Each round draws LIST_N of them.
+enum AdopteeGroup { AG_CAR, AG_BIKE, AG_RARE };
 static const struct {
   int kind;
   const char *what;
-} LIST[] = {{VK_SPORT, "a sporty one (Vesper GT)"},
-            {VK_LIMO, "a long one (limousine)"},
-            {VK_MUSCLE, "a loud one (Bandit 427)"},
-            {VK_POLICE, "something with a siren"},
-            {VK_CHOPPER, "two wheels, big heart (Night Shift)"},
-            {VK_VAN, "a van. any van"},
-            {VK_BUS, "a bus (long story)"},
-            {VK_TRUCK, "a truck. with a hat"}};
+  AdopteeGroup group;
+} LIST[] = {{VK_SPORT, "a sporty one (Vesper GT)", AG_CAR},
+            {VK_LIMO, "a long one (limousine)", AG_CAR},
+            {VK_MUSCLE, "a loud one (Bandit 427)", AG_CAR},
+            {VK_POLICE, "something with a siren", AG_CAR},
+            {VK_CHOPPER, "two wheels, big heart (Night Shift)", AG_BIKE},
+            {VK_VAN, "a van. any van", AG_CAR},
+            {VK_BUS, "a bus (long story)", AG_CAR},
+            {VK_TRUCK, "a truck. with a hat", AG_CAR},
+            {VK_SEDAN, "a sensible Senator", AG_CAR},
+            {VK_COMPACT, "a little Pico", AG_CAR},
+            {VK_SUV, "a big Tamarack", AG_CAR},
+            {VK_CAB, "a yellow cab", AG_CAR},
+            {VK_SPORTBIKE, "a fast bike", AG_BIKE},
+            {VK_SCOOTER, "a scooter", AG_BIKE},
+            {VK_COUPE, "a Kestrel coupe", AG_CAR},
+            {VK_WAGON, "a Briarwood wagon", AG_CAR},
+            {VK_PICKUP, "a pickup", AG_CAR},
+            {VK_BUCKET_TRUCK, "a bucket truck", AG_CAR},
+            {VK_PARKS, "a Parks Ranger", AG_CAR},
+            {VK_METER, "a meter cart", AG_CAR},
+            {VK_INSPECTOR, "a City Inspector", AG_CAR},
+            {VK_FUELTRUCK, "an airport tanker", AG_RARE},
+            {VK_AIRTUG, "an airport Follow-Me", AG_RARE},
+            {VK_TRIKE, "a Lucky Pear trike", AG_RARE}};
 static const int LIST_N = 8;
+
+// Whether this vehicle is what she means by the entry, beyond being exactly that kind.
+static bool adoptable(int asked, const Vehicle &c) {
+  if (c.kind == asked) return true;
+  if (asked == VK_POLICE) return c.law || c.kind == VK_AMBULANCE || c.kind == VK_FIRETRUCK;
+  return asked == VK_VAN && c.kind == VK_MAILVAN;
+}
+
+// A new round: no more than one two-wheeler and one hard find among them.
+static std::vector<int> drawAdoptees(Rng &q) {
+  const int n = sizeof LIST / sizeof *LIST;
+  int order[n], used[3] = {};
+  for (int i = 0; i < n; i++) order[i] = i;
+  std::vector<int> out;
+  for (int i = 0; i < n && (int)out.size() < LIST_N; i++) {
+    std::swap(order[i], order[i + q.i(n - i)]);
+    const auto &e = LIST[order[i]];
+    if (e.group != AG_CAR && used[e.group]) continue;
+    used[e.group]++;
+    out.push_back(e.kind);
+  }
+  return out;
+}
 static const vec3 LAP_AT{-1771, 27, 694};
 
 // A free place to stand on a pavement between r0 and r1 metres away.
@@ -3051,8 +3094,10 @@ void Missions::tricks(float dt) {
 void Missions::yard() {
   if (len2(flat(hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
-  if (wanted.empty())
-    for (int i = 0; i < LIST_N; i++) wanted.push_back(LIST[i].kind);
+  if (wanted.empty()) {
+    Rng q((uint32_t)time(nullptr) ^ (uint32_t)r.i(1 << 30));  // the mission generator alone starts the same every game
+    wanted = drawAdoptees(q);
+  }
   std::string l;
   for (auto &q : LIST)
     if (std::find(wanted.begin(), wanted.end(), q.kind) != wanted.end()) l += (l.empty() ? "" : ", ") + std::string(q.what);
@@ -3060,7 +3105,7 @@ void Missions::yard() {
   Vehicle *c = mine();
   if (!c) return;
   auto it = std::find(wanted.begin(), wanted.end(), c->kind);
-  if (it == wanted.end() && c->law) it = std::find(wanted.begin(), wanted.end(), (int)VK_POLICE);
+  if (it == wanted.end()) it = std::find_if(wanted.begin(), wanted.end(), [c](int k) { return adoptable(k, *c); });
   if (it == wanted.end()) return;
   beacons.add(onLand(NJ_YARD), 3, 0x4aa8ff);
   gDash.hint("Lorraine wants this one. Park it in the yellow bay", .3f);

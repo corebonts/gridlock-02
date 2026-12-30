@@ -704,7 +704,7 @@ struct Ears {
             o.firePan = pan(c.p);
           }
         }
-        if (c.kind == VK_POLICE && c.burn < .3f && t.d < 26 && (cop < 0 || t.d < tr[cop].d)) cop = i;
+        if (c.isPolice() && c.burn < .3f && t.d < 26 && (cop < 0 || t.d < tr[cop].d)) cop = i;
       }
     if (cop >= 0 && cold > 0 && (copT -= dt) < 0) {
       const bool mine = own && cop == s.veh;

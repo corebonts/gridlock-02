@@ -203,7 +203,8 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float health = 1, fuel = 1, burn = 0, hitT = 9;
   uint32_t broken = 0, loose = 0;
   int lights = 0;
-  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false;  // broken: bit per VehPart gone; loose: hanging on
+  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false,
+       law = false;  // broken: bit per VehPart gone; loose: hanging on; law: police livery & lightbar on SUV/van
   vec3 d[LN], dv[LN], set[LN];
   bool soft = false;
   int dent = -1;
@@ -223,6 +224,8 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   uint8_t modBits = 0, boughtMods = 0;
   int8_t wheelStyle = -1;
   const VehSpec &s() const { return VEH[kind]; }
+  bool isPolice() const { return kind == VK_POLICE || law; }
+  const char *displayName() const { return law ? (kind == VK_VAN ? "Police Van" : "Police SUV") : s().name; }
   vec3 dir(vec3 a) const { return qrot(q, a); }
   vec3 at(vec3 a) const { return p + qrot(q, a); }
   vec3 fwd() const { return qrot(q, {1, 0, 0}); }
@@ -253,6 +256,8 @@ struct VehS {
   int8_t driver = -1;
   uint8_t modBits = 0;
   int8_t wheelStyle = -1;
+  bool law = false;
+  bool isPolice() const { return kind == VK_POLICE || law; }
 };
 struct DebS {
   vec3 p;

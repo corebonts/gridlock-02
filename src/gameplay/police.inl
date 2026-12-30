@@ -136,7 +136,7 @@ struct Police {
   bool lineFree(vec3 o, vec3 to, int self);
   vec3 outOfCars(vec3 p, float r);
   vec3 mark(bool tyre = false);
-  int unit(int kind, vec3 p, float yaw, int crew, int task);
+  int unit(int kind, vec3 p, float yaw, int crew, int task, bool law = true);
   void drive(int i, float dt);
   void getOut(int i);
   void dispatch(float dt);

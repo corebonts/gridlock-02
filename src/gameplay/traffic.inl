@@ -960,7 +960,7 @@ inline void Traffic::parked(vec3 c) {
       continue;
     }
     const float d = len(flat(v.p - c)), t = gTime - stray[i].t;
-    if (v.driver == DR_NONE && !v.stolen && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
+    if (v.driver == DR_NONE && !v.stolen && !v.isPolice() && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
         (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id)) {
       stray[i] = stray.back();
       stray.pop_back();

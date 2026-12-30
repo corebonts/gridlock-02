@@ -2810,7 +2810,7 @@ struct Moments {
     const long b = recd.count - 2, a = std::max(recd.oldest() + 40, b - 780);
     if (b - a < 200 || len(recd.head(b).pos - recd.head(a).pos) < 9) return m;
     m.id = -(int)(b / 240) - 2;
-    m.title = hero.riding() ? VEH[cars.v[hero.veh].kind].name : hero.mode == PM_BOARD ? "ROLLING" : "ON FOOT";
+    m.title = hero.riding() ? cars.v[hero.veh].displayName() : hero.mode == PM_BOARD ? "ROLLING" : "ON FOOT";
     m.tag = "LAST 6 SECONDS";
     m.t1 = b;
     m.beat.push_back({BT_RIDE, a, (a + b) / 2, b, 0, hero.p, -1, -1});

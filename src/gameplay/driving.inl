@@ -2124,6 +2124,7 @@ inline void Garage::write(Snap &s) const {
     o.driver = (int8_t)c.driver;
     o.modBits = c.modBits;
     o.wheelStyle = c.wheelStyle;
+    o.law = c.law;
     if (isBikeKind(c.kind)) bikeWrite(c, o);
     if (c.s().cls == VC_AIRCRAFT) o.ex[0] = c.airborne && c.p.y > 15;
   }
@@ -4451,7 +4452,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const bool ahead = dot(o.p - vw.eye, look) > -sp.half.x - 1;
     // colour: sun-faded, dusty or freshly washed, and black once it has burned
     float dirt = (id & 255) / 255.f;
-    dirt *= dirt * (k == VK_LIMO || k == VK_SPORT || k == VK_POLICE ? .06f : .20f);
+    dirt *= dirt * (k == VK_LIMO || k == VK_SPORT || o.isPolice() ? .06f : .20f);
     float char_ = sat(o.burn * 1.4f);
     vec3 c = lerp(lerp(o.col, vec3{.36f, .33f, .28f}, dirt), vec3{.030f, .026f, .024f}, char_ * .94f);
     vec4 tint{c.x, c.y, c.z, 1};
@@ -4517,7 +4518,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       continue;
     }
     const int lv = id >> 4 & 3;
-    const GpuMesh *sign = k == VK_VAN && (id >> 9 & 3) == 0 ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
+    const GpuMesh *sign = k == VK_VAN && ((id >> 9 & 3) == 0 || o.law) ? nullptr : A.livery[k][lv].n ? &A.livery[k][lv] : nullptr;
     if (k == VK_MUSCLE && (gone | o.loose) >> VP_HOOD & 1) sign = nullptr;
     if (sign && Z < 260) {
       vec3 sc = k == VK_MUSCLE ? lerp(lv ? vec3{.05f, .05f, .055f} : vec3{.85f, .85f, .83f}, {.03f, .026f, .024f}, char_) : c;
@@ -4532,7 +4533,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     // body: whole, or piece by piece
     const uint32_t PARTS = 0xff | 1u << VP_LAMP_L | 1u << VP_LAMP_R, PANES = 15u << VP_GLASS_F;
     const CarArt::Lod &g = A.lod[k][l];
-    const int odd = l == 0 && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
+    const int odd = l == 0 && k <= VK_SUV && k != VK_CAB && !o.law && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
     const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f;  // odd: one door from the scrapyard in another colour
     if (l && Z > 60 && !apart && !(gone >> VP_WHEEL_FL & 15)) {
       R.inst(&A.mids[k], X, tint, row);

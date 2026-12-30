@@ -1665,7 +1665,7 @@ struct Hud {
             if (gun()) row.insert(row.begin() + (long)i + 1, {gGamepadActive ? "LT" : "Q", "Aim"});
             break;
           }
-      if (g == GU_CAR && s.veh >= 0 && cars.v[s.veh].kind == VK_POLICE)
+      if (g == GU_CAR && s.veh >= 0 && (cars.v[s.veh].isPolice() || vehMeta(cars.v[s.veh].kind).hasSiren))
         for (auto &r : row)
           if (!strcmp(r.d, "Horn")) r.d = "Siren";
       strip((x0 + x1) * .5f, yb - 15 + 20 * (1 - stripA), x1 - x0, row);
@@ -1677,7 +1677,7 @@ struct Hud {
       int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : player.nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
       if (ride) {
-        rideName = cars.v[nv].s().name;
+        rideName = cars.v[nv].displayName();
         stealing = cars.v[nv].driver > 0;
       }
       rideA = damp(rideA, ride ? 1.f : 0.f, 12, dt);
@@ -1825,7 +1825,7 @@ struct Hud {
     ink.text(FN_STEN, 25, px + 18, py + 28, C(Ink::CAB), "NO QUESTIONS TUNING BAY");
     ink.checkRow(px + 18, py + 44, pw - 36, 4.f, .85f);
 
-    ink.fit(FN_CAPS, 15, px + 18, py + 66, C(Ink::PAPER), std::string("RIDE: ") + c.s().name, pw * .56f);
+    ink.fit(FN_CAPS, 15, px + 18, py + 66, C(Ink::PAPER), std::string("RIDE: ") + c.displayName(), pw * .56f);
     ink.text(FN_DIN, 18, px + pw - 18, py + 66, C(0x7af08a), "$" + commas(hero.cash), 1);
 
     struct RowDef {

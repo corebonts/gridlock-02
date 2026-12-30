@@ -2535,10 +2535,11 @@ struct Life {
   }
   // What the owner has to say depends on what he has just lost.
   static const Lines &robbed(int car) {
+    if (car >= 0 && cars.v[car].isPolice()) return L_JACKCOP;
     const int k = car >= 0 ? cars.v[car].kind : 0;
     if (isBikeKind(k)) return L_JACKBIKE;
     if (k >= VK_EXT_FIRST) return vehMeta(k).hasSiren ? L_JACKCOP : vehMeta(k).isHeavy ? L_JACKTRUCK : L_JACKED;
-    return k == VK_BUS ? L_JACKBUS : k == VK_TRUCK || k == VK_VAN ? L_JACKTRUCK : k == VK_POLICE ? L_JACKCOP : L_JACKED;
+    return k == VK_BUS ? L_JACKBUS : k == VK_TRUCK || k == VK_VAN ? L_JACKTRUCK : L_JACKED;
   }
   // Puts somebody on the ground here who was somewhere else until now: a driver pulled out of his car. from: his pose this instant; car: what he fell out of.
   int eject(vec3 p, float yaw, const Look &k, const Skel *from = nullptr, vec3 v = {0, 0, 0}, int car = -1) {

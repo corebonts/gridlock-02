@@ -570,9 +570,9 @@ struct Missions {
   enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, AIR_COURIER, FLIGHT_SCHOOL, DELIVERY, FIREFIGHTER };
   static_assert(DEF_N <= TAXI, "Story IDs overlap side jobs");
   static int vehicleJob(const Vehicle &c) {
+    if (c.isPolice()) return VIGIL;
     switch (c.kind) {
       case VK_CAB: return TAXI;
-      case VK_POLICE: return VIGIL;
       case VK_VAN:
       case VK_MAILVAN:
       case VK_TRUCK: return DELIVERY;
@@ -2828,7 +2828,7 @@ void Missions::vigil(float dt) {
                               "An usher gone bad",
                               "The Upper East Side Umbrella Thief"};
   Vehicle *c = mine();
-  if (!c || c->kind != VK_POLICE || c->wrecked) {
+  if (!c || !c->isPolice() || c->wrecked) {
     if ((num[7] += dt) > 12) {
       quit("BADGE RETURNED");
       return;
@@ -3057,6 +3057,7 @@ void Missions::yard() {
   Vehicle *c = mine();
   if (!c) return;
   auto it = std::find(wanted.begin(), wanted.end(), c->kind);
+  if (it == wanted.end() && c->law) it = std::find(wanted.begin(), wanted.end(), (int)VK_POLICE);
   if (it == wanted.end()) return;
   beacons.add(onLand(NJ_YARD), 3, 0x4aa8ff);
   gDash.hint("Lorraine wants this one. Park it in the yellow bay", .3f);

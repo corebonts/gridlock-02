@@ -140,12 +140,11 @@ struct LawS {
   quat q;
   float rotor = 0;
   bool heli = false;
-  int16_t armour[6] = {-1, -1, -1, -1, -1, -1};
   struct Strip {
     vec3 p;
     float yaw = 0, half = 0;
   } strip[4];
-};  // the police helicopter and where its light falls, vehicles with police livery bolted on, and spike strips (half 0: none)
+};  // the police helicopter and where its light falls, and spike strips (half 0: none)
 enum PoseKind {
   PK_NONE,
   PK_RAGDOLL,

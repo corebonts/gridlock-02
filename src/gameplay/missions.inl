@@ -3007,7 +3007,10 @@ void Missions::tricks(float dt) {
   gDash.countName = "POINTS";
   gDash.count = (int)got;
   gDash.countMax = (int)d.score;
-  noGoal("Skate or ride: bank the points before the time is up");
+  // off the spot he has ten seconds to come back
+  const bool off = len(flat(hero.p - d.p)) > d.r;
+  num[2] = !off ? 0 : num[2] > 0 ? num[2] - dt : 10;
+  noGoal(off ? fmt("Get back to the spot! %d", std::max(1, (int)ceilf(num[2]))) : std::string("Skate or ride: bank the points before the time is up"));
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
     bool first = !(beaten >> cnt & 1);
@@ -3020,7 +3023,7 @@ void Missions::tricks(float dt) {
     if (first && __builtin_popcount(beaten) == SPOT_N) places.pay(5000, "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
-  } else if (len(flat(hero.p - d.p)) > d.r)
+  } else if (off && num[2] <= 0)
     fail("You rolled off the spot.");
   else if (num[0] <= 0 && !open_)
     fail(fmt("%s points short. The pigeons gave you a four.", commas(d.score - got).c_str()));

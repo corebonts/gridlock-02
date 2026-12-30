@@ -637,7 +637,9 @@ enum Hold {
   HD_HEAD,
   HD_FIST,
   HD_STEADY,
-  HD_TUG
+  HD_TUG,
+  HD_BOARD,
+  HD_DECK
 };                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
 enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_PRAM = 4, KT_LEFT = 8 };  // LEFT: the right hand is loaded, so gestures use the left
 
@@ -672,6 +674,7 @@ static float petSize(int id) {
 #include "life/poses.inl"
 
 static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
+  if (n.pose == PK_SKATE) return riderSkel(n, L, s);
   if (n.hold == HD_DIVE) return clipSkel(n.p, n.yaw, CL_ROLL, n.a, L);
   if (n.pose == PK_SIT && n.a < .98f) {
     vec3 f = yawDir(n.yaw), g = n.p + f * ((n.b < 0 ? -.55f : .55f) * (1 - n.a));
@@ -1833,6 +1836,7 @@ struct Life {
       }
     }
     sceneStaff(now);
+    skaterStaff(now);
   }
 
   // ---- walking ----
@@ -4146,7 +4150,7 @@ struct Life {
   }
   int tally() {
     count = 0;
-    for (auto &n : folk()) count += n.on && !pastime(n);  // they come on top of the usual crowd
+    for (auto &n : folk()) count += n.on && !pastime(n) && !skates(n);  // they come on top of the usual crowd
     return count;
   }
   void fill() {
@@ -4257,6 +4261,7 @@ struct Life {
         o.a = (float)n.rag;
         s.rag[n.rag].npc = (int16_t)i;
         s.rag[n.rag].k = rag[n.rag].skel(n.look);
+        skateWrite(n, o);
         s.npc[i] = o;
         continue;
       }

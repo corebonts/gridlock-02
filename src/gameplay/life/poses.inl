@@ -27,6 +27,8 @@ static Skel planted(const NpcS &n, const Look &L, BodyIn b, float knee) {
   return sized(k, n.p, s);
 }
 #include "pastime_poses.inl"
+#include "skater_spots.inl"
+#include "skater_poses.inl"
 static void scenePose(const NpcS &n, const Look &L, const Snap &s, Skel &k, vec3 &lk) {  // lk: which way the head is turned
   if (n.hold < HD_ROD || n.phone < .01f) return;
   const float w = smooth(0, 1, n.phone), sc = L.scale, t = s.t;
@@ -119,6 +121,32 @@ static void scenePose(const NpcS &n, const Look &L, const Snap &s, Skel &k, vec3
       sway(d * ((-.075f + .03f * jerk) * w));
       reach(0, j[J_SHL] + (d * (.44f + .03f * jerk) - U * .20f) * sc, w, -Rt * .5f - U, U * -.112f);
       if (!left) reach(1, j[J_HAL] - d * (.11f * sc) + U * .02f, w * .9f, Rt * .5f - U, U * -.112f);
+      break;
+    }
+    case HD_BOARD:  // the board hangs from his hand by the nose
+    {
+      const vec3 hand = boardHand(j, F, Rt, sc);
+      if (w < .97f) {  // a foot on the tail, and down a little to meet the nose
+        const BoardUp b = boardUp(n.pet, yawDir(n.petYaw), U, F, Rt, hand, w);
+        const float down = smooth(0, .16f, w) * smooth(.95f, .5f, w), foot = smooth(0, .12f, w) * smooth(.62f, .42f, w);
+        sway(F * (.10f * down) - U * (.10f * down));
+        j[J_PELVIS] -= U * (.05f * down), j[J_HIPL] -= U * (.05f * down), j[J_HIPR] -= U * (.05f * down);
+        const vec3 tail = n.pet - yawDir(n.petYaw) * .33f - F * .02f + U * (ANKLE * sc + .10f * smooth(.3f, 0, w)), d = (tail - j[J_ANR]) * foot;
+        j[J_ANR] += d, j[J_TOER] += d, j[J_SOR] += d;
+        j[J_KNR] = ik2(j[J_HIPR], j[J_ANR], THIGH * sc, SHIN * sc, F + Rt * .25f);
+        j[J_KNL] = ik2(j[J_HIPL], j[J_ANL], THIGH * sc, SHIN * sc, F - Rt * .2f);
+        reach(1, lerp(hand + F * .10f, b.nose, smooth(.25f, .5f, w)), smooth(0, .4f, w), Rt * .6f - F * .5f, Rt * -.07f);
+      } else
+        reach(1, hand, w, Rt * .6f - F * .5f, Rt * -.07f);
+      break;
+    }
+    case HD_DECK: {  // a foot on his board, rolling it to and fro
+      const vec3 an = n.pet + U * (DECK_Y + ANKLE * sc + .012f), d = lerp(j[J_ANR], an, w) + U * (.09f * sinf(PI * w)) - j[J_ANR];
+      j[J_ANR] += d, j[J_TOER] += d, j[J_SOR] += d;
+      sway(-Rt * (.045f * w));
+      for (int q : {J_PELVIS, J_HIPL, J_HIPR}) j[q] -= Rt * (.045f * w);
+      j[J_KNR] = ik2(j[J_HIPR], j[J_ANR], THIGH * sc, SHIN * sc, F + Rt * .25f);
+      j[J_KNL] = ik2(j[J_HIPL], j[J_ANL], THIGH * sc, SHIN * sc, F - Rt * .2f);
       break;
     }
     default:

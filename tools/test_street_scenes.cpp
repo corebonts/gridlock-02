@@ -48,6 +48,7 @@ static void shot(const std::string &name, vec3 eye, vec3 at, int w = 1280, int h
   mkdir(dir.c_str(), 0755);
   mkdir((dir + "/batch1").c_str(), 0755);
   mkdir((dir + "/batch2").c_str(), 0755);
+  mkdir((dir + "/batch3").c_str(), 0755);
   W.stream(at, {}, true);
   game.shown = game.cur;
   View v;
@@ -1807,9 +1808,400 @@ static void gallery() {
   gEnv.rain = gEnv.wet = 0;
 }
 
+// ---- skaters ----
+struct ParkAt {
+  const char *name;
+  vec3 stand;  // where the player looks on from
+};
+static const ParkAt PARK_AT[] = {{"block", {3, 1, 33.5f}}, {"banks", {728, 1, 1884}}, {"house", {-1588, 41, -338}}};
+static const char *const RIDE_STAGE[] = {"rest", "sit", "fetch", "lift", "home", "to line", "down", "mount", "roll", "off", "runout", "leave", "rise"};
+// How deep somebody of this width stands in something solid.
+static float inSolid(vec3 p, float R) {
+  vec3 q = p, nn;
+  W.collide(q, R, .45f, 1.6f, nn);
+  return len(flat(q - p));
+}
+static int spotOf(vec3 p) {  // the nearest of the timed sessions
+  int b = 0;
+  for (int i = 1; i < SPOT_N; i++)
+    if (len(flat(SPOTS[i].p - p)) < len(flat(SPOTS[b].p - p))) b = i;
+  return b;
+}
+static bool sits(int stage) { return stage == Life::RS_SIT || stage == Life::RS_RISE; }
+struct RideStat {
+  int rides = 0, pushes = 0, tricks = 0, flips = 0, stepoffs = 0, slams = 0, back = 0, brake = 0;
+  float roll = 0, walk = 0, up = 0, off = 0, deep = 0, top = 0, high = 0, jump = 0, sink = 0;
+};
+static std::vector<int> theSkaters() {
+  std::vector<int> v;
+  for (int i = 0; i < NPC_N; i++)
+    if (life.skates(life.npc[i])) v.push_back(i);
+  return v;
+}
+// Lets them skate for so many seconds and looks at every tick of it.
+static RideStat watchThem(int park, int seconds, bool verbose) {
+  RideStat a;
+  struct Was {
+    int id = -1, stage = 0, trick = 0, rag = -1;
+    bool push = false;
+    vec3 p;
+  } was[NPC_N];
+  for (int t = 0; t < seconds * 120; t++) {
+    run(1);
+    hero.heat = 0;
+    assert(life.skaters() <= Life::PARK_SKATERS && life.scenes() <= Life::SCENE_MAX);
+    for (int i = 0; i < NPC_N; i++) {
+      const auto &n = life.npc[i];
+      const auto &q = life.ride[i];
+      Was &w = was[i];
+      if (!life.skates(n)) {
+        w.id = -1;
+        continue;
+      }
+      assert(Game::fine(n.p) && Game::fine(n.v) && Game::fine(q.brd) && std::isfinite(n.yaw) && std::isfinite(q.v) && std::isfinite(n.gaze));
+      const NpcS &o = shownAs(i);
+      const float g = W.ground(n.p.x, n.p.z, n.p.y + .5f).y;
+      if (w.id == n.id) {
+        if (verbose && w.stage != q.stage) printf("    %6.1f #%d %s -> %s  at %.1f %.1f %.2f v %.1f line %d\n", t * DT, n.id, RIDE_STAGE[w.stage], RIDE_STAGE[q.stage], n.p.x - Life::parkAt(park).x, n.p.z - Life::parkAt(park).z, n.p.y, q.v, q.line);
+        if (n.rag < 0 && w.rag < 0) {
+          const float d = len(n.p - w.p);
+          if (d > .14f && !sits(q.stage) && !sits(w.stage)) printf("    #%d jumps %.2f m in %s/%s trick %d at %.1f %.1f\n", n.id, d, RIDE_STAGE[w.stage], RIDE_STAGE[q.stage], q.trick, n.p.x, n.p.z);
+          if (!sits(q.stage) && !sits(w.stage)) a.jump = std::max(a.jump, d);
+        }
+        a.rides += q.stage == Life::RS_ROLL && w.stage != q.stage;
+        a.pushes += q.push > 0 && !w.push;
+        if (q.trick != w.trick) a.tricks += q.trick >= TK_OLLIE, a.flips += q.trick >= TK_KICKFLIP, a.stepoffs += q.trick == TK_STEPOFF;
+        a.slams += n.rag >= 0 && w.rag < 0;
+        a.back += w.stage == Life::RS_FETCH && q.stage == Life::RS_LIFT;
+      }
+      if (n.mode == Life::M_SKATE && n.rag < 0) {
+        a.roll += q.stage == Life::RS_ROLL ? DT : 0;
+        const bool air = q.trick >= TK_OLLIE;
+        if (q.stage == Life::RS_ROLL) {
+          a.top = std::max(a.top, q.v);
+          if (!air && fabsf(n.p.y - g) > a.off + .02f) printf("    #%d rolls %.3f m off the ground at %.2f %.2f %.2f, slope %.2f\n", n.id, n.p.y - g, n.p.x - Life::parkAt(park).x, n.p.y, n.p.z - Life::parkAt(park).z, q.up.y);
+          if (!air) a.off = std::max(a.off, fabsf(n.p.y - g));
+          if (air) a.high = std::max(a.high, n.p.y - g);
+          assert(o.pose == PK_SKATE && o.hold == HD_NONE);
+        } else if (!sits(q.stage)) {
+          a.walk += DT;
+          a.up += n.p.y - g > .08f ? DT : 0;  // down a step
+          a.high = std::max(a.high, n.p.y - g);
+        }
+        if (!sits(q.stage)) {
+          const float d = inSolid(n.p, .16f);
+          if (d > .05f && d > a.deep) printf("    #%d %.2f m inside something, %s, at %.2f %.2f %.2f\n", n.id, d, RIDE_STAGE[q.stage], n.p.x - Life::parkAt(park).x, n.p.y, n.p.z - Life::parkAt(park).z);
+          a.deep = std::max(a.deep, d);
+        }
+        if (t % 6 == 0) {  // the soles and wheels against the ground
+          const Skel k = skelOf(i);
+          for (int j : {J_ANL, J_ANR}) {
+            const float gy = W.ground(k.j[j].x, k.j[j].z, k.j[j].y + .4f).y;
+            if (!sits(q.stage) && fabsf(g - Life::floorOf(park)) < .02f && fabsf(gy - g) < .02f) a.sink = std::max(a.sink, gy - k.j[j].y);
+          }
+          for (const vec3 &j : k.j) assert(Game::fine(j));
+        }
+      }
+      w = {n.id, q.stage, q.trick, n.rag, q.push > 0, n.p};
+    }
+  }
+  return a;
+}
+static void skatersIn(int park) {
+  const ParkAt &k = PARK_AT[park];
+  place(k.stand, 15);
+  run(240);
+  const auto who = theSkaters();
+  printf("  %s: %zu skaters, %d people, %d in scenes\n", k.name, who.size(), people(), life.scenes());
+  assert(who.size() >= 3 && (int)who.size() <= Life::PARK_SKATERS);
+  const RideStat a = watchThem(park, 240, shooting);
+  printf("  %s: %d rides, %.0f s rolling of 240, %d pushes, %d tricks (%d flips), %d stepped off, %d slams, %d boards fetched, top speed %.1f\n", k.name, a.rides, a.roll, a.pushes, a.tricks, a.flips, a.stepoffs, a.slams, a.back, a.top);
+  printf("  %s: %.3f m off the ground, %.2f m high at most, %.3f m into solids, %.3f m in one tick, ankles %.3f m under; on foot %.1f s, coming down a step %.1f s\n", k.name, a.off, a.high, a.deep, a.jump, a.sink, a.walk, a.up);
+  assert(a.off < .10f && a.deep < .06f && a.jump < .14f && a.sink < .03f && a.high < 1.f && a.up < 1 + a.walk * .02f);
+  assert(a.rides >= 5 && a.roll > 60 && a.pushes > 10 && a.tricks > 8 && a.flips > 1);
+  assert(theSkaters().size() >= 2);
+}
+static void skatersBlock() { skatersIn(0); }
+static void skatersBanks() { skatersIn(1); }
+static void skatersHouse() { skatersIn(2); }
+// The player goes up and down the park, on its very lines, in a timed session: nobody touches him or cuts across in front of him.
+static void clearIn(int park) {
+  const ParkAt &k = PARK_AT[park];
+  int touched = 0, close_ = 0, ticks = 0, cut = 0, bumps = 0, begun = 0, present = 0, rode = 0;
+  float far_ = 0;
+  float nearest = 99;
+  for (int round = 0; round < 4; round++) {
+    run(120);  // the last run is over
+    place(k.stand, 15);
+    run(240);
+    assert(theSkaters().size() >= 3);
+    for (int t = 0; t < 40 * 120; t++) {  // until somebody rides
+      run(1);
+      int c = 0;
+      for (int i : theSkaters()) c += life.rolling(i) && life.ride[i].v > 2;
+      if (c) break;
+    }
+    const int sp = spotOf(k.stand);
+    const bool session = len(flat(SPOTS[sp].p - Life::parkMiddle(park))) < SPOTS[sp].r - 22;  // elsewhere it is a long combo
+    if (session) missions.sideBegin(Missions::TRICKS, sp);
+    Rng q(round * 7 + park);
+    int line = round % 2;  // the third one is a small loop; he gets there later
+    float s = q.r(0, 40);
+    const float v = q.r(4.f, 6.5f);
+    std::vector<int> stage(NPC_N, 0);
+    for (int i = 0; i < NPC_N; i++) stage[i] = life.ride[i].stage;
+    for (int t = 0; t < 35 * 120 && (!session || missions.cur == Missions::TRICKS); t++) {
+      if (t % (9 * 120) == 9 * 120 - 1) line = (line + 1) % PARKS[park].lines;
+      const Life::Track &w = Life::lineOf(park, line);
+      // towards a point ahead on the line, as a player would steer
+      if (t == 0) {
+        // onto the line close by, but not right in front of a skater: whoever rides must get out of his way
+        float bs = 0, bb = 1e9f;
+        for (float a = 0; a < w.length(); a += .5f) {
+          const vec2 e = w.at(a);
+          float c = len(e - vec2{hero.p.x, hero.p.z});
+          for (int i : theSkaters()) c += len(flat(life.npc[i].p) - vec3{e.x, 0, e.y}) < 6 ? 100 : 0;
+          if (c < bb) bb = c, bs = a;
+        }
+        assert(bb < 28);  // further and the crowd is made anew
+        const vec2 e = w.at(bs);
+        player.toFoot(onLand({e.x, PARKS[park].y, e.y}), Life::toYaw(w.dir(bs)));
+        player.toBoard();
+      }
+      if (hero.mode != PM_BOARD || sk8.st == SK_BAIL) {
+        player.toFoot(onLand(hero.p), 0);
+        player.toBoard();
+      }
+      float bd = 1e9f;
+      for (float a = 0; a < w.length(); a += .5f)
+        if (const vec2 e = w.at(a); len(e - vec2{hero.p.x, hero.p.z}) < bd) bd = len(e - vec2{hero.p.x, hero.p.z}), s = a;
+      const vec2 e = w.at(s + 1.6f);
+      const vec3 to = norm(vec3{e.x - hero.p.x, 0, e.y - hero.p.z}), old = hero.p;
+      const vec3 now_ = len(flat(sk8.vel)) > .5f ? norm(flat(sk8.vel)) : to;
+      sk8.vel = norm(damp(now_, to, 5, DT)) * v + vec3{0, sk8.vel.y, 0};
+      sk8.yaw = Life::toYaw(flat(sk8.vel));
+      if (!session) sk8.cb.on = true, sk8.cb.timer = 1;
+      run(1);
+      hero.heat = 0;
+      ticks++;
+      if (len(hero.p - old) > 1) {
+        printf("    t %.2f: the player jumps from %.1f %.1f %.1f to %.1f %.1f %.1f\n", t * DT, old.x, old.y, old.z, hero.p.x, hero.p.y, hero.p.z);
+        continue;
+      }
+present += (int)theSkaters().size();
+      if (t < 240)
+        for (int i : theSkaters()) rode += life.rolling(i);
+      far_ = std::max(far_, len(flat(hero.p - Life::parkMiddle(park))));
+      for (int i : theSkaters()) {
+        const auto &n = life.npc[i];
+        if (stage[i] != life.ride[i].stage) begun += life.ride[i].stage == Life::RS_MOUNT, stage[i] = life.ride[i].stage;
+        if (t < 240) continue;  // they need a moment
+        const vec3 d = flat(n.p - hero.p), f = norm(flat(sk8.vel));
+        if (fabsf(n.p.y - hero.p.y) > 1.6f) continue;
+        nearest = std::min(nearest, len(d));
+        if (len(d) < .55f) {
+          touched++;
+          printf("    t %.2f touch %.2f #%d %s v %.1f stun %.1f player %.1f %.1f v %.1f %.1f him %.1f %.1f\n", t * DT, len(d), n.id, RIDE_STAGE[life.ride[i].stage], life.ride[i].v, n.stun, hero.p.x, hero.p.z, sk8.vel.x, sk8.vel.z, n.p.x, n.p.z);
+        }
+        close_ += len(d) < 1.1f;
+        cut += dot(d, f) > 0 && dot(d, f) < 2.5f && fabsf(dot(d, Life::side(f))) < .6f;
+        bumps += n.stun > .9f;
+      }
+    }
+    int off_ = 0;
+    for (int i : theSkaters()) off_ += life.rolling(i);
+    printf("  %s round %d: session %s, %d skaters, %d of them still rolling at the end\n", k.name, round, session ? "timed" : "combo", (int)theSkaters().size(), off_);
+    assert(off_ == 0);
+    sk8.cb.on = false;
+    missions.cur = -1;
+    missions.clean();
+    player.toFoot(onLand(k.stand), 0);
+  }
+  printf("  %s: %.0f s of runs, nearest %.2f m, touching %d ticks, under 1.1 m %d ticks, in front of him %d ticks, bumped %d, new rides %d; %.1f skaters about, %d ticks of them rolling at the start, player within %.0f m\n", k.name, ticks * DT, nearest, touched, close_, cut, bumps, begun, present / (float)ticks, rode, far_);
+  assert(present > ticks * 2.5f && rode > 200 && far_ < 40);  // there was somebody to be in the way
+  assert(ticks > 60 * 120 && touched == 0 && begun == 0);
+  assert(close_ < ticks / 50 && cut < ticks / 200);
+}
+static void clearBlock() { clearIn(0); }
+static void clearBanks() { clearIn(1); }
+static void clearHouse() { clearIn(2); }
+// Ten seconds to come back to the spot of a timed session.
+static void countdown() {
+  const int sp = 0;
+  const vec3 in = onLand(SPOTS[sp].p), out = onLand(SPOTS[sp].p + vec3{0, 0, SPOTS[sp].r + 14});
+  assert(len(flat(out - SPOTS[sp].p)) > SPOTS[sp].r);
+  auto go = [&](vec3 p) { player.toFoot(p, 0); };
+  auto text = [&]() { return gDash.task; };
+  place(in, 14);
+  run(120);
+  missions.sideBegin(Missions::TRICKS, sp);
+  run(120);
+  assert(missions.cur == Missions::TRICKS && missions.num[2] == 0 && text().find("Get back") == std::string::npos);
+  // away and back in time
+  float clock_ = missions.num[0];
+  go(out);
+  run(6 * 120);
+  assert(missions.cur == Missions::TRICKS && text().find("Get back") != std::string::npos);
+  printf("  after 6 s away: \"%s\", session clock %.1f -> %.1f\n", text().c_str(), clock_, missions.num[0]);
+  assert(fabsf(missions.num[2] - 4) < .1f && fabsf(clock_ - missions.num[0] - 6) < .1f);
+  go(in);
+  run(2);
+  assert(missions.cur == Missions::TRICKS && missions.num[2] == 0 && text().find("Get back") == std::string::npos);
+  run(120);
+  // the second time it starts from ten again, and runs out
+  go(out);
+  run(2);
+  assert(fabsf(missions.num[2] - 10) < .05f);
+  run((int)(9.8f * 120));
+  assert(missions.cur == Missions::TRICKS);
+  printf("  just before the end: \"%s\"\n", text().c_str());
+  run(60);
+  printf("  after ten seconds: session %s\n", missions.cur == Missions::TRICKS ? "on" : "over");
+  assert(missions.cur != Missions::TRICKS);
+  // the session's own clock runs out meanwhile: that ends it as well
+  go(in);
+  run(600);
+  missions.sideBegin(Missions::TRICKS, sp);
+  run(10);
+  missions.num[0] = 3;
+  sk8.cb.on = false;
+  go(out);
+  run(4 * 120);
+  assert(missions.cur != Missions::TRICKS);
+}
+// Dogs and vendors mind their boards; frightened skaters leave them and come back; no more of them than there may be; and what they cost.
+static void skatersElse() {
+  place(PARK_AT[0].stand, 15);
+  run(240);
+  int near_ = 0, asked = 0;
+  for (int t = 0; t < 60 * 120; t++) {
+    run(1);
+    hero.heat = 0;
+    for (int i : theSkaters())
+      if (life.rolling(i) && life.ride[i].v > 1.5f) {
+        vec3 b;
+        asked++;
+        near_ += life.boardNear(life.npc[i].p + vec3{1.5f, 0, 0}, 4, b) && len(b - life.npc[i].p) < 3;
+      }
+  }
+  printf("  boards noticed %d of %d ticks\n", near_, asked);
+  assert(asked > 600 && near_ == asked);
+  // the player banks a big combo: those who stand by cheer or clap
+  int by = 0, glad = 0;
+  for (int t = 0; t < 90 * 120 && !by; t++) {
+    run(1);
+    hero.heat = 0;
+    if (t % 60 == 0)
+      for (int i : theSkaters()) by += life.npc[i].mode == Life::M_SKATE && (life.ride[i].stage == Life::RS_REST || life.ride[i].stage == Life::RS_SIT) && len(life.npc[i].p - hero.p) < 23;
+  }
+  life.cheer(hero.p, 1);
+  std::map<int, bool> did;
+  for (int t = 0; t < 120; t++) {
+    run(1);
+    for (int i : theSkaters())
+      if (life.npc[i].cheer > .3f || life.npc[i].clap > .3f) did[i] = true;
+  }
+  glad = (int)did.size();
+  printf("  a good combo: %d stand by, %d cheer or clap\n", by, glad);
+  assert(by > 0 && glad > 0);
+  // a gunshot: they run, the boards stay, and they come back for them
+  const auto who = theSkaters();
+  push(EV_SHOT, hero.p, 1, -1, 0);
+  run(1);
+  int ran = 0, back = 0;
+  for (int t = 0; t < 4 * 120; t++) run(1), ran = std::max(ran, inMode(Life::M_FLEE));
+  for (int t = 0; t < 90 * 120; t++) run(1), hero.heat = 0;
+  for (int i : who) back += life.skates(life.npc[i]) && life.npc[i].mode == Life::M_SKATE;
+  printf("  gunshot: %d ran, %d of %zu are back on their boards\n", ran, back, who.size());
+  assert(ran > 0);
+  healthy("after the shot");
+  // evening and rain
+  place(PARK_AT[0].stand, 3);
+  run(600);
+  assert(theSkaters().empty());
+  place(PARK_AT[0].stand, 15);
+  run(600);
+  assert(!theSkaters().empty());
+  for (int t = 0; t < 60 * 120; t++) gEnv.rain = .6f, run(1), hero.heat = 0;
+  int stay = 0;
+  for (int i : theSkaters()) stay += life.ride[i].stage != Life::RS_LEAVE;
+  printf("  in the rain: %d stay, %zu on their way home\n", stay, theSkaters().size() - stay);
+  assert(stay == 0);
+  gEnv.rain = 0;
+  for (const ParkAt &k : PARK_AT) {
+    place(k.stand, 15);
+    run(600);
+    timed(k.name, 1200);
+    for (int i : theSkaters()) life.drop(i), life.ride[i].id = -1;
+    life.playerRun = true;  // nobody new
+    timed("the same without them", 1200);
+  }
+}
+// Every stage and trick in motion, for people to look at: strips of pictures a tenth of a second apart.
+static void skateShots() {
+  shooting = true;
+  std::map<std::string, int> seen_;
+  for (int park = 0; park < 3; park++) {
+    place(PARK_AT[park].stand, 15);
+    run(240);
+    const vec3 c = Life::parkMiddle(park);
+    shot(std::string("batch3/park_") + PARK_AT[park].name, c + (park ? vec3{-13, 6, 17} : vec3{-3, 3.2f, 12.5f}), c + (park ? vec3{0, .5f, 0} : vec3{0, .5f, 2}));
+    struct Strip {
+      std::string name;
+      int who = -1, left = 0;
+      float yaw = 0;
+    } st;
+    int wasTrick[NPC_N] = {}, wasStage[NPC_N] = {};
+    for (int t = 0; t < 110 * 120; t++) {
+      run(1);
+      hero.heat = 0;
+      if (st.who >= 0) {
+        if (t % 10 == 0) {
+          const auto &n = life.npc[st.who];
+          char no[8];
+          snprintf(no, sizeof no, "_%02d", st.left);
+          const vec3 at = n.rag >= 0 ? life.rag[n.rag].p[J_PELVIS] - vec3{0, .8f, 0} : n.p;
+          const vec3 e = at + yawDir(st.yaw) * 3.1f + vec3{0, 1.25f, 0};
+          shot("batch3/" + st.name + no, e, at + vec3{0, .75f, 0}, 480, 480);
+          if (++st.left >= 10) st.who = -1;
+        }
+        for (int i : theSkaters()) wasTrick[i] = life.ride[i].trick, wasStage[i] = life.ride[i].stage;
+        continue;
+      }
+      for (int i : theSkaters()) {
+        const auto &q = life.ride[i];
+        const auto &n = life.npc[i];
+        std::string nm;
+        if (q.trick != wasTrick[i] && q.trick >= TK_OLLIE) nm = q.trick == TK_OLLIE ? "ollie" : q.trick == TK_KICKFLIP ? "kickflip" : q.trick == TK_HEELFLIP ? "heelflip" : "shove";
+        if (q.stage != wasStage[i]) {
+          if (q.stage == Life::RS_MOUNT) nm = "mount";
+          if (q.stage == Life::RS_OFF) nm = "dismount";
+          if (q.stage == Life::RS_LIFT) nm = "lift";
+          if (q.stage == Life::RS_DOWN) nm = "down";
+          if (q.stage == Life::RS_RUNOUT) nm = "stepoff";
+          if (q.stage == Life::RS_HOME) nm = "carry";
+          if (q.stage == Life::RS_FETCH && n.rag >= 0) nm = "slam";
+          if (q.stage == Life::RS_REST) nm = "rest";
+          if (q.stage == Life::RS_SIT) nm = "sit";
+        }
+        if (nm.empty() && life.rolling(i) && q.push > 0 && q.push < .02f) nm = "push";
+        if (nm.empty() && life.rolling(i) && q.up.y < .93f && q.trick == TK_NONE) nm = "ramp";
+        wasTrick[i] = q.trick;
+        wasStage[i] = q.stage;
+        if (nm.empty() || seen_[nm] >= 2 || st.who >= 0) continue;
+        st.name = nm + char('a' + seen_[nm]++);
+        st.who = i;
+        st.left = 0;
+        st.yaw = n.yaw + (seen_[nm] == 1 ? .5f : -.6f + (nm == "ramp" ? 2.f : 0.f));
+      }
+    }
+  }
+  for (auto &q : seen_) printf("  %s: %d strips\n", q.first.c_str(), q.second);
+}
+
 int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
-  const std::pair<const char *, void (*)()> parts[] = {{"baseline", baseline}, {"picture", picture}, {"alarms", alarms}, {"row", row}, {"rows", rows}, {"owner", owner}, {"helper", helper}, {"dog", dog}, {"vendor", vendor}, {"poses", poses}, {"spots", spots}, {"anglers", anglers}, {"chess", chess}, {"feeding", feeding}, {"stretching", stretching}, {"taichi", taichi}, {"spoilt", spoilt}, {"limits", limits}, {"cost", cost}, {"gallery", gallery}, {"quiet", quiet}};
+  const std::pair<const char *, void (*)()> parts[] = {{"baseline", baseline}, {"picture", picture}, {"alarms", alarms}, {"row", row}, {"rows", rows}, {"owner", owner}, {"helper", helper}, {"dog", dog}, {"vendor", vendor}, {"poses", poses}, {"spots", spots}, {"anglers", anglers}, {"chess", chess}, {"feeding", feeding}, {"stretching", stretching}, {"taichi", taichi}, {"spoilt", spoilt}, {"limits", limits}, {"cost", cost}, {"gallery", gallery}, {"skaters_block", skatersBlock}, {"skaters_banks", skatersBanks}, {"skaters_house", skatersHouse}, {"clear_block", clearBlock}, {"clear_banks", clearBanks}, {"clear_house", clearHouse}, {"countdown", countdown}, {"skaters_else", skatersElse}, {"skate_shots", skateShots}, {"quiet", quiet}};
   const std::string only = argc > 1 ? argv[1] : "";
   ramming = argc > 2 && !strcmp(argv[2], "ram");
   shooting = argc > 2 && !strcmp(argv[2], "shots");
@@ -1828,7 +2220,7 @@ int main(int argc, char **argv) {
   game.mode = Game::PLAY;
   front.title = false;
   for (auto &p : parts)
-    if (only.empty() ? p.second != quiet : only == p.first) {
+    if (only.empty() ? p.second != quiet && p.second != skateShots : only == p.first) {
       printf("== %s\n", p.first);
       p.second();
       printf("PASS %s\n", p.first);

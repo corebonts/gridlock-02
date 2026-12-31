@@ -105,4 +105,4 @@ public:
     done.wait(lk, [&] { return !busy; });
   }
 };
-static CrowdMesh crowdMesh;
+SHARED CrowdMesh crowdMesh;

@@ -20,7 +20,7 @@ while [ "$#" -gt 0 ]; do
     --check)
       shift
       if [ "$#" -eq 0 ]; then
-        echo "ERROR: --check requires a TU argument (core|audio_dsp|world_kit|characters|vehicle_art|gridlock)" >&2
+        echo "ERROR: --check requires a TU argument (core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|hud|front_end|city_plan|ink|...)" >&2
         exit 1
       fi
       CHECK_TU="$1"
@@ -44,7 +44,7 @@ while [ "$#" -gt 0 ]; do
       echo "  --parts      Only the objects a game test links against: no gridlock.o, no game binary"
       echo "  --clean      Clean cached object files for the selected mode before building"
       echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
-      echo "  --check TU   Run -fsyntax-only on one TU (core|audio_dsp|world_kit|characters|vehicle_art|gridlock)"
+      echo "  --check TU   Run -fsyntax-only on one TU (core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|hud|front_end|city_plan|ink|...)"
       echo "  --cxx CC     Select C++ compiler (default: g++ or \$CXX)"
       exit 0
       ;;
@@ -96,9 +96,11 @@ COMMON_CXXFLAGS=(
   -I"$LINUX_DIR"
 )
 
+SPLIT=0  # menus and host apart from the game, see tools/build_units.sh
 case "$MODE" in
   dev)
-    OPT_FLAGS=(-O1 -g0 -DGRIDLOCK_TUNE)
+    OPT_FLAGS=(-O1 -g0 -DGRIDLOCK_TUNE -DGRIDLOCK_SPLIT)
+    SPLIT=1
     LINK_FLAGS=()
     MODE_LABEL="DEV (-O1)"
     ;;
@@ -123,7 +125,7 @@ esac
 FLAGS_STAMP="$OBJ_DIR/.flags"
 CUR_FLAGS="$("$CXX" --version | head -n 1) | ${OPT_FLAGS[*]} ${COMMON_CXXFLAGS[*]}"
 if [ ! -f "$FLAGS_STAMP" ] || [ "$(cat "$FLAGS_STAMP")" != "$CUR_FLAGS" ]; then
-  rm -f "$OBJ_DIR"/*.o "$OBJ_DIR"/*.d
+  rm -f "$OBJ_DIR"/*.o "$OBJ_DIR"/*.d "$OBJ_DIR"/split/*
   printf '%s' "$CUR_FLAGS" > "$FLAGS_STAMP"
 fi
 
@@ -146,10 +148,12 @@ for pair in "characters:src/entities/characters.cpp" "vehicle_art:src/entities/v
 done
 [ "$PARTS_ONLY" -eq 1 ] || TUS+=("gridlock:$ROOT_DIR/src/gridlock.cpp")
 TUS+=("voices:$ROOT_DIR/src/audio/voices.S")
+source "$ROOT_DIR/tools/build_units.sh"
+GAME_UNITS+=("linux_main:$ROOT_DIR/linux/linux_main.cpp")
 
 if [ -n "$CHECK_TU" ]; then
   CHECK_SRC=""
-  for entry in "${TUS[@]}"; do
+  for entry in "${TUS[@]}" "${GAME_UNITS[@]}"; do
     name="${entry%%:*}"
     src="${entry#*:}"
     if [ "$name" = "$CHECK_TU" ]; then
@@ -158,7 +162,7 @@ if [ -n "$CHECK_TU" ]; then
     fi
   done
   if [ -z "$CHECK_SRC" ]; then
-    echo "ERROR: unknown TU '$CHECK_TU' (valid: core|audio_dsp|world_kit|characters|vehicle_art|gridlock)" >&2
+    echo "ERROR: unknown TU '$CHECK_TU' (valid: core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|hud|front_end|city_plan|ink|...)" >&2
     exit 1
   fi
   echo "==> Syntax check [$CHECK_TU] with $CXX..."
@@ -166,48 +170,6 @@ if [ -n "$CHECK_TU" ]; then
   echo "==> OK [$CHECK_TU]"
   exit 0
 fi
-
-needs_compile() {
-  local src="$1" obj="$2" dep="$3"
-  python3 - "$src" "$obj" "$dep" <<'PY'
-import os, sys
-
-src, obj, dep = sys.argv[1], sys.argv[2], sys.argv[3]
-if not os.path.exists(obj) or not os.path.exists(dep):
-    sys.exit(0)
-obj_m = os.path.getmtime(obj)
-if os.path.getmtime(src) > obj_m:
-    sys.exit(0)
-with open(dep, 'r', encoding='utf-8', errors='replace') as f:
-    text = f.read().replace('\\\n', ' ')
-colon = text.find(':')
-if colon == -1:
-    sys.exit(0)
-deps = []
-buf = []
-it = iter(text[colon + 1:])
-for ch in it:
-    if ch == '\\':
-        nxt = next(it, '')
-        if nxt == ' ':
-            buf.append(' ')
-        else:
-            buf.append('\\')
-            buf.append(nxt)
-    elif ch.isspace():
-        if buf:
-            deps.append(''.join(buf))
-            buf = []
-    else:
-        buf.append(ch)
-if buf:
-    deps.append(''.join(buf))
-for p in deps:
-    if not os.path.exists(p) or os.path.getmtime(p) > obj_m:
-        sys.exit(0)
-sys.exit(1)
-PY
-}
 
 [ "$PARTS_ONLY" -eq 1 ] || echo "==> Compiling Linux host [$MODE_LABEL] with ${CC_PREFIX[*]:+${CC_PREFIX[*]} }$CXX (${#TUS[@]} TUs)..."
 PIDS=()
@@ -259,6 +221,10 @@ else
 fi
 
 FAIL=0
+if [ "$SPLIT" -eq 1 ] && [ "$PARTS_ONLY" -eq 0 ]; then
+  compile_units "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" || FAIL=1
+  for entry in "${GAME_UNITS[@]}"; do OBJS+=("$OBJ_DIR/split/${entry%%:*}.o"); done
+fi
 for idx in "${!PIDS[@]}"; do
   if ! wait "${PIDS[$idx]}"; then
     echo "    ERROR: Failed compiling ${NAMES[$idx]}.o" >&2

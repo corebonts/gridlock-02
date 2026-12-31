@@ -9,7 +9,7 @@ description: >-
 
 # Add a Custom Landmark to GRIDLOCK '02
 
-Follow these steps in order. Do not edit `roadmap.inl`, `kit_*.inl`, or `city_plan.inl` — the extension registry wires everything automatically.
+Follow these steps in order. Do not edit `roadmap.inl`, `kit_*.inl`, or `city_plan.cpp` — the extension registry wires everything automatically.
 
 ## Step 1: Pick & Verify a Conflict-Free Block
 

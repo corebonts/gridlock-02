@@ -1,32 +1,28 @@
-// Included in Front. Selection stays local until Apply. The pause input adapters
-// already translate sticks, D-pad, mouse and touch into hits and normalized clicks.
-int residence = 0, category = 0, row = 0;
-PlayerOutfit draft;
-float turn = 0;
-Target studioTarget;
-enum Rack { Style = 5, Color, Logo, Rotate, Reset, Cancel, Apply };
-void openResidence(int i) {
+// The wardrobe screens of Front (front_end.h).
+#include "game.h"
+
+void Front::openResidence(int i) {
   openPause();
   residence = i;
   spots.clear();
   go(RESIDENCE);
 }
-void selectCategory(int i) {
+void Front::selectCategory(int i) {
   category = i;
   turn = i == 2 ? 1.18f : i == 1 ? .74f : i == 3 && draft.style[3]==3 ? PI : i==4 ? 0 : .25f;
 }
-void openWardrobe() {
+void Front::openWardrobe() {
   draft = player.look.outfit;
   row = 0;
   selectCategory(0);
   spots.clear();
   go(OUTFIT);
 }
-Outfits::Gate lockedGear() const {
+Outfits::Gate Front::lockedGear() const {
   PlayerOutfit checked = draft;
   return Outfits::validate(checked, Outfits::earned(missions.done, missions.beaten));
 }
-Act propertyInput(Input &in,int dy,int dx,bool ok,bool back,int clickId) {
+Front::Act Front::propertyInput(Input &in,int dy,int dx,bool ok,bool back,int clickId) {
   if (page == RESIDENCE) {
     int n = safehouseOwnedCount() ? 4 : 3;
     if (back || hero.heat>0 || !homes.owns(residence)) return RESUME;
@@ -85,7 +81,7 @@ Act propertyInput(Input &in,int dy,int dx,bool ok,bool back,int clickId) {
   if (row==Rotate) turn+=step*PI/6;
   return NOTHING;
 }
-void propertyMenu() {
+void Front::propertyMenu() {
   using namespace Outfits;
   const auto yellow=C(Ink::CAB), white=C(Ink::PAPER), dark=C(Ink::NIGHT), gray=C(0xbab9ad);
   auto button=[&](float x,float y,float w,int id,const std::string &name,bool hot) {
@@ -166,10 +162,9 @@ void propertyMenu() {
     button(18+i*(w+8),651,w,60+Rotate+i,actions[i],row==Rotate+i);
   }
 }
-
 // A small orthographic studio pass. No city draw, exposure history, clock or
 // weather uniforms. Reuse the posed figure until the selection changes.
-void studio(GLuint fb,int w,int h) {
+void Front::studio(GLuint fb,int w,int h) {
   static Prog shader=makeProg("wardrobe",R"(
     layout(location=0) in vec3 p;
     layout(location=1) in vec4 normal;

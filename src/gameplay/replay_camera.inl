@@ -152,7 +152,7 @@ struct Recorder {
     }
   }
 };
-static Recorder recd;
+SHARED Recorder recd;
 
 static vec3 rightOf(vec3 d) { return {-d.z, 0, d.x}; }
 
@@ -1379,7 +1379,7 @@ struct Replay {
     return v;
   }
 };
-static Replay replay;
+SHARED Replay replay;
 
 // ---- the live camera ----
 struct ChaseCam {
@@ -1579,7 +1579,7 @@ struct ChaseCam {
     return v;
   }
 };
-static ChaseCam cam;
+SHARED ChaseCam cam;
 // ---- cameras on foot, in the water, at the wheel and at the end ------------------
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 struct ModeCam {
@@ -1963,7 +1963,7 @@ struct ModeCam {
     return v;
   }
 };
-static ModeCam mcam;
+SHARED ModeCam mcam;
 // ---- cars against people -----------------------------------------------------
 // Reads where everybody stood in the last recorded instant and reports who was struck. Whoever owns the person decides what happens to them; the car only feels
 // the weight.
@@ -2083,7 +2083,7 @@ static void bikeBail(const char *why) {
 // Once per tick, before anything moves. Keeps the combo clock and the messages running while the player is off the board, and the replay's clock true in every
 // mode.
 static void stuntWatch(float dt);
-static void stuntStep(float dt) {
+inline void stuntStep(float dt) {
   static bool held = false;
   stuntWatch(dt);
   sk8.tick = recd.count;
@@ -2818,5 +2818,5 @@ struct Moments {
     return m;
   }
 };
-static Moments moments;
+SHARED Moments moments;
 static void stuntWatch(float dt) { moments.step(dt); }

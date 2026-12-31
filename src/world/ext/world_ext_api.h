@@ -1,7 +1,7 @@
 #pragma once
 // ============================================================================
 //  GRIDLOCK '02 — Shared Extension Landmark & Vignette Metadata
-//  Included by roadmap.inl, world_kit.cpp, city_plan.inl, and linux_main.cpp.
+//  Included by roadmap.inl, world_kit.cpp, city_plan.cpp, and linux_main.cpp.
 // ============================================================================
 
 struct ExtLandmarkDesc {

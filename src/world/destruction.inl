@@ -1197,4 +1197,4 @@ struct DestructionMgr {
     R.nBlasts = n;
   }
 };
-static DestructionMgr gDestruct;
+SHARED DestructionMgr gDestruct;

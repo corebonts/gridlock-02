@@ -883,7 +883,7 @@ struct Debris {
     }
   }
 };
-static Debris debris;
+SHARED Debris debris;
 
 static const char PART_KG[VP_N] = {9, 9, 16, 14, 22, 22, 20, 20, 0, 0, 0, 0, 24, 24, 24, 24, 0, 0};
 // Takes a part off a vehicle: metal flies away as debris, glass and lamps burst. kick: extra speed, world frame.
@@ -1202,7 +1202,7 @@ struct BlastSys {
     for (const Pending &b : ready) detonate(b.p, b.power, b.skip, b.by);
   }
 };
-static BlastSys blasts;
+SHARED BlastSys blasts;
 
 // A fixture is hit at `at` with closing speed v by something moving at vc, n pointing back at it: it flies off, with its noise, water and glass.
 static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
@@ -1265,7 +1265,7 @@ static void kickCones(vec3 p, vec3 v, int by) {
   if (hit >= 0) topple(hit, W.props[hit].p + vec3{0, .35f, 0}, norm(v) * -1.f, std::min(6.f, len(v)), v, by);
 }
 // Street furniture gives way when it is hit hard enough, and costs speed by its weight.
-bool Contacts::knock(Shell &s, int id, int from) {
+inline bool Contacts::knock(Shell &s, int id, int from) {
   int pi = W.sol[id].prop;
   const Prop &q = W.props[pi];
   const PropDef &d = PROPS[q.kind];
@@ -1959,7 +1959,7 @@ struct Crash {
   std::vector<int> act;
   Contacts con;
 };
-static Crash crash;
+SHARED Crash crash;
 #include "flight.inl"
 #include "boating.inl"
 inline void Garage::step(float dt) {
@@ -2200,8 +2200,8 @@ struct Bike {
   quat lastQ;  // fling: how fast the rider leaves the bike when he is thrown; he keeps most of his speed when it stops dead. over: the car he goes over, or -1
   float railYaw = 0, railLean = 0, sleep = 0, cam = 0;
 };
-static Bike gBikes[VEH_MAX];
-static struct {
+SHARED Bike gBikes[VEH_MAX];
+SHARED struct BikeKeys {
   Input in;
   int id = -1;
 } gBikeIn;  // the player's keys, for tricks
@@ -4208,7 +4208,7 @@ struct HelmetArt {
     }
   }
 };
-static HelmetArt helmetArt;
+SHARED HelmetArt helmetArt;
 static void drawHelmet(const Skel &s, vec3 col, bool far) {
   vec3 up = norm(s.j[J_HEAD] - s.j[J_NECK]), f = norm(s.j[J_LOOK] - s.j[J_HEAD]);
   R.inst(&helmetArt.shell[far], mTrans(s.j[J_HEAD] + up * .010f) * mQuat(qbasis(norm(projPlane(f, up) + up * .02f), up)), {col.x, col.y, col.z, 1});

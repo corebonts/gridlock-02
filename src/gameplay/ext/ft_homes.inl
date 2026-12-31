@@ -194,4 +194,4 @@ struct Homes : Feature, HomesSaved {
   }
   void loaded() { offer = -1; }
 };
-static Homes homes;
+SHARED Homes homes;

@@ -138,4 +138,4 @@ struct WaterTraffic {
     }
   }
 };
-static WaterTraffic marinas;
+SHARED WaterTraffic marinas;

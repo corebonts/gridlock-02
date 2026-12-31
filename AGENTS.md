@@ -47,10 +47,13 @@
 - **Controls**: what a gamepad button does is decided once, in `src/app/input_map.inl`, for Linux and Android. Only the touch buttons are Android's own (`android/jni/`).
 - **Story jobs** are rows of `DEF[]` in `missions.inl`, with their police and traffic settings. Add at the end only: saves keep the position.
 - **A new gameplay feature** (things to find, buy, beat) is one file, `src/gameplay/ext/ft_<slug>.inl`, and two registry lines: skill `gridlock-add-feature`. Saves, new game, pause statistics and the City Mastery card follow from it. Races, skate spots, stunt jumps, flights and side jobs are not converted: there, forgotten wiring (map, HUD, statistics, saves, replay) is one of the most common causes of bugs, so check each one, or convert it first.
+- **Menus and hosts compile by themselves in a dev build** (`src/ui/*.cpp`, `linux_main.cpp`, `android_main.cpp`: about 5 s to a new APK, against 50 s for anything else in the game). The class is in the `.h`, long bodies are in the `.cpp`: put new ones there, because an edit of a header or a gameplay `.inl` rebuilds everything.
+  - An object that changes and that the pieces share is `SHARED Foo foo;` (`src/core/shared.h`), never `static`: each piece would silently get its own copy. A free function in a shared file that keeps a `static` value is `inline`. `audit-static` checks both.
+  - A new `src/ui/*.cpp` goes into `tools/build_units.sh` and the list at the end of `src/gridlock.cpp`. Release builds and tests still compile the game as one piece, so build both ways after moving code across an `#if`.
 - **Orient before searching**: Run `python3 tools/gen_index.py` (`docs/CODE_MAP.md` is generated, not committed), then read `docs/CODE_MAP.md` and `docs/WORLD_COORDS.md` before grepping large `.inl` monoliths. Read targeted 250–400-line slices, never whole 4k–6k files.
 - **Canonical Linux & audit commands**:
   ```sh
-  ./linux/build.sh --check <tu>                                      # fast -fsyntax-only single-TU check
+  ./linux/build.sh --check <tu>                                      # fast -fsyntax-only check of one unit (gridlock, hud, front_end...)
   ./linux/build.sh --dev                                             # incremental -O1 build (or --asan); auto-ccache
   python3 tools/gridlock_kit.py audit-static                         # static header/atlas/save safety audit
   python3 tools/gridlock_kit.py geometry [--at X Z R]                # z-fighting / missing faces / holes (city ~3 min; a circle is quicker)

@@ -43,7 +43,7 @@ A story job is no feature: it is a row of `DEF[]` in `missions.inl`.
        return {{"Pigeons fed", fmt("%d / %d", n, PIGEON_N), (float)n / PIGEON_N, 0xc8c2b6, "PIGEONS"}};
      }
    };
-   static Pigeons pigeons;
+   SHARED Pigeons pigeons;
    ```
 2. Add `GRIDLOCK_FEATURE(Pigeons, pigeons)` at the end of `features_registry.inc` and the `#include` to `features_includes.inc`.
 3. `python3 tools/gridlock_kit.py audit-static`, `./linux/build.sh --check gridlock`, `./tools/run_all_tests.sh saves <your test>`.
@@ -63,7 +63,7 @@ A hook with a wrong name is never called, and the compiler does not say so: copy
 
 ## Still by hand
 
-- **A map icon of its own**: `BlipIcon` in `src/entities/vehicles.inl` (add before `BI_N`), its drawing (`Chart::blip`) and its legend name (`what[]` in `Chart::big`), both in `src/ui/city_plan.inl`.
+- **A map icon of its own**: `BlipIcon` in `src/entities/vehicles.inl` (add before `BI_N`), its drawing (`Chart::blip`) and its legend name (`what[]` in `Chart::big`), both in `src/ui/city_plan.cpp`.
 - **City completion percent** (`Front::progress`) and the credits: only story, races, spots, flights, cars, tapes and jumps count. Changing that changes the percent of existing players, so ask first.
 - **Replays** record people and vehicles, not features: return from `draw` when `replay.on` if it would look wrong.
 - **Captions, sounds and a test** `tools/test_<slug>.cpp`.

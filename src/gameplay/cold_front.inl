@@ -40,7 +40,7 @@ static bool reverseBay(const Vehicle &truck, vec3 bay, float &backed) {
 }
 }  // namespace ColdFront
 
-void Missions::coldFront(float dt) {
+inline void Missions::coldFront(float dt) {
   using namespace ColdFront;
   if (st == 0) {
     if (!fresh) return;

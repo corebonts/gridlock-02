@@ -96,6 +96,6 @@ Axis convention: `+x` east, `+z` south, `+y` up (metres). 47th St = `z = 0`. Wor
 1. `src/core/roadmap.inl` — grid/shore/bridge/NJ/tunnel/airfield constants, `inRiver()`, `terrainY()`, `NJ_AV`/`NJ_ST`
 2. `src/world/kit_*.inl` — near/far terrain, cliffs, piers, roads, props matching `roadmap.inl` constants
 3. `src/world/world_stream.inl` — `GX`/`GZ`, `addTile()` bounds, `TileKind` dispatch, `dist()` overrides
-4. `src/ui/city_plan.inl` — 2D radar/map polygons, road bands, labels, and region fills
+4. `src/ui/city_plan.cpp` — 2D radar/map polygons, road bands, labels, and region fills
 5. `tools/gridlock_kit.py` — CLI map ASCII grid, block checks, and landmark/vignette scaffolding bounds
 6. `linux/linux_main.cpp` — headless smoke tests, `--inspect-*` camera anchors, and verification sweeps

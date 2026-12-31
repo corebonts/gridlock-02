@@ -11,7 +11,7 @@ static std::string flightBarred() {
 
 // Lines the course's plane up on the runway and starts course n. Asked for at the school or from the menu, a course starts from the
 // same spot, so that times can be compared.
-void Missions::flyCourse(int n) {
+inline void Missions::flyCourse(int n) {
   quit("");  // whatever side job was on
   failT = 0;
   if (!places.dipDo) places.dipT = -1;  // the tail of an earlier fade would swallow this one

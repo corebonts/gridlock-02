@@ -33,13 +33,13 @@ MONOLITHS = [
     "src/gameplay/replay_camera.inl",
     "src/entities/characters.cpp",
     "src/gameplay/traffic.inl",
-    "src/ui/hud.inl",
+    "src/ui/hud.cpp",
     "src/core/roadmap.inl",
     "src/gameplay/skating.inl",
     "src/entities/vehicles.inl",
-    "src/ui/city_plan.inl",
+    "src/ui/city_plan.cpp",
     "src/gameplay/places.inl",
-    "src/ui/front_end.inl",
+    "src/ui/front_end.cpp",
     "src/world/destruction.inl",
     "src/world/world_stream.inl",
     "linux/linux_main.cpp",
@@ -50,7 +50,7 @@ SYNC_FILES = [
     ("`src/core/roadmap.inl`", "grid/shore/bridge/NJ/tunnel/airfield constants, `inRiver()`, `terrainY()`, `NJ_AV`/`NJ_ST`"),
     ("`src/world/kit_*.inl`", "near/far terrain, cliffs, piers, roads, props matching `roadmap.inl` constants"),
     ("`src/world/world_stream.inl`", "`GX`/`GZ`, `addTile()` bounds, `TileKind` dispatch, `dist()` overrides"),
-    ("`src/ui/city_plan.inl`", "2D radar/map polygons, road bands, labels, and region fills"),
+    ("`src/ui/city_plan.cpp`", "2D radar/map polygons, road bands, labels, and region fills"),
     ("`tools/gridlock_kit.py`", "CLI map ASCII grid, block checks, and landmark/vignette scaffolding bounds"),
     ("`linux/linux_main.cpp`", "headless smoke tests, `--inspect-*` camera anchors, and verification sweeps"),
 ]
@@ -132,7 +132,8 @@ def expand_tu_includes(tu_rel: str) -> list[tuple[int, str, int]]:
                 "src/world/world_stream.inl",
                 "src/world/destruction.inl",
                 "src/gameplay/driving.inl",
-                "src/app/game_loop.inl",
+                "src/game.h",
+                "src/app/game_loop.h",
             ):
                 walk(child, depth + 1)
 

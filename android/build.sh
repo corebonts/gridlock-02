@@ -61,7 +61,7 @@ COMMON_CXXFLAGS=(
 )
 
 if [ "$MODE" = "dev" ]; then
-  OPT_FLAGS=(-O1 -DGRIDLOCK_TUNE)  # tune.txt, see src/core/tune.h
+  OPT_FLAGS=(-O1 -DGRIDLOCK_TUNE -DGRIDLOCK_SPLIT)  # tune.txt, see src/core/tune.h
   LINK_LTO_FLAGS=()
   MODE_LABEL="DEV (-O1, no LTO)"
 else
@@ -74,7 +74,7 @@ fi
 FLAGS_STAMP="$OBJ_DIR/.flags"
 CUR_FLAGS="${OPT_FLAGS[*]} ${COMMON_CXXFLAGS[*]}"
 if [ ! -f "$FLAGS_STAMP" ] || [ "$(cat "$FLAGS_STAMP")" != "$CUR_FLAGS" ]; then
-  rm -f "$OBJ_DIR"/*.o "$OBJ_DIR"/*.d
+  rm -f "$OBJ_DIR"/*.o "$OBJ_DIR"/*.d "$OBJ_DIR"/split/*
   printf '%s' "$CUR_FLAGS" > "$FLAGS_STAMP"
 fi
 
@@ -87,50 +87,8 @@ TUS=(
   "gridlock:$ROOT_DIR/src/gridlock.cpp"
   "voices:$ROOT_DIR/src/audio/voices.S"
 )
-
-# Determine which TUs are stale using GCC/Clang -MMD .d depfiles
-needs_compile() {
-  local src="$1" obj="$2" dep="$3"
-  python3 - "$src" "$obj" "$dep" <<'PY'
-import os, sys
-
-src, obj, dep = sys.argv[1], sys.argv[2], sys.argv[3]
-if not os.path.exists(obj) or not os.path.exists(dep):
-    sys.exit(0)
-obj_m = os.path.getmtime(obj)
-if os.path.getmtime(src) > obj_m:
-    sys.exit(0)
-with open(dep, 'r', encoding='utf-8', errors='replace') as f:
-    text = f.read().replace('\\\n', ' ')
-colon = text.find(':')
-if colon == -1:
-    sys.exit(0)
-# Parse space-separated paths (handling escaped spaces "\ ")
-deps = []
-buf = []
-it = iter(text[colon + 1:])
-for ch in it:
-    if ch == '\\':
-        nxt = next(it, '')
-        if nxt == ' ':
-            buf.append(' ')
-        else:
-            buf.append('\\')
-            buf.append(nxt)
-    elif ch.isspace():
-        if buf:
-            deps.append(''.join(buf))
-            buf = []
-    else:
-        buf.append(ch)
-if buf:
-    deps.append(''.join(buf))
-for p in deps:
-    if not os.path.exists(p) or os.path.getmtime(p) > obj_m:
-        sys.exit(0)
-sys.exit(1)
-PY
-}
+source "$ROOT_DIR/tools/build_units.sh"
+GAME_UNITS+=("android_main:$ROOT_DIR/android/jni/android_main.cpp")
 
 echo "==> [1/5] Compiling native ARM64-v8.2-A library [$MODE_LABEL]..."
 PIDS=()
@@ -156,6 +114,10 @@ for entry in "${TUS[@]}"; do
 done
 
 FAIL=0
+if [ "$MODE" = "dev" ]; then
+  compile_units "$CLANG" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" || FAIL=1
+  for entry in "${GAME_UNITS[@]}"; do OBJS+=("$OBJ_DIR/split/${entry%%:*}.o"); done
+fi
 for idx in "${!PIDS[@]}"; do
   if ! wait "${PIDS[$idx]}"; then
     echo "    ERROR: Failed compiling ${NAMES[$idx]}.o" >&2

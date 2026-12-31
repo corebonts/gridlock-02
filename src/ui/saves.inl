@@ -421,4 +421,4 @@ struct Saves {
     hud.take(x - w - 24, y - 9, w + 24, 18);
   }
 };
-static Saves saves;
+SHARED Saves saves;

@@ -1,5 +1,5 @@
 // A list of things to do again, each with its medal. To offer another activity, fill one of these in and hand it to
-// Front::openSelector(); the screen (ui/selector.inl) knows nothing about what is in it.
+// Front::openSelector(); the screen (ui/selector.cpp) knows nothing about what is in it.
 struct Selector {
   enum Medal { NOT_DONE, DONE, GOLD };
   struct Row {

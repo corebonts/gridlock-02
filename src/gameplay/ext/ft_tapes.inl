@@ -205,4 +205,4 @@ struct LostTapes : Feature, LostTapesSaved {
             {"Secret tapes", fmt("%d / %d", secrets(), SECRET_TAPE_N), (float)secrets() / SECRET_TAPE_N, 0xffd24a, "SECRET TAPES"}};
   }
 };
-static LostTapes lostTapes;
+SHARED LostTapes lostTapes;

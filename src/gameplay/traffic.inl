@@ -2256,7 +2256,7 @@ struct SignalArt {
       if (gMap.node[i].signal) Kit::signalHeads((int)i, head[i]);
   }
 };
-static SignalArt signalArt;
+SHARED SignalArt signalArt;
 inline void Traffic::drawSignals(MB &b, vec3 eye) {
   for (auto &o : extra)
     if (isBikeKind(o.kind) && o.driver >= 0)

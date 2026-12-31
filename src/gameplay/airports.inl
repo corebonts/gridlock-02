@@ -147,7 +147,7 @@ struct AirTraffic {
       }
   }
 };
-static AirTraffic aviation;
+SHARED AirTraffic aviation;
 static void launchRocket(vec3 p, vec3 d) {
   aviation.launch(p, d, -1);
 }

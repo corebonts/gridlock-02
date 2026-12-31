@@ -7,7 +7,7 @@
 struct Keys {
   bool act = false, retry = false, ok = false;
 };  // E, T and Return, pressed since the last tick
-static Keys gKeys;
+SHARED Keys gKeys;
 static float len2(vec3 a) { return dot(a, a); }
 static mat4 mScale(float k) {
   mat4 m;
@@ -115,11 +115,11 @@ struct Beacons {
     b.X = mat4();
   }
 };
-static Beacons beacons;
+SHARED Beacons beacons;
 
 // ---- painted signs of our own ----
 static void syncOwnedTune(const Vehicle &c, unsigned hexCol, bool updateCol);
-static vec4 tSpraySign, tSurplus, tTapeLabel, tWanted, tLottSign, tMotors, tHospSign, tApothSign, tCopSign, tRedCross, tGreenCross;
+SHARED vec4 tSpraySign, tSurplus, tTapeLabel, tWanted, tLottSign, tMotors, tHospSign, tApothSign, tCopSign, tRedCross, tGreenCross;
 static void paintPlaces() {
   tSpraySign = gAtlas.add(512, 112, [](Paint &p) {
     p.all(0x14233a);
@@ -1432,4 +1432,4 @@ struct Places {
   }
   static vec3 game_at() { return hero.p + vec3{0, .8f, 0}; }
 };
-static Places places;
+SHARED Places places;

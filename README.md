@@ -136,7 +136,8 @@ The game is organized into modular files under [`src/`](src/) compiled as **para
 
 ```text
 src/
-  gridlock.cpp          # Main gameplay/UI/host translation unit
+  gridlock.cpp          # Main gameplay translation unit; UI and host too, except in dev builds (tools/build_units.sh)
+  game.h                # Everything that the UI and host units know of the game
   core/                 # core.h/core.cpp + math, GLES 3.2 renderer/shaders, signage, road map
   world/                # world_kit.h/world_kit.cpp (cached TU: props, blocks, landmarks, bridge/NJ)
                         # + world_types.h, world_stream.inl (tile streaming & EventBus),

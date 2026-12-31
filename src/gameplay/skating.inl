@@ -1628,5 +1628,5 @@ struct Skater {
     s.flags = f;
   }
 };
-static Skater sk8;
+SHARED Skater sk8;
 

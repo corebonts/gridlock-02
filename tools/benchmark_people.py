@@ -125,17 +125,23 @@ if __name__ == "__main__":
     replace(manifest, 'package="com.gridlock02.app"', f'package="com.gridlock02.peoplebench.{a.label}"')
     replace(manifest, 'android:name=".MainActivity"', 'android:name="com.gridlock02.app.MainActivity"')
     replace(manifest, "Gridlock '02", f"People {a.label}")
-    loop = out / "src/app/game_loop.inl"
-    replace(loop, "    life.draw(b, s, v);\n    police.draw(b, s, v);\n", "    benchPeople(b, s);\n")
+    if (src / "tools/build_units.sh").exists():
+        (out / "tools").mkdir()
+        shutil.copy2(src / "tools/build_units.sh", out / "tools/build_units.sh")
+    file = "app/game_loop.cpp" if (out / "src/app/game_loop.cpp").exists() else "app/game_loop.inl"  # older versions
+    loop = out / "src" / file
+    indent = "" if file.endswith(".cpp") else "  "
+    replace(loop, f"{indent}  life.draw(b, s, v);\n{indent}  police.draw(b, s, v);\n", "  benchPeople(b, s);\n")
     levels = "struct CloseUps" in (out / "src/entities/characters.h").read_text()  # older versions: drawFar, and nobody but Dex in the finest detail
     shared = (out / "src/gameplay/life/crowd_mesh.inl").exists()  # versions that build a crowd on several threads
     far = "drawPerson(b, sk, l, lod)" if levels else "drawFar(b, sk, l)"
     one = "people.push_back({sk, &l, {}, lod});" if shared else f"if (lod > 2) {far};\n    else drawPerson(b, sk, l, lod);"
     stage = (STAGE.replace("CROWD_BEGIN", "static std::vector<Figure> people;\n  people.clear();" if shared else "").replace("DRAW_PERSON", one)
              .replace("CROWD_END", "crowdMesh.draw(b, people);" if shared else "").replace("CLOSEST", "2" if levels else "0"))
-    replace(out / "src/gridlock.cpp", '#include "app/game_loop.inl"', "#include <chrono>\n" + stage + '#include "app/game_loop.inl"')
+    replace(out / "src/gridlock.cpp", f'#include "{file}"', "#include <chrono>\n" + stage + f'#include "{file}"')
     host = out / "android/jni/android_main.cpp"
     replace(host, "game.frame(dt, 0, pw, ph, scale * R.scale);", LOOP.replace("BENCH_LABEL", a.label).replace("BENCH_HEIGHT", str(a.height)))
-    replace(host, "Front::fpsLimitHz(front.fpsLimit)", "0")
+    pacing = out / "src/app/input_map.inl"
+    replace(pacing if pacing.exists() else host, "Front::fpsLimitHz(front.fpsLimit)", "0")
     subprocess.run([out / "android/build.sh"], check=True)
     print(f"Built {out}/android/build/gridlock-02-arm64.apk (com.gridlock02.peoplebench.{a.label})")

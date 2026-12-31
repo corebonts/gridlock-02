@@ -8,7 +8,7 @@
 static constexpr int SPEED_TRAP_N = 12;
 static constexpr int SMASH_BOARD_N = 50;
 
-static vec4 tLottBoard, tRadarSign;
+SHARED vec4 tLottBoard, tRadarSign;
 
 struct SpeedTrap {
   const char *name;
@@ -593,4 +593,4 @@ struct FreeroamStunts : Feature, FreeroamSaved {
     }
   }
 };
-static FreeroamStunts freeroam;
+SHARED FreeroamStunts freeroam;

@@ -660,7 +660,7 @@ struct Wardrobe {
   }
   const Look &operator[](int i) const { return l[i & (N - 1)]; }
 };  // worn: when somebody last had it on, so that a replay finds it
-static Wardrobe gWardrobe;
+SHARED Wardrobe gWardrobe;
 
 static vec3 petCoat(int id) {
   static const unsigned c[] = {0x8a5c34, 0x2a2420, 0xb09468, 0xc8bca8, 0x5a4030, 0xa8743c};
@@ -4394,7 +4394,7 @@ struct Life {
     sceneDraw(b, s, v);
   }
 };
-static Life life;
+SHARED Life life;
 // ---- traffic -----------------------------------------------------------------
 // Everybody who drives in the neighbourhood is an Agent that follows the lanes of gMap. The ones close to the player also hold a slot in `cars`, on rails, so
 // that they can be hit, stolen and heard; the rest exist only here and are handed to the vehicle renderer as extra VehS, so a car looks the same on both sides
@@ -4594,7 +4594,7 @@ struct Traffic {
   static bool seen(vec3 p, float reach = INF);
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }
 };
-static Traffic traffic;
+SHARED Traffic traffic;
 // One of the cars the streets have left at the kerb, wherever it has been shoved since, with nobody in it and still whole.
 static bool parkedStreetCar(const Vehicle &c) {
   return c.on && (c.gen & Traffic::PARKED) && c.driver < 0 && !c.stolen && !c.mission && !c.wrecked && c.health > 0 && c.fireT <= 0 && c.s().cls == VC_CAR &&

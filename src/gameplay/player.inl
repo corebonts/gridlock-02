@@ -3037,7 +3037,7 @@ struct Player {
     }
   }
 };
-static Player player;
+SHARED Player player;
 // ---- police and gangsters: how they act (what they are is in 53_police.inc) ----
 static float pilotRisk(int slot, vec3 &p, vec3 &v) {
   if (slot > NPC_ALL) return -1;
@@ -3063,7 +3063,7 @@ static vec3 turned(vec3 d, float a) {
 }  // about the vertical, positive to the right
 
 // ---- people ----
-int Police::person(int role, vec3 p, float yaw, int weapon, int un) {
+inline int Police::person(int role, vec3 p, float yaw, int weapon, int un) {
   for (int k = 0; k < LAW_N; k++)
     if (!a[k].on) {
       Actor n;
@@ -3108,8 +3108,8 @@ int Police::person(int role, vec3 p, float yaw, int weapon, int un) {
     }
   return -1;
 }
-void Police::dress(int k, const Look &l) { a[k].look = life.npc[NPC_N + k].look = faces[a[k].id & 63] = l; }
-int Police::thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile, float hp) {
+inline void Police::dress(int k, const Look &l) { a[k].look = life.npc[NPC_N + k].look = faces[a[k].id & 63] = l; }
+inline int Police::thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile, float hp) {
   int i = person(AR_THUG, p, yaw, weapon);
   if (i < 0) return -1;
   dress(i, k);
@@ -3118,14 +3118,14 @@ int Police::thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile, flo
   a[i].hp = hp;
   return NPC_N + i;
 }
-void Police::drop(int k) {
+inline void Police::drop(int k) {
   Actor &n = a[k];
   if (n.rag >= 0) ragOf[n.rag] = -1;
   n.on = false;
   n.rag = -1;
   life.npc[NPC_N + k].on = false;
 }
-void Police::say(Actor &n, const char *s, float t) {
+inline void Police::say(Actor &n, const char *s, float t) {
   if (n.sayT > 0) return;
   n.say = s;
   n.sayT = t;
@@ -3133,7 +3133,7 @@ void Police::say(Actor &n, const char *s, float t) {
 }
 
 // Somebody strikes or shoots one of them. dmg 0..1 of an ordinary man's health.
-void Police::hit(int k, vec3 at, vec3 dv, float dmg) {
+inline void Police::hit(int k, vec3 at, vec3 dv, float dmg) {
   Actor &n = a[k];
   if (!n.on) return;
   n.struck = gTime;
@@ -3174,7 +3174,7 @@ void Police::hit(int k, vec3 at, vec3 dv, float dmg) {
   }
 }
 
-vec3 Police::outOfCars(vec3 p, float r) {
+inline vec3 Police::outOfCars(vec3 p, float r) {
   for (auto &c : cars.v) {
     if (!c.on || fabsf(c.p.x - p.x) > 7 || fabsf(c.p.z - p.z) > 7 || !carNear(c, p, r)) continue;
     vec3 l = c.local(p), h = c.s().half;
@@ -3191,7 +3191,7 @@ vec3 Police::outOfCars(vec3 p, float r) {
   return p;
 }
 // Which way to walk to get on in direction d: straight on, or along whatever stands in the way.
-vec3 Police::course(Actor &n, vec3 d, float L) {
+inline vec3 Police::course(Actor &n, vec3 d, float L) {
   vec3 o = n.p + vec3{0, .75f, 0};
   auto open = [&](vec3 w, float l) { return W.ray(o, w, l, true) >= l && carsRay(o, w, l) >= l; };
   if (open(d, L)) {
@@ -3211,7 +3211,7 @@ vec3 Police::course(Actor &n, vec3 d, float L) {
   n.turn = -s0;
   return -d;
 }
-void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
+inline void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
   vec3 e = flat(to - n.p), w{0, 0, 0};
   float l = len(e);
   if (l > .12f && sp > 0 && n.stun <= 0) {
@@ -3243,12 +3243,12 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
 
 // ---- fighting ----
 // Where to aim: at his chest, or at the car he sits in, or at one of its tyres.
-vec3 Police::mark(bool tyre) {
+inline vec3 Police::mark(bool tyre) {
   if (hero.veh < 0 || hero.mode != PM_CAR) return hero.p + vec3{0, hero.mode == PM_RAGDOLL ? .3f : hero.mode == PM_BIKE ? 1.0f : 1.15f, 0};
   const Vehicle &c = cars.v[hero.veh];
   return tyre ? c.at(wheelHub(c.kind, 2 + r.i(2), c.susp[2], nullptr)) : c.at({r.r(-.6f, .5f), c.s().cy + .25f, 0});
 }
-bool Police::lineFree(vec3 o, vec3 to, int self) {
+inline bool Police::lineFree(vec3 o, vec3 to, int self) {
   vec3 d = to - o;
   float L = len(d);
   d = d / std::max(L, .1f);
@@ -3266,7 +3266,7 @@ bool Police::lineFree(vec3 o, vec3 to, int self) {
   float t = carsRay(o, d, L, &c);
   return t > L - 1.5f || c == hero.veh;
 }
-void Police::shoot(int k) {
+inline void Police::shoot(int k) {
   Actor &n = a[k];
   const bool smg = n.weapon == WP_SMG, tyre = hero.stars() >= 4 && n.role != AR_THUG && r.chance(.35f);
   vec3 to = mark(tyre), f = yawDir(n.yaw), o = eye(n) + f * .62f + vec3{-f.z, 0, f.x} * .14f - vec3{0, .14f, 0};
@@ -3292,7 +3292,7 @@ void Police::shoot(int k) {
       if (len(o + e * t - cars.v[hero.veh].at(wheelHub(cars.v[hero.veh].kind, w, .4f, nullptr))) < .5f && r.chance(.3f)) puncture(hero.veh, w);
 }
 // Fists, a bat or a nightstick: two at a time come close, the others wait around him.
-void Police::brawl(int k, vec3 h, float d, float dt) {
+inline void Police::brawl(int k, vec3 h, float d, float dt) {
   Actor &n = a[k];
   const bool bat = n.weapon != WP_FISTS;
   const float reach = bat ? 1.35f : 1.0f;
@@ -3330,7 +3330,7 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
     snd.play(SX_SWING, .4f, 0, bat ? .8f : 1.1f);
   }
 }
-void Police::shootout(int k, vec3 h, float d, float dt) {
+inline void Police::shootout(int k, vec3 h, float d, float dt) {
   Actor &n = a[k];
   const int most[] = {1, 1, 2, 3, 3, 4};
   const float R = n.weapon == WP_SMG ? 20.f : 16.f;
@@ -3401,7 +3401,7 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
 }
 
 // His round: along the pavement, now and then a stop to look about. Never over the road, and never standing in it.
-void Police::stroll(Actor &n, float d, float dt) {
+inline void Police::stroll(Actor &n, float d, float dt) {
   const auto &net = life.net;
   auto off = [&](int i) {
     const auto &q = net.link[i];
@@ -3432,7 +3432,7 @@ void Police::stroll(Actor &n, float d, float dt) {
     n.yaw = lerpAng(n.yaw, atan2f(e.z, e.x), 1 - expf(-3 * dt));
   }
 }
-void Police::act(int k, float dt) {
+inline void Police::act(int k, float dt) {
   Actor &n = a[k];
   auto &o = life.npc[NPC_N + k];
   n.t += dt;
@@ -3627,7 +3627,7 @@ void Police::act(int k, float dt) {
   o.sayT = std::max(0.f, n.sayT);
   o.react = n.react;
 }
-void Police::bust() {
+inline void Police::bust() {
   if (hero.busted || hero.dead) return;
   hero.busted = true;
   hero.deadT = 0;
@@ -3636,7 +3636,7 @@ void Police::bust() {
 }
 
 // ---- what the law knows ----
-int Police::witness(vec3 p) {  // 0: nobody saw it, 1: passers-by, 2: the police
+inline int Police::witness(vec3 p) {  // 0: nobody saw it, 1: passers-by, 2: the police
   if (heli.on && !heli.down && len(heli.p - p) < 90) return 2;
   for (auto &n : a)
     if (n.on && !n.out && n.role != AR_THUG && len(n.p - p) < 55 && W.clear(eye(n), p + vec3{0, 1.2f, 0})) return 2;
@@ -3644,7 +3644,7 @@ int Police::witness(vec3 p) {  // 0: nobody saw it, 1: passers-by, 2: the police
     if (c.on && c.isPolice() && c.driver > 0 && len(c.p - p) < 70 && W.clear(c.p + vec3{0, 1.3f, 0}, p + vec3{0, 1.2f, 0})) return 2;
   return life.witness(p, 34) > 0;
 }
-void Police::crime(float stars, int least, vec3 p, bool certain) {
+inline void Police::crime(float stars, int least, vec3 p, bool certain) {
   if (cap <= 0) return;
   const int w = certain ? 2 : witness(p);
   if (w == 0 || hero.dead || hero.busted) return;
@@ -3661,13 +3661,13 @@ void Police::crime(float stars, int least, vec3 p, bool certain) {
   last = p;
   spotted();
 }
-void Police::spotted() {
+inline void Police::spotted() {
   unseen = 0;
   evade = std::max(0.f, evade - .35f);
   last = hero.p;
   known = hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].gen + 1 : 0;
 }
-void Police::clear() {
+inline void Police::clear() {
   hero.heat = shown = 0;
   evade = unseen = 0;
   calls.clear();
@@ -3686,7 +3686,7 @@ void Police::clear() {
       if (n.job == Actor::POST) n.job = Actor::HUNT;
     }
 }
-void Police::hear() {
+inline void Police::hear() {
   for (auto &e : gEvents.last) {
     const bool me = e.by == 0;
     const Vehicle *c = e.who >= 0 && e.who < VEH_MAX ? &cars.v[e.who] : nullptr;
@@ -3745,7 +3745,7 @@ void Police::hear() {
     }
   }
 }
-void Police::watch(float dt) {
+inline void Police::watch(float dt) {
   for (float &t : crimeT) t = std::max(0.f, t - dt);
   armed = hero.weapon >= WP_PISTOL && player.aiming ? std::max(armed, 4.f) : std::max(0.f, armed - dt);
   fought = std::max(0.f, fought - dt);
@@ -3820,7 +3820,7 @@ void Police::watch(float dt) {
 }
 
 // ---- cars ----
-int Police::unit(int kind, vec3 p, float yaw, int crew, int task, bool law) {
+inline int Police::unit(int kind, vec3 p, float yaw, int crew, int task, bool law) {
   int i = 0;
   while (i < UNITS && u[i].on) i++;
   if (i == UNITS) return -1;
@@ -3848,13 +3848,13 @@ int Police::unit(int kind, vec3 p, float yaw, int crew, int task, bool law) {
   u[i] = n;
   return i;
 }
-int Police::gang(int kind, vec3 p, float yaw, int crew, int weapon) {
+inline int Police::gang(int kind, vec3 p, float yaw, int crew, int weapon) {
   int i = unit(kind, p, yaw, crew, Squad::CHASE, false);
   if (i < 0) return -1;
   u[i].weapon = weapon;
   return u[i].car;
 }
-void Police::enlist(int car, int crew) {
+inline void Police::enlist(int car, int crew) {
   for (auto &q : u)
     if (!q.on) {
       Squad n;
@@ -3871,7 +3871,7 @@ void Police::enlist(int car, int crew) {
       return;
     }
 }
-void Police::callOff() {
+inline void Police::callOff() {
   for (auto &q : u)
     if (q.on && !q.law) {
       q.on = false;
@@ -3889,7 +3889,7 @@ void Police::callOff() {
     }
 }
 // Makes room in the pool of vehicles: the farthest one nobody would miss goes.
-int Police::room() {
+inline int Police::room() {
   int n = 0, b = -1;
   float bd = 60;
   for (auto &c : cars.v) {
@@ -3912,7 +3912,7 @@ int Police::room() {
 }
 // A place on the road between r0 and r1 metres from the player that he cannot see. side: 1 on the way he is going, -1 behind him and heading the same way, 0
 // anywhere.
-bool Police::spot(float r0, float r1, int side, vec3 &p, float &yaw) {
+inline bool Police::spot(float r0, float r1, int side, vec3 &p, float &yaw) {
   const vec3 o = hero.heat > 0 && unseen > 1.2f ? hero.p + slower(last - hero.p, std::max(20.f, 100 - 14.f * hero.stars()))
                                                 : hero.p;  // reinforcements are sent more or less to where he was seen, the fewer stars the more
   static std::vector<int> ln;
@@ -3939,7 +3939,7 @@ bool Police::spot(float r0, float r1, int side, vec3 &p, float &yaw) {
   }
   return false;
 }
-bool Police::adopt() {  // a cruiser on its rounds joins in
+inline bool Police::adopt() {  // a cruiser on its rounds joins in
   for (auto &c : cars.v)
     if (c.on && c.kind == VK_POLICE && c.mode == VM_RAIL && !c.mission && len(c.p - (unseen < 1.2f ? hero.p : last)) < 130) {
       bool mine = false;
@@ -3963,7 +3963,7 @@ bool Police::adopt() {  // a cruiser on its rounds joins in
     }
   return false;
 }
-void Police::getOut(int i) {
+inline void Police::getOut(int i) {
   Squad &m = u[i];
   Vehicle &c = cars.v[m.car];
   int left = 0;
@@ -4000,7 +4000,7 @@ void Police::getOut(int i) {
     noiseAt(SX_DOOR, c.p, .6f);
   }
 }
-void Police::drive(int i, float dt) {
+inline void Police::drive(int i, float dt) {
   Squad &m = u[i];
   Vehicle &c = cars.v[m.car];
   if (!c.on || c.gen != m.gen || c.driver == DR_PLAYER) {
@@ -4256,7 +4256,7 @@ void Police::drive(int i, float dt) {
 // Cruisers across the road where he is heading, barriers in the gaps, a spike strip on the open lane.
 // left: metres of road between him and the roadblock. It is built where he cannot see it: round a corner or far down the avenue. The radio tells him, so he can
 // turn off, look for the gap or put his foot down.
-void Police::barricade(float left) {
+inline void Police::barricade(float left) {
   if (room() < 3) return;
   float s;
   int w = streets.nearest(hero.p, s);
@@ -4364,7 +4364,7 @@ void Police::barricade(float left) {
   blockT = hero.stars() >= 5 ? 19 : hero.stars() == 4 ? 34 : 42;
 }
 // Somebody else is having a bad day: a getaway car with a cruiser behind it goes past.
-void Police::crooks() {
+inline void Police::crooks() {
   vec3 p;
   float yaw;
   if (room() < 6 || !spot(80, 135, 0, p, yaw)) return;
@@ -4385,7 +4385,7 @@ void Police::crooks() {
   }
 }
 // Somebody has rung up about something that happened at p: a car comes to have a look, the one on patrol nearby or a new one.
-void Police::answer(vec3 p) {
+inline void Police::answer(vec3 p) {
   for (auto &q : u)
     if (q.on && q.task == Squad::ANSWER) return;
   answerT = 40;
@@ -4412,7 +4412,7 @@ void Police::answer(vec3 p) {
   if (int l = gMap.nearest(p, &s, {0, 0, 0}, false, 40); l >= 0) m.to = gMap.at(l, s);
   gDash.talk("DISPATCH", r.chance(.5f) ? "We have a caller. Nearest car, please respond." : "Caller reports a disturbance. One unit, check it out.");
 }
-void Police::dispatch(float dt) {
+inline void Police::dispatch(float dt) {
   const int st = hero.stars();
   spawnT -= dt;
   heliT -= dt;
@@ -4513,7 +4513,7 @@ void Police::dispatch(float dt) {
 
 // ---- the helicopter ----
 // It keeps above the streets, because the houses are taller than it dares to climb, and hangs back about twenty metres with its light on him.
-void Police::fly(float dt) {
+inline void Police::fly(float dt) {
   Chopper &c = heli;
   c.t += dt;
   c.rotor = fmodf(c.rotor + dt * 31, TAU);
@@ -4615,7 +4615,7 @@ void Police::fly(float dt) {
 }
 
 // ---- tyres ----
-void Police::puncture(int car, int w) {
+inline void Police::puncture(int car, int w) {
   Vehicle &c = cars.v[car];
   if (!c.s().hasWheel(w)) return;
   if (holesGen[car] != c.gen) {
@@ -4639,7 +4639,7 @@ void Police::puncture(int car, int w) {
     gDash.hint("You have a flat tire");
   }
 }
-void Police::tyres(float dt) {
+inline void Police::tyres(float dt) {
   for (int i = 0; i < STRIPS; i++)
     if (strip[i].half > 0) {
       LawS::Strip &s = strip[i];
@@ -4689,7 +4689,7 @@ void Police::tyres(float dt) {
 }
 
 // ---- every tick ----
-void Police::step(float dt) {
+inline void Police::step(float dt) {
   streets.init();
   tick++;
   shooters = melee = 0;
@@ -4722,7 +4722,7 @@ void Police::step(float dt) {
 }
 
 // ---- pictures ----
-void Police::write(Snap &s) const {
+inline void Police::write(Snap &s) const {
   for (int k = 0; k < LAW_N; k++) {
     const Actor &n = a[k];
     NpcS o;
@@ -4841,7 +4841,7 @@ static void chopperMesh(Mesh &o, Mesh &blades, Mesh &strip) {
   for (int i = 0; i < 16; i++)
     for (float z : {-.09f, .09f}) s.cyl({-.47f + i * .0627f, .02f, z}, {-.47f + i * .0627f, .085f, z}, .004f, .0005f, 5, false);
 }
-void Police::draw(MB &b, const Snap &s, const View &v) {
+inline void Police::draw(MB &b, const Snap &s, const View &v) {
   static GpuMesh body, blades, spikes, side[2];
   if (!body.n) {
     Mesh o, r, k;
@@ -4932,13 +4932,13 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
 }
 // ---- pose the board and the body from the simulation state ----
 // Extra state that only the picture depends on; the physics never reads it.
-static struct Rig {
+SHARED struct Rig {
   float vel[P_N] = {};
   vec3 plant, bodyV;
   bool down = false, cycled = false;
   float lastPush = -1, indy = 0, method = 0, twirl = 0;
 } rig;
-void Skater::animate() {
+inline void Skater::animate() {
   const float s = len(vel), sg = (float)stance;
   const bool reg = stance > 0, air = st == SK_AIR;
   const int fr = reg ? P_LX : P_RX, bk = reg ? P_RX : P_LX, fa = reg ? P_ALX : P_ARX, ba = reg ? P_ARX : P_ALX;  // front and back foot and arm in the pose
@@ -5521,7 +5521,7 @@ struct Harbor {
           R.light({x + 12, bridgeY(x) - 2, BR_Z + s * 20}, rgb(0xd8e8ff) * (5 * n), 90, norm(vec3{-.14f, 1, -s * .05f}), .92f);  // floodlit steel
   }
 };
-static Harbor harbor;
+SHARED Harbor harbor;
 
 // Real, stealable vehicles left standing in the lots, yards and stunt spots across the river and along the piers; the traffic system only parks at kerbs.
 struct Lots {
@@ -5631,4 +5631,4 @@ struct Lots {
     }
   }
 };
-static Lots lots;
+SHARED Lots lots;

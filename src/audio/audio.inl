@@ -124,7 +124,7 @@ struct Audio : Mixer {
   }
   ~Audio() { stop(); }
 };
-static Audio snd;
+SHARED Audio snd;
 // ---- the ears ----------------------------------------------------------------
 // Once a picture this looks at the Snap on screen and writes down what can be heard from the camera: which engines, how far, behind which walls, what the place
 // sounds like. It reads the live world only for things that do not move, so a replay sounds as it looks.
@@ -873,4 +873,4 @@ struct Ears {
     }
   }
 };
-static Ears ears;
+SHARED Ears ears;

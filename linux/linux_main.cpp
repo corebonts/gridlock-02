@@ -2,7 +2,7 @@
 //  Linux Host for GRIDLOCK '02  (zero -dev packages required!)
 //  - Headed mode:   SDL2 + OpenGL ES 3.2 window, KB/mouse/gamepad + SDL2 audio
 //  - Headless mode: Mesa surfaceless EGL Pbuffer + GLES 3.2, --smoke-test, .ppm
-//  Included directly at the end of src/gridlock.cpp under #ifndef GAME_TEST
+//  Compiled by itself in a development build, included at the end of src/gridlock.cpp in any other
 // ============================================================================
 
 // tools/run_all_tests.sh puts many tests, which all include this, into one program.
@@ -25,6 +25,8 @@
 #include <string>
 #include <tuple>
 #include <vector>
+
+#include "game.h"
 
 namespace linux_host {
 

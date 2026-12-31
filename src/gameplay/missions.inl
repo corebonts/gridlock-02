@@ -1470,7 +1470,7 @@ struct Missions {
     Features::draw(b, s, v);
   }
 };
-static Missions missions;
+SHARED Missions missions;
 static void syncOwnedTune(const Vehicle &c, unsigned hexCol, bool updateCol) {
   if (missions.owns.empty()) return;
   if (missions.ownMods.size() < missions.owns.size()) missions.ownMods.resize(missions.owns.size(), 0);
@@ -1506,10 +1506,10 @@ static const char *safehouseNextRideName() {
 static int safehouseSummonRide(vec3 nearPos, bool cycleNext) {
   return missions.deliverOwnedRide(nearPos, cycleNext, "SAFEHOUSE GARAGE");
 }
-static bool gStory = true;  // gStory: the first call comes by itself
+inline bool gStory = true;  // gStory: the first call comes by itself
 // ---- story jobs, stage by stage ----
 // Each case runs every tick while its stage lasts; `fresh` is true on the first one.
-void Missions::script(float dt) {
+inline void Missions::script(float dt) {
   police.cap = (cur == 1 && st != 2) || (cur == 2 && (st < 2 || (st == 2 && t < 15))) || (cur == 7 && (st < 5 || num[2] > 0)) ||
                        (cur == 8 && (st < 3 || num[4] > 1)) || (cur == 11 && (st < 2 || (st == 2 && num[5] == 0) || (st == 4 && num[2] > 0)))
                    ? 0.f
@@ -2795,7 +2795,7 @@ static std::vector<int> drawAdoptees(Rng &q) {
 static const vec3 LAP_AT{-1771, 27, 694};
 
 // A free place to stand on a pavement between r0 and r1 metres away.
-vec3 Missions::kerb(vec3 c, float r0, float r1) {
+inline vec3 Missions::kerb(vec3 c, float r0, float r1) {
   static std::vector<int> ln;
   gMap.around(c, r1, ln);
   for (int tr = 0; tr < 60 && !ln.empty(); tr++) {
@@ -2818,7 +2818,7 @@ vec3 Missions::kerb(vec3 c, float r0, float r1) {
   }
   return {0, -1e6f, 0};
 }
-void Missions::sideBegin(int kind, int n) {
+inline void Missions::sideBegin(int kind, int n) {
   deadline = progress = 0;
   clean();
   cur = kind;
@@ -2836,7 +2836,7 @@ void Missions::sideBegin(int kind, int n) {
   for (auto &d : drv) d = Driver();
 }
 
-void Missions::taxi(float dt) {
+inline void Missions::taxi(float dt) {
   static const char *chat[] = {"Take the scenic route. No, the OTHER scenic route.",
                                "Is it always this fast, or am I having a stroke?",
                                "I'm late for my own surprise party.",
@@ -2966,7 +2966,7 @@ void Missions::taxi(float dt) {
   }
 }
 
-void Missions::vigil(float dt) {
+inline void Missions::vigil(float dt) {
   static const char *who[] = {"A man who microwaves fish at the office",
                               "The guy who sold the bridge. Twice",
                               "A dentist in Rotterdam's worst enemy",
@@ -3069,7 +3069,7 @@ void Missions::vigil(float dt) {
 }
 
 // In the dark while the grid lines up the traffic is laid out anew (last), as thin as a race wants it.
-void Missions::street(float dt) {
+inline void Missions::street(float dt) {
   const RaceDef &d = RACES[cnt];
   vec3 f = yawDir(d.yaw), s{-f.z, 0, f.x};
   if (st == 0) {
@@ -3121,7 +3121,7 @@ void Missions::street(float dt) {
   }
 }
 
-void Missions::cross(float dt) {
+inline void Missions::cross(float dt) {
   if (fresh) {
     raceStart(NJ_TRACK, 1, 11, false);
     race.gate.push_back(NJ_TRACK[0]);
@@ -3156,7 +3156,7 @@ void Missions::cross(float dt) {
   }
 }
 
-void Missions::tricks(float dt) {
+inline void Missions::tricks(float dt) {
   const TrickDef &d = SPOTS[cnt];
   if (fresh) {
     num[0] = d.time;
@@ -3196,7 +3196,7 @@ void Missions::tricks(float dt) {
 }
 
 // Lorraine takes any car that is on her list, whenever it rolls into the yellow bay.
-void Missions::yard() {
+inline void Missions::yard() {
   if (len2(flat(hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
   if (wanted.empty()) {
@@ -3238,7 +3238,7 @@ void Missions::yard() {
   }
 }
 
-void Missions::airCourier(float dt) {
+inline void Missions::airCourier(float dt) {
   static const char *cargo[] = {
       "Rush bagels and legal briefs. Do not tilt the cream cheese.",
       "35mm film reels for Vic Lazlo. If they melt, you're cut.",
@@ -3327,7 +3327,7 @@ void Missions::airCourier(float dt) {
   }
 }
 
-void Missions::flightSchool(float dt) {
+inline void Missions::flightSchool(float dt) {
   const FlightDef &d = FLIGHTS[cnt];
   Vehicle *c = mine();
   if (!c || c->kind != d.plane || c->wrecked) {
@@ -3421,7 +3421,7 @@ void Missions::flightSchool(float dt) {
 
 // Pick a curb beside an outbound lane. Check the actual drive before starting
 // the clock, since the nearest block can be a long way around a one-way street.
-bool Missions::dispatchStop(const Vehicle &c, float minDist, float maxDist) {
+inline bool Missions::dispatchStop(const Vehicle &c, float minDist, float maxDist) {
   std::vector<int> lanes;
   gMap.around(hero.p, maxDist, lanes);
   for (int tries = 0; tries < 100 && !lanes.empty(); ++tries) {
@@ -3449,7 +3449,7 @@ bool Missions::dispatchStop(const Vehicle &c, float minDist, float maxDist) {
   return false;
 }
 
-void Missions::dispatch(float dt) {
+inline void Missions::dispatch(float dt) {
   const bool fire = cur == FIREFIGHTER;
   Vehicle *c = mine();
   if (deadline > 0 && (deadline -= dt) <= 0) {
@@ -3517,7 +3517,7 @@ void Missions::dispatch(float dt) {
   next(0);
 }
 
-void Missions::side(float dt) {
+inline void Missions::side(float dt) {
   if (gKeys.act && roadShift()) {
     gKeys.act = false;
     quit(cur == VIGIL ? "BADGE RETURNED" : "END OF SHIFT");
@@ -3555,7 +3555,7 @@ void Missions::side(float dt) {
 }
 
 // Nothing is running: people who have work stand about, phones ring, and whatever he sits in may be worth a living.
-void Missions::offers(float dt) {
+inline void Missions::offers(float dt) {
   for (int m = 0; m < DEF_N; m++) {
     if (!available(m)) {
       if (host[m].on && !(cur == m)) host[m].on = false;
@@ -3610,7 +3610,7 @@ void Missions::offers(float dt) {
     }
   }
 }
-void Missions::idle(float dt) {
+inline void Missions::idle(float dt) {
   offers(dt);
   if (cur >= 0) return;
   if (gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
@@ -3728,7 +3728,7 @@ void Missions::idle(float dt) {
     giftT = -1;
 }
 
-void Missions::step(float dt) {
+inline void Missions::step(float dt) {
   beacons.list.clear();
   beacons.rings.clear();
   if (awake >= 0) awake += dt;

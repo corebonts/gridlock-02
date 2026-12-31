@@ -1,6 +1,6 @@
 // ============================================================================
 //  Android EGL + GLES 3.2 + Gamepad/KB/Mouse/Touch Host for GRIDLOCK '02
-//  Included directly at the end of src/gridlock.cpp under #ifndef GAME_TEST
+//  Compiled by itself in a development build, included at the end of src/gridlock.cpp in any other
 // ============================================================================
 
 #include <android/asset_manager_jni.h>
@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include "game.h"
 #include "touch_osd.h"
 
 namespace android_host {

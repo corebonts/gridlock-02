@@ -1080,8 +1080,41 @@ def _check_features(errors: list):
             if t not in [q[0] for q in types]:
                 errors.append(f"Feature '{t}' in src/gameplay/ext/{name} is not in features_registry.inc")
     for t, inst in types:
-        if not any(re.search(rf"^static {t} {inst};", b, re.M) for b in text.values()):
-            errors.append(f"features_registry.inc: no 'static {t} {inst};' in any ft_*.inl")
+        if not any(re.search(rf"^SHARED {t} {inst};", b, re.M) for b in text.values()):
+            errors.append(f"features_registry.inc: no 'SHARED {t} {inst};' in any ft_*.inl")
+
+
+def _check_split(errors: list):
+    # A development build compiles the menus and the host apart (tools/build_units.sh): each piece would get its own copy of
+    # a plain static object in a file that they share.
+    units = set(re.findall(r'^\s*"\w+:\$ROOT_DIR/src/([\w/]+\.cpp)"', (ROOT / "tools/build_units.sh").read_text(), re.M))
+    whole = set(re.findall(r'^#include "(ui/\w+\.cpp)"', (ROOT / "src/gridlock.cpp").read_text(), re.M))
+    for u in sorted(units ^ whole):
+        errors.append(f"src/{u} is not both in tools/build_units.sh and at the end of src/gridlock.cpp")
+    seen, todo = set(), [ROOT / "src/game.h"]
+    while todo:
+        p = todo.pop()
+        if p in seen or not p.exists():
+            continue
+        seen.add(p)
+        body = p.read_text(errors="replace")
+        inside = depth = 0
+        for i, line in enumerate(body.split("\n"), 1):
+            rel = f"{p.relative_to(ROOT)}:{i}"
+            m = re.match(r'#include "([^"]+)"', line)
+            if m and depth == 0:  # one inside a struct is a piece of it, where static means something else
+                todo += [ROOT / "src" / m.group(1), p.parent / m.group(1)]
+            if depth == 0 and re.match(r"static (?!const\b|constexpr\b|inline\b)[^(=]*(;|=|\{)", line):
+                errors.append(f"{rel}: a changing object that the pieces of the game share must be SHARED, not static (core/shared.h)")
+            if depth == 0 and line.startswith("static ") and "(" in line:
+                inside = i
+            if inside and re.search(r"(?:^\s+|\{\s*)static (?!const\b|constexpr\b)\w", line):
+                errors.append(f"{rel}: this function keeps something between calls, so it must be inline, not static (core/shared.h)")
+            depth += line.count("{") - line.count("}")
+            if depth <= 0:
+                depth = 0
+                if ";" in line or "}" in line:
+                    inside = 0
 
 
 def _check_saves_compat(errors: list, warnings: list):
@@ -1120,6 +1153,7 @@ def audit_static(quiet: bool = False) -> bool:
     _check_linux_headers(errors)
     _check_registries(errors)
     _check_features(errors)
+    _check_split(errors)
     _check_ext_vec4_statics(errors)
     _check_enum_compat(errors)
     _check_saves_compat(errors, warnings)

@@ -1005,7 +1005,7 @@ struct World {
     R.statVer = version;
   }
 };
-static World W;
+SHARED World W;
 // ---- what just happened ------------------------------------------------------
 // Systems tell each other things through this list. Events raised during one tick can be read by everyone until the end of the next.
 enum EvType {
@@ -1050,7 +1050,7 @@ struct EventBus {
     now.clear();
   }
 };  // read `last`
-static EventBus gEvents;
+SHARED EventBus gEvents;
 
 // After dark: pools of warm light under the lantern posts nearest the camera. The posts are baked into the tiles; each leaves an emitter of kind 5 at its bell.
 static void lanternLights(vec3 eye) {

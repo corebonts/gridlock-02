@@ -79,7 +79,7 @@ struct Garage {
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
   void draw(const Snap &s, const View &v);  // below, once Snap is known
 };
-static Garage cars;
+SHARED Garage cars;
 // ---- one instant of the world ------------------------------------------------
 // Everything that moves is written into a Snap each tick. The live view and the replay both draw from interpolated Snaps, so a replay shows exactly what
 // happened.
@@ -304,7 +304,7 @@ struct Hero {
     }
   }
 };
-static Hero hero;
+SHARED Hero hero;
 // ---- particles, tyre marks and everything else that glows, smokes or splashes ----
 struct Particle {
   vec3 p, v;
@@ -1041,7 +1041,7 @@ struct Fx {
       for (int i : {0, 1, 2, 0, 2, 3}) R.parts.push_back(qs[o.second].v[i]);
   }
 };
-static Fx fx;
+SHARED Fx fx;
 // ---- what the game tells the player --------------------------------------------
 // Missions, police and other systems fill this in; the HUD draws it on the radar, the big map and the screen.
 enum BlipIcon {
@@ -1139,7 +1139,7 @@ struct Dash {
     meter = -1;
   }
 };
-static Dash gDash;
+SHARED Dash gDash;
 // ---- motorcycles and the BMX: shape, moving parts and drawing ----------------
 // A bike is drawn as a handful of rigid parts. BikeRig works out where each one is from the snapshot alone; the rider's hands and feet use the same numbers.
 

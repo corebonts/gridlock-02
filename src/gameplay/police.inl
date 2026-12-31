@@ -156,7 +156,7 @@ struct Police {
   }
   static vec3 eye(const Actor &n) { return n.p + vec3{0, 1.6f - .55f * n.crouch, 0}; }
 };
-static Police police;
+SHARED Police police;
 // Somebody you would rather not meet: dark hood or track top, no tourist's camera. gang 0..3 gives a crew its colour.
 static Look thugLook(Rng &r, int gang = 0) {
   static const uint32_t C[] = {0x7a1a1c, 0x1f4a2c, 0x23346e, 0x4a2a66};

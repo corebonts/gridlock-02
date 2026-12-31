@@ -48,7 +48,7 @@ struct Speech {
     return nullptr;
   }
 };
-static Speech gSpeech;
+SHARED Speech gSpeech;
 
 struct Mood {
   float fear = 0, anger = 0, pain = 0, joy = 0;

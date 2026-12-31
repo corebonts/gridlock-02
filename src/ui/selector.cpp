@@ -1,10 +1,7 @@
-// Included in Front: the screen for a Selector (ui/selector.h). It is opened from the pause menu, or straight from the
-// street, where leaving it goes back to the game.
-Selector list;
-int listTop = 0;
-static const int LIST_ROWS = 8;
-enum ListSpot { LIST_BACK = 99, LIST_GO = 380, LIST_ROW = 400 };
-void openSelector(Selector s, bool fromGame) {
+// The list screen of Front (front_end.h), for any Selector.
+#include "game.h"
+
+void Front::openSelector(Selector s, bool fromGame) {
   openPause();
   list = std::move(s);
   listTop = 0;
@@ -12,7 +9,7 @@ void openSelector(Selector s, bool fromGame) {
   spots.clear();
   go(SELECT);
 }
-Act selectorInput(int dy, bool ok, bool back, int at) {
+Front::Act Front::selectorInput(int dy, bool ok, bool back, int at) {
   if (back || at == LIST_BACK) {
     tick_(1.3f);
     if (direct) return RESUME;
@@ -44,7 +41,7 @@ Act selectorInput(int dy, bool ok, bool back, int at) {
   if (list.start) list.start(r.id);
   return RESUME;
 }
-void selectorScreen() {
+void Front::selectorScreen() {
   const float W_ = ink.W, H = ink.H;
   const float bw = std::min(W_ - 48, 960.f), bx = (W_ - bw) * .5f, by = 138, bh = H - by - 70;
   const int n = (int)list.rows.size();

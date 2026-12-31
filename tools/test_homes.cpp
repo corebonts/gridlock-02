@@ -11,11 +11,18 @@ static void visit(int i, bool press = true) {
   assert(gDash.blips[i].icon == (places.ownsHome(i) ? BI_HOME : BI_FOR_SALE));
 }
 
+// Fast travel also lists fixed places, so only the homes among them are counted.
+static int homeDests() {
+  int n = 0;
+  for (const auto &d : Chart::travelDests()) n += d.home;
+  return n;
+}
+
 int main() {
   gMap.build();
   W.cell.resize(W.GX * W.GZ);
   W.rcell.resize(W.GX * W.GZ);
-  assert(Chart::travelDests().size() == 1);
+  assert(homeDests() == 1);
   hero.cash = 0;
   visit(1);
   assert(places.offer == -1);
@@ -38,13 +45,19 @@ int main() {
     visit(i);
     assert(!places.ownsHome(i));
     visit(i);
+    // The purchase starts a showcase of the house, which takes the input until it ends.
+    assert(places.homeTour() && places.tourHome == i);
+    places.step(Places::HOME_TOUR_DUR);
+    assert(!places.homeTour());
     total += HOMES[i].price;
     assert(places.ownsHome(i) && places.spent == total && hero.cash == 100000 - total);
-    assert(Chart::travelDests().size() == size_t(i + 1));
+    assert(homeDests() == i + 1);
   }
   gEnv.hour = 22;
   hero.hp = .3f;
   visit(3);
+  assert(places.menuHome == 3);  // E opens the safe house menu; sleeping is one of its choices
+  places.sleepAt(3);
   assert(places.dipDo);
   places.dipDo();
   assert(places.lastHome == 3 && hero.hp == 1 && gEnv.hour == 4 && places.spent == total);

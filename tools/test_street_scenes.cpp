@@ -850,13 +850,17 @@ static float rowMany(bool stay) {
   run(1200);
   const float before = meanPace(40);
   vec3 home0 = SQUARE;
-  int idle = 0, crashes = 0, floored = 0, rowsMost = 0, scenesMost = 0, out = 0, ran = 0, home = 0, longest = 0;
+  int idle = 0, crashes = 0, floored = 0, rowsMost = 0, scenesMost = 0, out = 0, ran = 0, home = 0, cut = 0, longest = 0;
+  vec3 stood = hero.p;
   std::map<int, int> age;
   std::map<int, Life::Npc> was;
   std::map<int, std::pair<int, uint32_t>> car;
   auto watch = [&](int ticks) {
     for (int i = 0; i < ticks; i++) {
       if (stay) TrafficTest::stayIn();
+      // The player is put back between collisions. After a jump of over 30 m the crowd is made anew, without those 60 m and further off.
+      const bool jumped = len(flat(hero.p - stood)) > 30;
+      stood = hero.p;
       run(1);
       hero.heat = 0;
       rowsMost = std::max(rowsMost, life.rows());
@@ -881,8 +885,8 @@ static float rowMany(bool stay) {
         if (!now.count(q.first)) {
           const auto c = car[q.first];
           const bool there = cars.v[c.first].on && cars.v[c.first].gen == c.second;
-          there && cars.v[c.first].driver == DR_CIVIL ? home++ : ran++;
           const auto &w = was[q.first];
+          there && cars.v[c.first].driver == DR_CIVIL ? home++ : jumped && len(w.p - hero.p) > 60 ? cut++ : ran++;
           const Vehicle &v = cars.v[c.first];
           if (shooting) printf("      %d after %4.1f s: %s, was %s for %.1f s, %.1f m from it, %.0f m from the player, hp %.2f, tries %d; car %s driver %d health %.2f fire %.1f\n", q.first, q.second * DT,
                  there && v.driver == DR_CIVIL ? "home" : "not", stageName(w), w.st, len(w.p - v.p), len(w.p - hero.p), w.hp, w.tries, there ? "there" : "gone", v.driver, v.health, v.fireT);
@@ -919,9 +923,11 @@ static float rowMany(bool stay) {
   anew(SQUARE, 14);
   watch(60 * 120);
   const float after = meanPace(90);
-  printf("  %d collisions: %d drivers got out, %d drove on, %d did not, %d were knocked down; at most %d rows, %d in scenes; the longest %.0f s; traffic %.2f m/s before, %.2f after\n", crashes, out, home, ran, floored, rowsMost,
+  printf("  %d collisions: %d drivers got out, %d drove on, %d did not, %d went with a remade crowd, %d were knocked down; at most %d rows, %d in scenes; the longest %.0f s; traffic %.2f m/s before, %.2f after\n", crashes, out, home, ran, cut, floored, rowsMost,
          scenesMost, longest * DT, before, after);
-  assert(age.empty() && (stay ? out < 8 : out > 20 && home > out * 3 / 4));
+  // The traffic has scrapes of its own, so somebody may be out; nobody is still out from the collisions above, which ended over 60 s of watching ago.
+  for (const auto &q : age) assert(q.second < 60 * 120);
+  assert(stay ? out < 8 : out > 20 && home > (out - cut) * 3 / 4);
   return after;
 }
 static void rows() {
@@ -1690,6 +1696,14 @@ static void spoilt() {
       run(240);
       int i = firstOf(s.act);
       for (int k = 0; k < 150 && i < 0; k++) calmRun(60), i = firstOf(s.act);
+      // A feeder is one of those already on the benches: a crowd may have nobody there who would do, so have it made anew.
+      for (int k = 0; k < 8 && i < 0; k++) {
+        place(SKATE_BLOCK, s.hour);
+        calmRun(60);
+        place(s.at, s.hour);
+        calmRun(30 * 120);
+        i = firstOf(s.act);
+      }
       if (s.act == Life::AC_STRETCH)
         for (int k = 0; k < 400 && (i < 0 || life.npc[i].mode != Life::M_ACT); k++) calmRun(30), i = firstOf(s.act);
       if (i < 0) {

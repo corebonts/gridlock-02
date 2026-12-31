@@ -29,6 +29,7 @@ static void benchPeople(MB &b, const Snap &s) {
     }
   const auto t = std::chrono::steady_clock::now();
   const size_t tris = b.out->i.size();
+  CROWD_BEGIN
   const int n = gBenchPhase == 0 ? 0 : gBenchPhase == 2 ? 8 : gBenchPhase == 3 || gBenchPhase == 5 ? 1 : 180;
   for (int i = 0; i < n; i++) {
     NpcS p;
@@ -45,9 +46,9 @@ static void benchPeople(MB &b, const Snap &s) {
       p.p = BENCH_AT + vec3{n == 1 ? 0 : (i - 3.5f) * .62f, 0, n == 1 ? 5.9f : 2.f};
     const Look &l = gBenchPhase == 5 ? dex : look[i];
     const Skel sk = personSkel(p, l, s);
-    if (lod > 2) FAR_LEVEL(b, sk, l);
-    else drawPerson(b, sk, l, lod);
+    DRAW_PERSON
   }
+  CROWD_END
   gBenchTris = (b.out->i.size() - tris) / 3;
   gBenchMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t).count();
 }
@@ -127,7 +128,11 @@ if __name__ == "__main__":
     loop = out / "src/app/game_loop.inl"
     replace(loop, "    life.draw(b, s, v);\n    police.draw(b, s, v);\n", "    benchPeople(b, s);\n")
     levels = "struct CloseUps" in (out / "src/entities/characters.h").read_text()  # older versions: drawFar, and nobody but Dex in the finest detail
-    stage = STAGE.replace("FAR_LEVEL(b, sk, l)", "drawPerson(b, sk, l, lod)" if levels else "drawFar(b, sk, l)").replace("CLOSEST", "2" if levels else "0")
+    shared = (out / "src/gameplay/life/crowd_mesh.inl").exists()  # versions that build a crowd on several threads
+    far = "drawPerson(b, sk, l, lod)" if levels else "drawFar(b, sk, l)"
+    one = "people.push_back({sk, &l, {}, lod});" if shared else f"if (lod > 2) {far};\n    else drawPerson(b, sk, l, lod);"
+    stage = (STAGE.replace("CROWD_BEGIN", "static std::vector<Figure> people;\n  people.clear();" if shared else "").replace("DRAW_PERSON", one)
+             .replace("CROWD_END", "crowdMesh.draw(b, people);" if shared else "").replace("CLOSEST", "2" if levels else "0"))
     replace(out / "src/gridlock.cpp", '#include "app/game_loop.inl"', "#include <chrono>\n" + stage + '#include "app/game_loop.inl"')
     host = out / "android/jni/android_main.cpp"
     replace(host, "game.frame(dt, 0, pw, ph, scale * R.scale);", LOOP.replace("BENCH_LABEL", a.label).replace("BENCH_HEIGHT", str(a.height)))

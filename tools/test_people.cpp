@@ -688,6 +688,39 @@ static void cost() {
   delete &s;
 }
 
+// Shared out over several threads, a crowd has to come out as it does one body after another. The first round starts with nothing made yet.
+static void shared() {
+  static CrowdMesh one(0), several(3);
+  std::vector<Look> l(180);
+  std::vector<Figure> all;
+  Snap &s = *new Snap(game.shown);
+  for (int i = 0; i < 180; i++) {
+    Rng r(i * 104729 + 5);
+    l[i] = randomLook(r);
+  }
+  Mesh a, b;
+  MB to(&a), by(&b);
+  for (int pass = 0; pass < 40; pass++) {
+    all.clear();
+    for (int i = 0; i < 180; i++) {
+      NpcS n;
+      n.id = (int16_t)i;
+      n.speed = i % 4 ? 1.4f : 0;
+      n.phase = i + pass * .37f;
+      n.p = {(float)(i % 12), 0, (float)(i / 12)};
+      const int who = (i + pass * 7) % 180;  // everybody gets to every level
+      all.push_back({personSkel(n, l[who], s), &l[who], {}, i < 2 ? -1 : i < 7 ? 0 : i < 30 ? 1 : i < 72 ? 2 : 3});
+    }
+    a.clear(), b.clear();
+    several.draw(by, all);
+    one.draw(to, all);
+    assert(a.v.size() == b.v.size() && a.i == b.i);
+    assert(!memcmp(a.v.data(), b.v.data(), a.v.size() * sizeof(Vtx)));
+  }
+  delete &s;
+  puts("shared over threads: the same");
+}
+
 int main() {
   setbuf(stdout, nullptr);
   gStory = false;
@@ -697,6 +730,7 @@ int main() {
   assert(egl.init(640, 360));
   gGlesCaps.init();
   game.init();
+  shared();
   looks();
   meshes();
   faces();

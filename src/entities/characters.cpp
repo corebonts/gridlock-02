@@ -1,6 +1,8 @@
 #define CHAR_NO_WORLD
 #include "entities/characters.h"
 #include "world/world_kit.h"
+#include <array>
+#include <mutex>
 
 vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole) {  // middle joint of a two-bone limb; clamps the target to reach
   vec3 d = c - a;
@@ -141,14 +143,16 @@ static vec3 headAt(float c, float s, float y) {
                                {.06f, .1090f},  {.09f, .0940f}, {.108f, .0755f}, {.120f, .0570f}, {.128f, .0400f}, {.132f, .0230f}, {.134f, 0}},
                      P[][2] = {{-.12f, .95f}, {-.07f, 1.0f}, {-.03f, .92f}, {.005f, .86f}, {.05f, .80f}, {.10f, .85f}, {.134f, 1}};
   static const int N = 1024;
-  static float T[N + 2][4];  // the curves looked up beforehand, every quarter of a millimetre
-  if (!T[0][3])
-    for (int i = N + 1; i >= 0; i--) {
+  static const auto T = [] {  // the curves looked up beforehand, every quarter of a millimetre
+    std::array<std::array<float, 4>, N + 2> t{};
+    for (int i = 0; i <= N + 1; i++) {
       const float h = std::min(-.126f + .260f * i / N, .134f);
-      T[i][0] = curve(F, 17, h), T[i][1] = curve(B, 13, h), T[i][2] = curve(P, 7, h), T[i][3] = skullWidth(h);
+      t[i] = {curve(F, 17, h), curve(B, 13, h), curve(P, 7, h), skullWidth(h)};
     }
+    return t;
+  }();
   const float x = clampf((y + .126f) * (N / .260f), 0, N), k = x - (int)x;
-  const float *a = T[(int)x], *b = a + 4;
+  const float *a = T[(int)x].data(), *b = T[(int)x + 1].data();
   return {c > 0 ? powf(c, lerp(a[2], b[2], k)) * lerp(a[0], b[0], k) : c * lerp(a[1], b[1], k), y, s * lerp(a[3], b[3], k)};
 }
 static vec3 headP(float th, float y) { return headAt(cosf(th), sinf(th), y); }
@@ -643,6 +647,8 @@ static void ears(Mesh &o, const Shape &f, float old, bool fem, int q) {
 static Mesh HEAD[3][FACES][3];
 static int ageOf(float age) { return age < .42f ? 0 : age < .76f ? 1 : 2; }
 static const Mesh &headMesh(int q, int face, bool fem, float age) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   static uint32_t used[FACES][3], frame_[FACES][3], calls;
   auto &M = HEAD;
   const int a = ageOf(age);
@@ -786,9 +792,11 @@ static void stampHead(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, co
   o.v.resize(b + t.v.size());
   Vtx *d = &o.v[b];
   const Finish &skin = pal[C_SKIN], &lip = pal[C_LIP];
-  static float lift[256];  // the shader darkens what is overgrown; a grown beard has its own colour and makes up for it
-  if (!lift[0])
-    for (int i = 0; i < 256; i++) lift[i] = powf(1 - .47f * i / 255.f, -.4545f);
+  static const auto lift = [] {  // the shader darkens what is overgrown; a grown beard has its own colour and makes up for it
+    std::array<float, 256> t{};
+    for (int i = 0; i < 256; i++) t[i] = powf(1 - .47f * i / 255.f, -.4545f);
+    return t;
+  }();
   for (const Vtx &q : t.v) {
     vec3 p = q.p, n = q.n, c;
     float s = q.c[1] / 180.f, rough;
@@ -884,6 +892,8 @@ static float wander(float x) { return sinf(x) * .6f + sinf(x * 1.73f + 2) * .4f;
 static const int CUTS[10] = {4, 2, 2, 1, 2, 4, 1, 1, 2, 1};
 static Mesh HAIR[10][4][2][3];
 static const Mesh &hairMesh(int type, int cut, bool under, int q) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   cut %= CUTS[type];
   Mesh &o = HAIR[type][cut][under][q];
   if (!o.v.empty()) return o;
@@ -1172,6 +1182,8 @@ static const Mesh &hairMesh(int type, int cut, bool under, int q) {
 }
 // Head, neck, hair and hat of a figure too small for features: a grid of a few columns and rows whose points are pushed out where something grows or sits on them.
 static const Mesh &smallHead(int hair, int cut, int hat, bool back, bool fem, bool tiny) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   static Mesh M[10][2][9][2][2][2];
   Mesh &o = M[hair][cut][hat][back][fem][tiny];
   if (!o.v.empty()) return o;
@@ -1288,6 +1300,8 @@ static const Mesh &smallHead(int hair, int cut, int hat, bool back, bool fem, bo
 }
 // Spectacles: two rims bridged over the nose and arms that end behind the ears. Clear lenses are left out, so the eyes show.
 static const Mesh &specsMesh(int style, int q) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   static Mesh M[SP_N][3];
   Mesh &o = M[style][q];
   if (!o.v.empty()) return o;
@@ -1355,6 +1369,8 @@ static const Mesh &specsMesh(int style, int q) {
   return o;
 }
 static const Mesh &hatMesh(int type, int q) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   static Mesh M[9][3];
   Mesh &o = M[type][q];
   if (!o.v.empty()) return o;
@@ -1498,6 +1514,8 @@ static const Mesh &hatMesh(int type, int q) {
 }
 // Left hand, wrist at the origin: x along the fingers, y off the back of the hand, z on the thumb side. Mirrored for the right.
 static const Mesh &handMesh(int grip, int q) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   static Mesh M[2][3];
   Mesh &o = M[grip][q];
   if (!o.v.empty()) return o;
@@ -1548,6 +1566,8 @@ static const Mesh &handMesh(int grip, int q) {
 }
 // Shoes: ankle at the origin, toe along +x, sole at y = -ANKLE.
 static const Mesh &shoeMesh(int type, int q) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   static Mesh M[7][3];
   Mesh &o = M[type][q];
   if (!o.v.empty()) return o;
@@ -1633,6 +1653,8 @@ struct Folds {
   float y0 = 0, y1 = 0, h[R + 1][C];
 };
 static const Folds &foldsOf(int kind, uint32_t version) {
+  static std::mutex made_;
+  const std::lock_guard<std::mutex> one(made_);
   static Folds M[FO_N][4];
   Folds &o = M[kind][version & 3];
   if (o.y1 > 0) return o;
@@ -1756,14 +1778,18 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
   uint8_t fab = 0;                                          // what the cloth laid next is made of: enum Fabric
   float lr = 0, ll = 0;  // the first lap rows of a tube are kept off the thighs: start, direction, radius and length of each
   static const vec2 *circle(int seg, bool box) {
-    static vec2 T[2][33][33];
-    vec2 *t = T[box][seg];
-    if (t[0].x == 0)
-      for (int i = 0; i <= seg; i++) {
-        float a = TAU * (i % seg) / seg, c = cosf(a), s = sinf(a), p = box ? .58f : 1;
-        t[i] = {sgn(c) * powf(fabsf(c), p) + 1e-6f, sgn(s) * powf(fabsf(s), p)};
+    static const struct Table {
+      vec2 t[2][33][33];
+      Table() : t{} {
+        for (int b = 0; b < 2; b++)
+          for (int n = 1; n <= 32; n++)
+            for (int i = 0; i <= n; i++) {
+              float a = TAU * (i % n) / n, c = cosf(a), s = sinf(a), p = b ? .58f : 1;
+              t[b][n][i] = {sgn(c) * powf(fabsf(c), p) + 1e-6f, sgn(s) * powf(fabsf(s), p)};
+            }
       }
-    return t;
+    } T;
+    return T.t[box][seg];
   }
   Vtx vtx(vec3 p, vec3 nn, vec2 uv, vec3 c, Mat mt, float fo) const {
     return {p, nn, uv, {MB::b8(c.x), MB::b8(c.y), MB::b8(c.z), 255},
@@ -1949,9 +1975,9 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
   // Edges that end on the cloth go a little under it: they must not run along in its plane.
   // A piece sewn onto the last tube, which moves and folds with it. f(y, x), both from 0 to 1, returns metres along, turns round, height above the cloth, shade.
   template <class F> void sew(int ny, int nx, vec3 col, const F &f, float fo = .1f) {
-    static vec3 p[560];  // static, here and elsewhere: clearing it for every button would take longer than sewing the button on
-    static float sh[560];
-    static vec2 weave[560];
+    static thread_local vec3 p[560];  // static, here and elsewhere: clearing it for every button would take longer than sewing the button on
+    static thread_local float sh[560];
+    static thread_local vec2 weave[560];
     vec3 in{0, 0, 0}, nn;
     for (int j = 0, k = 0; j <= ny; j++)
       for (int i = 0; i <= nx; i++, k++) {
@@ -1984,8 +2010,8 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
   }
   // A strap along a path on the last tube, given as heights and turns; mirror: over the other shoulder.
   void strap(const vec2 *q, int k, float hw, vec3 col, bool mirror, float lift = .010f) {
-    static vec3 p[100], c[33], nn[33];
-    static float sh[100];
+    static thread_local vec3 p[100], c[33], nn[33];
+    static thread_local float sh[100];
     vec3 in{0, 0, 0};
     const int m = (k - 1) * 2;
     for (int j = 0; j <= m; j++) {
@@ -2092,8 +2118,8 @@ struct Fit {
   float side = 0;                                 // right leg 1, left -1; 0 takes it whole, as an armhole
 };  // how a garment sits on a limb
 static void limb(Skin &sk, vec3 a, vec3 k, vec3 c, vec3 s0, vec3 s1, const LSec *q, int n, int seg, int c0, int c1, float fold = .25f, const Fit &fit = {}) {
-  static Sec g[Skin::ROWS];
-  static vec3 dir[Skin::ROWS];
+  static thread_local Sec g[Skin::ROWS];
+  static thread_local vec3 dir[Skin::ROWS];
   const int w = seg + 1;
   for (int i = 0; i < n; i++) {
     vec3 &d = dir[i], p = limbAt(a, k, c, q[i].t, d), s = i ? turned(g[i - 1].a, dir[i - 1], d) : projPlane(s0, d);
@@ -2441,7 +2467,7 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
   if (!in.hero) dress(own = in);
   const Look &L = in.hero ? in : own;
   const vec3 *j = s.j;
-  static Skin sk;
+  static thread_local Skin sk;
   sk.mb = &m;
   const int Q = L.hero || lod < 0 ? 2 : lod ? 0 : 1, sg = Q == 2 ? 20 : Q ? 14 : 8, tt = L.topT;
   const float bk = L.bulk;
@@ -2490,8 +2516,8 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
     float h = fabsf(dot(q, x)) * .5f + r, g = fabsf(dot(q, y)) * .5f + r * .92f;
     return Sec{(a + b) * .5f, x * h, y, g, g, col, M_CLOTH, 0, -.03f - t * .425f, .10f};
   };
-  static Sec g[Skin::ROWS];
-  static LSec l[Skin::ROWS];
+  static thread_local Sec g[Skin::ROWS];
+  static thread_local LSec l[Skin::ROWS];
   int n = 0;
   vec3 T = L.top * std::min(1.f, .62f / std::max(L.top.x, std::max(L.top.y, L.top.z))), dk = T * .82f;  // white cloth is kept below burning out in the sun
   sk.lr = lerp(.088f, .100f, sat((L.baggy - 1) / .55f)) * lerp(1.f, bk, .7f) * (1 + .05f * L.seat) + (Q ? .012f : .030f);  // few columns cut the corners
@@ -3034,8 +3060,8 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
   // Collar that stands up round the neck, folds over and lies on the shoulders with a point on either side; gap: how far apart they are, spread: how far they point outwards, both as angles
   auto collar = [&](vec3 col, float stand, float fall, float point, float gap, float ex_, float spread) {
     const int K = Q == 2 ? 18 : 12, w = K + 1;
-    static vec3 p[5 * 19];
-    static float sh[5 * 19];
+    static thread_local vec3 p[5 * 19];
+    static thread_local float sh[5 * 19];
     for (int i = 0; i <= K; i++) {
       const float x = 2.f * i / K - 1, a = -PI / 2 + x * (PI - gap), f = smooth(.40f, 1, fabsf(x)), o = x < 0 ? 1.f : -1.f, up_ = stand * (1 - .30f * f), v = .507f - .020f * f,
                   dn = fall * (1 - .15f * f) + point * f * f * f, out = a + o * spread * f * f;
@@ -3272,8 +3298,8 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
   }
   if (tt == 1 && L.hatT != 5) {  // the hood lies on the shoulders and hangs down the back
     const int K = Q == 2 ? 24 : Q ? 16 : 10, w = K + 1;
-    static vec3 p[7 * 25];
-    static float sh[7 * 25];
+    static thread_local vec3 p[7 * 25];
+    static thread_local float sh[7 * 25];
     const float wide = L.fem ? .85f : 1;
     for (int i = 0; i <= K; i++) {
       const float x = 2.f * i / K - 1, a = -PI / 2 + x * (PI - .10f), fr = smooth(.50f, 1, fabsf(x)), bk_ = smooth(.62f, .05f, fabsf(x)), wv = wander(x * 7 + who % 7) * (1 - fr);
@@ -3632,8 +3658,8 @@ void drawPerson(MB &m, const Skel &s, const Look &in, int lod, const Expr &expr)
       sk.fab = F_KNIT;
       const int K = Q == 2 ? 24 : 16, M = Q == 2 ? 10 : 8, W = K + 1;
       for (int e = 0; e < 2; e++) {
-        static vec3 p[11 * 25];
-        static float sd[11 * 25];
+        static thread_local vec3 p[11 * 25];
+        static thread_local float sd[11 * 25];
         for (int i = 0; i <= K; i++) {
           const float a = TAU * (i % K) / K, v = (e ? .508f : .484f) + (e ? .009f : -.006f) * sinf(a + 2.2f * lean.x) - .010f * sinf(a) * !e, r = (e ? .018f : .033f) + .004f * wander(a + e * 3), fat = 1 + .12f * sinf(a * 2 + who % 5 + e);
           for (int k = 0; k <= M; k++) {

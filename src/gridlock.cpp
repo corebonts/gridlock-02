@@ -19,6 +19,8 @@
 #include "world/destruction.inl"
 #include "gameplay/driving.inl"
 #include "gameplay/ai_drivers.inl"
+#include <deque>
+#include "gameplay/life/crowd_mesh.inl"
 #include "gameplay/street_life.inl"
 #include "gameplay/faces.inl"
 #include "gameplay/police.inl"

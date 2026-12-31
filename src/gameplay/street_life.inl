@@ -4342,15 +4342,24 @@ struct Life {
       q[n++] = {L * zoom, i};
     }
     std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });
+    static std::vector<Figure> people;
+    struct Load {
+      NpcS n;
+      int who;
+      bool fine;
+    };
+    static std::vector<Load> loads;  // what some of them hold, added once their bodies are built
+    people.clear();
+    loads.clear();
     for (int k = 0; k < n; k++) {
       const NpcS &o = s.npc[q[k].i];
       const Look &l = gWardrobe[o.look];
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       if (!lod) lod = gClose.lod(q[k].i << 16 | (uint16_t)o.id, l, q[k].d, false, lod);
       Skel sk = personSkel(o, l, s);
-      drawPerson(b, sk, l, lod, npcFace(o, sk, s, v.eye, lod));
       fx.feet(sk, len(o.p - v.eye));
-      if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod < 1);
+      if (q[k].d < 60 && (o.hold || o.kit)) loads.push_back({o, (int)people.size(), lod < 1});
+      people.push_back({sk, &l, npcFace(o, sk, s, v.eye, lod), lod});
     }
     for (const FarS &o : s.far) {
       if (o.link < 0) continue;
@@ -4370,12 +4379,12 @@ struct Life {
       k.petYaw = k.yaw;
       k.petPh = o.s * 7.6f;
       Skel sk = personSkel(k, w, s);
-      if (L * zoom < 58)
-        drawPerson(b, sk, w, 2), fx.feet(sk, L);
-      else
-        drawPerson(b, sk, w, 3);
-      if (k.kit && L * zoom < 80) carry(b, k, w, sk, s, false);
+      if (L * zoom < 58) fx.feet(sk, L);
+      if (k.kit && L * zoom < 80) loads.push_back({k, (int)people.size(), false});
+      people.push_back({sk, &w, {}, L * zoom < 58 ? 2 : 3});
     }
+    crowdMesh.draw(b, people);
+    for (const Load &h : loads) carry(b, h.n, *people[h.who].look, people[h.who].sk, s, h.fine);
     for (int i = 0; i < BIRD_N; i++) {
       const BirdS &o = s.bird[i];
       vec3 d = o.p - v.eye;

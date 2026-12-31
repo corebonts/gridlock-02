@@ -61,6 +61,16 @@ A hook with a wrong name is never called, and the compiler does not say so: copy
 - Derived counts are functions, or are set in `loaded()`.
 - In `step`, test the distance to the player before `onLand` or `W.ground`: they are slow for a hundred places a tick.
 
+## Moving an old one
+
+Races, skate spots, stunt jumps, flights and side jobs are moved when they are next worked on (`AGENTS.md`), one at a time.
+
+1. Before moving, keep a `save.txt` with progress in it, and `grep -rn` every use of its fields: map, HUD, pause statistics, City Mastery, new game, replay, tests.
+2. Move its table, state and drawing into `ft_<slug>.inl`. Its fields leave `SaveData`, `Saves::take()`, `Saves::apply()` and the core `each()` for the feature's own `each()`, with the same keys, limits and meanings. No `VERSION` bump, and `SAVE_ORDER` stays as it is.
+3. Replace the uses by hand with the hooks, and remove them: nothing may be shown, counted or saved twice.
+4. Load the kept file and save it again: the result must be byte for byte what the old code writes from it. Run `saves` and the test of the feature; write one if there is none.
+5. Commit that by itself, then make the change you came for, and take the name off the list in `AGENTS.md`.
+
 ## Still by hand
 
 - **A map icon of its own**: `BlipIcon` in `src/entities/vehicles.inl` (add before `BI_N`), its drawing (`Chart::blip`) and its legend name (`what[]` in `Chart::big`), both in `src/ui/city_plan.cpp`.

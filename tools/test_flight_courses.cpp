@@ -1,7 +1,7 @@
-// The advanced Flight School courses can be flown: a simple pilot steers each one through the real controls, physics and collision solids.
+// The Flight School courses can be flown: a simple pilot steers each one through the real controls, physics and collision solids.
 // Run from the repository root with
-//   ./tools/run_game_test.sh tools/test_flight_courses.cpp --dev                  every course in every plane
-//   linux/build/tests/test_flight_courses-dev 4 falcon                            one course (4..7) in one plane, once built
+//   ./tools/run_game_test.sh tools/test_flight_courses.cpp --dev                  every course in its own plane
+//   linux/build/tests/test_flight_courses-dev 4 [speed]                           one course (0..7), once built
 // A crash leaves the pilot in hospital and spoils what comes after it in the same run, so read only the first FAIL and rerun the rest one at a time.
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
@@ -19,8 +19,9 @@ static void run(int ticks) {
 }
 
 // cruise: the speed the pilot holds on straights.
-static bool fly(int course, int kind, float cruise) {
+static bool fly(int course, float cruise) {
   const FlightDef &d = FLIGHTS[course];
+  const int kind = d.plane;
   const vec3 field = AIRFIELD[d.startField];
   const float yaw = d.rings[0].z > field.z ? PI / 2 : -PI / 2;
   game.in = Input();
@@ -36,6 +37,7 @@ static bool fly(int course, int kind, float cruise) {
   missions.sideBegin(Missions::FLIGHT_SCHOOL, course);
   const FlightStrip strip = d.landField >= 0 ? flightStrip(d.landField) : FlightStrip{};
   int idx = 0;
+  bool linedUp = false;
   float t = 0;
   for (; t < d.time + 5 && !c.wrecked && !(missions.flights >> course & 1) && missions.cur == Missions::FLIGHT_SCHOOL; t += DT) {
     idx = (int)missions.num[2];
@@ -55,10 +57,24 @@ static bool fly(int course, int kind, float cruise) {
       for (int i = idx; i + 1 < n && ahead < 90; ahead += len(flat(d.rings[i + 1] - d.rings[i])), i++)
         if (dot(norm(flat(c.fwd())), norm(flat(d.rings[i + 1] - d.rings[i]))) < .8f) want = kind == VK_HUDSON ? 13 : 24;  // the trainer turns half as fast
       if (kind == VK_VIPER) want = std::max(want, 31.f);
-    } else {  // cut the throttle at the near end of the strip and set her down
-      aim = strip.at + vec3{strip.hx, 0, 0};
+    } else {  // cut the throttle at the near end of the strip and set her down, along its long side
+      const bool alongX = strip.hx > strip.hz;
+      const float half = alongX ? strip.hx : strip.hz;
+      const vec3 g = d.rings.back(), axis = alongX ? vec3{1, 0, 0} : vec3{0, 0, 1};
+      const vec3 run_ = axis * sgn(dot(strip.at - g, axis));
+      aim = strip.at + run_ * half;
       want = kind == VK_VIPER ? 33 : 24;  // the jet drops its nose below 31 m/s
-      final = c.p.x > strip.at.x - strip.hx - 15;
+      final = dot(c.p - strip.at, run_) > -half - 15;
+      // the last leg comes in against the landing direction: fly out, turn, and come back down the middle of the strip
+      if (dot(g - d.rings[n - 2], run_) < 0) {
+        const vec3 out = strip.at - run_ * (half + 260);
+        linedUp = linedUp || len(flat(out - c.p)) < 60;
+        const float along = dot(c.p - strip.at, run_);
+        // on the way back it holds a glide slope down to the near end of the strip
+        aim = linedUp ? strip.at + run_ * std::min(along + 70, half) + vec3{0, clampf((-half - along - 70) * .12f, 0, 30), 0} : out + vec3{0, 30, 0};
+        final = linedUp && along > -half - 15;
+        if (!linedUp) want = 30;
+      }
     }
     const vec3 to = aim - c.p;
     const float err = wrapPi(atan2f(to.z, to.x) - c.yaw());
@@ -89,7 +105,6 @@ static bool fly(int course, int kind, float cruise) {
 int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const int only = argc > 1 ? atoi(argv[1]) : -1;
-  const std::string plane = argc > 2 ? argv[2] : "";
   linux_host::HeadlessEgl egl;
   const bool ok = egl.init(320, 180);
   assert(ok);
@@ -100,9 +115,8 @@ int main(int argc, char **argv) {
   front.title = false;
   gEnv.rate = gEnv.rain = gEnv.wet = gEnv.fog = 0;
   int bad = 0;
-  for (int course = only < 0 ? 4 : only; course >= 0 && course < (only < 0 ? FLIGHT_N : only + 1); course++)
-    for (int kind : {VK_HUDSON, VK_FALCON, VK_VIPER})
-      if (plane.empty() || plane == vehSlug(kind)) bad += !fly(course, kind, argc > 3 ? (float)atof(argv[3]) : 40.f);
+  for (int course = std::max(only, 0); course < (only < 0 ? FLIGHT_N : std::min(only + 1, FLIGHT_N)); course++)
+    bad += !fly(course, argc > 2 ? (float)atof(argv[2]) : 40.f);
   W.shut();
   egl.shutdown();
   printf(bad ? "FLIGHT COURSES FAILED: %d\n" : "FLIGHT COURSES PASSED\n", bad);

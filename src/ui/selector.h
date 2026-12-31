@@ -10,11 +10,9 @@ struct Selector {
     int id = 0;  // handed back to start()
   };
   const char *title = "", *verb = "START";  // verb: what the button says
-  const char *optionName = nullptr;         // one choice that goes with every row, switched with left and right; null for none
-  std::vector<std::string> options;
   std::vector<Row> rows;
-  int option = 0, sel = 0;
-  std::function<void(int id, int option)> start;  // called as the menu closes
+  int sel = 0;
+  std::function<void(int id)> start;  // called as the menu closes
   int golds() const {
     int n = 0;
     for (auto &r : rows) n += r.medal == GOLD;

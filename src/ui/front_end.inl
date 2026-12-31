@@ -380,7 +380,7 @@ struct Front {
     if (page == RESIDENCE || page == OUTFIT)
       return propertyInput(in,dy,dx ? dx : wh>0 ? -1 : wh<0 ? 1 : 0,ok,esc,ck ? at : -1);
     if (ok && page == SELECT) in.down[K_OLLIE] = false;  // not a brake, once back in the street
-    if (page == SELECT) return selectorInput(dy ? dy : wh > 0 ? -1 : wh < 0 ? 1 : 0, dx, ok, esc, ck ? at : -1);
+    if (page == SELECT) return selectorInput(dy ? dy : wh > 0 ? -1 : wh < 0 ? 1 : 0, ok, esc, ck ? at : -1);
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);

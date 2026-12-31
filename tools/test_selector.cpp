@@ -66,11 +66,11 @@ static void onFoot(vec3 p) {
   W.stream(p, {}, true);
   player.toFoot(onLand(p), 0);
 }
-static void checkLinedUp(int course, int kind) {
+static void checkLinedUp(int course) {
   const FlightDef &d = FLIGHTS[course];
   CHECK(game.mode == Game::PLAY && missions.cur == Missions::FLIGHT_SCHOOL && missions.cnt == course);
   const Vehicle *c = missions.mine();
-  CHECK(c && c->kind == kind);
+  CHECK(c && c->kind == d.plane);
   if (!c) return;
   CHECK(len(flat(c->p - AIRFIELD[d.startField])) < 4);
   CHECK(fabsf(wrapPi(c->yaw() - (d.rings[0].z > AIRFIELD[d.startField].z ? PI / 2 : -PI / 2))) < .05f);
@@ -145,23 +145,20 @@ int main() {
   press(K_PAUSE);
   CHECK(game.mode == Game::PLAY);
 
-  // replay from across the city, with the plane chosen in the list
+  // replay from across the city, in the plane the course comes with
   openFromPause();
-  press(K_RIGHT);
-  CHECK(front.list.option == 1);
   pick(1);
   run(100);
-  checkLinedUp(1, VK_FALCON);
+  checkLinedUp(1);
   CHECK(missions.lastFlight == 1);
 
-  // restart while flying it, in another plane
+  // restart while flying it
   run(60);
   openFromPause();
-  CHECK(front.list.sel == 1 && front.list.option == 1);
-  press(K_LEFT);
+  CHECK(front.list.sel == 1);
   press(K_OK);
   run(100);
-  checkLinedUp(1, VK_HUDSON);
+  checkLinedUp(1);
 
   // too slow for gold, then golded on a second go; the best time only ever gets better
   finish(FLIGHTS[1].goldTime + 5);
@@ -170,7 +167,7 @@ int main() {
   CHECK(front.list.sel == 1);  // straight back to the one just flown
   press(K_OK);
   run(100);
-  checkLinedUp(1, VK_HUDSON);
+  checkLinedUp(1);
   finish(FLIGHTS[1].goldTime - 2);
   CHECK((missions.flightGold >> 1 & 1) && fabsf(missions.flightBest[1] - (FLIGHTS[1].goldTime - 2)) < .1f);
   openFromPause();
@@ -191,7 +188,7 @@ int main() {
   hero.heat = 0;
   police.clear();
 
-  // at the school: E opens the same list, every course of that field is open, and Back returns to the street
+  // at the school, on foot or in a car: E opens the same list, every course of that field is open, and Back returns to the street
   missions.flights = missions.flightGold = 0;
   missions.lastFlight = -1;
   std::fill(missions.flightBest, missions.flightBest + 32, 0.f);
@@ -199,14 +196,13 @@ int main() {
     if (hero.veh >= 0) cars.remove(hero.veh);
     const vec3 at = flightSchoolSpot(field, 1);
     onFoot(at);
-    const int id = cars.spawn(VK_VIPER, onLand(at), 0, VM_SIM);
-    player.enter(id);
+    if (field == 1) player.enter(cars.spawn(VK_CAB, onLand(at), 0, VM_SIM));
     missions.restT = 0;
     run(30);
     press(K_ACT);
     run(2);
     CHECK(game.mode == Game::PAUSE && front.page == Front::SELECT && front.direct);
-    CHECK(front.list.option == 2 && front.list.sel == 4 + field * 2);
+    CHECK(front.list.sel == 4 + field * 2);
     for (int n = 0; n < FLIGHT_N; n++) CHECK(front.list.rows[n].locked.empty() == (FLIGHTS[n].startField == field));
     if (field == 0) shot("school", 1600, 720);
     press(K_PAUSE);
@@ -217,14 +213,25 @@ int main() {
   run(2);
   press(K_OK);
   run(100);
-  checkLinedUp(6, VK_VIPER);
+  checkLinedUp(6);
+
+  // only the school's plane counts: getting into another does not carry the course on
+  const int lent = hero.veh;
+  const vec3 there = cars.v[lent].p;
+  onFoot(there + vec3{9, 0, 0});
+  const int other = cars.spawn(VK_HUDSON, onLand(there + vec3{9, 0, 0}), 0, VM_SIM);
+  player.enter(other);
+  run(30);
+  CHECK(missions.cur == Missions::FLIGHT_SCHOOL && gDash.task == "Get back into the Talon J-14!");
+  for (int i = 0; i < 2400 && missions.cur >= 0; i++) frame();
+  CHECK(missions.cur < 0 && missions.canRetry() && missions.againCourse == 6);
 
   // by touch or mouse, on a list longer than the screen, as more missions will make it
   run(100);
   Selector many;
   many.title = "LONG LIST";
   int started = -1;
-  many.start = [&](int id, int) { started = id; };
+  many.start = [&](int id) { started = id; };
   for (int i = 0; i < 13; i++) {
     Selector::Row r;
     r.id = 100 + i;
@@ -263,20 +270,20 @@ int main() {
   tap(Front::LIST_ROW + 2);
   CHECK(game.mode == Game::PLAY && started == 102);
 
-  // a failed course is offered again: T lines up the same course in the same plane
+  // a failed course is offered again: T lines up the same course again
   hero.heat = 0;
   police.clear();
   missions.lastFlight = -1;
-  missions.flyCourse(5, VK_FALCON);
+  missions.flyCourse(5);
   run(100);
-  checkLinedUp(5, VK_FALCON);
+  checkLinedUp(5);
   CHECK(!missions.canRetry());
   missions.num[0] = DT / 2;  // out of time
   run(3);
   CHECK(missions.cur < 0 && missions.canRetry() && missions.againCourse == 5);
   press(K_T);
   run(100);
-  checkLinedUp(5, VK_FALCON);
+  checkLinedUp(5);
   CHECK(!missions.canRetry());
 
   // also after a crash that puts him in hospital, once he is out again
@@ -287,7 +294,7 @@ int main() {
   CHECK(missions.cur < 0 && !hero.dead && missions.canRetry());
   press(K_T);
   run(100);
-  checkLinedUp(5, VK_FALCON);
+  checkLinedUp(5);
 
   // another side job drops the offer
   missions.num[0] = DT / 2;

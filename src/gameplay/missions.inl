@@ -1219,9 +1219,9 @@ struct Missions {
   float flightBest[32] = {};  // seconds; 0: none on record
   int lastFlight = -1;        // the course flown last, since the game was started
   int desk = -1;              // set while he asks at a Flight School: field * 2 + tier, for Game::menu
-  void flyCourse(int n, int kind);
-  // A failed course is offered again, in the same kind of plane, while failT runs.
-  int againCourse = -1, againPlane = 0;
+  void flyCourse(int n);
+  // A failed course is offered again while failT runs.
+  int againCourse = -1;
   bool canRetry() const { return failT > 0 && (failed >= 0 || againCourse >= 0); }  // what T and its pad button are for
   int airJobs = 0;
   std::string where;
@@ -2606,6 +2606,7 @@ static const TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400
 static const int SPOT_N = sizeof SPOTS / sizeof *SPOTS;
 struct FlightDef {
   const char *name, *brief;
+  int plane;  // the VK_* the school lends for this course; its gold time is set for that plane
   int startField, landField;  // landField >= 0: a flightStrip() to land on after the final ring
   float time, goldTime;
   long pay;
@@ -2625,6 +2626,7 @@ static FlightStrip flightStrip(int i) {
 static const FlightDef FLIGHTS[] = {
     {"HUDSON RIVER SLALOM",
      "Weave up the Hudson, duck under the bridge, and bank back over the river.",
+     VK_HUDSON,
      0,
      -1,
      110,
@@ -2633,6 +2635,7 @@ static const FlightDef FLIGHTS[] = {
      {{-760, 42, 40}, {-840, 38, -280}, {-870, 22, -620}, {-870, 18, -760}, {-920, 48, -1040}, {-760, 56, -540}, {-740, 36, -60}}},
     {"MIDTOWN SKYLINE TOUR",
      "Climb over Hell's Kitchen, thread past Midtown and Central Park, then drop back to the Hudson.",
+     VK_HUDSON,
      0,
      -1,
      130,
@@ -2641,6 +2644,7 @@ static const FlightDef FLIGHTS[] = {
      {{-520, 72, 120}, {-140, 118, -80}, {320, 148, -280}, {620, 136, -720}, {520, 115, -1060}, {-60, 108, -960}, {-680, 68, -420}}},
     {"PALISADE APPROACH TEST",
      "Fly the pattern over the plateau, line up on the glide slope, and touch down cleanly on Palisade Airfield.",
+     VK_HUDSON,
      1,
      1,
      120,
@@ -2649,15 +2653,17 @@ static const FlightDef FLIGHTS[] = {
      {{-2340, 92, -680}, {-2080, 108, -560}, {-2040, 104, -100}, {-2220, 92, 140}, {-2340, 74, 160}, {-2340, 56, -30}}},
     {"TWO-STATE BRIDGE RUN",
      "Cross from New Jersey, swoop under the Hudson Bridge, skim past USS Vigilance, and land at Hudson Municipal.",
+     VK_FALCON,
      1,
      0,
      135,
      88,
      2400,
-     {{-2020, 88, -580}, {-1520, 74, -740}, {-920, 22, -760}, {-660, 32, -420}, {-620, 34, 40}, {-736, 22, 620}}},
+     {{-2020, 88, -580}, {-1520, 74, -740}, {-1230, 55, -920}, {-920, 22, -760}, {-660, 32, -420}, {-620, 34, 40}, {-736, 22, 620}}},
     // Advanced courses, two to a field like the four above. Saves hold a bit for each course, so new ones go at the end.
     {"SIXTH AVENUE CANYON",
      "Up Sixth Avenue between the towers, around over the park and back down Madison. Stay off the glass.",
+     VK_FALCON,
      0,
      -1,
      200,
@@ -2670,6 +2676,7 @@ static const FlightDef FLIGHTS[] = {
      11},
     {"NEEDLE THREADER",
      "Corkscrew up the broadcast mast, then thread the Midtown towers.",
+     VK_FALCON,
      0,
      -1,
      200,
@@ -2685,6 +2692,7 @@ static const FlightDef FLIGHTS[] = {
      13},
     {"BRIDGE WEAVE",
      "Under the Hudson Bridge, over the top and under again. Watch the cables.",
+     VK_VIPER,
      1,
      -1,
      170,
@@ -2696,6 +2704,7 @@ static const FlightDef FLIGHTS[] = {
      12},
     {"CARRIER QUALIFICATION",
      "Under the bridge, skim the river, then put her down on the deck of USS Vigilance.",
+     VK_VIPER,
      1,
      2,
      150,
@@ -3292,16 +3301,15 @@ void Missions::airCourier(float dt) {
 void Missions::flightSchool(float dt) {
   const FlightDef &d = FLIGHTS[cnt];
   Vehicle *c = mine();
-  if (!c || c->s().cls != VC_AIRCRAFT || c->wrecked) {
+  if (!c || c->kind != d.plane || c->wrecked) {
     if ((num[7] += dt) > 8) {
-      fail("Flight School requires an aircraft.");
+      fail("You left the school's plane.");
       return;
     }
-    noGoal("Get back into an aircraft!");
+    noGoal(fmt("Get back into the %s!", VEH[d.plane].name));
     return;
   }
   num[7] = 0;
-  againPlane = c->kind;
   if (fresh) {
     num[0] = d.time;
     num[1] = 0;  // elapsed
@@ -3655,7 +3663,7 @@ void Missions::idle(float dt) {
       int c0 = tier * 4 + field * 2, c1 = c0 + 1;
       bool bothDone = ((flights >> c0 & 1) && (flights >> c1 & 1));
       if (spot(flightSchoolSpot(field, tier), tier ? 0xff5a78 : 0x48c4ff, BI_JOB, tier ? "ADVANCED FLIGHT SCHOOL" : "FLIGHT SCHOOL",
-               "choose a course", inPlane, "taxi an aircraft here to start Flight School", 10.f, bothDone)) {
+               "choose a course", true, "", 10.f, bothDone)) {
         desk = field * 2 + tier;
         return;
       }
@@ -3759,7 +3767,7 @@ void Missions::step(float dt) {
         gDash.hint(fmt("T: fly %s again", FLIGHTS[againCourse].name), .2f);
         if (gKeys.retry) {
           failT = 0;
-          flyCourse(againCourse, againPlane);
+          flyCourse(againCourse);
         }
       }
     } else {

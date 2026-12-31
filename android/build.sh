@@ -115,8 +115,9 @@ done
 
 FAIL=0
 if [ "$MODE" = "dev" ]; then
-  compile_units "$CLANG" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" || FAIL=1
+  compile_units all "$CLANG" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" || FAIL=1
   for entry in "${GAME_UNITS[@]}"; do OBJS+=("$OBJ_DIR/split/${entry%%:*}.o"); done
+  for entry in "${KIT_UNITS[@]}"; do OBJS+=("$OBJ_DIR/${entry%%:*}.o"); done
 fi
 for idx in "${!PIDS[@]}"; do
   if ! wait "${PIDS[$idx]}"; then

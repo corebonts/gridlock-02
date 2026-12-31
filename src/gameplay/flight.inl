@@ -1,6 +1,6 @@
 // Fixed-step assisted flight. Airspeed holds when the throttle is released.
 // Abandoned airborne aircraft glide forward, bleed speed, stall nose-down, and crash on impact.
-static void fly(Vehicle& c, float dt) {
+void fly(Vehicle& c, float dt) {
   if (c.wrecked) {
     if (!c.airborne) return;
     c.v.y -= CAR_G * dt;

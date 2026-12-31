@@ -10,6 +10,8 @@
 #include "audio/audio.inl"
 #include "world/destruction.inl"
 #include "gameplay/driving.inl"
+#include "gameplay/bikes.inl"
+#include "gameplay/vehicle_draw.inl"
 #include "gameplay/ai_drivers.inl"
 #include <deque>
 #include "gameplay/life/crowd_mesh.inl"

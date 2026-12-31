@@ -16,7 +16,7 @@ Run builds synchronously (the script uses auto-`ccache` and incremental TU compi
 
 ```sh
 # 1) Fast syntax check on the single TU you edited
-./linux/build.sh --check <tu>       # core | audio_dsp | world_kit | characters | vehicle_art | gridlock
+./linux/build.sh --check <tu>       # core | audio_dsp | world_kit | characters | vehicle_art | gridlock, or a piece: driving, replay, landmarks...
 
 # 2) Incremental dev build (-O1) — or --asan for memory/UB checking
 ./linux/build.sh --dev

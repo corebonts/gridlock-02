@@ -95,7 +95,7 @@ def read_findings(path, binary):
             sites = []
         else:
             sites = sorted({sa, sb}) if kind == "zfight" else [sa]
-            key = " ".join([kind] + [strip_line(s) for s in sites])
+            key = " ".join([kind] + sorted(strip_line(s) for s in sites))  # by their text: line numbers change
         g = groups.setdefault(key, {
             "kind": kind, "sites": sites, "count": 0, "area": 0.0, "lod": 9, "best": -1.0,
             "callers": [], "pos": pos, "eye": eye, "where": where,

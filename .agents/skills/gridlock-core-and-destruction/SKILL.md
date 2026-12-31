@@ -15,10 +15,10 @@ Use this workflow whenever a task explicitly requires modifying core files outsi
 GRIDLOCK '02 compiles 6 translation units:
 - `src/core/core.cpp`
 - `src/audio/audio_dsp.cpp`
-- `src/world/world_kit.cpp`
+- `src/world/world_kit.cpp` (the city; a dev build compiles `kit_*.cpp`, `landmarks.cpp` and `vignettes.cpp` by themselves)
 - `src/entities/characters.cpp`
 - `src/entities/vehicle_art.cpp`
-- `src/gridlock.cpp` (includes `world.inl`, `vehicles.inl`, `audio.inl`, `destruction.inl`, `gameplay/*.inl` through `src/game.h`, then `app/game_loop.cpp`, `gameplay/*.cpp`, `ui/*.cpp` and `linux_main.cpp`/`android_main.cpp`; a dev build compiles all after `game_loop.cpp` by themselves, see `tools/build_units.sh` and `src/core/shared.h`)
+- `src/gridlock.cpp` (includes `world.inl`, `vehicles.inl`, `audio.inl`, `destruction.inl`, `gameplay/*.inl` through `src/game.h`, then `app/game_loop.cpp`, `world/*.cpp`, `gameplay/*.cpp`, `ui/*.cpp` and `linux_main.cpp`/`android_main.cpp`; a dev build compiles all after `game_loop.cpp` by themselves, see `tools/build_units.sh` and `src/core/shared.h`)
 
 Always check `docs/CODE_MAP.md` first (or regenerate via `python3 tools/gen_index.py`), then read **targeted 250–400-line slices** — never dump whole 4k–6k `.inl` files. Use `grep -rn` / `git grep -n` capped with `| head -n 60`.
 
@@ -37,7 +37,7 @@ After editing a single TU's headers/includes, typecheck fast before linking:
 
 ## 3. Destruction, Fracture & Replay Testing
 
-When modifying `src/world/destruction.inl`, `src/world/fracture_geometry.inl`, `src/world/fracture_runtime.inl`, or `src/gameplay/replay_camera.inl`:
+When modifying `src/world/destruction.cpp`, `src/world/fracture_geometry.inl`, `src/world/fracture_runtime.cpp`, `src/world/structure.cpp`, or the replay (`src/gameplay/replay_camera.inl`, `replay.cpp`, `cameras.cpp`, `moments.cpp`):
 
 ```sh
 ./linux/build.sh --dev

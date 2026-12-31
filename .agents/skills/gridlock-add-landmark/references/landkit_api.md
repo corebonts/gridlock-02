@@ -1,6 +1,6 @@
-# `LandKit` API Reference (`src/world/ext/land_kit.inl`)
+# `LandKit` API Reference (`src/world/ext/land_kit.inl`, bodies in `land_kit.cpp`)
 
-Every `src/world/ext/lm_<slug>.inl` is included directly inside `gridlock_kit_impl::Kit`, giving you direct access to `LandKit` helpers plus core `Kit` primitives.
+Every `src/world/ext/lm_<slug>.inl` is included inside `Landmarks`, a class on top of `gridlock_kit_impl::Kit` (`src/world/landmarks.cpp`), giving you direct access to `LandKit` helpers plus core `Kit` primitives.
 
 ## Coordinate System
 - `+x` = East, `-x` = West

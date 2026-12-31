@@ -96,7 +96,7 @@ COMMON_CXXFLAGS=(
   -I"$LINUX_DIR"
 )
 
-SPLIT=0  # menus, most of the gameplay and host apart, see tools/build_units.sh
+SPLIT=0  # menus, gameplay, host and the pieces of the city apart, see tools/build_units.sh
 case "$MODE" in
   dev)
     OPT_FLAGS=(-O1 -g0 -DGRIDLOCK_TUNE -DGRIDLOCK_SPLIT)
@@ -153,7 +153,7 @@ GAME_UNITS+=("linux_main:$ROOT_DIR/linux/linux_main.cpp")
 
 if [ -n "$CHECK_TU" ]; then
   CHECK_SRC=""
-  for entry in "${TUS[@]}" "${GAME_UNITS[@]}"; do
+  for entry in "${TUS[@]}" "${KIT_UNITS[@]}" "${GAME_UNITS[@]}"; do
     name="${entry%%:*}"
     src="${entry#*:}"
     if [ "$name" = "$CHECK_TU" ]; then
@@ -221,8 +221,10 @@ else
 fi
 
 FAIL=0
-if [ "$SPLIT" -eq 1 ] && [ "$PARTS_ONLY" -eq 0 ]; then
-  compile_units "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" || FAIL=1
+if [ "$SPLIT" -eq 1 ]; then
+  if [ "$PARTS_ONLY" -eq 1 ]; then WHICH=kit; else WHICH=all; fi
+  compile_units "$WHICH" "$CXX" "${OPT_FLAGS[@]}" "${COMMON_CXXFLAGS[@]}" || FAIL=1
+  for entry in "${KIT_UNITS[@]}"; do OBJS+=("$OBJ_DIR/${entry%%:*}.o"); done
   for entry in "${GAME_UNITS[@]}"; do OBJS+=("$OBJ_DIR/split/${entry%%:*}.o"); done
 fi
 for idx in "${!PIDS[@]}"; do

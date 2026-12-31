@@ -4,13 +4,13 @@
 
 #include "world/ext/vignettes_includes.inc"
 
-void paintExtVignettes() {
+void paint() {
 #define GRIDLOCK_EXT_VIGNETTE(slug, zone, ax, az, rad) vig_##slug##_paint();
 #include "world/ext/vignettes_registry.inc"
 #undef GRIDLOCK_EXT_VIGNETTE
 }
 
-void extVignettesIn(int zone, float x0, float x1, float z0, float z1, bool nr) {
+void build(int zone, float x0, float x1, float z0, float z1, bool nr) {
   (void)zone;
   (void)x0;
   (void)x1;

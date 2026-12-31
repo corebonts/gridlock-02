@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
     run(10);
     pilot(c, "parked");
     pic("pilot", s.seat + vec3{1.7f, 1.05f, -2.1f}, s.seat + vec3{0, .4f, 0}, .75f);
-    // the fixed cameras of the replay, see mount() in replay_camera.inl
+    // the fixed cameras of the replay, see mount() in replay.cpp
     if (!dir.empty())
       for (int v = 0; v < 3; v++) {
         Shot q;

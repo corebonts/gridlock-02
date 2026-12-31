@@ -269,7 +269,7 @@ def parse_ext_vignettes():
 def scan_protected_points():
     occupied = {}
     files = [
-        ("places", ROOT / "src/gameplay/places.inl"),
+        *(("places", ROOT / "src/gameplay" / n) for n in ("places.inl", "places.cpp")),
         *(("feature " + p.stem[3:], p) for p in sorted((ROOT / "src/gameplay/ext").glob("ft_*.inl"))),
         *(("player/refuge", ROOT / "src/gameplay" / n) for n in ("player.inl", "player.cpp", "skating.cpp", "police.cpp")),
         *(("missions", ROOT / "src/gameplay" / n) for n in ("missions.inl", "missions.cpp", "story.cpp", "cold_front.cpp", "side_jobs.cpp")),
@@ -1088,9 +1088,10 @@ def _check_split(errors: list):
     # A development build compiles the game in pieces (tools/build_units.sh): each piece would get its own copy of
     # a plain static object in a file that they share.
     units = set(re.findall(r'^\s*"\w+:\$ROOT_DIR/src/([\w/]+\.cpp)"', (ROOT / "tools/build_units.sh").read_text(), re.M))
-    whole = set(re.findall(r'^#include "((?:ui|gameplay)/[\w/]+\.cpp)"', (ROOT / "src/gridlock.cpp").read_text(), re.M))
+    whole = set(re.findall(r'^#include "((?:ui|gameplay|world|entities)/[\w/]+\.cpp)"',
+                           (ROOT / "src/gridlock.cpp").read_text() + (ROOT / "src/world/world_kit.cpp").read_text(), re.M))
     for u in sorted(units ^ whole):
-        errors.append(f"src/{u} is not both in tools/build_units.sh and at the end of src/gridlock.cpp")
+        errors.append(f"src/{u} is not both in tools/build_units.sh and at the end of src/gridlock.cpp or src/world/world_kit.cpp")
     seen, todo = set(), [ROOT / "src/game.h"]
     while todo:
         p = todo.pop()

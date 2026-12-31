@@ -28,11 +28,11 @@ Update **all** applicable files together so nothing drifts out of sync:
 
 1. **`src/core/roadmap.inl`** — District enum (`DS_*`) and `DS_NAME[]`, `districtAt()`, shore/fill functions (`njShoreX`, `westShoreX`, `eastShoreX`, `onFill`), `inUnderRiverTunnel()`, avenue/street bounds (`ST_TIP`, `ST_POINT`, `ST_LO`, `ST_HI`, `ST_SOUTH`), road cuts, and `extLandmarkSpecialAt()`.
 2. **World tile builders** — Choose the matching file(s):
-   - `src/world/kit_river_nj.inl`: Hudson piers (`VZ_SHORE`), East River (`VZ_EAST`), Palisade Heights NJ (`VZ_JERSEY`), boardwalk/cliff drives, waterfront quays.
-   - `src/world/kit_north.inl`: Northern Manhattan (`VZ_NORTH`) and southern Manhattan / Battery / harbor islands (`VZ_SOUTH`).
-   - `src/world/kit_tunnel.inl`: Under-river tunnel portals, shafts, divider caps, dry road deck, lighting, and ventilation structures.
+   - `src/world/kit_river_nj.cpp`: Hudson piers (`VZ_SHORE`), East River (`VZ_EAST`), Palisade Heights NJ (`VZ_JERSEY`), boardwalk/cliff drives, waterfront quays.
+   - `src/world/kit_north.cpp`: Northern Manhattan (`VZ_NORTH`) and southern Manhattan / Battery / harbor islands (`VZ_SOUTH`).
+   - `src/world/kit_tunnel.cpp`: Under-river tunnel portals, shafts, divider caps, dry road deck, lighting, and ventilation structures.
    - Call `extVignettesIn(zone, x0, x1, z0, z1, fine)` for any new vignette zone coverage.
-3. **`src/world/world_stream.inl`** — Extend tile streaming bounds, active chunk predicates, and far/near LOD coverage so new land, islands, and tunnels load seamlessly before the player arrives.
+3. **`src/world/world_stream.inl` / `world_stream.cpp`** — Extend tile streaming bounds, active chunk predicates, and far/near LOD coverage so new land, islands, and tunnels load seamlessly before the player arrives.
 4. **`src/ui/city_plan.cpp`** — **Easy to forget!** Update minimap and full-screen city map coastline polygons, island outlines, roads/bridges/tunnels, skatepark/district shading, and map labels (`BK_EXT_*` pulls automatically from `landmarks_registry.inc`, while district/park labels live here).
 5. **`src/gameplay/street_life.inl` / `street_life.cpp`** — Wire pedestrian, parked-car, and traffic/spawn region checks (`traffic.cpp` / `boating.inl` if new road loops or boat passages are affected).
 6. **`tools/gridlock_kit.py`** — Sync map bounds, zone extents, and block conflict checks so future agents accurately inspect and scaffold inside the new area.

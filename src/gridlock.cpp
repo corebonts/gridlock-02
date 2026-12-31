@@ -7,7 +7,7 @@
 //  wreck soft-body cars, run from the police, or work through nineteen story jobs.
 //
 //  Units: core.cpp, audio_dsp.cpp, world_kit.cpp, characters.cpp, vehicle_art.cpp and this one. A development build
-//  compiles the menus, most of the gameplay and the host by themselves (tools/build_units.sh); any other build includes them here.
+//  compiles the menus, the gameplay and the host by themselves (tools/build_units.sh); any other build includes them here.
 // ============================================================================
 
 // tools/run_all_tests.sh puts many tests, which all include this, into one program.
@@ -19,6 +19,19 @@
 #include "app/game_loop.cpp"
 
 #ifndef GRIDLOCK_SPLIT  // a development build compiles these by themselves
+#include "world/destruction.cpp"
+#include "world/fracture_runtime.cpp"
+#include "world/structure.cpp"
+#include "world/world_stream.cpp"
+#include "entities/vehicles.cpp"
+#include "gameplay/driving.cpp"
+#include "gameplay/bikes.cpp"
+#include "gameplay/vehicle_draw.cpp"
+#include "gameplay/ai_drivers.cpp"
+#include "gameplay/replay.cpp"
+#include "gameplay/cameras.cpp"
+#include "gameplay/moments.cpp"
+#include "gameplay/places.cpp"
 #include "gameplay/police.cpp"
 #include "gameplay/traffic.cpp"
 #include "gameplay/player.cpp"

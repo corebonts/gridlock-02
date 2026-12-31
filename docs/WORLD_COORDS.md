@@ -71,7 +71,7 @@ Axis convention: `+x` east, `+z` south, `+y` up (metres). 47th St = `z = 0`. Wor
 - **`casinoClimb()`**: River Rd `(-1300, -1330, y=2)` → Boulevard East `(-1420, -1890, y=40)`
 - **Ocean City Boardwalk** (`vig_ocean_city_boardwalk.inl`): anchor `(-1262, -1162)`, origin `(-1252, -1162)`, radius `75` m, zone `VZ_JERSEY`
 
-### Palisade Tunnel & Caisson Skate Park (`src/core/roadmap.inl`, `src/world/kit_tunnel.inl`)
+### Palisade Tunnel & Caisson Skate Park (`src/core/roadmap.inl`, `src/world/kit_tunnel.cpp`)
 - **Main twin-bore**: `TUN_Z = 1027.5`, `TUN_Y = -17.2`, `TUN_H = 6.6`, `TUN_HW = 13.35` (`BORE_OFF = 7.1`, `DIV_HW = 0.85`)
 - **X profile**: Manhattan entry `TUN_E0=-282` → E portal `-384` → flat `[-1035, -520]` → NJ portal `-1212` → exit `TUN_W0=-1290`
 - **Maintenance Bay & Valve Room**: bay `x ∈ [-820, -770]`, `z ∈ [980, 1014.15]`; valve east `x→-758`, `z ∈ [988, 1002]`
@@ -84,7 +84,7 @@ Axis convention: `+x` east, `+z` south, `+y` up (metres). 47th St = `z = 0`. Wor
 - **Airfield 1 (Palisade Airfield)**: `(-2340, 40.06, -300)` (west of `AIRPORT_RD`)
 - **Carrier**: `CARRIER_STERN = (-488, 15, 46)`, `L = 214` m
 
-## 4. Streaming Grid & Minimap Sync (`src/world/world_stream.inl`)
+## 4. Streaming Grid & Minimap Sync (`src/world/world_stream.inl`, `.cpp`)
 
 - **Collision hash**: `GC = 8 m`, `GX = 602`, `GZ = 645` (origin shift `x+2780`, `z+2720`)
 - **LOD radii**: `NEAR_R = 150 m`, `DROP_R = 230 m`, `DROP_R_DAMAGED = 420 m`, `SWAP = .7 s`
@@ -94,8 +94,8 @@ Axis convention: `+x` east, `+z` south, `+y` up (metres). 47th St = `z = 0`. Wor
 ### 6-File Geography / District Sync Checklist
 
 1. `src/core/roadmap.inl` — grid/shore/bridge/NJ/tunnel/airfield constants, `inRiver()`, `terrainY()`, `NJ_AV`/`NJ_ST`
-2. `src/world/kit_*.inl` — near/far terrain, cliffs, piers, roads, props matching `roadmap.inl` constants
-3. `src/world/world_stream.inl` — `GX`/`GZ`, `addTile()` bounds, `TileKind` dispatch, `dist()` overrides
+2. `src/world/kit_*.cpp` — near/far terrain, cliffs, piers, roads, props matching `roadmap.inl` constants
+3. `src/world/world_stream.inl` / `.cpp` — `GX`/`GZ`, `addTile()` bounds, `TileKind` dispatch, `dist()` overrides
 4. `src/ui/city_plan.cpp` — 2D radar/map polygons, road bands, labels, and region fills
 5. `tools/gridlock_kit.py` — CLI map ASCII grid, block checks, and landmark/vignette scaffolding bounds
 6. `linux/linux_main.cpp` — headless smoke tests, `--inspect-*` camera anchors, and verification sweeps

@@ -1,27 +1,4 @@
-#include "world/world_kit.h"
-
-namespace gridlock_kit_impl {
-struct Kit : KitData {
-#include "kit_props.inl"
-#include "kit_blocks.inl"
-#include "kit_west.inl"
-#include "kit_east.inl"
-#include "kit_river_nj.inl"
-#include "kit_north.inl"
-#include "world/ext/land_kit.inl"
-#include "world/ext/industrial_kit.inl"
-#include "world/ext/airfield.inl"
-#include "kit_tunnel.inl"
-};
-
-struct KitCall {
-  KitData &dst;
-  Kit impl;
-  explicit KitCall(KitData &d) : dst(d) { static_cast<KitData &>(impl) = std::move(dst); }
-  ~KitCall() { dst = std::move(static_cast<KitData &>(impl)); }
-  Kit *operator->() { return &impl; }
-};
-}  // namespace gridlock_kit_impl
+#include "world/kit.h"
 
 static_assert(sizeof(gridlock_kit_impl::Kit) == sizeof(KitData), "KitImpl must not add non-static data members");
 static_assert(sizeof(::Kit) == sizeof(KitData), "Kit must not add non-static data members");
@@ -197,3 +174,19 @@ void Kit::airfield(int i, bool fine) {
   gridlock_kit_impl::KitCall k(*this);
   k->airfield(i, fine);
 }
+
+#ifndef GRIDLOCK_SPLIT  // a development build compiles these by themselves
+#include "world/kit_props.cpp"
+#include "world/kit_blocks.cpp"
+#include "world/kit_west.cpp"
+#include "world/kit_east.cpp"
+#include "world/kit_river_nj.cpp"
+#include "world/kit_north.cpp"
+#include "world/kit_tunnel.cpp"
+#include "world/ext/land_kit.cpp"
+#include "world/ext/industrial_kit.cpp"
+#include "world/ext/airfield.cpp"
+#include "world/ext/casino_blocks.cpp"
+#include "world/landmarks.cpp"
+#include "world/vignettes.cpp"
+#endif

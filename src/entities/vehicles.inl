@@ -1085,6 +1085,11 @@ struct Dash {
   }  // the list is emptied before every tick: add yours in step()
   bool goalOn = false;
   vec3 goal;
+  bool nextGoalOn = false;
+  vec3 nextGoal{0, 0, 0};
+  unsigned goalCol = 0xffc531;  // active target accent (cab gold default, flight cyan, runway green)
+  bool goalAerial = false;      // true for aerial hoops / flight courses (enables 3D vertical pitch)
+  bool goalDirect = false;      // true for off-road / aerial courses (direct bearing & dashed map leg)
   bool pinOn = false;
   vec3 pin;  // where the job wants the player, and the pin he put on the map himself: the route line leads to the first one that is on
   bool search = false;
@@ -1123,6 +1128,10 @@ struct Dash {
   }  // "Press F to get in"
   void clearJob() {
     goalOn = false;
+    nextGoalOn = false;
+    goalCol = 0xffc531;
+    goalAerial = false;
+    goalDirect = false;
     task.clear();
     timer = -1;
     countName.clear();

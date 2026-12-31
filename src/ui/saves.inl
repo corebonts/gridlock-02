@@ -21,7 +21,7 @@ struct SaveData {
   float armor = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   bool gone = false, asked = false, pinned = false, secretTape = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
-  bool music = true, shake = true, invert = false, mute = false, showFps = false;
+  bool music = true, shake = true, invert = false, mute = false, showFps = false, compass3d = true;
   int gain = 2, sky = 0, fpsLimit = 2, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited
   // Pillar 2 freeroam stunts, smash boards & street tuning (append-only, safe zero defaults)
   int speedStars[SPEED_TRAP_N] = {};
@@ -103,6 +103,7 @@ struct SaveData {
     v.set("seen_boards", seenBoards, SMASH_BOARD_N);
     v.set("flight_gold", flightGold, FLIGHT_N);
     v.row("flight_best", flightBest, FLIGHT_N, 0, 3600);
+    v.num("compass_3d", compass3d, 0, 1);
   }
   // What fits by itself but not together.
   void mend() {

@@ -639,18 +639,25 @@ struct Missions {
   void say(int who, const char *s) { gDash.talk(CAST_NAME[who], s); }
   void phone(int who, const char *s, float in = 0) { call.push_back({in, who, s}); }
   void task(const std::string &s) { gDash.task = s; }
-  void goal(vec3 p, const std::string &s, float R = 3, bool light = true) {
+  void goal(vec3 p, const std::string &s, float R = 3, bool light = true, unsigned col = 0xffc531) {
     gDash.task = s;
     gDash.goalOn = true;
     gDash.goal = p;
-    gDash.blip(p, 0xffd040, BI_GOAL, true);
-    if (light) beacons.add(onLand(p), R, 0xffc030);
+    gDash.goalCol = col;
+    gDash.nextGoalOn = false;
+    gDash.goalAerial = false;
+    gDash.goalDirect = false;
+    gDash.blip(p, col, BI_GOAL, true);
+    if (light) beacons.add(onLand(p), R, col == 0xffc531 ? 0xffc030u : col);
   }
   static void hint_(const std::string &s, float d = 5) { gDash.hint(s, d); }
   vec3 mine_right() const { return hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].right() : vec3{0, 0, 1}; }
   void noGoal(const std::string &s) {
     gDash.task = s;
     gDash.goalOn = false;
+    gDash.nextGoalOn = false;
+    gDash.goalAerial = false;
+    gDash.goalDirect = false;
   }
   bool at(vec3 p, float R) const { return near2(p, hero.p, R, 5); }
   bool driving(int kind) const { return hero.riding() && hero.veh >= 0 && cars.v[hero.veh].kind == kind; }
@@ -1135,13 +1142,27 @@ struct Missions {
           c->in = VehCtl();
           c->in.hand = true;
         }
-      gDash.task = what;
+      vec3 G = q.g(q.at);
+      goal(G, what, q.R * .55f);
+      gDash.goalDirect = (cur == CROSS);
+      if (q.at < q.last()) {
+        vec3 N = q.g(q.at + 1);
+        gDash.nextGoalOn = true;
+        gDash.nextGoal = N;
+        beacons.add(onLand(N), q.R * .35f, 0x8a7a40, false);
+      }
       return 0;
     }
     q.t += dt;
     vec3 G = q.g(q.at);
     goal(G, what, q.R * .55f);
-    if (q.at < q.last()) beacons.add(onLand(q.g(q.at + 1)), q.R * .35f, 0x8a7a40, false);
+    gDash.goalDirect = (cur == CROSS);
+    if (q.at < q.last()) {
+      vec3 N = q.g(q.at + 1);
+      gDash.nextGoalOn = true;
+      gDash.nextGoal = N;
+      beacons.add(onLand(N), q.R * .35f, 0x8a7a40, false);
+    }
     float me = q.along(q.at, hero.p);
     q.liftT -= dt;
     if (const Vehicle *m = mine())
@@ -3274,7 +3295,11 @@ void Missions::airCourier(float dt) {
     vec3 dir = norm(nextP - target);
     beacons.addRing(target, 18.f, dir, 0xffc830);
     if (wp == 0) beacons.addRing(wps[dest][1], 14.f, norm(AIRFIELD[dest] - wps[dest][1]), 0x7a6828);
-    goal(target, fmt("Fly through waypoint %d/2 toward %s. [E] End shift", wp + 1, toName), 18, false);
+    goal(target, fmt("Fly through waypoint %d/2 toward %s. [E] End shift", wp + 1, toName), 18, false, 0xffc830);
+    gDash.goalAerial = true;
+    gDash.goalDirect = true;
+    gDash.nextGoalOn = true;
+    gDash.nextGoal = wp == 0 ? wps[dest][1] : AIRFIELD[dest];
     if (len(c->p - target) < 22.f) {
       num[4] = (float)(wp + 1);
       snd.play(SX_CHECKPOINT, .75f);
@@ -3282,7 +3307,9 @@ void Missions::airCourier(float dt) {
   } else {
     vec3 runP = AIRFIELD[dest];
     beacons.add(runP, 12.f, 0x5fe07a);
-    goal(runP, fmt("Land and slow down on %s runway. [E] End shift", toName), 12, false);
+    goal(runP, fmt("Land and slow down on %s runway. [E] End shift", toName), 12, false, 0x5fe07a);
+    gDash.goalAerial = true;
+    gDash.goalDirect = true;
     vec3 rel = c->p - runP;
     bool onStrip = !c->airborne && fabsf(rel.x) < 44.f && fabsf(rel.z) < 182.f && fabsf(rel.y) < 3.5f;
     if (onStrip && len(c->v) < 7.f) {
@@ -3339,7 +3366,16 @@ void Missions::flightSchool(float dt) {
       vec3 dir2 = idx + 2 < totalRings ? norm(d.rings[idx + 2] - curP) : norm(nextP - curP);
       beacons.addRing(d.rings[idx + 1], d.gate * .65f, dir2, 0x265a78);
     }
-    goal(curP, fmt("%s: fly through ring %d/%d", d.name, idx + 1, totalRings), 16, false);
+    goal(curP, fmt("%s: fly through ring %d/%d", d.name, idx + 1, totalRings), 16, false, 0x48c4ff);
+    gDash.goalAerial = true;
+    gDash.goalDirect = true;
+    if (idx + 1 < totalRings) {
+      gDash.nextGoalOn = true;
+      gDash.nextGoal = d.rings[idx + 1];
+    } else if (d.landField >= 0) {
+      gDash.nextGoalOn = true;
+      gDash.nextGoal = flightStrip(d.landField).at;
+    }
     if (len(c->p - curP) < d.gate) {
       num[2] = (float)(idx + 1);
       snd.play(SX_CHECKPOINT, .85f);
@@ -3351,7 +3387,9 @@ void Missions::flightSchool(float dt) {
   if (doneCourse && d.landField >= 0) {
     const FlightStrip strip = flightStrip(d.landField);
     beacons.add(strip.at, 12.f, 0x5fe07a);
-    goal(strip.at, fmt("Touch down and stop on %s", strip.name), 12, false);
+    goal(strip.at, fmt("Touch down and stop on %s", strip.name), 12, false, 0x5fe07a);
+    gDash.goalAerial = true;
+    gDash.goalDirect = true;
     vec3 rel = c->p - strip.at;
     doneCourse = !c->airborne && fabsf(rel.x) < strip.hx && fabsf(rel.z) < strip.hz && fabsf(rel.y) < 3.5f && len(c->v) < 6.f;
   }

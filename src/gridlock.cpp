@@ -36,6 +36,7 @@
 #include "ui/ink.inl"
 #include "ui/hud.inl"
 #include "ui/city_plan.inl"
+#include "ui/compass3d.inl"
 #include "ui/saves.inl"
 #include "ui/front_end.inl"
 #include "app/game_loop.inl"

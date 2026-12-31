@@ -1525,14 +1525,14 @@ struct Hud {
   }
 
   // ---- one frame ----
-  float playT = 0, modeT = 0, sceneA = 0, stripA = 1, promptT = 0, prompts = 0, rideA = 0, glideA = 0, stillT = 0;
+  float playT = 0, modeT = 0, sceneA = 0, stripA = 1, promptT = 0, prompts = 0, rideA = 0, glideA = 0, stillT = 0, topEndY = 20.f;
   // Session-only coaching. Stop advertising grabs once the player has tried one.
   float bumperHint = 5, releaseHint = 4;
   int guideWas = -1;
   long promptOf = -1, hushed = -1;
   std::string rideName;
   bool stealing = false;
-  void live(const Skater &k, const Snap &s, const View &v, float dt) {
+  void live(const Skater &k, const Snap &s, const View &v, float dt, bool reserveCompass = false) {
     t += dt;
     playT += dt;
     if (k.tow >= 0) bumperHint = 0;
@@ -1592,6 +1592,12 @@ struct Hud {
       Ink::Dim calm(ink, 1 - helpA);
       place(s, dt);
       yc = topCentre(s, dt);
+    }
+    topEndY = yc;
+    if (reserveCompass) {
+      float cy0 = std::max(yc, gTouchOsdAlpha > .25f ? 58.f : 14.f);
+      take(X - 88.f, cy0, 176.f, 98.f);
+      yc = cy0 + 98.f;
     }
     // left column. Advice waits while a big title needs the room
     {

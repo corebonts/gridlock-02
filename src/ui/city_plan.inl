@@ -98,6 +98,42 @@ struct Chart {
         }
     }
   }
+  void dashedBand(const std::vector<vec2> &p, float dashLen, float gapLen, float hw, float least, vec4 c) {
+    if (p.size() < 2) return;
+    float total = 0;
+    for (size_t i = 0; i + 1 < p.size(); i++) total += len(p[i + 1] - p[i]);
+    if (total <= dashLen * 1.15f) {
+      band(p, hw, least, c);
+      return;
+    }
+    const float cycle = dashLen + gapLen;
+    float acc = 0;
+    std::vector<vec2> cur;
+    for (size_t i = 0; i + 1 < p.size(); i++) {
+      vec2 a = p[i], b = p[i + 1];
+      float seg = len(b - a);
+      if (seg < 1e-3f) continue;
+      float s = 0;
+      while (s < seg) {
+        float phase = fmodf(acc + s, cycle);
+        bool on = phase < dashLen;
+        float step = std::min(seg - s, on ? (dashLen - phase) : (cycle - phase));
+        vec2 p0 = a + (b - a) * (s / seg), p1 = a + (b - a) * ((s + step) / seg);
+        if (on) {
+          if (cur.empty() || len(cur.back() - p0) > .25f) cur.push_back(p0);
+          cur.push_back(p1);
+        } else if (cur.size() >= 2) {
+          band(cur, hw, least, c);
+          cur.clear();
+        } else {
+          cur.clear();
+        }
+        s += step;
+      }
+      acc += seg;
+    }
+    if (cur.size() >= 2) band(cur, hw, least, c);
+  }
   static std::vector<vec2> flatten(const std::vector<vec3> &p, float ext = 0) {
     std::vector<vec2> o;
     for (vec3 v : p)
@@ -1051,69 +1087,141 @@ struct Chart {
   FootNav footNav;
 
   // ---- the way to go: worked out beside the frame, since it can take milliseconds ----
-  std::vector<vec3> way;
-  std::future<std::vector<vec3>> job;
+  std::vector<vec3> way, nextWay;
+  std::future<std::vector<vec3>> job, nextJob;
   float wayT = 9;
   vec3 wayTo{1e9f, 0, 0}, wayAsk{1e9f, 0, 0};
-  bool wayFoot = true, wayAskFoot = true;
+  vec3 nextFrom{1e9f, 0, 0}, nextTo{1e9f, 0, 0}, nextAskFrom{1e9f, 0, 0}, nextAskTo{1e9f, 0, 0};
+  bool wayFoot = true, wayAskFoot = true, wayDirect = false, nextDirect = false;
   size_t wayAt = 0;
   bool footMode(int m) const { return m == PM_FOOT || m == PM_BOARD || (m != PM_CAR && m != PM_BIKE && wayAskFoot); }
   std::vector<vec3> footRoute(vec3 from, vec3 to) { return footNav.route(from, to); }
   void routing(float dt, vec3 from, vec3 head, bool foot) {
     bool on = gDash.goalOn || gDash.pinOn;
     vec3 to = gDash.goalOn ? gDash.goal : gDash.pin;
+    bool direct = gDash.goalOn && (gDash.goalDirect || gDash.goalAerial);
     wayT += dt;
     if (job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
       way = job.get();
       wayTo = wayAsk;
       wayFoot = wayAskFoot;
+      wayDirect = false;
       wayAt = 0;
+    }
+    if (nextJob.valid() && nextJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+      nextWay = nextJob.get();
+      nextFrom = nextAskFrom;
+      nextTo = nextAskTo;
+      nextDirect = false;
     }
     if (!on) {
       way.clear();
+      nextWay.clear();
       rn = 0;
-      wayTo.x = 1e9f;
+      wayTo.x = nextFrom.x = nextTo.x = 1e9f;
       wayT = 9;
       return;
     }
-    float off = 0;
-    if (way.size() > 1) {
-      float best = 1e18f;
-      size_t at = wayAt;
-      for (size_t i = wayAt; i + 1 < way.size() && i < wayAt + 24; i++) {
-        vec3 e = flat(way[i + 1] - way[i]), d = flat(from - way[i]);
-        float t = sat(dot(d, e) / std::max(1e-3f, dot(e, e))), q = len(d - e * t);
-        if (q < best) {
-          best = q;
-          at = i;
-        }
-      }
-      wayAt = at;
-      off = best;
-    }
-    if (!job.valid() && (foot != wayFoot || len(to - wayTo) > 4 || wayT > 1.6f || (off > 30 && wayT > .5f))) {
-      wayT = 0;
-      wayAsk = to;
-      wayAskFoot = foot;
-      job = std::async(std::launch::async, [this, from, to, head, foot] {
-        if (foot) {
-          auto w = footNav.route(from, to);
-          if (!w.empty()) return w;
-        }
-        auto w = gMap.route(from, to, head);
-        if (!w.empty()) return w;
-        vec3 q = to;
-        float d = 1e9f;
-        for (auto &n : gMap.node)
-          if (len(flat(n.p - to)) < d) {
-            d = len(flat(n.p - to));
-            q = n.p;
+    if (direct) {
+      way = {from, to};
+      wayTo = to;
+      wayDirect = true;
+      wayAt = 0;
+    } else {
+      float off = 0;
+      if (way.size() > 1) {
+        float best = 1e18f;
+        size_t at = wayAt;
+        for (size_t i = wayAt; i + 1 < way.size() && i < wayAt + 24; i++) {
+          vec3 e = flat(way[i + 1] - way[i]), d = flat(from - way[i]);
+          float t = sat(dot(d, e) / std::max(1e-3f, dot(e, e))), q = len(d - e * t);
+          if (q < best) {
+            best = q;
+            at = i;
           }
-        return gMap.route(from, q, head);
-      });
+        }
+        wayAt = at;
+        off = best;
+      }
+      if (!job.valid() && (wayDirect || foot != wayFoot || len(to - wayTo) > 4 || wayT > 1.6f || (off > 30 && wayT > .5f))) {
+        wayT = 0;
+        wayAsk = to;
+        wayAskFoot = foot;
+        job = std::async(std::launch::async, [this, from, to, head, foot] {
+          if (foot) {
+            auto w = footNav.route(from, to);
+            if (!w.empty()) return w;
+          }
+          auto w = gMap.route(from, to, head);
+          if (!w.empty()) return w;
+          vec3 q = to;
+          float d = 1e9f;
+          for (auto &n : gMap.node)
+            if (len(flat(n.p - to)) < d) {
+              d = len(flat(n.p - to));
+              q = n.p;
+            }
+          return gMap.route(from, q, head);
+        });
+      }
+    }
+    if (gDash.goalOn && gDash.nextGoalOn) {
+      vec3 na = gDash.goal, nb = gDash.nextGoal;
+      if (direct) {
+        nextWay = {na, nb};
+        nextFrom = na;
+        nextTo = nb;
+        nextDirect = true;
+      } else if (!nextJob.valid() && (nextDirect || len(na - nextFrom) > 4 || len(nb - nextTo) > 4)) {
+        vec3 app = flat(na - from);
+        if (way.size() >= 2 && len(flat(way.back() - na)) < 35.f) {
+          for (size_t k = way.size() - 1; k > 0; k--) {
+            vec3 d = flat(way.back() - way[k - 1]);
+            if (len(d) > 8.f) {
+              app = d;
+              break;
+            }
+          }
+        }
+        vec3 appDir = len(app) > 1e-3f ? norm(app) : vec3{0, 0, 0};
+        nextAskFrom = na;
+        nextAskTo = nb;
+        nextJob = std::async(std::launch::async, [na, nb, appDir] {
+          auto w = gMap.route(na, nb, appDir);
+          if (!w.empty()) return w;
+          vec3 qa = na, qb = nb;
+          float da = 1e9f, db = 1e9f;
+          for (auto &n : gMap.node) {
+            float d0 = len(flat(n.p - na)), d1 = len(flat(n.p - nb));
+            if (d0 < da) {
+              da = d0;
+              qa = n.p;
+            }
+            if (d1 < db) {
+              db = d1;
+              qb = n.p;
+            }
+          }
+          w = gMap.route(qa, qb, appDir);
+          if (!w.empty()) return w;
+          return std::vector<vec3>{na, nb};
+        });
+      }
+    } else {
+      nextWay.clear();
+      nextFrom.x = nextTo.x = 1e9f;
+    }
+    std::vector<vec2> np;
+    if (gDash.goalOn && gDash.nextGoalOn) {
+      if (nextWay.size() > 1 && len(flat(nextFrom - gDash.goal)) < 12.f && len(flat(nextTo - gDash.nextGoal)) < 12.f) {
+        for (const vec3 &v : nextWay)
+          if (np.empty() || len(vec2{v.x, v.z} - np.back()) > 2.5f) np.push_back({v.x, v.z});
+      } else {
+        np = {{gDash.goal.x, gDash.goal.z}, {gDash.nextGoal.x, gDash.nextGoal.z}};
+      }
     }
     std::vector<vec2> p;
-    if (len(flat(to - from)) > 14 && way.size() > 1) {
+    if (len(flat(to - from)) > (direct ? 6.f : 14.f) && way.size() > 1) {
       for (size_t i = wayAt + 1; i < way.size(); i++) p.push_back({way[i].x, way[i].z});
       vec2 me{from.x, from.z};
       if (!p.empty() && len(p[0] - me) > 1) p.insert(p.begin(), me);
@@ -1123,15 +1231,150 @@ struct Chart {
       p.swap(q);
     }
     vb.clear();
+    if (np.size() > 1) {
+      unsigned ncol = gDash.goalCol == 0x48c4ff ? 0x3b9cd8u : 0xc89a38u;
+      dashedBand(np, 16.f, 10.f, 2.9f, 2.6f, Ink::C(0x1b1403, .92f));
+      dashedBand(np, 16.f, 10.f, 1.8f, 1.5f, Ink::C(ncol, .92f));
+    }
     if (p.size() > 1) {
+      unsigned acol = gDash.goalOn ? (gDash.goalCol ? gDash.goalCol : WAY) : 0xff5fa8u;
       band(p, 3.4f, 3.1f, Ink::C(0x1b1403));
-      band(p, 2.2f, 1.9f, Ink::C(gDash.goalOn ? WAY : 0xff5fa8));
+      band(p, 2.2f, 1.9f, Ink::C(acol));
     }
     rn = (GLsizei)vb.size();
     if (rn) {
       glBindBuffer(GL_ARRAY_BUFFER, rbo);
       glBufferData(GL_ARRAY_BUFFER, vb.size() * sizeof(V), vb.data(), GL_STREAM_DRAW);
     }
+  }
+
+  // ---- smart route-following query for the 3D compass ----
+  enum NextTurn { NT_NONE = 0, NT_STRAIGHT, NT_LEFT, NT_RIGHT, NT_UTURN };
+  struct CompassNav {
+    bool active = false;
+    bool aerial = false;
+    bool isPin = false;
+    bool turnSoon = false;
+    bool hasNext = false;
+    int nextTurn = NT_NONE;
+    vec3 aimPos{0, 0, 0};
+    vec3 targetPos{0, 0, 0};
+    vec3 nextPos{0, 0, 0};
+    float distM = 0.f;
+    unsigned col = WAY;
+  };
+  CompassNav compassNav(const Snap &s) const {
+    CompassNav out;
+    if (!gDash.goalOn && !gDash.pinOn) return out;
+    out.active = true;
+    out.isPin = !gDash.goalOn && gDash.pinOn;
+    out.targetPos = gDash.goalOn ? gDash.goal : gDash.pin;
+    out.col = gDash.goalOn ? (gDash.goalCol ? gDash.goalCol : WAY) : 0xff5fa8u;
+    out.aerial = gDash.goalOn && gDash.goalAerial;
+    out.hasNext = gDash.goalOn && gDash.nextGoalOn;
+    out.nextPos = gDash.nextGoal;
+
+    bool vehDirect = false;
+    if (s.veh >= 0 && s.veh < VEH_MAX && s.veh_[s.veh].kind >= 0) {
+      int cls = VEH[s.veh_[s.veh].kind].cls;
+      vehDirect = (cls == VC_AIRCRAFT || cls == VC_BOAT);
+    }
+    const bool direct = out.aerial || (gDash.goalOn && gDash.goalDirect) || s.mode == PM_SWIM || s.mode == PM_GLIDE || vehDirect;
+    const float flatD = len(flat(out.targetPos - s.pos));
+    const float fullD = len(out.targetPos - s.pos);
+    out.aimPos = out.targetPos;
+    out.distM = out.aerial ? fullD : flatD;
+
+    auto sampleAlong = [&](size_t seg, float segT, float dist) -> vec3 {
+      vec3 cur = lerp(way[seg], way[seg + 1], segT);
+      float left = dist;
+      float segLen = len(flat(way[seg + 1] - cur));
+      if (left <= segLen) return segLen > 1e-3f ? lerp(cur, way[seg + 1], left / segLen) : way[seg + 1];
+      left -= segLen;
+      for (size_t i = seg + 1; i + 1 < way.size(); i++) {
+        float l = len(flat(way[i + 1] - way[i]));
+        if (left <= l) return l > 1e-3f ? lerp(way[i], way[i + 1], left / l) : way[i + 1];
+        left -= l;
+      }
+      return way.back();
+    };
+
+    if (!direct && way.size() >= 2 && len(flat(wayTo - out.targetPos)) <= 25.f && flatD >= 28.f) {
+      size_t lo = wayAt > 2 ? wayAt - 2 : 0;
+      size_t hi = std::min(way.size() - 1, wayAt + 24);
+      float best = 1e18f, bestT = 0.f;
+      size_t bestI = lo;
+      for (size_t i = lo; i + 1 <= hi; i++) {
+        vec3 e = flat(way[i + 1] - way[i]), d = flat(s.pos - way[i]);
+        float t = sat(dot(d, e) / std::max(1e-3f, dot(e, e)));
+        float q = len(d - e * t);
+        if (q < best) {
+          best = q;
+          bestI = i;
+          bestT = t;
+        }
+      }
+      if (best <= 45.f) {
+        vec3 proj = lerp(way[bestI], way[bestI + 1], bestT);
+        float rem = len(flat(way[bestI + 1] - proj));
+        for (size_t i = bestI + 1; i + 1 < way.size(); i++) rem += len(flat(way[i + 1] - way[i]));
+        out.distM = std::max(flatD, rem);
+
+        float sp = len(flat(s.vel));
+        float L = footMode(s.mode) ? clampf(16.f + sp * 1.4f, 16.f, 34.f) : clampf(24.f + sp * 1.6f, 24.f, 65.f);
+        vec3 aim = sampleAlong(bestI, bestT, L);
+
+        // Anticipate upcoming sharp bends (> ~35 deg) before reaching the corner.
+        float acc = len(flat(way[bestI + 1] - proj));
+        for (size_t i = bestI + 1; i + 1 < way.size() && acc < L + 20.f; i++) {
+          vec3 d0 = flat(way[i] - way[i - 1]), d1 = flat(way[i + 1] - way[i]);
+          if (len(d0) > 1.f && len(d1) > 1.f && dot(norm(d0), norm(d1)) < .82f) {
+            out.turnSoon = true;
+            float blend = smooth(L + 20.f, 8.f, acc);
+            vec3 postTurn = sampleAlong(bestI, bestT, acc + 22.f);
+            aim = lerp(aim, postTurn, blend);
+            break;
+          }
+          acc += len(d1);
+        }
+        if (len(flat(aim - s.pos)) > 4.f) out.aimPos = aim;
+      }
+    }
+
+    if (out.hasNext && flatD < 260.f) {
+      vec3 inD = flat(out.targetPos - s.pos);
+      if (!direct && way.size() >= 2 && len(flat(way.back() - out.targetPos)) < 35.f) {
+        for (size_t k = way.size() - 1; k > 0; k--) {
+          vec3 d = flat(way.back() - way[k - 1]);
+          if (len(d) > 10.f) {
+            inD = d;
+            break;
+          }
+        }
+      }
+      vec3 outD = flat(out.nextPos - out.targetPos);
+      if (!direct && nextWay.size() >= 2 && len(flat(nextWay.front() - out.targetPos)) < 35.f) {
+        for (size_t k = 1; k < nextWay.size(); k++) {
+          vec3 d = flat(nextWay[k] - nextWay.front());
+          if (len(d) > 12.f) {
+            outD = d;
+            break;
+          }
+        }
+      }
+      if (len(inD) > 1e-3f && len(outD) > 1e-3f) {
+        vec3 a = norm(inD), b = norm(outD);
+        float c = dot(a, b);
+        float crossY = a.x * b.z - a.z * b.x;  // +1 = right, -1 = left in GRIDLOCK's world basis
+        if (c < -.65f)
+          out.nextTurn = NT_UTURN;
+        else if (c < .84f)
+          out.nextTurn = crossY > 0 ? NT_RIGHT : NT_LEFT;
+        else
+          out.nextTurn = NT_STRAIGHT;
+      }
+    }
+    return out;
   }
 
   // ---- blips ----
@@ -1181,6 +1424,16 @@ struct Chart {
       ink.disc(bx, by, sz * .30f, Ink::C(0x24b458, a), sz * .07f, dark);
       ink.icon(IC_CHECK, bx, by, sz * .40f, Ink::C(Ink::PAPER, a));
     }
+    if (fabsf(dy) > 5.5f) {
+      Ink::Fx f;
+      f.ol = 1.2f;
+      ink.icon(IC_CHEV, x + sz * .82f, y + (dy > 0 ? -1.f : 1.f) * sz * .14f, sz * .52f, Ink::C(Ink::PAPER, a), f, dy > 0 ? 0 : PI);
+    }
+  }
+  void nextGoalBlip(float x, float y, unsigned col, float sz, float dy = 0, float a = 1) {
+    vec4 dark = Ink::C(Ink::NIGHT, a), rim = Ink::C(col, a);
+    ink.box(x - sz * .56f, y - sz * .56f, sz * 1.12f, sz * 1.12f, sz * .30f, dark, {0, 0, 0, -1}, sz * .13f, rim);
+    ink.icon(IC_FLAG, x, y, sz * .66f, Ink::C(col, .95f * a));
     if (fabsf(dy) > 5.5f) {
       Ink::Fx f;
       f.ol = 1.2f;
@@ -1264,7 +1517,14 @@ struct Chart {
     }
     for (auto &b : gDash.blips)
       if (b.initials) show(b, true, 22);
-    if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, true, 18);
+    if (gDash.goalOn && gDash.nextGoalOn) {
+      vec2 q = e.to({gDash.nextGoal.x, gDash.nextGoal.z}), d = q - e.mid;
+      float L = len(d), R_ = r - 14.f * .34f;
+      bool rimmed = L > R_;
+      if (rimmed) q = e.mid + d * (R_ / L);
+      nextGoalBlip(q.x, q.y, gDash.goalCol ? gDash.goalCol : 0xffc531u, rimmed ? 12.5f : 14.f, rimmed ? 0 : gDash.nextGoal.y - s.pos.y, rimmed ? .86f : 1.f);
+    }
+    if (gDash.goalOn) show({gDash.goal, gDash.goalCol ? gDash.goalCol : 0xffc531u, BI_GOAL, true, nullptr}, true, 18);
     vec2 n_ = norm(vec2{-cosf(-PI / 2 - e.a), sinf(-PI / 2 - e.a)});
     float na = -PI / 2 + e.a;
     n_ = {cosf(na), sinf(na)};
@@ -1701,13 +1961,14 @@ struct Chart {
       leg.push_back({b.icon, what[b.icon]});
       lc.push_back(b.icon == BI_SPEED ? 0x42b8ff : b.col);
     };
-    if (gDash.goalOn) note({gDash.goal, 0xffc531, BI_GOAL, true, nullptr});
+    if (gDash.goalOn) note({gDash.goal, gDash.goalCol ? gDash.goalCol : 0xffc531u, BI_GOAL, true, nullptr});
     for (auto &b : gDash.blips)
       if (!b.done) note(b);
     for (auto &b : gDash.blips)
       if (b.done) note(b);
     for (auto &b : fixed) note(b);
-    const int extra = (gDash.pinOn ? 1 : 0) + (anyDone ? 1 : 0);
+    const bool showNextLeg = gDash.goalOn && gDash.nextGoalOn;
+    const int extra = (showNextLeg ? 1 : 0) + (gDash.pinOn ? 1 : 0) + (anyDone ? 1 : 0);
     const float lh = 62 + (leg.size() + 1 + extra) * 23.f, ly = 24;
     const auto dests = travelDests();
     const char *blocked = travelBlock();
@@ -1829,7 +2090,20 @@ struct Chart {
         ink.ring(q.x, q.y, 11 + 18 * u, 2.2f, Ink::C(dests[travelHover].col, 1 - u));
       }
     }
-    if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
+    const Blip curGoalB{gDash.goal, gDash.goalCol ? gDash.goalCol : 0xffc531u, BI_GOAL, true, showNextLeg ? "CHECKPOINT" : "DESTINATION"};
+    const Blip nextGoalB{gDash.nextGoal, gDash.goalCol ? gDash.goalCol : 0xffc531u, BI_GOAL, true, "NEXT CHECKPOINT"};
+    if (showNextLeg) {
+      vec2 q = eye.to({gDash.nextGoal.x, gDash.nextGoal.z});
+      if (q.x >= -20 && q.y >= -20 && q.x <= W_ + 20 && q.y <= H + 20) {
+        nextGoalBlip(q.x, q.y, nextGoalB.col, 16);
+        float d = len(q - cur);
+        if (!onPanel && d < hd) {
+          hd = d;
+          hover = &nextGoalB;
+        }
+      }
+    }
+    if (gDash.goalOn) show(curGoalB, 21);
     if (gDash.pinOn) {
       vec2 q = eye.to({gDash.pin.x, gDash.pin.z});
       Ink::Fx f;
@@ -1990,6 +2264,11 @@ struct Chart {
       yy += 23;
       blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
       ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), leg[i].second);
+    }
+    if (showNextLeg) {
+      yy += 23;
+      nextGoalBlip(lx + 27, yy, gDash.goalCol ? gDash.goalCol : 0xffc531u, 14);
+      ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), "Next checkpoint");
     }
     if (gDash.pinOn) {
       yy += 23;

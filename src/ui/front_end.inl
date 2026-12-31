@@ -77,7 +77,7 @@ struct Front {
   float t = 0, pageT = 0;
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
-  bool shake = true, invert = false, showFps = false;
+  bool shake = true, invert = false, showFps = false, compass3d = true;
   int gain = 2, sky = 0, fpsLimit = 2;
   enum Wx { WX_CLEAR, WX_DRIZZLE, WX_RAIN, WX_FOG, WX_N };
   Wx wx = WX_CLEAR;
@@ -276,9 +276,12 @@ struct Front {
       case 7:
         fpsLimit = (fpsLimit + d + 6) % 6;
         break;
+      case 8:
+        compass3d = !compass3d;
+        break;
     }
   }
-  static const int OPT_N = 8;
+  static const int OPT_N = 9;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"}, *F[] = {"30 FPS", "40 FPS", "60 FPS", "90 FPS", "120 FPS", "UNLIMITED"};
@@ -289,7 +292,8 @@ struct Front {
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
            : i == 5 ? S[sky]
            : i == 6 ? showFps ? "ON" : "OFF"
-                    : F[fpsLimit];
+           : i == 7 ? F[fpsLimit]
+                    : compass3d ? "ON" : "OFF";
   }
 
   // ---- handling. Returns what the game should do ----
@@ -607,7 +611,7 @@ struct Front {
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? (page == OPTIONS ? 204.f : 262.f) : (page == OPTIONS ? 132.f : 160.f),
-                bh = std::min(H - by - 74, page == OPTIONS ? 90 + OPT_N * 42 - 10.f
+                bh = std::min(H - by - 74, page == OPTIONS ? 86 + OPT_N * 39 - 8.f
                                            : page == STATS ? 446.f
                                                            : 999.f);
     if (title) {
@@ -681,22 +685,22 @@ struct Front {
   }
   void options(float x, float y, float w) {
     const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", gGamepadActive ? "Look speed" : "Mouse speed", "Time of day", "Weather", "Show FPS",
-                            "FPS limit"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TAPE, IC_WRENCH};
+                            "FPS limit", "3D compass"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TAPE, IC_WRENCH, IC_ARROW};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 54, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
     for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 88 + i * 42;
+      float yy = y + 84 + i * 39;
       bool on = i == opt;
-      if (on) ink.box(x + 18, yy - 19, w - 36, 38, 8, C(0x34313b));
-      ink.icon(I[i], x + 46, yy, 21, C(on ? Ink::CAB : Ink::PAPER));
-      ink.text(FN_BODY, 20, x + 74, yy, C(Ink::PAPER), N[i]);
-      ink.box(vx, yy - 14, vw, 28, 6, C(on ? Ink::CAB : 0x24222a));
-      ink.text(FN_CAPS, 16, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
+      if (on) ink.box(x + 18, yy - 17.5f, w - 36, 35, 8, C(0x34313b));
+      ink.icon(I[i], x + 46, yy, 20, C(on ? Ink::CAB : Ink::PAPER));
+      ink.text(FN_BODY, 19.5f, x + 74, yy, C(Ink::PAPER), N[i]);
+      ink.box(vx, yy - 13.5f, vw, 27, 6, C(on ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, 15.5f, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
       for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 11, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - 21, w - 36, 42, 200 + i});
+      spots.push_back({x + 18, yy - 19.5f, w - 36, 39, 200 + i});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
@@ -1050,10 +1054,14 @@ void main() {
       ui.begin(pw, ph);
       player.sight(v);
       ui.flush(fb, pw, ph);
-      hud.live(sk8, s, v, dt);
+      const bool reserveComp = compass3d && (gDash.goalOn || gDash.pinOn) && !(hero.dead || hero.busted) && !missions.talking() && !places.homeTour();
+      hud.live(sk8, s, v, dt, reserveComp);
       hud.take(20, ink.H - 206, 184, 206);
-      Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
+      const float liveA = (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA);
+      Ink::Dim d(ink, liveA);
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
+      const float compTop = std::max(hud.topEndY, (showFps && fpsNow > .5f) ? (gTouchOsdAlpha > .25f ? 90.f : 46.f) : (gTouchOsdAlpha > .25f ? 58.f : 14.f));
+      gCompass3D.draw(s, v, dt, compTop, liveA * (1 - hud.helpA), compass3d);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
     if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
@@ -1088,6 +1096,7 @@ void Saves::keep(SaveData &d) const {
   d.sky = front.sky;
   d.showFps = front.showFps;
   d.fpsLimit = front.fpsLimit;
+  d.compass3d = front.compass3d;
   d.mute = ears.mute;
   d.view[0] = cam.mode;
   d.view[1] = mcam.mode;
@@ -1101,6 +1110,7 @@ void Saves::options() const {
   front.sky = d.sky;
   front.showFps = d.showFps;
   front.fpsLimit = d.fpsLimit;
+  front.compass3d = d.compass3d;
   ears.mute = d.mute;
   cam.mode = d.view[0];
   mcam.mode = d.view[1];

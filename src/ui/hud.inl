@@ -1558,7 +1558,7 @@ struct Hud {
     modeT += dt;
     stillT = len(s.vel) > .4f ? 0 : stillT + dt;
     // while people talk to him or a newly bought house is shown there is only the picture, the bars of a film and the words
-    const bool cine = missions.talking() || places.homeTour();
+    const bool cine = missions.talking() || homes.touring();
     sceneA = damp(sceneA, cine ? 1.f : 0.f, cine ? 12 : 7, dt);
     if (sceneA > .01f) {
       const float b = H * .085f * sceneA;
@@ -1573,11 +1573,11 @@ struct Hud {
         ink.key(x - 7 - ink.keyW("SPACE", 13), H - b * .5f, "SPACE", 13);
         return;
       }
-      if (places.homeTour()) {
-        const auto &h = HOMES[places.tourHome];
-        const float a = sat(places.tourT / .6f) * sat((Places::HOME_TOUR_DUR - places.tourT) / .45f);
+      if (homes.touring()) {
+        const auto &h = HOMES[homes.tourHome];
+        const float a = sat(homes.tourT / .6f) * sat((Homes::TOUR_DUR - homes.tourT) / .45f);
         Ink::Dim d(ink, a * sat(sceneA * 2 - 1));
-        const float slide = 18.f * (1.f - smooth(0.f, .65f, places.tourT));
+        const float slide = 18.f * (1.f - smooth(0.f, .65f, homes.tourT));
         const float lx = 44.f - slide, ly = H - b - 24.f;
         ink.text(FN_STEN, 40, lx, ly - 26.f, C(HOME_GREEN), h.name, -1, ol(2.6f, Ink::NIGHT, 2));
         Fx sub = ol(1.8f, Ink::NIGHT, 1);

@@ -1,0 +1,4 @@
+// One line for each file with a registered feature.
+#include "gameplay/ext/ft_tapes.inl"
+#include "gameplay/ext/ft_homes.inl"
+#include "gameplay/ext/ft_stunts.inl"

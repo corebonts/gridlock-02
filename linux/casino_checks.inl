@@ -134,8 +134,8 @@ static int auditCasinoSites() {
       const auto &tape = SECRET_TAPES[reel];
       ok &= !tape.snap && !near2(tape.p, gap, 1.75f, 2.6f) && near2(tape.p, gap + vec3{0, 1, 0}, 1.75f, 2.6f);
       SaveData before, after;
-      before.secretTapes = (1ull << reel) | 1ull;
-      ok &= Saves::parse(Saves::text(before), after) && after.secretTapes == before.secretTapes && after.secretTape;
+      before.lostTapes.secretTapes = (1ull << reel) | 1ull;
+      ok &= Saves::parse(Saves::text(before), after) && after.lostTapes.secretTapes == before.lostTapes.secretTapes && after.lostTapes.secretTape;
       __android_log_print(ok ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "Gridlock02", "CASINO skate ramps, rails and tape %s", ok ? "PASS" : "FAIL");
       errors += !ok;
     }

@@ -1714,7 +1714,7 @@ static bool renderInspectShot(const std::string &path, vec3 eye, vec3 at, float 
   traffic.drawSignals(b, v.eye);
   harbor.draw(b, v);
   places.draw(b, s, v);
-  freeroam.draw(b, v, s.t);
+  Features::draw(b, s, v);
   R.dyn.upload(m, true);
   R.render(v, at, 0, pw, ph);
   glFinish();
@@ -2474,23 +2474,23 @@ static int runHeadless(const Options &opt) {
         }
       }
       // Verify Secret Tape pickup + save roundtrip!
-      places.secretTape[0] = false;
-      places.secretTapes = 0;
+      lostTapes.secretTape = false;
+      lostTapes.secretTapes = 0;
       hero.p = SECRET_TAPE_POS;
       hero.mode = PM_FOOT;
       hero.dead = hero.busted = false;
-      places.step(1.f / 60.f);
-      if (!places.secretTape[0]) {
+      lostTapes.step(1.f / 60.f, true, true);
+      if (!(lostTapes.secretTapes & 1)) {
         __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: secret tape failed to collect at SECRET_TAPE_POS");
         tf++;
       }
       SaveData sd = saves.take(), sd2;
-      if (!Saves::parse(Saves::text(sd), sd2) || !sd2.secretTape || !(sd2.secretTapes & 1ull)) {
+      if (!Saves::parse(Saves::text(sd), sd2) || !sd2.lostTapes.secretTape || !(sd2.lostTapes.secretTapes & 1ull)) {
         __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "TUNNEL FAIL: secret_tape save/load roundtrip failed");
         tf++;
       }
-      places.secretTape[0] = false;
-      places.secretTapes = 0;
+      lostTapes.secretTape = false;
+      lostTapes.secretTapes = 0;
       __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "TUNNEL+MAINT+SKATEPARK AUDIT failures=%d (routeW=%zu routeE=%zu)", tf, routeW.size(), routeE.size());
       if (tf > 0) rc = 1;
     }

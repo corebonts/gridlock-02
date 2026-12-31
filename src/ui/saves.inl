@@ -8,11 +8,10 @@
 //      range on the way in, and what makes no sense is left out.
 // ============================================================================
 
-struct SaveData {
+// What the features keep (src/gameplay/ext/) comes with Features::Saved.
+struct SaveData : Features::Saved {
   PlayerOutfit outfit;
-  uint64_t deeds = 0;
-  int lastHome = 0;
-  uint64_t jobs = 0, guns = 1, tapes = 0, secretTapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
+  uint64_t jobs = 0, guns = 1, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
   long cash = 40, earned = 0, spent = 0, damage = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, demolished = 0, airJobs = 0, told[Hud::L_N] = {}, coach[3] = {};
   std::vector<std::pair<int, unsigned>> rides;
@@ -20,21 +19,15 @@ struct SaveData {
       skated;  // rides: kind and colour of what is his; skated: rails and ledges that have counted as new; coach: how far the first steps on the board are
   float armor = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
-  bool gone = false, asked = false, pinned = false, secretTape = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
+  bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false, showFps = false, compass3d = true;
   int gain = 2, sky = 0, fpsLimit = 2, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited
-  // Pillar 2 freeroam stunts, smash boards & street tuning (append-only, safe zero defaults)
-  int speedStars[SPEED_TRAP_N] = {};
-  float speedBest[SPEED_TRAP_N] = {};
-  uint64_t boards = 0;
   int rideMods[32] = {};
-  // Proximity-based map discovery masks (append-only, safe zero defaults)
-  uint64_t seenTapes = 0, seenSecretTapes = 0, seenBoards = 0;
   // Flight School records (append-only): older saves have none
   uint64_t flightGold = 0;
   float flightBest[32] = {};
   bool begun() const { return jobs || secs >= 1; }
-  // Every line of the file: written, read and compared through this one list, what matters most first.
+  // Every line of the file: written, read and compared through this one list.
   template <class V>
   void each(V &v) {
     v.set("jobs", jobs, DEF_N);
@@ -45,15 +38,10 @@ struct SaveData {
     v.num("murray", bought, 0, STOCK_N);
     v.num("vesper_gone", gone, 0, 1);
     v.num("murray_rang", asked, 0, 1);
-    v.set("homes", deeds, HOME_N);
-    v.num("last_home", lastHome, 0, HOME_N - 1);
     v.set("guns", guns, WP_N);
     v.row("ammo", ammo, WP_N, 0, 999);
     v.num("weapon", weapon, 0, WP_N - 1);
     v.num("armor", armor, 0, 1);
-    v.set("tapes", tapes, TAPE_N);
-    v.num("secret_tape", secretTape, 0, 1);
-    v.set("secret_tapes", secretTapes, SECRET_TAPE_N);
     v.set("jumps", jumps, JUMP_N);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);
@@ -91,46 +79,59 @@ struct SaveData {
     v.num("show_fps", showFps, 0, 1);
     v.num("fps_limit", fpsLimit, 0, 5);
     v.row("camera", view, 2, 0, 2);
-    v.row("speed_stars", speedStars, SPEED_TRAP_N, 0, 3);
-    v.row("speed_best", speedBest, SPEED_TRAP_N, 0, 400);
-    v.set("boards", boards, SMASH_BOARD_N);
     v.row("ride_mods", rideMods, 32, 0, 65535);
     v.row("outfit_styles", outfit.style, 5, 0, 255);
     v.row("outfit_colors", outfit.color, 4, 0, 255);
     v.row("outfit_logos", outfit.logo, 4, 0, 255);
-    v.set("seen_tapes", seenTapes, TAPE_N);
-    v.set("seen_secret_tapes", seenSecretTapes, SECRET_TAPE_N);
-    v.set("seen_boards", seenBoards, SMASH_BOARD_N);
     v.set("flight_gold", flightGold, FLIGHT_N);
     v.row("flight_best", flightBest, FLIGHT_N, 0, 3600);
     v.num("compass_3d", compass3d, 0, 1);
+    Features::Saved::each(v);
   }
   // What fits by itself but not together.
   void mend() {
     Outfits::validate(outfit, Outfits::earned(jobs, spots));
-    if (!(deeds >> lastHome & 1)) lastHome = 0;
     guns |= 1;
     for (int i = 0; i < WP_N; i++)
       if (!(guns >> i & 1)) ammo[i] = 0;
     if (!(guns >> weapon & 1)) weapon = WP_FISTS;
-    if (secretTape) secretTapes |= 1ull;
-    secretTape = (secretTapes & 1ull) != 0;
-    seenTapes |= tapes;
-    seenSecretTapes |= secretTapes;
-    seenBoards |= boards;
     if (pick >= (int)rides.size()) pick = 0;
     flightGold &= flights;
+    Features::Saved::mend();
   }
 };
 static_assert(FLIGHT_N <= 32, "Missions keeps a bit and a best time for each course");
-static_assert(TAPE_N <= 64 && SECRET_TAPE_N <= 64 && SMASH_BOARD_N <= 64 && JUMP_N <= 64, "a set has 64 places");
+static_assert(JUMP_N <= 64, "a set has 64 places");
+
+// The order of the lines in the file, what matters most first. It is the one that players' files have had since these keys
+// came; a key that is not listed is written after them, so a new one needs nothing here.
+static const char *const SAVE_ORDER[] = {
+    "jobs", "cash", "seconds", "rides", "ride", "murray", "vesper_gone", "murray_rang", "homes", "last_home", "guns", "ammo", "weapon",
+    "armor", "tapes", "secret_tape", "secret_tapes", "jumps", "races", "spots", "flights", "air_jobs", "lap", "wanted", "hour", "score",
+    "combo", "earned", "spent", "damage", "meters", "air", "top", "stolen", "crashes", "wrecks", "demolished", "busted", "wiped_out",
+    "skated", "lessons", "told", "coach", "pinned", "pin", "music", "shake", "invert", "mouse", "weather", "radio_off", "show_fps",
+    "fps_limit", "camera", "speed_stars", "speed_best", "boards", "ride_mods", "outfit_styles", "outfit_colors", "outfit_logos",
+    "seen_tapes", "seen_secret_tapes", "seen_boards", "flight_gold", "flight_best", "compass_3d",
+};
 
 struct SaveOut {
   std::string s;
+  std::vector<std::pair<int, std::string>> lines;
+  static int place(const char *k) {
+    int i = 0;
+    for (const char *q : SAVE_ORDER) {
+      if (!strcmp(q, k)) break;
+      i++;
+    }
+    return i;
+  }
   void put(const char *k, const std::string &v) {
-    s += k;
-    s += v;
-    s += '\n';
+    lines.push_back({place(k), k + v + "\n"});
+  }
+  std::string text() {
+    std::stable_sort(lines.begin(), lines.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    for (auto &q : lines) s += q.second;
+    return s;
   }
   static std::string say(double v) { return fmt(v == floor(v) && fabs(v) < 1e15 ? "%.0f" : "%.7g", v); }
   static std::string say(float v) { return fmt("%.6g", v); }
@@ -239,7 +240,7 @@ struct Saves {
     o.s = fmt("GRIDLOCK 02 SAVE %d\n# Written by the game while it runs. Lines it does not know are skipped; without this file it starts from the beginning.\n",
               VERSION);
     d.each(o);
-    return o.s + "end\n";
+    return o.text() + "end\n";
   }
   // False when this is no save at all.
   static bool parse(const std::string &s, SaveData &d) {

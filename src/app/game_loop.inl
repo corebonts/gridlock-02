@@ -433,10 +433,10 @@ struct Game {
       in.hit[k] = false;
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
-    if (mode == PLAY && places.menuHome >= 0) {
-      int home = places.menuHome;
-      places.menuHome = -1;
-      if (!hero.heat && places.ownsHome(home)) {
+    if (mode == PLAY && homes.menuHome >= 0) {
+      int home = homes.menuHome;
+      homes.menuHome = -1;
+      if (!hero.heat && homes.owns(home)) {
         mode = PAUSE;
         front.openResidence(home);
         memset(in.hit, 0, sizeof in.hit);

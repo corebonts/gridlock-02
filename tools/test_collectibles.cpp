@@ -87,58 +87,54 @@ static void testSaveCompat() {
       "end\n";
   SaveData d;
   assert(Saves::parse(legacyText, d));
-  assert(d.secretTape);
-  assert((d.secretTapes & 1ull) && (d.secretTapes & (1ull << 4)));
-  assert((d.tapes & 1ull) && (d.tapes & (1ull << 63)));
-  assert((d.boards & 1ull) && (d.boards & (1ull << 24)));
+  assert(d.lostTapes.secretTape);
+  assert((d.lostTapes.secretTapes & 1ull) && (d.lostTapes.secretTapes & (1ull << 4)));
+  assert((d.lostTapes.tapes & 1ull) && (d.lostTapes.tapes & (1ull << 63)));
+  assert((d.freeroam.boardsMask & 1ull) && (d.freeroam.boardsMask & (1ull << 24)));
   // mend() must mark already-collected items as discovered
-  assert((d.seenTapes & d.tapes) == d.tapes);
-  assert((d.seenSecretTapes & d.secretTapes) == d.secretTapes);
-  assert((d.seenBoards & d.boards) == d.boards);
+  assert((d.lostTapes.seenTapes & d.lostTapes.tapes) == d.lostTapes.tapes);
+  assert((d.lostTapes.seenSecretTapes & d.lostTapes.secretTapes) == d.lostTapes.secretTapes);
+  assert((d.freeroam.seenBoards & d.freeroam.boardsMask) == d.freeroam.boardsMask);
   // trailing speed traps 8..11 default safely to 0
   static const int expStars[8] = {3, 2, 1, 0, 3, 2, 1, 0};
-  for (int i = 0; i < 8; ++i) assert(d.speedStars[i] == expStars[i]);
+  for (int i = 0; i < 8; ++i) assert(d.freeroam.speedStars[i] == expStars[i]);
   for (int i = 8; i < SPEED_TRAP_N; ++i) {
-    assert(d.speedStars[i] == 0);
-    assert(d.speedBest[i] == 0.f);
+    assert(d.freeroam.speedStars[i] == 0);
+    assert(d.freeroam.speedBest[i] == 0.f);
   }
 
   // Round-trip new expanded ranges + seen_* masks
-  d.secretTapes |= (1ull << 19);
-  d.seenSecretTapes |= (1ull << 7) | (1ull << 19);
-  d.boards |= (1ull << 49);
-  d.seenBoards |= (1ull << 30) | (1ull << 49);
-  d.seenTapes |= (1ull << 40);
-  d.speedStars[11] = 3;
-  d.speedBest[11] = 142.5f;
+  d.lostTapes.secretTapes |= (1ull << 19);
+  d.lostTapes.seenSecretTapes |= (1ull << 7) | (1ull << 19);
+  d.freeroam.boardsMask |= (1ull << 49);
+  d.freeroam.seenBoards |= (1ull << 30) | (1ull << 49);
+  d.lostTapes.seenTapes |= (1ull << 40);
+  d.freeroam.speedStars[11] = 3;
+  d.freeroam.speedBest[11] = 142.5f;
   SaveData d2;
   assert(Saves::parse(Saves::text(d), d2));
-  assert(d2.secretTapes == d.secretTapes);
-  assert(d2.seenSecretTapes == (d.seenSecretTapes | d.secretTapes));
-  assert(d2.boards == d.boards);
-  assert(d2.seenBoards == (d.seenBoards | d.boards));
-  assert(d2.seenTapes == (d.seenTapes | d.tapes));
-  assert(d2.speedStars[11] == 3 && fabsf(d2.speedBest[11] - 142.5f) < 0.01f);
+  assert(d2.lostTapes.secretTapes == d.lostTapes.secretTapes);
+  assert(d2.lostTapes.seenSecretTapes == (d.lostTapes.seenSecretTapes | d.lostTapes.secretTapes));
+  assert(d2.freeroam.boardsMask == d.freeroam.boardsMask);
+  assert(d2.freeroam.seenBoards == (d.freeroam.seenBoards | d.freeroam.boardsMask));
+  assert(d2.lostTapes.seenTapes == (d.lostTapes.seenTapes | d.lostTapes.tapes));
+  assert(d2.freeroam.speedStars[11] == 3 && fabsf(d2.freeroam.speedBest[11] - 142.5f) < 0.01f);
 
   // Fast travel discount math: $500 at 0, $250 at 25, FREE at 50
-  freeroam.resetProgress();
+  Features::apply(SaveData());
   assert(freeroam.fastTravelCost() == 500);
   freeroam.boardsSmashed = 25;
   assert(freeroam.fastTravelCost() == 250);
   freeroam.boardsSmashed = SMASH_BOARD_N;
   assert(freeroam.fastTravelCost() == 0);
-  freeroam.resetProgress();
+  Features::apply(SaveData());
   printf("  Save compat & fast travel discount: PASS\n");
 }
 
 static void testProximityDiscovery() {
   printf("=== 2. PROXIMITY MAP DISCOVERY & LAYER ISOLATION TESTS ===\n");
   // Reset state
-  for (int i = 0; i < TAPE_N; ++i) places.tape[i] = false;
-  for (int i = 0; i < SECRET_TAPE_N; ++i) places.secretTape[i] = false;
-  places.seenTapes = places.seenSecretTapes = 0;
-  places.tapes = places.secretTapes = 0;
-  freeroam.resetProgress();
+  Features::apply(SaveData());
   hero.dead = hero.busted = false;
   hero.mode = PM_FOOT;
   hero.veh = -1;
@@ -154,8 +150,8 @@ static void testProximityDiscovery() {
   hero.p = {-900.f, 0.f, 200.f};
   gDash.blips.clear();
   places.step(DT);
-  freeroam.step(DT, true);
-  assert(places.seenTapes == 0 && places.seenSecretTapes == 0 && freeroam.seenBoards == 0);
+  Features::step(DT, true);
+  assert(lostTapes.seenTapes == 0 && lostTapes.seenSecretTapes == 0 && freeroam.seenBoards == 0);
   assert(countBlips(BI_TAPE) == 0 && countBlips(BI_SECRET_TAPE) == 0 && countBlips(BI_BOARD) == 0);
 
   // Move right above the underwater Palisade Tunnel secret tape (surface y = 0 vs tunnel y = -15.7)
@@ -163,8 +159,8 @@ static void testProximityDiscovery() {
   hero.p = {SECRET_TAPE_POS.x, 0.f, SECRET_TAPE_POS.z};
   gDash.blips.clear();
   places.step(DT);
-  freeroam.step(DT, true);
-  assert((places.seenSecretTapes & 1ull) == 0);
+  Features::step(DT, true);
+  assert((lostTapes.seenSecretTapes & 1ull) == 0);
   assert((freeroam.seenBoards & (1ull << 38)) == 0);
 
   // Enter the tunnel near SECRET_TAPE_POS (within 30m, same layer) -> MUST discover bit 0!
@@ -172,7 +168,8 @@ static void testProximityDiscovery() {
   W.stream(hero.p, {}, true);
   gDash.blips.clear();
   places.step(DT);
-  assert((places.seenSecretTapes & 1ull) != 0);
+  Features::step(DT, true);
+  assert((lostTapes.seenSecretTapes & 1ull) != 0);
   assert(countBlips(BI_SECRET_TAPE) >= 1);
 
   // Move within 50m of Tape[0] (-17, 0.2, 25) -> MUST discover Tape[0]
@@ -180,8 +177,8 @@ static void testProximityDiscovery() {
   W.stream(hero.p, {}, true);
   gDash.blips.clear();
   places.step(DT);
-  freeroam.step(DT, true);
-  assert((places.seenTapes & 1ull) != 0);
+  Features::step(DT, true);
+  assert((lostTapes.seenTapes & 1ull) != 0);
   assert(countBlips(BI_TAPE) >= 1);
 
   // Move within 50m of Board[0] (-215.7, 0.14, -24.5) -> MUST discover Board[0]
@@ -189,7 +186,7 @@ static void testProximityDiscovery() {
   W.stream(hero.p, {}, true);
   gDash.blips.clear();
   places.step(DT);
-  freeroam.step(DT, true);
+  Features::step(DT, true);
   assert((freeroam.seenBoards & 1ull) != 0);
   assert(countBlips(BI_BOARD) >= 1);
 
@@ -197,7 +194,7 @@ static void testProximityDiscovery() {
   hero.p = {-900.f, 0.f, 200.f};
   gDash.blips.clear();
   places.step(DT);
-  freeroam.step(DT, true);
+  Features::step(DT, true);
   assert(countBlips(BI_TAPE) >= 1 && countBlips(BI_SECRET_TAPE) >= 1 && countBlips(BI_BOARD) >= 1);
   printf("  Proximity discovery & tunnel vertical isolation: PASS\n");
 }

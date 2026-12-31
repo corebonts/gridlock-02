@@ -270,6 +270,7 @@ def scan_protected_points():
     occupied = {}
     files = [
         ("places", ROOT / "src/gameplay/places.inl"),
+        *(("feature " + p.stem[3:], p) for p in sorted((ROOT / "src/gameplay/ext").glob("ft_*.inl"))),
         ("player/refuge", ROOT / "src/gameplay/player.inl"),
         ("missions", ROOT / "src/gameplay/missions.inl"),
     ]
@@ -1066,20 +1067,50 @@ def _check_enum_compat(errors: list):
             errors.append(f"Built-in BK_* enum changed or reordered vs HEAD! old={old_bk} new={cur_bk}")
 
 
+def _check_features(errors: list):
+    ext = ROOT / "src/gameplay/ext"
+    reg = (ext / "features_registry.inc").read_text(errors="replace")
+    types = re.findall(r"^GRIDLOCK_FEATURE\(\s*(\w+)\s*,\s*(\w+)\s*\)", reg, re.M)
+    includes = re.findall(r'^#include "gameplay/ext/(ft_\w+\.inl)"', (ext / "features_includes.inc").read_text(errors="replace"), re.M)
+    text = {p.name: p.read_text(errors="replace") for p in ext.glob("ft_*.inl")}
+    for name in sorted(set(text) ^ set(includes)):
+        errors.append(f"src/gameplay/ext/{name} and features_includes.inc do not agree")
+    for name, body in text.items():
+        for t in re.findall(r"^struct (\w+)(?: final)? : (?:public )?Feature\b", body, re.M):
+            if t not in [q[0] for q in types]:
+                errors.append(f"Feature '{t}' in src/gameplay/ext/{name} is not in features_registry.inc")
+    for t, inst in types:
+        if not any(re.search(rf"^static {t} {inst};", b, re.M) for b in text.values()):
+            errors.append(f"features_registry.inc: no 'static {t} {inst};' in any ft_*.inl")
+
+
 def _check_saves_compat(errors: list, warnings: list):
+    # Save keys live in saves.inl and in the features.
     cur_sv = (ROOT / "src/ui/saves.inl").read_text(errors="replace")
     old_sv = _git_show("src/ui/saves.inl")
+    cur_ver, cur_keys = _extract_save_keys_and_version(cur_sv)
+    for p in sorted((ROOT / "src/gameplay/ext").glob("ft_*.inl")):
+        cur_keys += _extract_save_keys_and_version(p.read_text(errors="replace"))[1]
+    for k in sorted({k for k in cur_keys if cur_keys.count(k) > 1}):
+        errors.append(f"Save key '{k}' is used twice")
+    om = re.search(r"SAVE_ORDER\[\] = \{(.*?)\};", cur_sv, re.S)
+    lost = sorted(set(re.findall(r'"([^"]+)"', om.group(1))) - set(cur_keys)) if om else ["SAVE_ORDER"]
+    if lost:
+        errors.append(f"Save keys {lost} are in SAVE_ORDER but nothing reads or writes them")
     if old_sv is None:
         return
     old_ver, old_keys = _extract_save_keys_and_version(old_sv)
-    cur_ver, cur_keys = _extract_save_keys_and_version(cur_sv)
+    names = subprocess.run(["git", "ls-tree", "--name-only", "HEAD", "src/gameplay/ext/"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    for n in names:
+        if re.search(r"/ft_\w+\.inl$", n):
+            old_keys += _extract_save_keys_and_version(_git_show(n) or "")[1]
     old_set, cur_set = set(old_keys), set(cur_keys)
     removed = sorted(old_set - cur_set)
     if removed:
         if old_ver is not None and cur_ver is not None and cur_ver > old_ver:
-            warnings.append(f"saves.inl removed/renamed keys {removed} with VERSION bump {old_ver} -> {cur_ver} (verify migration!)")
+            warnings.append(f"Save keys removed/renamed {removed} with VERSION bump {old_ver} -> {cur_ver} (verify migration!)")
         else:
-            errors.append(f"saves.inl removed/renamed keys {removed} WITHOUT VERSION bump (v{old_ver} -> v{cur_ver})")
+            errors.append(f"Save keys removed/renamed {removed} WITHOUT VERSION bump (v{old_ver} -> v{cur_ver})")
 
 
 def audit_static(quiet: bool = False) -> bool:
@@ -1088,6 +1119,7 @@ def audit_static(quiet: bool = False) -> bool:
     warnings = []
     _check_linux_headers(errors)
     _check_registries(errors)
+    _check_features(errors)
     _check_ext_vec4_statics(errors)
     _check_enum_compat(errors)
     _check_saves_compat(errors, warnings)

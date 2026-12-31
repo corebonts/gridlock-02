@@ -635,7 +635,7 @@ struct Missions {
 
   void init() {
     places.init();
-    freeroam.init();
+    Features::init();
   }
   // ---- what the scripts are written with ----
   void next(int s = -1) {
@@ -1467,7 +1467,7 @@ struct Missions {
       }
     }
     places.draw(b, s, v);
-    freeroam.draw(b, v, s.t);
+    Features::draw(b, s, v);
   }
 };
 static Missions missions;
@@ -3734,8 +3734,9 @@ void Missions::step(float dt) {
   if (awake >= 0) awake += dt;
   restT = std::max(0.f, restT - dt);
   callT = std::max(0.f, callT - dt);
+  Features::early(dt);
   places.step(dt);
-  freeroam.step(dt, cur < 0);
+  Features::step(dt, cur < 0);
   sceneStep(dt);
   if (!call.empty()) {
     call.front().t -= dt;

@@ -1,5 +1,5 @@
 // ============================================================================
-//  17b. FREE-ROAM STUNTS & EXPLORATION
+//  17f. FREE-ROAM STUNTS & EXPLORATION
 //       12 live NYPD Speed Traps, 50 "Lott Corp" Smash Boards (with progressive
 //       Fast Travel discount down to FREE at 50/50 and proximity discovery), and
 //       live driving skill chain triggers (100+ MPH, Oncoming Lane, Wreckage).
@@ -9,35 +9,6 @@ static constexpr int SPEED_TRAP_N = 12;
 static constexpr int SMASH_BOARD_N = 50;
 
 static vec4 tLottBoard, tRadarSign;
-static void paintFreeroamStunts() {
-  tLottBoard = gAtlas.add(384, 192, [](Paint &p) {
-    p.all(0xf5c518);
-    // Top & bottom black hazard chevron bands
-    p.fill(0x161618, 0, 0, 384, 24);
-    p.fill(0x161618, 0, 168, 384, 24);
-    for (int i = -1; i < 14; i++) {
-      int x = i * 32;
-      p.fill(0xf5c518, x, 2, 14, 20);
-      p.fill(0xf5c518, x + 10, 170, 14, 20);
-    }
-    p.frame(0x141414, 6, 4);
-    p.text("LOTT PARKING", F_IMPACT, 56, 192, 126, 0x141414, 344);
-    p.fill(0xb3141b, 20, 62, 344, 38);
-    p.text("NO FREE RIDES", F_COND, 30, 192, 79, 0xfdf6e0, 326);
-    p.text("$500 FINE  *  LOTT CORP TOWING", F_HELV, 16, 192, 42, 0x141414, 344);
-  });
-  tRadarSign = gAtlas.add(256, 192, [](Paint &p) {
-    p.all(0xf2efe6);
-    p.frame(0x181c24, 6, 4);
-    p.fill(0x173a8a, 8, 146, 240, 38);
-    p.text("NYPD TRAFFIC", F_COND, 24, 128, 164, 0xf6f6f2, 224);
-    p.text("SPEED MONITOR", F_IMPACT, 28, 128, 120, 0x181c24, 228);
-    p.fill(0x15181e, 24, 30, 208, 68);
-    p.frame(0x3a404a, 3, 24);
-    p.text("88 MPH", F_VCR, 40, 128, 62, 0xf5a623, 190);
-    p.text("RADAR ENFORCED", F_HELV, 13, 128, 16, 0x181c24, 220);
-  });
-}
 
 struct SpeedTrap {
   const char *name;
@@ -143,11 +114,24 @@ static const SmashBoard SMASH_BOARDS[SMASH_BOARD_N] = {
     {"CASINO IMPERIAL PLAZA",  {-2017.5f, 40.14f, -1880.0f},   0.f},
 };
 
-struct FreeroamStunts {
+static_assert(SMASH_BOARD_N <= 64, "a set has 64 places");
+
+struct FreeroamSaved {
   int speedStars[SPEED_TRAP_N] = {};
   float speedBest[SPEED_TRAP_N] = {};
   uint64_t boardsMask = 0;
   uint64_t seenBoards = 0;
+  template <class V>
+  void each(V &v) {
+    v.row("speed_stars", speedStars, SPEED_TRAP_N, 0, 3);
+    v.row("speed_best", speedBest, SPEED_TRAP_N, 0, 400);
+    v.set("boards", boardsMask, SMASH_BOARD_N);
+    v.set("seen_boards", seenBoards, SMASH_BOARD_N);
+  }
+  void mend() { seenBoards |= boardsMask; }
+};
+struct FreeroamStunts : Feature, FreeroamSaved {
+  using Saved = FreeroamSaved;
   int boardsSmashed = 0;
   static constexpr float BOARD_DISCOVER_R = 85.f;
   static constexpr float BOARD_DISCOVER_DY = 22.f;
@@ -168,19 +152,20 @@ struct FreeroamStunts {
   GpuMesh radarPost, radarTunnel, lottBoard;
   Rng rng{2002};
 
-  void resetProgress() {
+  void loaded() {
     for (int i = 0; i < SPEED_TRAP_N; i++) {
-      speedStars[i] = 0;
-      speedBest[i] = 0.f;
       trapCool[i] = 0.f;
       hasPrev[i] = false;
       flashT[i] = 0.f;
     }
-    boardsMask = 0;
-    seenBoards = 0;
-    boardsSmashed = 0;
+    boardsSmashed = __builtin_popcountll(boardsMask);
     speedChainT = speedAwardCool = oncomingT = oncomingAwardCool = wreckT = 0.f;
     wreckCnt = 0;
+  }
+  std::vector<FeatureStat> stats() const {
+    const int stars = totalSpeedStars();
+    return {{"Smash boards", fmt("%d / %d", boardsSmashed, SMASH_BOARD_N), (float)boardsSmashed / SMASH_BOARD_N, 0xf5c518, "SMASH BOARDS"},
+            {"Speed traps", fmt("%d / %d *", stars, SPEED_TRAP_N * 3), (float)stars / (SPEED_TRAP_N * 3), 0x42b8ff, "SPEED TRAPS"}};
   }
 
   int totalSpeedStars() const {
@@ -211,6 +196,35 @@ struct FreeroamStunts {
     return p;
   }
 
+  void paint() {
+    tLottBoard = gAtlas.add(384, 192, [](Paint &p) {
+      p.all(0xf5c518);
+      // Top & bottom black hazard chevron bands
+      p.fill(0x161618, 0, 0, 384, 24);
+      p.fill(0x161618, 0, 168, 384, 24);
+      for (int i = -1; i < 14; i++) {
+        int x = i * 32;
+        p.fill(0xf5c518, x, 2, 14, 20);
+        p.fill(0xf5c518, x + 10, 170, 14, 20);
+      }
+      p.frame(0x141414, 6, 4);
+      p.text("LOTT PARKING", F_IMPACT, 56, 192, 126, 0x141414, 344);
+      p.fill(0xb3141b, 20, 62, 344, 38);
+      p.text("NO FREE RIDES", F_COND, 30, 192, 79, 0xfdf6e0, 326);
+      p.text("$500 FINE  *  LOTT CORP TOWING", F_HELV, 16, 192, 42, 0x141414, 344);
+    });
+    tRadarSign = gAtlas.add(256, 192, [](Paint &p) {
+      p.all(0xf2efe6);
+      p.frame(0x181c24, 6, 4);
+      p.fill(0x173a8a, 8, 146, 240, 38);
+      p.text("NYPD TRAFFIC", F_COND, 24, 128, 164, 0xf6f6f2, 224);
+      p.text("SPEED MONITOR", F_IMPACT, 28, 128, 120, 0x181c24, 228);
+      p.fill(0x15181e, 24, 30, 208, 68);
+      p.frame(0x3a404a, 3, 24);
+      p.text("88 MPH", F_VCR, 40, 128, 62, 0xf5a623, 190);
+      p.text("RADAR ENFORCED", F_HELV, 13, 128, 16, 0x181c24, 220);
+    });
+  }
   void init() {
     makeMeshes();
   }
@@ -389,7 +403,7 @@ struct FreeroamStunts {
     sk8.cb.timer = 3.2f;
   }
 
-  void step(float dt, bool freeroamActive) {
+  void step(float dt, bool alive, bool freeroamActive) {
     for (int i = 0; i < SPEED_TRAP_N; i++) {
       trapCool[i] = std::max(0.f, trapCool[i] - dt);
       flashT[i] = std::max(0.f, flashT[i] - dt);
@@ -418,7 +432,6 @@ struct FreeroamStunts {
         gDash.blip(SMASH_BOARDS[i].p, 0xf5c518, BI_BOARD, false, SMASH_BOARDS[i].area, done);
     }
 
-    const bool alive = !hero.dead && !hero.busted && hero.mode != PM_RAGDOLL;
     if (!alive) return;
 
     // 1) Smash Boards (active in any mode: car, bike, skateboard, on-foot, paraglider)
@@ -521,7 +534,8 @@ struct FreeroamStunts {
     }
   }
 
-  void draw(MB &b, const View &v, float t) const {
+  void draw(MB &b, const Snap &s, const View &v) const {
+    const float t = s.t;
     auto nearEye = [&](vec3 p, float d) { return len2(p - v.eye) < d * d; };
 
     // 1) NYPD Speed Trap roadside radar monitors & subtle road gate strip (within 180m)

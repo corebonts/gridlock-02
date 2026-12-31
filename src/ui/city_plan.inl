@@ -1644,7 +1644,7 @@ struct Chart {
     std::vector<TravelDest> d;
     for (int i = 0; i < HOME_N; ++i) {
       const auto &h = HOMES[i];
-      if (places.ownsHome(i)) d.push_back({h.name, h.p, h.arrival(), i ? h.yaw : 0.f, BI_HOME, HOME_GREEN, true});
+      if (homes.owns(i)) d.push_back({h.name, h.p, h.arrival(), i ? h.yaw : 0.f, BI_HOME, HOME_GREEN, true});
     }
     // Iconic fast-travel landmarks across Manhattan & NJ
     d.push_back({"TIMES SQUARE",   {422.f, 1.f, 76.f},     {422.f, 1.f, 76.f},     0.f,      BI_GOAL, 0xffc531, false});
@@ -1981,7 +1981,9 @@ struct Chart {
     for (size_t i = 0; i < dests.size(); i++) travelBoxes.push_back({tx + 8, ty + 46 + i * rowH, tw - 16, rowH});
     deliverBox = {tx + 8, ty + 50 + dests.size() * rowH, tw - 16, delH - 4};
     // City Mastery card tucked cleanly under Quick Travel
-    const float mx = tx, my = ty + th + 10.f, mw = tw, mh = 134.f;
+    auto mastery = Features::stats();
+    mastery.erase(std::remove_if(mastery.begin(), mastery.end(), [](const FeatureStat &q) { return !q.card; }), mastery.end());
+    const float mx = tx, my = ty + th + 10.f, mw = tw, mh = 62.f + 18.f * mastery.size();
     used.push_back({tx - 4, ty - 4, tw + 8, th + mh + 18});
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
     used.push_back({0, 0, 330, 104});
@@ -2248,11 +2250,9 @@ struct Chart {
         ink.text(FN_CAPS, 12.f, mx + 14, yy_, Ink::C(0xc8c2b6), lbl);
         ink.text(FN_DIN, 13.5f, mx + mw - 14, yy_, Ink::C(col), val, 1);
       };
-      mrow(my + 50, "SPEED TRAPS",  fmt("%d/%d *", freeroam.totalSpeedStars(), SPEED_TRAP_N * 3), 0x42b8ff);
-      mrow(my + 68, "SMASH BOARDS", fmt("%d/%d",   freeroam.boardsSmashed, SMASH_BOARD_N),        0xf5c518);
-      mrow(my + 86, "STUNT JUMPS",  fmt("%d/%d",   places.jumps, JUMP_N),                         0xffc531);
-      mrow(my + 104,"SKATE TAPES",  fmt("%d/%d",   places.tapes, TAPE_N),                         0xff5fa2);
-      mrow(my + 122,"SECRET TAPES", fmt("%d/%d",   places.secretTapes, SECRET_TAPE_N),            0xffd24a);
+      float yy_ = my + 50;
+      for (auto &q : mastery) mrow(yy_, q.card, q.value, q.col), yy_ += 18;
+      mrow(yy_, "STUNT JUMPS", fmt("%d / %d", places.jumps, JUMP_N), 0xffc531);
     }
     ink.plate(lx, ly, lw, lh, .84f);
     ink.text(FN_STEN, 19, lx + 16, ly + 22, Ink::C(Ink::CAB), "LEGEND", -1);

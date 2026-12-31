@@ -118,11 +118,7 @@ struct Beacons {
 static Beacons beacons;
 
 // ---- painted signs of our own ----
-static void paintFreeroamStunts();
 static void syncOwnedTune(const Vehicle &c, unsigned hexCol, bool updateCol);
-static int safehouseOwnedCount();
-static const char *safehouseNextRideName();
-static int safehouseSummonRide(vec3 nearPos, bool cycleNext);
 static vec4 tSpraySign, tSurplus, tTapeLabel, tWanted, tLottSign, tMotors, tHospSign, tApothSign, tCopSign, tRedCross, tGreenCross;
 static void paintPlaces() {
   tSpraySign = gAtlas.add(512, 112, [](Paint &p) {
@@ -198,7 +194,7 @@ static void paintPlaces() {
     p.fill(0x189c54, 48, 22, 32, 84);
     p.fill(0x189c54, 22, 48, 84, 32);
   });
-  paintFreeroamStunts();
+  featuresPaint();
 }
 
 // ---- what lies about ----
@@ -280,149 +276,7 @@ static const Booth APOTH[] = {{"HELL'S KITCHEN APOTHECARY", {75.0f, CURB, 114}, 
                               {"BEEKMAN APOTHECARY", {1333.0f, CURB, -570}, PI}};
 static const int APOTH_N = 3;
 static const Booth STALL[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
-// Save IDs are append-only. Zero is the original apartment, always available.
-// The marker is on the walk facing out. Arrivals stand clear of the action ring.
-struct Residence {
-  const char *name;
-  vec3 p;
-  float yaw;
-  long price;
-  float depth = 8.f;
-  float focusY = 9.f;
-  float outD = 18.f;
-  float sideR = 26.f;
-  float y0 = 7.f;
-  float y1 = 22.f;
-  std::string listing = std::string(name) + "  $" + commas(price);
-  vec3 arrival() const { return p + yawDir(yaw) * 2.6f; }
-};
-static const Residence HOMES[] = {
-    {"HOME", {54.6f, 1, -11.2f}, PI / 2, 0, 8.f, 9.f, 18.f, 26.f, 7.f, 22.f},
-    {"HELL'S KITCHEN FLAT", {-188, 1, 237.8f}, -PI / 2, 1500, 8.f, 11.f, 17.f, 26.f, 6.5f, 23.f},
-    {"228 EAST 40TH FLAT", {1754.9f, 1, 541.8f}, -PI / 2, 3500, 10.f, 18.f, 19.f, 32.f, 8.5f, 34.f},
-    {"BERGENLINE HOUSE", {-1655.3f, NJ_Y + 1, -1049}, -PI / 2, 6000, 9.f, 5.f, 20.f, 24.f, 5.5f, 15.f},
-    {"PALISADE HOUSE", {-1491.4f, NJ_Y + 1, 29}, PI / 2, 9500, 9.f, 5.f, 20.f, 24.f, 5.5f, 15.f},
-    {"LEXINGTON HOUSE", {1408, 1, -1631}, PI / 2, 15000, 30.f, 10.5f, 24.f, 52.f, 11.f, 30.f},
-    {"ASHFORD HALL", {176, 1, -1251}, PI / 2, 24000, 30.f, 12.f, 24.f, 52.f, 11.f, 32.f},
-    {"FIFTH AVENUE COURT", {880, 1, -1403}, PI / 2, 40000, 30.f, 11.5f, 24.f, 52.f, 11.f, 32.f},
-};
-static constexpr int HOME_N = sizeof HOMES / sizeof *HOMES;
-static_assert(HOME_N <= 64, "home ownership fits in a save set");
-static constexpr unsigned HOME_GREEN = 0x5fe07a, SALE_GOLD = 0xffc531;
-
 static const Booth WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
-
-// Sixty-four tapes of the skate video Mina shot all summer, distributed across all 19 walkable regions
-// (including car-lot aisles, drive-up roofs, under bridges, runways, islands, piers, parks & boardwalk).
-static const vec3 TAPES[] = {
-    // 0..7: Hell's Kitchen / West Midtown (rebalanced & repaired)
-    {-17.0f,    0.20f,    25.0f},   // 0: The Block fountain court
-    {4.5f,      0.20f,   247.9f},   // 1: West 43rd car lot aisle (repaired parked-car proximity)
-    {-39.0f,    1.50f,    40.0f},   // 2: The Block deck
-    {-177.4f,   0.20f,   131.4f},   // 3: West 45th car lot aisle (repaired wall clip)
-    {6.0f,      0.20f,    90.0f},   // 4: Hell's Kitchen courtyard
-    {-238.5f,   0.20f,   798.7f},   // 5: West 36th car lot aisle (repaired parked-car overlap)
-    {-310.0f,   0.15f,  -760.0f},   // 6: Under 57th St Bridge viaduct (11th Ave)
-    {-205.9f,   0.20f,  -659.5f},   // 7: West 55th car lot aisle (repaired parked-car overlap)
-    // 8..16: Hudson Piers, Cruise Terminal Roof, Carrier Deck, Airfields & South Breakwater
-    {-517.3f,   0.20f,    22.5f},   // 8: Hudson Pier gangway apron
-    {-610.0f,   9.10f,  -273.5f},   // 9: Cruise Terminal Pier 50 roof aisle (repaired parked-car clip)
-    {-650.0f,  15.10f,    50.0f},   // 10: USS Vigilance flight deck
-    {-736.0f,   0.20f,   535.0f},   // 11: Hudson Municipal Airfield south runway blast pad
-    {-531.8f,   0.20f,  -899.2f},   // 12: North Hudson Pier
-    {-544.7f,   0.20f,  -130.2f},   // 13: Mid Hudson Pier
-    {-599.7f,   0.20f,   633.6f},   // 14: Pier 38 Tow Pound west apron
-    {-676.0f,   0.20f,   265.0f},   // 15: Hudson Municipal Airfield east apron (repaired wall clip)
-    {-566.0f,   0.20f,  1058.0f},   // 16: South Breakwater pier
-    // 17..24: West Midtown / South Manhattan / North Headland / UWS
-    {-349.0f,   6.50f,   960.9f},   // 17: 34th St Gap ramp
-    {-339.4f,   0.20f,  1083.4f},   // 18: South West 32nd car lot (relocated off 57th viaduct traffic lane)
-    {-212.2f,   0.20f,  1236.7f},   // 19: South West 30th car lot
-    {-63.0f,    0.20f,  1085.2f},   // 20: Hudson Freight / 32nd car lot
-    {-231.0f,   0.20f, -1054.7f},   // 21: Upper West Side courtyard (clear of boards)
-    {-289.2f,   0.20f,  -811.9f},   // 22: West 57th / 12th Ave car lot
-    {134.9f,    0.20f,  -252.4f},   // 23: Theater District 50th car lot
-    {203.5f,    0.20f,  -885.3f},   // 24: Columbus Circle 58th car lot
-    // 25..31: Bus Terminal Roofs, Midtown Core & North Headland
-    {200.0f,   13.60f,   500.0f},   // 25: Port Authority Bus Terminal south roof
-    {184.0f,   12.40f,   424.0f},   // 26: Port Authority Bus Terminal north roof
-    {211.5f,    3.60f,  1028.1f},   // 27: Main Post Office terrace
-    {566.3f,    0.20f, -1652.5f},   // 28: North Headland 68th car lot
-    {1090.8f,   0.20f, -1728.4f},   // 29: North Headland 69th car lot
-    {401.0f,    0.20f,   141.0f},   // 30: Times Square south
-    {355.8f,    0.20f,  -857.5f},   // 31: Central Park South west
-    // 32..35: Central Park
-    {398.8f,    5.40f,  -988.9f},   // 32: Central Park south-west ridge
-    {524.0f,    5.80f, -1169.9f},   // 33: Central Park Terrace Leap
-    {578.0f,    1.00f,  -962.0f},   // 34: Central Park south bowl
-    {682.0f,    7.15f, -2200.0f},   // 35: Northwood Park carriage loop (repaired CP wall clip & covers Northwood)
-    // 36..44: Midtown Core, Liberty Island & South Manhattan
-    {550.4f,    0.20f,    41.7f},   // 36: Midtown 46th plaza
-    {573.2f,    0.20f,   338.7f},   // 37: Bryant Park north edge
-    {313.9f,    0.20f,   814.0f},   // 38: Midtown 36th car lot (repaired wall clip)
-    {719.4f,    2.30f,  -193.2f},   // 39: Rink Side plaza
-    {764.0f,    2.70f,   420.9f},   // 40: Library terrace
-    {702.8f,    0.20f,  -491.9f},   // 41: Midtown 53rd plaza
-    {821.0f,    1.60f,  -265.2f},   // 42: Fifth Ave 50th steps
-    {980.3f,    3.40f,   792.8f},   // 43: Murray Hill terrace
-    {1021.5f,   0.80f,  -650.9f},   // 44: Midtown East 56th plaza
-    // 45..54: East Midtown, UES, North Headland, Battery & Liberty Island
-    {272.0f,    0.25f,  2096.0f},   // 45: Liberty Island west lawn (repaired wall clip)
-    {1132.5f,   0.20f,  -955.1f},   // 46: Park Ave 59th plaza (now clear of boards)
-    {1160.0f,   6.50f,   300.0f},   // 47: Grand Central viaduct ledge
-    {1303.4f,   4.40f,   276.4f},   // 48: Lexington 43rd terrace
-    {1391.0f,   1.30f,  -492.7f},   // 49: Citicorp plaza
-    {1431.7f,   1.20f,   491.7f},   // 50: East 40th court
-    {1408.0f,   0.25f, -1620.0f},   // 51: Lexington House lawn, North Headland (repaired wall clip)
-    {1836.3f,   0.20f, -1027.2f},   // 52: Upper East Side 60th court (now clear of boards)
-    {616.0f,    0.20f,  1848.0f},   // 53: Battery Promenade center
-    {1883.7f,   0.20f,   759.7f},   // 54: East River Station south
-    // 55..59: New Jersey (Heights, Quarry, Palisade Airfield, Casino City, Waterfront)
-    {-1802.3f, 51.90f,  -611.0f},   // 55: NJ Dead End Flyover ramp
-    {-1697.8f, 26.20f,   550.4f},   // 56: NJ Quarry north floor
-    {-1583.0f, 40.20f,  -345.0f},   // 57: Palisade Heights Firehouse plaza
-    {-1650.0f, 40.20f, -1905.0f},   // 58: Casino City Royal Mariner plaza (repaired low-water NJ shore)
-    {-1277.4f,  3.60f,   106.2f},   // 59: NJ Waterfront marina deck
-    // 60..63: Appended indices (must sit on valid walkable ground > WATER_Y+1 for test-destruction)
-    {-2094.0f, 41.20f,  -422.0f},   // 60: Foundry Banks DIY skatepark (NJ Industrial)
-    {-1271.0f,  2.10f,   734.0f},   // 61: Portside DIY skate plaza (NJ Waterfront)
-    {-2340.0f, 40.15f,  -130.0f},   // 62: Palisade Airfield south runway blast pad (repaired cliff drop)
-    {-1401.0f, 40.40f, -1687.5f},   // 63: Casino City Hudson Vista overlook
-};
-static const int TAPE_N = sizeof TAPES / sizeof *TAPES;
-
-// 20 hidden bonus reels across rooftops, jump apexes, under bridges, islands, tunnels & runways.
-// Bit 0 preserves legacy save.txt `secret_tape` (tunnel check); bit 4 preserves casino_skate check.
-struct SecretTape {
-  vec3 p;
-  bool snap;
-  const char *sub;
-  int reward;
-};
-static const SecretTape SECRET_TAPES[] = {
-    {SECRET_TAPE_POS, true, "Sump Session '02 — hidden reel under the Hudson. $2,500", 2500},
-    {{728.0f, 2.25f, 1854.5f}, false, "Battery Banks '02 — hidden reel over the South Point spine. $2,500", 2500},
-    {{1268.4f, 1.90f, 1556.0f}, true, "South Banks '02 — lost B-roll from South Village. $2,500", 2500},
-    {{1935.0f, 1.20f, 1068.0f}, true, "East River Cut '02 — bonus reel at Ginkgo Point. $2,500", 2500},
-    {{-1832.5f, NJ_Y + CURB + 3.1f, -1699.5f}, false, "High Roller '02 — over the Casino City gap. $2,500", 2500},
-    // Appended indices 5..19 (rooftops, jump apexes, under bridges, islands, runways & remote piers)
-    {{184.0f, 16.20f, 450.0f}, false, "Skyline Gap '02 — mid-air over the 41st St Bus Terminal jump. $2,500", 2500},
-    {{-676.0f, 15.10f, 46.0f}, true, "Flight Deck '02 — catapult bow of USS Vigilance. $2,500", 2500},
-    {{-590.0f, 116.10f, -760.0f}, true, "Suspension Cut '02 — atop the 57th St Bridge East Tower. $2,500", 2500},
-    {{1584.0f, 145.80f, 342.0f}, true, "Front Page '02 — high atop the Daily Globe roof. $2,500", 2500},
-    {{-352.0f, 28.25f, 798.0f}, true, "Glass Span '02 — on the Convention Center roof. $2,500", 2500},
-    {{176.0f, 30.25f, 1026.0f}, true, "Special Delivery '02 — atop the Main Post Office roof. $2,500", 2500},
-    {{312.0f, 30.95f, 2106.0f}, true, "Harbor Crown '02 — high on the Liberty Island pedestal. $2,500", 2500},
-    {{-2017.5f, 140.75f, -1822.5f}, true, "Penthouse Cut '02 — sky-high on the Imperial Casino roof. $2,500", 2500},
-    {{-2405.0f, 50.55f, -380.0f}, true, "Airspace '02 — perched on the Palisade Airfield hangar roof. $2,500", 2500},
-    {{-670.0f, -1.15f, 527.0f}, true, "Floatplane '02 — down on the Hudson Municipal seaplane dock. $2,500", 2500},
-    {{-1205.0f, 2.25f, -1162.0f}, true, "Saltwater Session '02 — end of the Ocean City Music Pier. $2,500", 2500},
-    {{1075.0f, 0.25f, -2280.0f}, true, "North Channel '02 — out at Anglers Landing. $2,500", 2500},
-    {{-1790.0f, 40.25f, -622.0f}, true, "Underpass '02 — tucked beneath the NJ Dead End Flyover. $2,500", 2500},
-    {{-762.0f, -17.10f, 995.0f}, true, "Valve Room '02 — hidden inside the Palisade Tunnel valve room. $2,500", 2500},
-    {{-2378.0f, 40.25f, 748.0f}, true, "Scrapyard Cut '02 — buried deep in Meadow Scrap. $2,500", 2500},
-};
-static const int SECRET_TAPE_N = sizeof SECRET_TAPES / sizeof *SECRET_TAPES;
 
 // Plywood ramps somebody left where the ground ends, all of one size: p on the ground under the middle, yaw the way up.
 static const vec3 RAMP_SIZE{5.5f, 2.3f, 3};  // half length, height at the lip, half width
@@ -481,16 +335,6 @@ struct Places {
   };
   CopSlot copCar[Player::REFUGE_N];
   float back[PICK_N] = {};
-  bool tape[TAPE_N] = {};
-  uint64_t seenTapes = 0;
-  int tapes = 0;
-  bool secretTape[SECRET_TAPE_N] = {};
-  uint64_t seenSecretTapes = 0;
-  int secretTapes = 0;
-  static constexpr float TAPE_DISCOVER_R = 75.f;
-  static constexpr float TAPE_DISCOVER_DY = 22.f;
-  static constexpr float SECRET_DISCOVER_R = 65.f;
-  static constexpr float SECRET_DISCOVER_DY = 14.f;
   bool jump[JUMP_N] = {};
   int jumps = 0;
   float clock = 0;
@@ -875,7 +719,7 @@ struct Places {
     }
   }
   float dark() const { return dipT < 0 ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
-  bool busy() const { return spray >= 0 || tuneOpen || homeTour() || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
+  bool busy() const { return spray >= 0 || tuneOpen || featuresBusy() || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
 
   void closeTune() {
     if (!tuneOpen) return;
@@ -1136,135 +980,8 @@ struct Places {
   bool full(int kind) const {
     return kind == PU_FOOD || kind == PU_MEDKIT ? hero.hp > .99f : kind == PU_ARMOR ? hero.armor > .99f : kind == PU_BRIBE ? hero.heat <= 0 : false;
   }
-  static constexpr float HOME_TOUR_DUR = 6.2f;
-  uint64_t deeds = 0;
-  int lastHome = 0, offer = -1, menuHome = -1, tourHome = -1;
-  float offerUntil = 0, tourT = 0, tourBack = 1.f;
-  bool ownsHome(int i) const { return i == 0 || (deeds >> i & 1); }
-  bool homeTour() const { return tourHome >= 0 && tourHome < HOME_N; }
-  void startHomeTour(int i) {
-    if (i < 0 || i >= HOME_N) return;
-    tourHome = i;
-    tourT = 0;
-  }
-
-  void homeTourView(int i, float t, View &v) const {
-    const auto &h = HOMES[i];
-    const vec3 base = onLand(h.p);
-    const vec3 fwd = yawDir(h.yaw);
-    const vec3 rt = rightOf(fwd);
-    const float u = sat(t / HOME_TOUR_DUR);
-    const float s = lerp(u, smooth(0.f, 1.f, u), .65f);
-    const float ang = lerp(-1.10f, 1.10f, s);
-    const float out = (.55f + .45f * cosf(ang)) * h.outD;
-    const float lat = sinf(ang) * h.sideR;
-    const float ey = base.y + lerp(h.y0, h.y1, smooth(0.f, 1.f, u));
-    vec3 at = base - fwd * h.depth + vec3{0, h.focusY + 1.2f * s, 0};
-    vec3 eye = base + fwd * out + rt * lat;
-    eye.y = ey;
-    vec3 probe = base + fwd * 2.5f + vec3{0, std::max(3.f, h.y0 * .5f), 0};
-    vec3 d = eye - probe;
-    float L = len(d);
-    if (L > 1.f) {
-      float hit = W.ray(probe, d / L, L + .6f, false);
-      if (hit < L + .6f) eye = probe + (d / L) * std::max(3.f, hit - .6f);
-    }
-    eye.y = std::max(eye.y, W.ground(eye.x, eye.z, eye.y + 1.5f).y + 1.5f);
-    v = View();
-    v.eye = eye;
-    v.at = at;
-    v.fov = lerp(.96f, .88f, s);
-    v.fade = sat(t / .35f) * sat((HOME_TOUR_DUR - t) / .35f);
-  }
-
-  void useHome(int i) {
-    const auto &h = HOMES[i];
-    const bool act = gKeys.act;
-    gKeys.act = false;
-    if (hero.heat > 0) {
-      offer = -1;
-      gDash.hint("Lose the police first.", .2f);
-      return;
-    }
-    if (!ownsHome(i)) {
-      if (hero.cash < h.price) {
-        offer = -1;
-        gDash.hint(h.listing + "  (short $" + commas(h.price - hero.cash) + ")", .2f);
-        return;
-      }
-      if (act && offer == i && clock < offerUntil) {
-        offer = -1;
-        if (spend(h.price)) {
-          deeds |= 1ull << i;
-          lastHome = i;
-          startHomeTour(i);
-        }
-        return;
-      }
-      if (act) {
-        offer = i;
-        offerUntil = clock + 5;
-      }
-      gDash.hint((offer == i && clock < offerUntil ? "E: confirm purchase  " : "E: buy  ") + h.listing, .2f);
-      return;
-    }
-    const int ownedCars = safehouseOwnedCount();
-    if (ownedCars > 0) {
-      const char *nextName = safehouseNextRideName();
-      gDash.hint(fmt("E: safe house  *  T: %s %s", ownedCars > 1 ? "swap to" : "summon", nextName), .2f);
-      if (gKeys.retry) {
-        gKeys.retry = false;
-        safehouseSummonRide(h.p, ownedCars > 1);
-      }
-    } else {
-      gDash.hint("E: safe house  *  Wardrobe and sleep", .2f);
-    }
-    if (act) menuHome = i;
-  }
-
-  void sleepAt(int i) {
-    dip([this, i] {
-      lastHome = i;
-      gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
-      hero.hp = 1;
-      gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
-                "You slept. The city did not.", HOME_GREEN, 3);
-    });
-  }
-
-  void homesStep(bool up) {
-    int at = -1;
-    for (int i = 0; i < HOME_N; ++i) {
-      const auto &h = HOMES[i];
-      bool nearby = len2(flat(h.p - hero.p)) < 90 * 90;
-      vec3 p = nearby ? onLand(h.p) : h.p;
-      if (nearby && up && hero.veh < 0 && spray < 0 && dipT < 0 && !homeTour() && near2(p, hero.p, 1.5f)) {
-        at = i;
-        useHome(i);
-      }
-      bool owned = ownsHome(i);
-      unsigned col = owned ? HOME_GREEN : SALE_GOLD;
-      gDash.blip(h.p, col, owned ? BI_HOME : BI_FOR_SALE, false, owned ? h.name : h.listing.c_str());
-      if (nearby && !homeTour()) beacons.add(p, .7f, col, false);
-    }
-    if (offer != at) offer = -1;
-  }
-
   void step(float dt) {
     clock += dt;
-    if (homeTour()) {
-      tourT += dt;
-      const bool skip = tourT > .55f && (gKeys.ok || gKeys.act);
-      gKeys.ok = gKeys.act = false;
-      if (skip) tourT = std::max(tourT, HOME_TOUR_DUR - .32f);
-      if (hero.dead || hero.busted || tourT >= HOME_TOUR_DUR) {
-        tourHome = -1;
-        tourT = 0;
-        tourBack = 0;
-      }
-    } else if (tourBack < 1.f) {
-      tourBack = std::min(1.f, tourBack + dt);
-    }
     if (dipT >= 0) {
       float a = dipT;
       dipT += dt;
@@ -1302,50 +1019,6 @@ struct Places {
       } else if (!full(q.kind)) {
         take(q.kind);
         back[i] = q.kind == PU_MEDKIT ? 60 : q.kind == PU_BRIBE ? 180 : 120;
-      }
-    }
-    for (int i = 0; i < SECRET_TAPE_N; i++) {
-      if (secretTape[i]) continue;
-      const vec3 raw = SECRET_TAPES[i].p;
-      const float d2 = len2(flat(raw - hero.p));
-      const bool near45 = d2 < 45.f * 45.f;
-      vec3 p = (near45 && SECRET_TAPES[i].snap) ? onLand(raw) : raw;
-      const bool sameLayer = (raw.y < -6.f) == (hero.p.y < -6.f);
-      if (sameLayer && d2 <= SECRET_DISCOVER_R * SECRET_DISCOVER_R && fabsf(raw.y - hero.p.y) <= SECRET_DISCOVER_DY)
-        seenSecretTapes |= (1ull << i);
-      if (seenSecretTapes >> i & 1ull) gDash.blip(p, 0xffd24a, BI_SECRET_TAPE, false, "SECRET TAPE");
-      if (near45 && up && near2(p, hero.p, reach + .25f, 2.6f)) {
-        secretTape[i] = true;
-        seenSecretTapes |= (1ull << i);
-        secretTapes++;
-        pay(SECRET_TAPES[i].reward, "Secret tape");
-        snd.play(SX_TAPE, .85f, 0, 1.38f);
-        gDash.say("SECRET TAPE FOUND!", SECRET_TAPES[i].sub, 0xffd24a, 4.5f);
-      }
-    }
-    for (int i = 0; i < TAPE_N; i++) {
-      if (tape[i]) continue;
-      const vec3 raw = TAPES[i];
-      const float d2 = len2(flat(raw - hero.p));
-      const bool near45 = d2 < 45.f * 45.f;
-      vec3 p = near45 ? onLand(raw) : raw;
-      const bool sameLayer = (raw.y < -6.f) == (hero.p.y < -6.f);
-      if (sameLayer && d2 <= TAPE_DISCOVER_R * TAPE_DISCOVER_R && fabsf(raw.y - hero.p.y) <= TAPE_DISCOVER_DY)
-        seenTapes |= (1ull << i);
-      if (seenTapes >> i & 1ull) gDash.blip(p, PICK_COL[PU_TAPE], BI_TAPE, false, "LOST TAPE");
-      if (near45 && up && near2(p, hero.p, reach + .2f, 2.6f)) {
-        tape[i] = true;
-        seenTapes |= (1ull << i);
-        tapes++;
-        pay(50 + 5 * tapes);
-        snd.play(SX_TAPE, .7f, 0, 1.3f);
-        gDash.say(fmt("TAPE %d OF %d", tapes, TAPE_N),
-                  tapes == TAPE_N ? "That is the whole video. Mina is crying. In a good way."
-                  : tapes == 1    ? "Somebody lost the summer's skate video. All sixty-four reels of it."
-                                  : "",
-                  0xff5fa2, 3);
-        if (tapes % 10 == 0) pay(1000 * (tapes / 10), "Ten more tapes back");
-        if (tapes == TAPE_N) pay(20000, "The world premiere");
       }
     }
     for (size_t i = 0; i < coins.size();) {
@@ -1399,7 +1072,6 @@ struct Places {
         }
       }
     }
-    homesStep(up);
     if (up && hero.veh < 0 && (hero.hp < .99f || len(flat(hero.v)) < 1)) {
       int near_ = -1;
       for (auto &tl : W.tile)
@@ -1670,6 +1342,33 @@ struct Places {
   }
 
   // ---- the picture ----
+  // Something to pick up, floating over its ring or lying on a table.
+  void item(MB &b, const View &v, int kind, vec3 p, float t, bool lying) const {
+    float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);
+    mat4 X = mTrans(p + vec3{0, h, 0}) * mYaw(lying ? 0 : t * 1.9f);
+    vec3 c = rgb(PICK_COL[kind]);
+    if ((kind >= PU_BAT && kind <= PU_LAUNCHER) || kind == PU_CHARGE) {
+      int w = kind == PU_CHARGE ? WP_CHARGE : kind - PU_BAT + WP_BAT;
+      mat4 G = w == WP_BAT ? mTrans({-.28f, 0, 0}) * mQuat(qaxis({0, 1, 0}, PI / 2))
+             : w == WP_CHARGE ? mTrans({-.04f, 0, 0})
+                              : mTrans({-.09f, -.08f, 0}) * mQuat(qaxis({1, 0, 0}, -PI / 2));
+      R.inst(&player.gun[w], X * mScale(w == WP_LAUNCHER && lying ? .8f : w == WP_CHARGE ? 1.65f : 1.5f) * G);
+    } else
+      R.inst(&mesh[kind], X * mScale(kind == PU_TAPE ? 1.25f : 1.35f));
+    if (lying) return;
+    b.X = mTrans(p + vec3{0, .03f, 0});
+    b.st = S(c, M_GLOW, .5f, .5f);
+    for (int i = 0; i < 16; i++) {
+      float a = TAU * i / 16, e = TAU * (i + 1) / 16;
+      b.quad({cosf(e) * .42f, 0, sinf(e) * .42f}, {cosf(e) * .48f, 0, sinf(e) * .48f}, {cosf(a) * .48f, 0, sinf(a) * .48f},
+             {cosf(a) * .42f, 0, sinf(a) * .42f});
+    }
+    b.X = mat4();
+    if (len2(p - v.eye) < 40 * 40) {
+      Particle g{p + vec3{0, h, 0}, {0, .1f, 0}, 1, 1, .55f, .55f, c * 1.6f, .30f + .08f * sinf(t * 3), Fx::SPARK, 0, 0, Beacons::TAG};
+      fx.ps.push_back(g);
+    }
+  }
   void draw(MB &b, const Snap &s, const View &v) {
     auto near_ = [&](vec3 p, float d) { return len2(p - v.eye) < d * d; };
     for (int i = 0; i < SPRAY_N; i++)
@@ -1709,54 +1408,20 @@ struct Places {
     beacons.clear();
     if (replay.on) return;
     if (!player.gun[WP_BAT].n) player.makeGuns();
-    auto item = [&](int kind, vec3 p, float t, bool lying) {
-      float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);
-      mat4 X = mTrans(p + vec3{0, h, 0}) * mYaw(lying ? 0 : t * 1.9f);
-      vec3 c = rgb(PICK_COL[kind]);
-      if ((kind >= PU_BAT && kind <= PU_LAUNCHER) || kind == PU_CHARGE) {
-        int w = kind == PU_CHARGE ? WP_CHARGE : kind - PU_BAT + WP_BAT;
-        mat4 G = w == WP_BAT ? mTrans({-.28f, 0, 0}) * mQuat(qaxis({0, 1, 0}, PI / 2))
-               : w == WP_CHARGE ? mTrans({-.04f, 0, 0})
-                                : mTrans({-.09f, -.08f, 0}) * mQuat(qaxis({1, 0, 0}, -PI / 2));
-        R.inst(&player.gun[w], X * mScale(w == WP_LAUNCHER && lying ? .8f : w == WP_CHARGE ? 1.65f : 1.5f) * G);
-      } else
-        R.inst(&mesh[kind], X * mScale(kind == PU_TAPE ? 1.25f : 1.35f));
-      if (lying) return;
-      b.X = mTrans(p + vec3{0, .03f, 0});
-      b.st = S(c, M_GLOW, .5f, .5f);
-      for (int i = 0; i < 16; i++) {
-        float a = TAU * i / 16, e = TAU * (i + 1) / 16;
-        b.quad({cosf(e) * .42f, 0, sinf(e) * .42f}, {cosf(e) * .48f, 0, sinf(e) * .48f}, {cosf(a) * .48f, 0, sinf(a) * .48f},
-               {cosf(a) * .42f, 0, sinf(a) * .42f});
-      }
-      b.X = mat4();
-      if (near_(p, 40)) {
-        Particle g{p + vec3{0, h, 0}, {0, .1f, 0}, 1, 1, .55f, .55f, c * 1.6f, .30f + .08f * sinf(t * 3), Fx::SPARK, 0, 0, Beacons::TAG};
-        fx.ps.push_back(g);
-      }
-    };
     for (int i = 0; i < PICK_N; i++)
       if (back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || hero.heat > 0 || near_(PICKS[i].p, 40)))
-        item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
-    for (int i = 0; i < SECRET_TAPE_N; i++)
-      if (!secretTape[i] && near_(SECRET_TAPES[i].p, 95) &&
-          ((SECRET_TAPES[i].p.y < -6.f) == (hero.p.y < -6.f)) && fabsf(SECRET_TAPES[i].p.y - hero.p.y) < 48.f)
-        item(PU_TAPE, SECRET_TAPES[i].snap ? onLand(SECRET_TAPES[i].p) : SECRET_TAPES[i].p, s.t * 1.4f + i, false);
-    for (int i = 0; i < TAPE_N; i++)
-      if (!tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);
+        item(b, v, PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
     for (auto &c : coins)
       if (near_(c.p, 60)) R.inst(&mesh[PU_CASH], mTrans(c.p) * mYaw(c.t * 2));
     beacons.draw(b, v, s.t);
   }
-  // The panoramic house showcase and the television camera beside a unique jump.
+  // What a feature shows (the tour of a new home), and the television camera beside a unique jump.
   void film(View &v) const {
     if (dipT >= 0) v.fade *= 1 - dark();
-    if (homeTour()) {
-      homeTourView(tourHome, tourT, v);
+    if (featuresFilm(v)) {
       if (dipT >= 0) v.fade *= 1 - dark();
       return;
     }
-    if (tourBack < .28f) v.fade *= sat(tourBack / .28f);
     if (!camOn || fly < 0) return;
     vec3 at = game_at();
     float d = len(at - camAt);

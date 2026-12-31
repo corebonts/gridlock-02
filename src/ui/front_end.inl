@@ -721,7 +721,7 @@ struct Front {
     p.spots = __builtin_popcount(missions.beaten);
     p.flights = __builtin_popcount(missions.flights);
     p.bought = missions.bought;
-    p.tapes = places.tapes;
+    p.tapes = lostTapes.found();
     p.jumps = places.jumps;
     for (int i = 1; i < WP_N; i++)
       if (hero.has[i]) p.weapons++;
@@ -736,7 +736,7 @@ struct Front {
     const Progress p = progress();
     std::vector<std::pair<const char *, std::string>> rows = {
         {"Story jobs", fmt("%d / %d", p.jobs, DEF_N)},
-        {"Lost tapes", fmt("%d / %d%s", p.tapes, TAPE_N, places.secretTapes > 0 ? fmt(" (+%d)", places.secretTapes).c_str() : "")},
+        {"Lost tapes", fmt("%d / %d%s", p.tapes, TAPE_N, lostTapes.secrets() > 0 ? fmt(" (+%d)", lostTapes.secrets()).c_str() : "")},
         {"Stunt jumps", fmt("%d / %d", p.jumps, JUMP_N)},
         {"Cash", money(hero.cash)},
         {"Property dmg", money(tally.damage)},
@@ -855,17 +855,17 @@ struct Front {
     } else {
       double totalWay = 0;
       for (double m : tally.way) totalWay += m;
-      cell(0, 0, y + 84, 38, "Lost tapes", fmt("%d / %d", p.tapes, TAPE_N), (float)p.tapes / TAPE_N, Ink::CAB);
-      cell(1, 0, y + 84, 38, "Secret tapes", fmt("%d / %d", places.secretTapes, SECRET_TAPE_N), (float)places.secretTapes / SECRET_TAPE_N, 0xffd24a);
-      cell(0, 1, y + 84, 38, "Stunt jumps", fmt("%d / %d", p.jumps, JUMP_N), (float)p.jumps / JUMP_N, 0xffc531);
-      cell(1, 1, y + 84, 38, "Smash boards", fmt("%d / %d", freeroam.boardsSmashed, SMASH_BOARD_N), (float)freeroam.boardsSmashed / SMASH_BOARD_N, 0xf5c518);
-      cell(0, 2, y + 84, 38, "Speed traps", fmt("%d / %d *", freeroam.totalSpeedStars(), SPEED_TRAP_N * 3), (float)freeroam.totalSpeedStars() / (SPEED_TRAP_N * 3), 0x42b8ff);
-      cell(1, 2, y + 84, 38, "Weapons unlocked", fmt("%d / %d", p.weapons, WP_N - 1), (float)p.weapons / (WP_N - 1), 0xff7a4a);
-      cell(0, 3, y + 84, 38, "Unique skate lines", fmt("%d", (int)sk8.spots.size()));
-      cell(1, 3, y + 84, 38, "Property damage", money(tally.damage));
-      cell(0, 4, y + 84, 38, "Buildings downed", fmt("%d", tally.demolished));
-      cell(1, 4, y + 84, 38, "Total distance", miles(totalWay));
-      cell(0, 5, y + 84, 38, "Money made", money(tally.earned));
+      std::vector<FeatureStat> rows = Features::stats();
+      auto add = [&](const char *name, const std::string &value, float frac = -1.f, unsigned col = Ink::CAB) { rows.push_back({name, value, frac, col}); };
+      add("Stunt jumps", fmt("%d / %d", p.jumps, JUMP_N), (float)p.jumps / JUMP_N, 0xffc531);
+      add("Weapons unlocked", fmt("%d / %d", p.weapons, WP_N - 1), (float)p.weapons / (WP_N - 1), 0xff7a4a);
+      add("Unique skate lines", fmt("%d", (int)sk8.spots.size()));
+      add("Property damage", money(tally.damage));
+      add("Buildings downed", fmt("%d", tally.demolished));
+      add("Total distance", miles(totalWay));
+      add("Money made", money(tally.earned));
+      const float step = std::min(38.f, 228.f / ((rows.size() + 1) / 2));  // two columns above the bar of the whole city
+      for (size_t i = 0; i < rows.size(); i++) cell((int)i % 2, (int)i / 2, y + 84, step, rows[i].name, rows[i].value, rows[i].frac, rows[i].col);
       float by_ = y + 316, bw = w - 56;
       ink.text(FN_STEN, 20, x + 28, by_, C(Ink::CAB), "CITY COMPLETION");
       ink.text(FN_STEN, 24, x + 28 + bw, by_, C(p.pct >= 99.9f ? Ink::GO : 0xffffff), fmt("%.1f%%", p.pct), 1);
@@ -920,7 +920,7 @@ struct Front {
     gap();
     big("STILL OUT THERE");
     auto left = [&](const char *n, int a, int b) { row(n, a >= b ? "all of them!" : fmt("%d of %d", a, b)); };
-    left("Lost tapes", places.tapes, TAPE_N);
+    left("Lost tapes", lostTapes.found(), TAPE_N);
     left("Stunt jumps", places.jumps, JUMP_N);
     left("Skate spots", __builtin_popcount(missions.beaten), SPOT_N);
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
@@ -1054,7 +1054,7 @@ void main() {
       ui.begin(pw, ph);
       player.sight(v);
       ui.flush(fb, pw, ph);
-      const bool reserveComp = compass3d && (gDash.goalOn || gDash.pinOn) && !(hero.dead || hero.busted) && !missions.talking() && !places.homeTour();
+      const bool reserveComp = compass3d && (gDash.goalOn || gDash.pinOn) && !(hero.dead || hero.busted) && !missions.talking() && !homes.touring();
       hud.live(sk8, s, v, dt, reserveComp);
       hud.take(20, ink.H - 206, 184, 206);
       const float liveA = (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA);
@@ -1119,8 +1119,7 @@ void Saves::options() const {
 }
 void Saves::anew() {
   player.look = skaterLook();
-  places.seenTapes = places.seenSecretTapes = 0;
-  freeroam.seenBoards = 0;
+  Features::apply(SaveData());
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
   start(false);
 }
@@ -1135,8 +1134,8 @@ std::array<long, 12> Saves::marks() const {
           (long)missions.raced,
           (long)(missions.best * 100),
           w,
-          places.tapes + places.secretTapes * 1000L,
-          places.jumps + freeroam.totalSpeedStars() * 1000L + freeroam.boardsSmashed * 100000L,
+          places.jumps,
+          (long)Features::mark(),
           places.spent,
           (long)(missions.flights | (uint64_t)missions.flightGold << 32),
           times};
@@ -1169,10 +1168,6 @@ SaveData Saves::take() const {
   std::copy(M.flightBest, M.flightBest + 32, d.flightBest);
   d.airJobs = M.airJobs;
   d.lap = M.best;
-  for (int i = 0; i < TAPE_N; i++) d.tapes |= (uint64_t)places.tape[i] << i;
-  d.secretTapes = 0;
-  for (int i = 0; i < SECRET_TAPE_N; i++) d.secretTapes |= (uint64_t)places.secretTape[i] << i;
-  d.secretTape = places.secretTape[0];
   for (int i = 0; i < JUMP_N; i++) d.jumps |= (uint64_t)places.jump[i] << i;
   d.score = sk8.score;
   d.combo = sk8.best;
@@ -1181,8 +1176,6 @@ SaveData Saves::take() const {
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
   d.earned = q.earned;
-  d.deeds = places.deeds;
-  d.lastHome = places.lastHome;
   d.spent = places.spent;
   d.damage = q.damage;
   d.stolen = q.stolen;
@@ -1203,14 +1196,7 @@ SaveData Saves::take() const {
   d.pinned = gDash.pinOn;
   d.pin[0] = gDash.pin.x;
   d.pin[1] = gDash.pin.z;
-  for (int i = 0; i < SPEED_TRAP_N; i++) {
-    d.speedStars[i] = freeroam.speedStars[i];
-    d.speedBest[i] = freeroam.speedBest[i];
-  }
-  d.boards = freeroam.boardsMask;
-  d.seenTapes = places.seenTapes;
-  d.seenSecretTapes = places.seenSecretTapes;
-  d.seenBoards = freeroam.seenBoards;
+  Features::take(d);
   for (int i = 0; i < 32; i++) d.rideMods[i] = i < (int)M.ownMods.size() ? (int)M.ownMods[i] : 0;
   d.mend();
   return d;
@@ -1263,21 +1249,8 @@ void Saves::apply(const SaveData &d) {
   M.garageCol = d.rides.empty() ? 0xd8201a : d.rides[M.pick].second;
   M.garageMod = d.rides.empty() ? (uint16_t)0 : M.ownMods[M.pick];
   M.giftGone = d.gone && d.rides.empty();
-  freeroam.resetProgress();
-  for (int i = 0; i < SPEED_TRAP_N; i++) {
-    freeroam.speedStars[i] = d.speedStars[i];
-    freeroam.speedBest[i] = d.speedBest[i];
-  }
-  const uint64_t boardValidMask = SMASH_BOARD_N >= 64 ? ~0ull : ((1ull << SMASH_BOARD_N) - 1ull);
-  freeroam.boardsMask = d.boards & boardValidMask;
-  freeroam.boardsSmashed = __builtin_popcountll(freeroam.boardsMask);
-  freeroam.seenBoards = (d.seenBoards | freeroam.boardsMask) & boardValidMask;
-  places.tapes = places.jumps = places.rage = 0;
-  for (int i = 0; i < TAPE_N; i++) places.tapes += places.tape[i] = d.tapes >> i & 1;
-  places.secretTapes = 0;
-  for (int i = 0; i < SECRET_TAPE_N; i++) places.secretTapes += places.secretTape[i] = (d.secretTapes >> i & 1) || (i == 0 && d.secretTape);
-  places.seenTapes = d.seenTapes | d.tapes;
-  places.seenSecretTapes = d.seenSecretTapes | d.secretTapes;
+  Features::apply(d);
+  places.jumps = places.rage = 0;
   for (int i = 0; i < JUMP_N; i++) places.jumps += places.jump[i] = d.jumps >> i & 1;
   for (float &b : places.back) b = 0;
   places.coins.clear();
@@ -1293,9 +1266,6 @@ void Saves::apply(const SaveData &d) {
   places.freebie = false;
   places.rageT = 0;
   places.rageSum = 0;
-  places.deeds = d.deeds;
-  places.lastHome = d.lastHome;
-  places.offer = -1;
   places.spent = d.spent;
   gDestruct.pendingDamage = 0;
   gDestruct.pendingBuildings = 0;
@@ -1352,11 +1322,11 @@ void Saves::apply(const SaveData &d) {
   hud.weapWas = d.weapon;
   hud.starsWas = 0;
   hud.seeded = false;
-  const auto &home = HOMES[places.lastHome];
+  const auto &home = HOMES[homes.lastHome];
   const vec3 p = home.arrival();
   W.stream(p, {0, 0, 0}, true);
   player.fadeT = 0;
-  player.toFoot(Player::freeNear(onLand(p), p.y + .5f), places.lastHome ? home.yaw : 0.f);
+  player.toFoot(Player::freeNear(onLand(p), p.y + .5f), homes.lastHome ? home.yaw : 0.f);
   player.board = true;
   mcam.yaw = cam.yaw = hero.yaw;
 }

@@ -29,13 +29,13 @@ Outfits::Gate lockedGear() const {
 Act propertyInput(Input &in,int dy,int dx,bool ok,bool back,int clickId) {
   if (page == RESIDENCE) {
     int n = safehouseOwnedCount() ? 4 : 3;
-    if (back || hero.heat>0 || !places.ownsHome(residence)) return RESUME;
+    if (back || hero.heat>0 || !homes.owns(residence)) return RESUME;
     sel = (sel+dy+n)%n;
     if (clickId>=0 && clickId<n) { sel=clickId; ok=true; }
     if (dy || ok) tick_();
     if (!ok) return NOTHING;
     if (!sel) { openWardrobe(); return NOTHING; }
-    if (sel==1) places.sleepAt(residence);
+    if (sel==1) homes.sleepAt(residence);
     if (sel==2 && n==4) safehouseSummonRide(HOMES[residence].p,safehouseOwnedCount()>1);
     return RESUME;
   }

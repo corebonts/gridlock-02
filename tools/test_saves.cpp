@@ -103,11 +103,34 @@ static void first() {
   CHECK(d.jobs == 0xf && d.cash == 4321 && d.secs == 5400 && d.bought == 2 && d.asked && !d.gone);
   CHECK(d.rides.size() == 2 && d.rides[0].first == VK_SPORT && d.rides[1].second == 0x101214 && d.pick == 1);
   CHECK(d.guns == 0x15 && d.ammo[WP_PISTOL] == 60 && d.ammo[WP_LAUNCHER] == 3 && d.weapon == WP_PISTOL && d.armor == .5f);
-  CHECK(d.tapes == 0xa && d.secretTape && d.secretTapes == 1 && d.jumps == 0x81 && d.races == 2 && d.spots == 5);
+  CHECK(d.lostTapes.tapes == 0xa && d.lostTapes.secretTape && d.lostTapes.secretTapes == 1 && d.jumps == 0x81 && d.races == 2 && d.spots == 5);
   CHECK(d.lap == 88.5f && d.hour == 21.25f && d.score == 7000 && d.combo == 900 && d.way[3] == 40);
   CHECK(!d.music && !d.shake && d.invert && d.mute && d.showFps && d.fpsLimit == 4 && d.gain == 3 && d.view[1] == 2);
-  CHECK(!d.deeds && !d.lastHome && !d.boards && !d.flights && !d.flightGold && d.compass3d);  // what came later has its default
+  CHECK(!d.homes.deeds && !d.homes.lastHome && !d.freeroam.boardsMask && !d.flights && !d.flightGold && d.compass3d);  // what came later has its default
   through("first version", d);
+}
+
+// A new game forgets what the features keep, and a change of it is noticed, but not what has only been seen.
+static void features() {
+  SaveData d;
+  Fill f{true};
+  d.each(f);
+  d.mend();
+  Features::apply(d);
+  const uint64_t full = Features::mark();
+  lostTapes.tapes ^= 2;
+  CHECK(Features::mark() != full);
+  lostTapes.tapes ^= 2;
+  freeroam.speedBest[3] += 1;
+  CHECK(Features::mark() != full);
+  freeroam.speedBest[3] -= 1;
+  freeroam.seenBoards ^= 4;
+  CHECK(Features::mark() == full);
+  saves.anew();
+  CHECK(Features::mark() != full && !freeroam.boardsSmashed && !homes.deeds);
+  SaveData now, none;
+  Features::take(now);
+  same("new game, features", none, now);
 }
 
 int main() {
@@ -136,6 +159,7 @@ int main() {
   gone.gone = true;
   through("barricade", gone);
   through("empty", SaveData());
+  features();
 
   W.shut();
   egl.shutdown();

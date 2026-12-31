@@ -254,11 +254,12 @@ def extract_anchors(rel: str, max_items: int = 12) -> list[tuple[int, str]]:
 
 
 def registry_inventory() -> list[tuple[str, int, str]]:
-    """Return (path, count, detail) for the 4 extension registries."""
+    """Return (path, count, detail) for the extension registries."""
     specs = [
         ("src/world/ext/landmarks_registry.inc", r"^GRIDLOCK_EXT_LANDMARK\(", "landmarks (`lm_<slug>.inl`)"),
         ("src/entities/ext/vehicles_registry.inc", r"^GRIDLOCK_EXT_VEHICLE\(", "vehicles (`veh_<slug>.inl`)"),
         ("src/world/ext/vignettes_registry.inc", r"^GRIDLOCK_EXT_VIGNETTE\(", "vignettes (`vig_<slug>.inl`)"),
+        ("src/gameplay/ext/features_registry.inc", r"^GRIDLOCK_FEATURE\(", "gameplay features (`ft_<slug>.inl`)"),
         ("src/world/ext/shops_ext.inc", r'^\{"', "storefront shops (1 line each)"),
     ]
     out = []
@@ -280,14 +281,12 @@ def extract_cli_flags() -> tuple[list[str], list[str]]:
 
 
 def extract_save_invariants() -> tuple[int, list[str]]:
-    """Parse Saves::VERSION and ordered SaveData::each keys from src/ui/saves.inl."""
+    """Parse Saves::VERSION and keys in file order (SAVE_ORDER) from src/ui/saves.inl."""
     text = (ROOT / "src/ui/saves.inl").read_text(encoding="utf-8")
     vm = re.search(r"static\s+const\s+int\s+VERSION\s*=\s*(\d+)", text)
     version = int(vm.group(1)) if vm else -1
-    em = re.search(r"void\s+each\s*\([^)]*\)\s*\{([^}]*)\}", text, re.S)
-    keys: list[str] = []
-    if em:
-        keys = re.findall(r'v\.\w+\("([^"]+)"', em.group(1))
+    om = re.search(r"SAVE_ORDER\[\] = \{(.*?)\};", text, re.S)
+    keys: list[str] = re.findall(r'"([^"]+)"', om.group(1)) if om else []
     return version, keys
 
 

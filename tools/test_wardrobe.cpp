@@ -45,7 +45,7 @@ static void catalog() {
   assert(Saves::parse("jobs 0 3 5 8 11\nspots 0 1 2 3 4 5 6 7 8 9 10\nboards 0 3\nend\n",old));
   assert(same(old.outfit,{}) && earned(old.jobs,old.spots)==(1<<GateCount)-1);
   assert(Saves::parse("jobs\nspots\nboards 0 3\noutfit_styles 3 2 255 -4 7\noutfit_colors 42 nan 99 -1\noutfit_logos 3 4 5 6\nend\n",bad));
-  assert(bad.boards==9 && bad.outfit.style[0]==0 && bad.outfit.style[4]==0 && bad.outfit.color[0]==11);
+  assert(bad.freeroam.boardsMask==9 && bad.outfit.style[0]==0 && bad.outfit.style[4]==0 && bad.outfit.color[0]==11);
   for(auto id:bad.outfit.logo) assert(!id);
   for(int c=0;c<5;c++) for(int j=0;j<count[c];j++) {
     PlayerOutfit d;
@@ -56,7 +56,7 @@ static void catalog() {
   SaveData reload;
   assert(Saves::parse(Saves::text(old),reload));
   saves.apply(reload);
-  assert(same(player.look.outfit,old.outfit) && saves.take().boards==9);
+  assert(same(player.look.outfit,old.outfit) && saves.take().freeroam.boardsMask==9);
   static Snap a,b,out;
   player.write(a);
   recd.push(a);
@@ -112,22 +112,22 @@ static void meshes() {
 static void properties() {
   saves.apply(SaveData{});
   Input in{};
-  auto use=[](int i){gKeys.act=true; places.useHome(i);};
+  auto use=[](int i){gKeys.act=true; homes.useHome(i);};
   hero.cash=0;
   use(1);
-  assert(places.offer<0);
+  assert(homes.offer<0);
   hero.cash=200000;
   for(int i=0;i<HOME_N;i++) {
     hero.heat=1;
     use(i);
-    assert(places.menuHome<0 && places.offer<0);
+    assert(homes.menuHome<0 && homes.offer<0);
     hero.heat=0;
     if(i) {
       auto cash=hero.cash;
       use(i);
-      assert(places.offer==i && !places.ownsHome(i));
+      assert(homes.offer==i && !homes.owns(i));
       use(i);
-      assert(places.ownsHome(i) && hero.cash==cash-HOMES[i].price);
+      assert(homes.owns(i) && hero.cash==cash-HOMES[i].price);
     }
     use(i);
     game.menu(DT);
@@ -136,7 +136,7 @@ static void properties() {
     assert(front.propertyInput(in,0,0,false,false,1)==Front::RESUME);
     places.dipDo();
     places.dipT=-1;
-    assert(places.lastHome==i && gEnv.hour==fmodf(hour+6,24.f));
+    assert(homes.lastHome==i && gEnv.hour==fmodf(hour+6,24.f));
     game.mode=Game::PLAY;
   }
   front.openResidence(0);

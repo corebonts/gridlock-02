@@ -20,6 +20,7 @@ WORLD_COORDS_PATH = ROOT / "docs/WORLD_COORDS.md"
 MONOLITHS = [
     "src/world/kit_river_nj.inl",
     "src/gameplay/player.inl",
+    "src/gameplay/police.cpp",
     "src/entities/vehicle_art.cpp",
     "src/audio/audio_dsp.cpp",
     "src/world/kit_props.inl",

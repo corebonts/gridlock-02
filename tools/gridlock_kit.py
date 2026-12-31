@@ -1085,10 +1085,10 @@ def _check_features(errors: list):
 
 
 def _check_split(errors: list):
-    # A development build compiles the menus and the host apart (tools/build_units.sh): each piece would get its own copy of
+    # A development build compiles the game in pieces (tools/build_units.sh): each piece would get its own copy of
     # a plain static object in a file that they share.
     units = set(re.findall(r'^\s*"\w+:\$ROOT_DIR/src/([\w/]+\.cpp)"', (ROOT / "tools/build_units.sh").read_text(), re.M))
-    whole = set(re.findall(r'^#include "(ui/\w+\.cpp)"', (ROOT / "src/gridlock.cpp").read_text(), re.M))
+    whole = set(re.findall(r'^#include "((?:ui|gameplay)/\w+\.cpp)"', (ROOT / "src/gridlock.cpp").read_text(), re.M))
     for u in sorted(units ^ whole):
         errors.append(f"src/{u} is not both in tools/build_units.sh and at the end of src/gridlock.cpp")
     seen, todo = set(), [ROOT / "src/game.h"]

@@ -20,7 +20,7 @@ while [ "$#" -gt 0 ]; do
     --check)
       shift
       if [ "$#" -eq 0 ]; then
-        echo "ERROR: --check requires a TU argument (core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|hud|front_end|city_plan|ink|...)" >&2
+        echo "ERROR: --check requires a TU argument (core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|police|hud|front_end|city_plan|ink|...)" >&2
         exit 1
       fi
       CHECK_TU="$1"
@@ -44,7 +44,7 @@ while [ "$#" -gt 0 ]; do
       echo "  --parts      Only the objects a game test links against: no gridlock.o, no game binary"
       echo "  --clean      Clean cached object files for the selected mode before building"
       echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
-      echo "  --check TU   Run -fsyntax-only on one TU (core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|hud|front_end|city_plan|ink|...)"
+      echo "  --check TU   Run -fsyntax-only on one TU (core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|police|hud|front_end|city_plan|ink|...)"
       echo "  --cxx CC     Select C++ compiler (default: g++ or \$CXX)"
       exit 0
       ;;
@@ -96,7 +96,7 @@ COMMON_CXXFLAGS=(
   -I"$LINUX_DIR"
 )
 
-SPLIT=0  # menus and host apart from the game, see tools/build_units.sh
+SPLIT=0  # menus, police and host apart from the game, see tools/build_units.sh
 case "$MODE" in
   dev)
     OPT_FLAGS=(-O1 -g0 -DGRIDLOCK_TUNE -DGRIDLOCK_SPLIT)
@@ -162,7 +162,7 @@ if [ -n "$CHECK_TU" ]; then
     fi
   done
   if [ -z "$CHECK_SRC" ]; then
-    echo "ERROR: unknown TU '$CHECK_TU' (valid: core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|hud|front_end|city_plan|ink|...)" >&2
+    echo "ERROR: unknown TU '$CHECK_TU' (valid: core|audio_dsp|world_kit|characters|vehicle_art|gridlock|linux_main|police|hud|front_end|city_plan|ink|...)" >&2
     exit 1
   fi
   echo "==> Syntax check [$CHECK_TU] with $CXX..."

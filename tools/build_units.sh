@@ -1,9 +1,10 @@
 # Shared by linux/build.sh and android/build.sh (sourced, not run).
 #
-# A development build compiles the menus and the host apart from the rest of the game, so that an edit there takes
+# A development build compiles the menus, the police and the host apart from the rest of the game, so that an edit there takes
 # seconds. They share one precompiled src/game.h. Every other build compiles src/gridlock.cpp as one piece.
 # A new unit goes here and into the list at the end of src/gridlock.cpp.
 GAME_UNITS=(
+  "police:$ROOT_DIR/src/gameplay/police.cpp"
   "ink:$ROOT_DIR/src/ui/ink.cpp"
   "hud:$ROOT_DIR/src/ui/hud.cpp"
   "city_plan:$ROOT_DIR/src/ui/city_plan.cpp"

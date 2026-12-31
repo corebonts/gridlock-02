@@ -304,8 +304,12 @@ void feet(int i, float dt, float turn = 6) {  // moves him over the ground
   n.slide = damp(n.slide, {0, 0, 0}, 5.2f, dt);
   n.p += (n.v + n.slide) * dt;
   if (dot(n.v, n.v) + dot(n.slide, n.slide) > .01f) {
+    const vec3 in_ = n.p;
     vec3 nn;
     W.collide(n.p, .23f, .34f, 1.7f, nn);
+    // He may have stopped a little inside something, unchecked while he stood: he comes out over a few ticks, not in one.
+    const float out = len(flat(n.p - in_));
+    if (out > .05f) n.p = lerp(in_, n.p, .05f / out);
   }
   n.gy = groundAt(n.p.x, n.p.z, n.p.y + .45f);
   n.p.y = n.p.y < n.gy ? damp(n.p.y, n.gy, 16, dt) : std::max(n.gy, n.p.y - std::max(.4f, (n.p.y - n.gy) * 9) * dt);
@@ -322,9 +326,13 @@ bool rollable(const Track &w, float y) const {
   const vec2 a = w.p.front(), b = w.p.back();
   const vec3 m{(a.x + b.x) * .5f, y, (a.y + b.y) * .5f};
   const Yard g = yard(m, w.length() * .5f + 1.5f);
-  for (size_t i = 0; i < w.p.size(); i += 2) {
+  for (size_t i = 0; i < w.p.size(); i++) {
     const vec3 p{w.p[i].x, y, w.p[i].y};
-    if (!g.free(p, .42f) || fabsf(groundAt(p.x, p.z, y + .5f) - y) > .035f) return false;
+    if (!g.free(p, .42f)) return false;
+    // Level under all of the board, so that no wheel catches the edge of anything beside the way.
+    const vec3 f = w.dir(i * TRACK_STEP), t = side(f);
+    for (const vec3 o : {vec3{0, 0, 0}, f * .23f, f * -.23f, t * .14f, t * -.14f})
+      if (fabsf(groundAt(p.x + o.x, p.z + o.z, y + .5f) - y) > .035f) return false;
     if (runT > 0 && inLine(p, .5f)) return false;
     if (i % 6 == 0)
       for (const Npc &n : folk())

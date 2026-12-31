@@ -281,12 +281,13 @@ int owner(int car, uint32_t gen, int &who) const {
   const float L = len(flat(n.p - me));
   return n.rag < 0 && n.mode != M_DOWN && ((L > 60 && !seen(n.p) && !seen(cars.v[car].p)) || L > 140) ? 2 : 1;  // nobody sees how he gets in
 }
-// Somebody argues with the driver through the window of this one.
-bool visited(int car, uint32_t gen) const {
+// Who argues with the driver of this car, through the window or face to face. Nullptr: nobody.
+const Npc *shouter(int car, uint32_t gen) const {
   for (const Npc &n : folk())
-    if (n.on && n.mode == M_OWNER && n.stage < SG_BACK && n.sceneT < ROW_TIME && n.foeCar == car && n.foeGen == gen) return true;
-  return false;
+    if (n.on && n.mode == M_OWNER && n.stage < SG_BACK && n.sceneT < ROW_TIME && n.foeCar == car && n.foeGen == gen) return &n;
+  return nullptr;
 }
+bool visited(int car, uint32_t gen) const { return shouter(car, gen); }
 bool mayRow(vec3 p) const { return calm(p) && rows() < ROW_MAX && scenes() + 2 <= SCENE_MAX && len(p - me) < 80; }
 // The driver of a car climbs out on side sd to see what has become of it. keeps: he will drive on in it. him: it was the player. Returns his slot or -1.
 int getsOut(int car, float sd, const Look &k, bool keeps, bool him) {
@@ -302,6 +303,8 @@ int getsOut(int car, float sd, const Look &k, bool keeps, bool him) {
   n.meek = n.guts < .22f;
   const Bang &b = bang[car];
   if (b.gen == c.gen && b.foe >= 0) n.foeCar = b.foe, n.foeGen = b.foeGen;
+  // Whoever is already shouting at him is the one he answers, also after a later knock from a third car: the two are one row.
+  if (const Npc *s = shouter(car, c.gen)) n.foeCar = s->owns, n.foeGen = s->ownGen;
   n.foe = him ? PED_HERO : -1;
   n.want = r.r(1.5f, 1.9f);
   n.b = (float)r.i(3);

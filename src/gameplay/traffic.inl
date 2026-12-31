@@ -1963,7 +1963,8 @@ inline void Traffic::crashed(int i, float dt) {
   if (!still && a.st == T_HIT) return;
   if (a.called > 0) {  // the other one is out already and shouting
     if ((a.called -= dt) > 0) return;
-    if (rowPlace(a) && life.scenes() + 1 <= Life::SCENE_MAX && stepsOut(a, true)) return;
+    const bool room = life.visited(a.car, a.gen) ? life.scenes() + 1 <= Life::SCENE_MAX : life.mayRow(c.p);  // else it is a row of its own
+    if (rowPlace(a) && room && stepsOut(a, true)) return;
   }
   if (life.visited(a.car, a.gen)) return;
   if (a.st == T_HIT) {

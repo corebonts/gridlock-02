@@ -2,6 +2,8 @@
 //   ./tools/run_game_test.sh tools/test_street_scenes.cpp --dev            every part
 //   ./tools/run_game_test.sh tools/test_street_scenes.cpp --dev -- picture one part by its name
 // Pictures go to linux/build/street-scenes/ as PPM; python3 tools/shot.py sheet <files> --out <png> makes them viewable.
+// Each part in a process of its own: what one leaves behind changes the dice of the next.
+// all-tests-shards: 28
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
 #include "linux/linux_main.cpp"
@@ -2219,7 +2221,11 @@ int main(int argc, char **argv) {
   const std::string only = argc > 1 ? argv[1] : "";
   ramming = argc > 2 && !strcmp(argv[2], "ram");
   shooting = argc > 2 && !strcmp(argv[2], "shots");
-  bool known = only.empty();
+  int shard = 0, shards = 1;  // "2/4": the second quarter of the parts, for running them side by side
+  const bool some = sscanf(only.c_str(), "%d/%d", &shard, &shards) == 2 && shard >= 1 && shard <= shards;
+  const bool all = only.empty() || some;
+  int nth = 0;
+  bool known = all;
   for (auto &p : parts) known |= only == p.first;
   if (!known) {
     fprintf(stderr, "no part called %s\n", only.c_str());
@@ -2234,11 +2240,12 @@ int main(int argc, char **argv) {
   game.mode = Game::PLAY;
   front.title = false;
   for (auto &p : parts)
-    if (only.empty() ? p.second != quiet && p.second != skateShots : only == p.first) {
+    if (all ? p.second != quiet && p.second != skateShots && (!some || nth++ % shards == shard - 1) : only == p.first) {
       printf("== %s\n", p.first);
       p.second();
       printf("PASS %s\n", p.first);
     }
   W.shut();
   egl.shutdown();
+  return 0;
 }

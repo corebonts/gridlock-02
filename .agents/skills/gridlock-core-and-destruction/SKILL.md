@@ -51,6 +51,8 @@ linux/build/gridlock --headless --no-audio --check-replay
 
 ## 4. Standalone C++ Probes (`tools/run_game_test.sh`)
 
+Permanent tests are `tools/test_<name>.cpp`. `./tools/run_all_tests.sh [name...]` compiles all of them into one program and runs each in its own process; `verify` and CI use it, and a new file is picked up by itself. Its `main()` must end with `return 0;`. `test_saves.cpp` fails by key when a new save field is missing from `Saves::take()` or `apply()`.
+
 Compile and run quick unit/physics probes against cached `linux/build/obj/dev/*.o` (or `--asan`) without modifying `linux_main.cpp`:
 
 ```sh

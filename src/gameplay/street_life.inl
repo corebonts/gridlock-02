@@ -4549,8 +4549,9 @@ struct Traffic {
     return n;
   }
 
+#ifndef GAME_TEST  // the tests look inside
  private:
-  friend struct TrafficTest;
+#endif
   void reset(vec3 c);
   void survey();
   void coverage(vec3 c);

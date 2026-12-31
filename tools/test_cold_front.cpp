@@ -336,4 +336,5 @@ int main(int argc, char **argv) {
   W.shut();
   egl.shutdown();
   puts("PASS scripted objectives, failures, checkpoint, mixed order, rewards and save reload");
+  return 0;
 }

@@ -1197,7 +1197,7 @@ def cmd_verify(args):
         geometry = [None]
     elif items and ("geometry" in suites or not args.only):
         geometry = [geometry_circle(kind, slug) for kind, slug in items]
-    game_csv = ",".join(s.strip() for s in suite_csv.split(",") if s.strip() and s.strip().lower() != "geometry")
+    game_csv = ",".join(s.strip() for s in suite_csv.split(",") if s.strip() and s.strip().lower() not in ("geometry", "tests"))
     need_game = bool(game_csv) or bool(items) or args.all or args.all_vignettes
 
     bin_path = ROOT / ("linux/build/gridlock-asan" if args.asan else "linux/build/gridlock")
@@ -1279,6 +1279,13 @@ def cmd_verify(args):
                 sys.stderr.write((a_res.stderr or "")[-2000:])
             sys.exit(a_res.returncode)
         print("PASS: Android ARM64 dev APK built.")
+
+    # tools/test_*.cpp, all in one program (linux/build/tests/test_all-*).
+    if "all" in suites or "tests" in suites:
+        print("==> Running tools/test_*.cpp...", flush=True)
+        t_res = subprocess.run([str(ROOT / "tools/run_all_tests.sh"), "--asan" if args.asan else "--dev"], cwd=ROOT)
+        if t_res.returncode != 0:
+            sys.exit(t_res.returncode)
 
     # Last, so that everything else has reported before a finding stops the run.
     if geometry:
@@ -1366,7 +1373,7 @@ def main():
     p_ver.add_argument("--vignette", action="append", default=[], help="Vignette to inspect (repeat for multiple sites)")
     p_ver.add_argument("--all", action="store_true", help="Inspect all landmarks and vehicles")
     p_ver.add_argument("--all-vignettes", action="store_true", help="Inspect all registered vignettes")
-    p_ver.add_argument("--only", default="", help="Run only specific --verify-suite CSV (e.g. landmarks,vehicles,casino,tunnel)")
+    p_ver.add_argument("--only", default="", help="Run only specific --verify-suite CSV (e.g. landmarks,vehicles,casino,tunnel,geometry,tests)")
     p_ver.add_argument("--no-build", action="store_true", help="Skip running linux/build.sh (use existing binary)")
     p_ver.add_argument("--summary", action="store_true", help="Compact output: PASS/FAIL, errors, and contact sheets only")
     p_ver.add_argument("--asan", action="store_true")

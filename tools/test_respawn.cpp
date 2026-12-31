@@ -73,4 +73,5 @@ int main() {
 
   W.shut();
   egl.shutdown();
+  return 0;
 }

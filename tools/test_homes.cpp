@@ -69,4 +69,5 @@ int main() {
   assert(Saves::parse("jobs 0\ncash 20\nhomes 1 98\nlast_home 3\nend\n", bad));
   assert(bad.deeds == 2 && bad.lastHome == 0);
   puts("Home purchases, travel, sleep and saves passed.");
+  return 0;
 }

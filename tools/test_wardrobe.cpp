@@ -196,4 +196,5 @@ int main() {
   meshes();
   W.shut();
   egl.shutdown();
+  return 0;
 }

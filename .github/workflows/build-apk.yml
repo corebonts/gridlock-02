@@ -104,6 +104,29 @@ jobs:
           path: linux/build/gridlock-02-linux-x86_64
           if-no-files-found: error
 
+  # Reports on its own and does not hold back a release yet: the tests were written on a computer with a graphics card.
+  game-tests:
+    name: Game tests (tools/test_*.cpp)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run all game tests in one program (Mesa llvmpipe)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgles2 libgl1-mesa-dri
+          LIBGL_ALWAYS_SOFTWARE=1 ./tools/run_all_tests.sh -j 2
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-test-logs
+          path: linux/build/tests/logs
+
   release:
     name: Publish GitHub Release
     needs: [build-apk, build-linux]

@@ -5,6 +5,10 @@
 //  Included directly at the end of src/gridlock.cpp under #ifndef GAME_TEST
 // ============================================================================
 
+// tools/run_all_tests.sh puts many tests, which all include this, into one program.
+#ifndef GRIDLOCK_LINUX_MAIN
+#define GRIDLOCK_LINUX_MAIN
+
 #include <dlfcn.h>
 #include <errno.h>
 #include <sys/stat.h>
@@ -3421,3 +3425,5 @@ int main(int argc, char **argv) {
   if (!linux_host::parseArgs(argc, argv, opt)) return 1;
   return opt.headless ? linux_host::runHeadless(opt) : linux_host::runHeaded(opt);
 }
+
+#endif  // GRIDLOCK_LINUX_MAIN

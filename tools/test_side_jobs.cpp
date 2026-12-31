@@ -80,4 +80,5 @@ int main() {
   for (int i = 0; i < 970; ++i) tick();
   assert(missions.cur < 0);
   puts("Side jobs passed");
+  return 0;
 }

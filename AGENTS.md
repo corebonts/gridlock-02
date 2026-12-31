@@ -55,8 +55,9 @@
   python3 tools/shot.py sheet DIR --out sheet.png --crop 0.25 0 0.75 1    # same part of every image (LEFT TOP RIGHT BOTTOM)
   python3 tools/shot.py compare --before A.png --after B.png --out diff.png
   ./tools/run_game_test.sh <test.cpp> [--dev|--asan]                 # standalone #define GAME_TEST probe
+  ./tools/run_all_tests.sh [name...]                                 # every tools/test_*.cpp in one program, side by side
   ```
-  `<suite>` for `--only`: `landmarks|vehicles|casino|airfields|launcher|south|tunnel|all`.
+  `<suite>` for `--only`: `landmarks|vehicles|casino|airfields|launcher|south|tunnel|geometry|tests|all`.
 - **Android deploy (`PKG=com.gridlock02.app`)**:
   ```sh
   ./android/deploy.sh --tailscale --dev         # or --connect <host:port> --dev (--check-only, --skip-build, --logcat [sec])

@@ -43,4 +43,5 @@ int main() {
       assert(counter + 5 < neutral && neutral + 5 < held);
     }
   }
+  return 0;
 }

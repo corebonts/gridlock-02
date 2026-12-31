@@ -9,6 +9,10 @@
 //  4-TU build: core.cpp, audio_dsp.cpp, world_kit.cpp, and this entry TU.
 // ============================================================================
 
+// tools/run_all_tests.sh puts many tests, which all include this, into one program.
+#ifndef GRIDLOCK_CPP
+#define GRIDLOCK_CPP
+
 #include "core/core.h"
 #include "entities/outfit.h"
 
@@ -48,3 +52,5 @@
 #include "linux/linux_main.cpp"
 #endif
 #endif
+
+#endif  // GRIDLOCK_CPP

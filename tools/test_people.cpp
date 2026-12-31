@@ -743,4 +743,5 @@ int main() {
   cost();
   W.shut();
   egl.shutdown();
+  return 0;
 }

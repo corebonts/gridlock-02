@@ -11,7 +11,7 @@ static auto &M = missions;
 static std::string shots;
 
 static void graph() {
-  static_assert(DEF_N == 19 && Missions::TAXI == 20);
+  static_assert(DEF_N == 19 && Missions::TAXI > DEF_N);
   const unsigned req[] = {0, 1, 2, 2, 8, 4, 4, 64, 144, 16, 32, 1792, 1, 4096, 8192, 1, 32768, 65536, 147456};
   std::set<unsigned> states{0};
   int peak = 0;

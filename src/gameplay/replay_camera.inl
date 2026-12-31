@@ -1608,8 +1608,8 @@ struct ModeCam {
     }
     if (mx == 0 && my == 0) return;
     float k = player.aimW > .5f ? .6f : 1;
-    yaw = wrapPi(yaw + mx * .0032f * k);
-    pitch = clampf(pitch + my * .0028f * k,
+    yaw = wrapPi(yaw + mx * TUNE("camera.look.x", .0032f) * k);
+    pitch = clampf(pitch + my * TUNE("camera.look.y", .0028f) * k,
                    hero.mode == PM_FOOT && player.gunOut() ? skyLimit : hero.mode == PM_GLIDE ? -.95f : std::min(-.75f, pitch),
                    hero.mode == PM_GLIDE ? 1.30f : 1.25f);
     freeT = 1.6f;
@@ -1744,9 +1744,9 @@ struct ModeCam {
         yaw = wrapPi(yaw + clampf(d * (1 - expf(-(tumble ? 1.8f : 2.2f + sp * .10f) * dt)), -q, q));
         pitch = damp(pitch, bike ? .15f : .13f + big * .012f, 2, dt);
       }
-      D = (bike ? 3.3f : boat ? 3.8f + big * 1.45f : 3.0f + big * 1.25f) * (mode == 1 ? 1.65f : 1);
+      D = (bike ? TUNE("camera.bike.dist", 3.3f) : boat ? TUNE("camera.boat.dist", 3.8f) + big * 1.45f : TUNE("camera.car.dist", 3.0f) + big * 1.25f) * (mode == 1 ? 1.65f : 1);
       if (big > 3.5f) D += (big - 3.5f) * .6f;
-      wantFov = 1.02f + .30f * smooth(8, 48, sp);
+      wantFov = TUNE("camera.car.fov", 1.02f) + TUNE("camera.car.fov_speed", .30f) * smooth(8, 48, sp);
       D *= 1 - .10f * smooth(8, 48, sp);
       if (bike) wantRoll = vs->lean * .38f;
       vy = yaw;
@@ -1755,7 +1755,7 @@ struct ModeCam {
     } else {
       seat = back = revT = 0;
       const bool aim = player.aiming && s.mode == PM_FOOT;
-      D = mode == 1 ? 5.4f : mode == 2 ? 2.3f : 3.5f;
+      D = mode == 1 ? TUNE("camera.foot.far", 5.4f) : mode == 2 ? TUNE("camera.foot.close", 2.3f) : TUNE("camera.foot.dist", 3.5f);
       wantSide = mode == 1 ? .1f : .32f;
       if (sp > 5 && s.mode == PM_FOOT) {
         D += .35f;

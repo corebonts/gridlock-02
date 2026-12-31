@@ -54,7 +54,12 @@ struct VehSpec {
   int wheelSide(int w) const { return singleFront && w < 2 ? 0 : (w & 1 ? 1 : -1); }
   vec3 restHub(int w) const { return {w < 2 ? axF : axR, wheelR, wheelSide(w) * track}; }
 };
-extern const VehSpec VEH[VK_N];
+#ifdef GRIDLOCK_TUNE
+#define VEH_CONST
+#else
+#define VEH_CONST const
+#endif
+extern VEH_CONST VehSpec VEH[VK_N];  // only tune.txt ever writes to it
 
 struct Dent {
   vec3 d[LN];

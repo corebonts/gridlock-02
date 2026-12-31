@@ -642,8 +642,30 @@ struct Game {
     if (mode == PLAY || (mode == TITLE && front.page != Front::CHART)) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     return v;
   }
+#ifdef GRIDLOCK_TUNE
+  // tune.txt, see core/tune.h: twice a second, and only in a dev build.
+  void tune(float dt) {
+    static float wait = 0;
+    if ((wait -= dt) > 0) return;
+    wait = .5f;
+    if (Tuning::dir.empty()) {
+      Tuning::dir = gAndroidSaveDir;
+      for (VehSpec &s : VEH) {
+        std::string n = "vehicle.";
+        for (const char *c = s.name; *c; c++) n += isalnum((unsigned char)*c) ? (char)tolower(*c) : '_';
+        const std::pair<const char *, float *> of[] = {{".mass", &s.mass}, {".power", &s.power}, {".vmax", &s.vmax}, {".grip", &s.grip},
+                                                       {".brake", &s.brake}, {".steer", &s.steer}, {".cg", &s.cgY}, {".front_drive", &s.drive}};
+        for (auto &q : of) Tuning::add(n + q.first, q.second);
+      }
+    }
+    if (Tuning::poll()) gDash.say("TUNED", fmt("%d values from tune.txt", (int)Tuning::wanted.size()), 0x7ee07e, 1.5f);
+  }
+#endif
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
+#ifdef GRIDLOCK_TUNE
+    tune(dt);
+#endif
     View v = advance(dt);
     mix();
     draw(v, dt, fb, pw, ph, scale);

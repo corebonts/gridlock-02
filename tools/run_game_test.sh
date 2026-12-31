@@ -92,7 +92,7 @@ if [ "$MODE" = "asan" ]; then
   OPT_FLAGS=(-O1 -g1 -fsanitize=address,undefined -fno-omit-frame-pointer)
   LINK_FLAGS=(-fsanitize=address,undefined)
 else
-  OPT_FLAGS=(-O1 -g0)
+  OPT_FLAGS=(-O1 -g0 -DGRIDLOCK_TUNE)
   LINK_FLAGS=()
 fi
 

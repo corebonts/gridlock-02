@@ -61,7 +61,7 @@ COMMON_CXXFLAGS=(
 )
 
 if [ "$MODE" = "dev" ]; then
-  OPT_FLAGS=(-O1)
+  OPT_FLAGS=(-O1 -DGRIDLOCK_TUNE)  # tune.txt, see src/core/tune.h
   LINK_LTO_FLAGS=()
   MODE_LABEL="DEV (-O1, no LTO)"
 else

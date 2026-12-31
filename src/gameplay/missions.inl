@@ -411,11 +411,17 @@ struct Def {
   long pay;
   bool phone;
   const char *call;
+  // How many stars it may cost, how firmly they hold on to him, and how much of the traffic stays: races, films and errands
+  // are left alone, and a chase needs some road.
+  struct {
+    float cap, grip, ease;
+  } law;
+  enum Script { BLOCK, COLD_FRONT } script = BLOCK;  // who runs the stages: Missions::script or coldFront
 };
-// ---- the jobs: who gives them, where he stands, what must be done before ----
+// ---- the jobs: who gives them, where he stands, what must be done before. Add at the end only: saves keep the place in the list ----
 static const vec3 GLOBE{1584, 1, 368}, DINER{118, 1, -86}, CHANNEL9{-176, 1, 67};
 static const Def DEF[] = {
-    {"BLOCK PARTY", C_MINA, {-38, 1, 8.4f}, -PI / 2, {-1, -1, -1}, 100, true, nullptr},
+    {"BLOCK PARTY", C_MINA, {-38, 1, 8.4f}, -PI / 2, {-1, -1, -1}, 100, true, nullptr, {0, 1, 1}},
     {"MURRAY'S BIG YELLOW HEART",
      C_MURRAY,
      {-77.2f, 1, 20},
@@ -423,7 +429,7 @@ static const Def DEF[] = {
      {0, -1, -1},
      400,
      false,
-     "Dex, a cabbie named Murray is crying on Tenth Avenue. It is scaring the pigeons. Go see what he wants."},
+     "Dex, a cabbie named Murray is crying on Tenth Avenue. It is scaring the pigeons. Go see what he wants.", {1, 6, .45f}},
     {"TENDER LOVING CHROME",
      C_LORRAINE,
      {-78.1f, 1, -27.7f},
@@ -431,7 +437,7 @@ static const Def DEF[] = {
      {1, -1, -1},
      2500,
      true,
-     "This is a friend of Murray's. Do not talk. There is a pay phone on Tenth by 48th Street. Be next to it, hon."},
+     "This is a friend of Murray's. Do not talk. There is a pay phone on Tenth by 48th Street. Be next to it, hon.", {1, 5, .5f}},
     {"ZIP ZIP",
      C_MO,
      {253.5f, 1, 200},
@@ -439,7 +445,7 @@ static const Def DEF[] = {
      {1, -1, -1},
      700,
      false,
-     "Yo, Dex? Mo, Zip Zip Couriers. Six guys called in sick, and I have four guys. Eighth Avenue and 44th. Bring legs."},
+     "Yo, Dex? Mo, Zip Zip Couriers. Six guys called in sick, and I have four guys. Eighth Avenue and 44th. Bring legs.", {0, 1, .45f}},
     {"NO PARKING ANY TIME",
      C_MO,
      {429.5f, 1, 126},
@@ -447,7 +453,7 @@ static const Def DEF[] = {
      {3, -1, -1},
      2000,
      false,
-     "It's Mo. The Boot Boys clamped my bikes. My BICYCLES, Dex. Meet me in Times Square. We settle this on the road."},
+     "It's Mo. The Boot Boys clamped my bikes. My BICYCLES, Dex. Meet me in Times Square. We settle this on the road.", {0, 1, .4f}},
     {"THUNDER AVENUE 3",
      C_VIC,
      {-280.5f, 1, 953.4f},
@@ -455,7 +461,7 @@ static const Def DEF[] = {
      {2, -1, -1},
      3000,
      false,
-     "Dex? Vic Lazlo. Director. I saw you drive and I wept. 34th and Eleventh. Bring insurance, or do not mention insurance."},
+     "Dex? Vic Lazlo. Director. I saw you drive and I wept. 34th and Eleventh. Bring insurance, or do not mention insurance.", {0, 1, 1}},
     {"BUMPER CROP",
      C_LORRAINE,
      {-1646, 41, 161},
@@ -463,7 +469,7 @@ static const Def DEF[] = {
      {2, -1, -1},
      4000,
      false,
-     "Lorraine again, hon. That parking man, Lott, moved in next to my mother in Palisade Heights. Come see. I borrowed a bus."},
+     "Lorraine again, hon. That parking man, Lott, moved in next to my mother in Palisade Heights. Come see. I borrowed a bus.", {1, 3, 1}},
     {"THE WEDNESDAY BRIDGE CLUB",
      C_BEA,
      {98.6f, 1, -560},
@@ -471,7 +477,7 @@ static const Def DEF[] = {
      {6, -1, -1},
      5000,
      false,
-     "Hello dear, is this the driver? Three ladies need a lift to the bank and, a little later, very quickly, from it. Ninth and 54th."},
+     "Hello dear, is this the driver? Three ladies need a lift to the bank and, a little later, very quickly, from it. Ninth and 54th.", {2, 6, .45f}},
     {"NINE TONS OF QUARTERS",
      C_MURRAY,
      {-77.2f, 1, 20},
@@ -479,7 +485,7 @@ static const Def DEF[] = {
      {4, 7, -1},
      8000,
      false,
-     "Kid, it's Murray. Every quarter from every meter in Manhattan is driving around in ONE van. I need you to sit down before I say the rest."},
+     "Kid, it's Murray. Every quarter from every meter in Manhattan is driving around in ONE van. I need you to sit down before I say the rest.", {2, 6, .4f}},
     {"CROSSTOWN",
      C_CHIP,
      {1800, 1, -771.6f},
@@ -487,7 +493,7 @@ static const Def DEF[] = {
      {4, -1, -1},
      5000,
      false,
-     "This is Chip. Of the Boot Boys. Rematch. Real cars, First Avenue to the river. Loser writes the other guy's tickets."},
+     "This is Chip. Of the Boot Boys. Rematch. Real cars, First Avenue to the river. Loser writes the other guy's tickets.", {0, 1, .35f}},
     {"WATER LANDING",
      C_VIC,
      {-480, 1, 21.6f},
@@ -495,7 +501,7 @@ static const Def DEF[] = {
      {5, -1, -1},
      6000,
      false,
-     "Vic here. The studio wants a bigger ending. I have a sports car, an aircraft carrier, and a permit for a picnic. Pier 86."},
+     "Vic here. The studio wants a bigger ending. I have a sports car, an aircraft carrier, and a permit for a picnic. Pier 86.", {0, 1, 1}},
     {"THE LOT",
      C_MINA,
      {-38, 1, 8.4f},
@@ -503,21 +509,21 @@ static const Def DEF[] = {
      {8, 9, 10},
      25000,
      false,
-     "Dex, it's Mina. Lott has papers. Bulldozers on Monday: our block is a nine-floor garage. Everyone is here. Come home."},
+     "Dex, it's Mina. Lott has papers. Bulldozers on Monday: our block is a nine-floor garage. Everyone is here. Come home.", {4, 5, .45f}},
     {"PAPER TRAIL", C_RUTH, GLOBE, PI/2, {0,-1,-1}, 600, false,
-     "Ruth Vega, Daily Globe. Bring your board to 42nd. I've got three envelopes and one deadline."},
+     "Ruth Vega, Daily Globe. Bring your board to 42nd. I've got three envelopes and one deadline.", {0, 1, .65f}, Def::COLD_FRONT},
     {"COMPANY CAR", C_RUTH, GLOBE, PI/2, {12,-1,-1}, 1800, false,
-     "Our inspector just expensed two lunches at opposite ends of town. Let's see where he has dinner."},
+     "Our inspector just expensed two lunches at opposite ends of town. Let's see where he has dinner.", {0, 1, .55f}, Def::COLD_FRONT},
     {"NO COMMENT", C_RUTH, GLOBE, PI/2, {13,-1,-1}, 3500, false,
-     "Bring a steady hand to the Globe. My editor wants pictures. I want his job."},
+     "Bring a steady hand to the Globe. My editor wants pictures. I want his job.", {1, 3, .45f}, Def::COLD_FRONT},
     {"HANDLE WITH CARE", C_GUS, DINER, PI/2, {0,-1,-1}, 800, false,
-     "Gus at Ninth Market. You drive stick? Never mind. Coffee's on me at the Moonlight."},
+     "Gus at Ninth Market. You drive stick? Never mind. Coffee's on me at the Moonlight.", {0, 1, .4f}, Def::COLD_FRONT},
     {"COLD STORAGE", C_GUS, DINER, PI/2, {15,-1,-1}, 2400, false,
-     "Found my shipping records. Somebody's keeping my missing load on ice in Jersey."},
+     "Found my shipping records. Somebody's keeping my missing load on ice in Jersey.", {1, 2, .5f}, Def::COLD_FRONT},
     {"MARKET PRICE", C_GUS, DINER, PI/2, {16,-1,-1}, 4500, false,
-     "The contractor's moving the books. Get to the diner before those papers go in the river."},
+     "The contractor's moving the books. Get to the diner before those papers go in the river.", {2, 4, .3f}, Def::COLD_FRONT},
     {"BREAKING NEWS", C_RUTH, CHANNEL9, PI/2, {14,17,-1}, 10000, false,
-     "Gus has the bills. I have the negatives. Channel 9 has five minutes before the weather. Meet us at the tower."},
+     "Gus has the bills. I have the negatives. Channel 9 has five minutes before the weather. Meet us at the tower.", {2, 4, .3f}, Def::COLD_FRONT},
 };
 static const int DEF_N = sizeof DEF / sizeof *DEF;
 struct Contact {
@@ -567,8 +573,9 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, AIR_COURIER, FLIGHT_SCHOOL, DELIVERY, FIREFIGHTER };
-  static_assert(DEF_N <= TAXI, "Story IDs overlap side jobs");
+  enum { TAXI = 100,  // well after the story jobs; never saved
+         VIGIL, STREET, CROSS, TRICKS, AIR_COURIER, FLIGHT_SCHOOL, DELIVERY, FIREFIGHTER };
+  static_assert(DEF_N <= 32, "done and told keep a bit for each story job");
   static int vehicleJob(const Vehicle &c) {
     if (c.isPolice()) return VIGIL;
     switch (c.kind) {
@@ -909,7 +916,7 @@ struct Missions {
     return i;
   }  // one of Lott's Boot Boys, on guard until roused
   void clean() {
-    if (cur >= 12 && cur < DEF_N)
+    if (cur >= 0 && cur < DEF_N && DEF[cur].script == Def::COLD_FRONT)
       for (auto &a : act) a.on = false;
     police.callOff();
     goons.clear();
@@ -1503,20 +1510,15 @@ static bool gStory = true;  // gStory: the first call comes by itself
 // ---- story jobs, stage by stage ----
 // Each case runs every tick while its stage lasts; `fresh` is true on the first one.
 void Missions::script(float dt) {
-  // How many stars a job may cost, how firmly they hold on to him, and how much of the traffic stays: races, films and errands are left alone, and a chase
-  // needs some road.
-  static const float CAP[DEF_N] = {0, 1, 1, 0, 0, 0, 1, 2, 2, 0, 0, 4, 0, 0, 1, 0, 1, 2, 2};
-  static const float GRIP[DEF_N] = {1, 6, 5, 1, 1, 1, 3, 6, 6, 1, 1, 5, 1, 1, 3, 1, 2, 4, 4};
-  static const float EASE[DEF_N] = {1, .45f, .5f, .45f, .4f, 1, 1, .45f, .4f, .35f, 1, .45f, .65f, .55f, .45f, .4f, .5f, .3f, .3f};
   police.cap = (cur == 1 && st != 2) || (cur == 2 && (st < 2 || (st == 2 && t < 15))) || (cur == 7 && (st < 5 || num[2] > 0)) ||
                        (cur == 8 && (st < 3 || num[4] > 1)) || (cur == 11 && (st < 2 || (st == 2 && num[5] == 0) || (st == 4 && num[2] > 0)))
                    ? 0.f
-                   : CAP[cur];
-  police.grip = GRIP[cur];
-  traffic.ease = (cur == 4 && hero.p.x < -300) || (cur == 9 && hero.p.x < -60) ? .1f : EASE[cur];
+                   : DEF[cur].law.cap;
+  police.grip = DEF[cur].law.grip;
+  traffic.ease = (cur == 4 && hero.p.x < -300) || (cur == 9 && hero.p.x < -60) ? .1f : DEF[cur].law.ease;
   const vec3 yellow = rgb(0xf5c518), boot = rgb(0xe0b010);
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
-  if (cur >= 12) return coldFront(dt);
+  if (DEF[cur].script == Def::COLD_FRONT) return coldFront(dt);
   switch (cur) {
     case 0:  // skate the block: a flip, the rail, a combo
       if (len(flat(hero.p)) > 170) {
@@ -2456,7 +2458,7 @@ void Missions::script(float dt) {
           need(2, VK_VAN, {80, 1, 74}, -PI / 2, yellow);
           if (num[5] == 0 && (!near2(AT_LIMO, hero.p, 38, 9) || t > 30)) {
             num[5] = 1;
-            police.cap = CAP[cur];
+            police.cap = DEF[cur].law.cap;
             hero.heat = std::max(hero.heat, 2.f);
           }  // the hunt is on once he is out of the lot, whose only gate they would block
           for (int i = 1; i < 3; i++)

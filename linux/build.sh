@@ -98,7 +98,7 @@ COMMON_CXXFLAGS=(
 
 case "$MODE" in
   dev)
-    OPT_FLAGS=(-O1 -g0)
+    OPT_FLAGS=(-O1 -g0 -DGRIDLOCK_TUNE)
     LINK_FLAGS=()
     MODE_LABEL="DEV (-O1)"
     ;;

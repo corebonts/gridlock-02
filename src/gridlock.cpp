@@ -6,7 +6,7 @@
 //  Jersey. Steal any car, ride motorcycles and BMX bikes, skate the old block,
 //  wreck soft-body cars, run from the police, or work through nineteen story jobs.
 //
-//  4-TU build: core.cpp, audio_dsp.cpp, world_kit.cpp, and this entry TU.
+//  6-TU build: core.cpp, audio_dsp.cpp, world_kit.cpp, characters.cpp, vehicle_art.cpp and this entry TU.
 // ============================================================================
 
 // tools/run_all_tests.sh puts many tests, which all include this, into one program.
@@ -44,6 +44,7 @@
 #include "ui/saves.inl"
 #include "ui/front_end.inl"
 #include "app/game_loop.inl"
+#include "app/input_map.inl"
 
 #ifndef GAME_TEST
 #if defined(__ANDROID__)

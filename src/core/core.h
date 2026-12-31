@@ -40,6 +40,8 @@
 
 extern std::string gAndroidSaveDir;
 
+#include "core/tune.h"
+
 #include "core/math.inl"
 #include "core/renderer.inl"
 #include "core/signage.inl"

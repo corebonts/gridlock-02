@@ -43,6 +43,8 @@
 - **Test narrowly while fixing, fully once at the end**: rerun only the failing scene, suite (`verify --only <suite>`) or circle (`geometry --at X Z R`), and run the full `verify` / city-wide gate when the fixes are done. Give a long multi-scene test a part-name argument so that one scene can run alone.
 - **Permanent tests** are `tools/test_<name>.cpp`; `run_all_tests.sh`, `verify` (`all` or `--only tests`, 6–8 min) and CI pick up a new file by themselves. End `main()` with `return 0;`, and make a test pass on its own: leftovers and random draws of an earlier one change the crowd. Run just yours with `run_all_tests.sh <name>`.
 - **A new save field** goes in four places in the same change: the `SaveData` member, `each()`, `Saves::take()` and `Saves::apply()` (options: `keep()` and `options()`). `run_all_tests.sh saves` names the one that was forgotten.
+- **Controls**: what a gamepad button does is decided once, in `src/app/input_map.inl`, for Linux and Android. Only the touch buttons are Android's own (`android/jni/`).
+- **Story jobs** are rows of `DEF[]` in `missions.inl`, with their police and traffic settings. Add at the end only: saves keep the position.
 - **A new gameplay feature** is wired by hand into the city map, HUD, pause menu statistics, saves and replay. Forgotten wiring is one of the most common causes of bugs here: check each one.
 - **Orient before searching**: Run `python3 tools/gen_index.py` (`docs/CODE_MAP.md` is generated, not committed), then read `docs/CODE_MAP.md` and `docs/WORLD_COORDS.md` before grepping large `.inl` monoliths. Read targeted 250–400-line slices, never whole 4k–6k files.
 - **Canonical Linux & audit commands**:
@@ -66,6 +68,7 @@
   ./android/deploy.sh --tailscale --dev         # or --connect <host:port> --dev (--check-only, --skip-build, --logcat [sec])
   ```
   Preflights ADB before building and fails fast in ≤3s if unreachable — ask the user for the current wireless `host:port` instead of port-scanning.
+- **Tune without rebuilding** (dev builds only): put `name value` lines in `tune.txt` and send it with `adb push tune.txt /sdcard/Android/data/com.gridlock02.app/files/` (on Linux it goes in the save folder). The running game takes it over within half a second. `tune_keys.txt` in the same folder lists the names: vehicle handling, camera, touch buttons. Make another number tunable with `TUNE("group.name", 3.0f)` (`src/core/tune.h`, main thread only), and put the final value into the code.
 - **Search tools**: Prefer `grep -rn` / `git grep -n` (check if `rg` is installed before assuming it), and cap output with `| head -n 60`.
 - **Token & time hygiene**: Run builds and tests in the foreground (Bash timeout up to 600000 ms). For anything longer, use `run_in_background` and wait for the completion notice — never `sleep` or loop on a log or output file. Never fork `linux_main.cpp` to `/tmp`, never hand-write PIL PPM→PNG scripts (use `tools/shot.py`), and do not spawn full-context forked subagents on overlapping files.
 

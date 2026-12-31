@@ -49,24 +49,6 @@ static void sleepUntil(double targetSec) {
   while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr) == EINTR) {}
 }
 
-static float deadzone(float v, float dz = 0.14f) {
-  float a = fabsf(v);
-  if (a <= dz) return 0.0f;
-  float s = (a - dz) / (1.0f - dz);
-  return v < 0 ? -s : s;
-}
-
-static void radialDeadzone(float x, float y, float dz, float &ox, float &oy) {
-  float m = sqrtf(x * x + y * y);
-  if (m <= dz) {
-    ox = oy = 0.0f;
-    return;
-  }
-  float nm = std::min(1.0f, (m - dz) / (1.0f - dz));
-  ox = (x / m) * nm;
-  oy = (y / m) * nm;
-}
-
 static bool dirExists(const std::string &p) {
   struct stat st {};
   return !p.empty() && stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
@@ -915,33 +897,11 @@ static void *sdlGetProcThunk(const char *name) {
 // ----------------------------------------------------------------------------
 //  Context-aware Input State (mirrors android_main.cpp)
 // ----------------------------------------------------------------------------
-enum {
-  GP_A = 0,
-  GP_B,
-  GP_X,
-  GP_Y,
-  GP_L1,
-  GP_R1,
-  GP_L2,
-  GP_R2,
-  GP_L3,
-  GP_R3,
-  GP_START,
-  GP_SELECT,
-  GP_DUP,
-  GP_DDOWN,
-  GP_DLEFT,
-  GP_DRIGHT,
-  GP_COUNT
-};
-
 struct LinuxInput {
   bool kbDown[512] = {};
   bool kbPulse[512] = {};
   bool gpDown[GP_COUNT] = {};
-  bool freeAim = false;
-  bool prevGp[GP_COUNT] = {};
-  bool prevKey[K_COUNT] = {};
+  InputMap map;
   bool mouseLeft = false, mouseRight = false;
   float rawLx = 0, rawLy = 0;
   float rawRx = 0, rawRy = 0;
@@ -951,8 +911,6 @@ struct LinuxInput {
   bool ptrMoved = false, ptrPress = false, ptrClick = false;
   bool anyPressed = false;
   bool usingGamepad = false;
-  float repTimerY = 0, repTimerX = 0;
-  int lastMenuDy = 0, lastMenuDx = 0;
 
   static int mapScancode(int sc) {
     switch (sc) {
@@ -1062,17 +1020,6 @@ struct LinuxInput {
     }
   }
 
-  static void cycleWeapon(int dir, std::vector<int> &extraHits) {
-    int cur = hero.weapon;
-    for (int step = 1; step <= WP_N; step++) {
-      int cand = (cur + dir * step + WP_N * 4) % WP_N;
-      if (hero.has[cand]) {
-        extraHits.push_back(K_1 + cand);
-        return;
-      }
-    }
-  }
-
   void clearFocusLost() {
     memset(kbDown, 0, sizeof(kbDown));
     memset(kbPulse, 0, sizeof(kbPulse));
@@ -1088,9 +1035,6 @@ struct LinuxInput {
     float ly = -lyDown;
     float lt = deadzone(rawLt, 0.08f);
     float rt = deadzone(rawRt, 0.08f);
-
-    auto gOn = [&](int id) -> bool { return gpDown[id]; };
-    auto gHit = [&](int id) -> bool { return gpDown[id] && !prevGp[id]; };
 
     Input &in = game.in;
     gGamepadActive = usingGamepad;
@@ -1142,177 +1086,9 @@ struct LinuxInput {
     if (mouseLeft) nextDown[K_FIRE] = true;
     if (mouseRight) nextDown[K_AIM] = true;
 
-    // 2. Context-aware Gamepad mapping (identical to android_main.cpp)
-    const bool inMenu = (game.mode == Game::TITLE || game.mode == Game::PAUSE || places.tuneOpen);
-    const bool inReplay = (game.mode == Game::REPLAY);
-    const bool onBoard = (hero.mode == PM_BOARD);
-    const bool inCar = (hero.mode == PM_CAR);
-    const bool onBike = (hero.mode == PM_BIKE);
-    const bool inAirBoard = onBoard && (sk8.st == SK_AIR || sk8.st == SK_GRIND);
-    const bool inAirBike = onBike && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL;
-
-    if (lt <= .30f || hero.mode != PM_FOOT || inMenu || inReplay) freeAim = false;
-    if (inMenu) {
-      const bool onMap = (front.page == Front::CHART);
-      if (gOn(GP_A)) nextDown[K_OK] = true;
-      if (gOn(GP_B) || gOn(GP_START)) nextDown[K_PAUSE] = true;
-      if (gOn(GP_SELECT)) nextDown[onMap ? K_METHOD : K_HELP] = true;
-      if (gOn(GP_R3)) nextDown[K_RESET] = true;
-      if (gOn(GP_L1)) nextDown[K_Q] = true;
-      if (gOn(GP_R1)) nextDown[K_ACT] = true;
-
-      if (onMap) {
-        if (gOn(GP_DUP)) nextDown[K_UP] = true;
-        if (gOn(GP_DDOWN)) nextDown[K_DOWN] = true;
-        if (gOn(GP_DLEFT)) nextDown[K_LEFT] = true;
-        if (gOn(GP_DRIGHT)) nextDown[K_RIGHT] = true;
-        if (gOn(GP_X)) nextDown[K_ENTER] = true;
-        if (gOn(GP_Y)) nextDown[K_T] = true;
-      } else {
-        int dy = (gOn(GP_DDOWN) || ly < -0.50f) ? 1 : (gOn(GP_DUP) || ly > 0.50f) ? -1 : 0;
-        int dx = (gOn(GP_DRIGHT) || lx > 0.50f) ? 1 : (gOn(GP_DLEFT) || lx < -0.50f) ? -1 : 0;
-        if (dy != 0) {
-          if (dy != lastMenuDy) {
-            extraHits.push_back(dy > 0 ? K_DOWN : K_UP);
-            repTimerY = 0.34f;
-          } else {
-            repTimerY -= dt;
-            if (repTimerY <= 0) {
-              extraHits.push_back(dy > 0 ? K_DOWN : K_UP);
-              repTimerY = 0.13f;
-            }
-          }
-        } else {
-          repTimerY = 0;
-        }
-        if (dx != 0) {
-          if (dx != lastMenuDx) {
-            extraHits.push_back(dx > 0 ? K_RIGHT : K_LEFT);
-            repTimerX = 0.34f;
-          } else {
-            repTimerX -= dt;
-            if (repTimerX <= 0) {
-              extraHits.push_back(dx > 0 ? K_RIGHT : K_LEFT);
-              repTimerX = 0.13f;
-            }
-          }
-        } else {
-          repTimerX = 0;
-        }
-        lastMenuDy = dy;
-        lastMenuDx = dx;
-      }
-    } else if (inReplay) {
-      if (gOn(GP_A) || gOn(GP_B) || gOn(GP_START)) nextDown[K_PAUSE] = true;
-      if (gOn(GP_X) || gOn(GP_DLEFT)) nextDown[K_REPLAY] = true;
-      if (gOn(GP_R1) || gOn(GP_DDOWN)) nextDown[K_CAM] = true;
-      if (gOn(GP_L1)) nextDown[K_LEFT] = true;
-      if (gOn(GP_DRIGHT)) nextDown[K_RIGHT] = true;
-      if (gOn(GP_Y)) nextDown[K_RESET] = true;
-      if (lt > 0.35f) nextDown[K_MANUAL] = true;
-    } else {
-      if (gOn(GP_START)) nextDown[K_PAUSE] = true;
-      if (gOn(GP_SELECT)) nextDown[K_METHOD] = true;
-      if (gOn(GP_A)) nextDown[K_OLLIE] = true;
-
-      if (!inCar) {
-        if (ly > 0.38f) nextDown[K_UP] = true;
-        if (ly < -0.38f) nextDown[K_DOWN] = true;
-      }
-      if (lx < -0.38f) nextDown[K_LEFT] = true;
-      if (lx > 0.38f) nextDown[K_RIGHT] = true;
-
-      if (gHit(GP_DLEFT)) extraHits.push_back(K_REPLAY);
-      if (gHit(GP_DDOWN)) {
-        if (hero.mode == PM_FOOT) cycleWeapon(-1, extraHits);
-        else extraHits.push_back(K_CAM);
-      }
-      if (gHit(GP_DUP)) {
-        if (hero.mode == PM_FOOT) cycleWeapon(+1, extraHits);
-        else extraHits.push_back(K_MUSIC);
-      }
-      if (gHit(GP_DRIGHT)) {
-        if (missions.canRetry()) extraHits.push_back(K_T);
-        else if (hero.mode == PM_FOOT) extraHits.push_back(K_CAM);
-        else extraHits.push_back(K_RESET);
-      }
-
-      if (onBoard) {
-        if (gOn(GP_R1) || gOn(GP_L3)) nextDown[K_MANUAL] = true;
-        if (gOn(GP_R3)) nextDown[K_BOARD] = true;
-        if (gOn(GP_Y)) nextDown[player.nearVeh >= 0 ? K_ENTER : K_BOARD] = true;
-        if (inAirBoard) {
-          if (lt > 0.35f) {
-            if (gOn(GP_X)) nextDown[K_TRE] = true;
-            else if (gOn(GP_B)) nextDown[K_HARD] = true;
-            else nextDown[K_INDY] = true;
-          } else if (rt > 0.35f) {
-            if (gOn(GP_X)) nextDown[K_IMP] = true;
-            else nextDown[K_METHOD] = true;
-          } else {
-            if (gOn(GP_X)) nextDown[K_KICK] = true;
-            if (gOn(GP_B)) nextDown[K_HEEL] = true;
-            if (gOn(GP_L1) && (gHit(GP_L1) || prevKey[K_SHOVE])) nextDown[K_SHOVE] = true;
-          }
-        } else {
-          if (gOn(GP_L1) && (gHit(GP_L1) || prevKey[K_ACT])) nextDown[K_ACT] = true;
-          if (gOn(GP_X)) nextDown[K_KICK] = true;
-          if (gOn(GP_B)) nextDown[K_HEEL] = true;
-        }
-      } else if (inCar || onBike) {
-        if (gOn(GP_Y)) nextDown[K_ENTER] = true;
-        if (gOn(GP_L3)) nextDown[K_HORN] = true;
-        if (gOn(GP_R3)) nextDown[K_V] = true;
-        if (gOn(GP_R1)) nextDown[K_MANUAL] = true;
-        if (onBike && inAirBike) {
-          if (lt > 0.35f) {
-            if (gOn(GP_X)) nextDown[K_TRE] = true;
-            else if (gOn(GP_B)) nextDown[K_HARD] = true;
-            else if (gOn(GP_L1)) nextDown[K_IMP] = true;
-            else nextDown[K_INDY] = true;
-          } else if (rt > 0.35f) {
-            nextDown[K_METHOD] = true;
-          } else {
-            if (gOn(GP_X)) nextDown[K_KICK] = true;
-            if (gOn(GP_B)) nextDown[K_HEEL] = true;
-            if (gOn(GP_L1)) nextDown[K_SHOVE] = true;
-          }
-        } else {
-          if (gOn(GP_B)) nextDown[K_HORN] = true;
-          if (gOn(GP_X)) nextDown[K_ACT] = true;
-          if (gOn(GP_L1)) nextDown[K_V] = true;
-        }
-      } else {
-        if (gOn(GP_Y)) nextDown[K_ENTER] = true;
-        if (gOn(GP_L1)) nextDown[K_BOARD] = true;
-        if (gOn(GP_R1)) nextDown[K_ACT] = true;
-        if (gOn(GP_B)) nextDown[K_X] = true;
-        if (gOn(GP_X)) nextDown[K_KICK] = true;
-        if (gOn(GP_L3)) nextDown[K_MANUAL] = true;
-        if (lt > 0.30f) {
-          if (gHit(GP_R3)) freeAim = !freeAim;
-          nextDown[K_AIM] = true;
-          if (!freeAim) nextDown[K_Q] = true;
-        } else if (gOn(GP_R3)) nextDown[K_V] = true;
-        if (rt > 0.30f) nextDown[K_FIRE] = true;
-      }
-    }
-
-    for (int k = 0; k < K_COUNT; k++) {
-      if (nextDown[k] && !prevKey[k]) {
-        in.hit[k] = true;
-        in.any = true;
-      }
-      in.down[k] = nextDown[k];
-      prevKey[k] = nextDown[k];
-    }
-    for (int k : extraHits) {
-      if (k >= 0 && k < K_COUNT) {
-        in.hit[k] = true;
-        in.any = true;
-      }
-    }
-    memcpy(prevGp, gpDown, sizeof(gpDown));
+    // 2. Gamepad
+    map.pad(gpDown, lx, ly, lt, rt, dt, nextDown, extraHits);
+    map.commit(in, gpDown, nextDown, extraHits);
   }
 };
 
@@ -3205,11 +2981,7 @@ static int runHeaded(const Options &opt) {
   bool running = !loadCancelled;
   bool focused = true;
   bool relMouse = false;
-  double prevT = 0.0;
-  double fpsWinT = nowSec();
-  int fpsWinFrames = 0;
-  double nextPresent = 0.0;
-  int appliedLimit = -1;
+  FramePacer pacer(nowSec(), pace);
 
   while (running) {
     SdlEvent ev;
@@ -3349,35 +3121,9 @@ static int runHeaded(const Options &opt) {
       gSdl.setRelativeMouseMode(relMouse ? 1 : 0);
     }
 
-    const int limHz = Front::fpsLimitHz(front.fpsLimit);
-    if (limHz != appliedLimit) {
-      appliedLimit = limHz;
-      gSdl.glSetSwapInterval(limHz == 0 ? 0 : 1);
-      R.budget = limHz == 30    ? 28.0f
-                 : limHz == 40  ? 21.0f
-                 : limHz == 60  ? 14.0f
-                 : limHz == 90  ? 9.5f
-                 : limHz == 120 ? 7.2f
-                                : 13.5f;
-      nextPresent = 0.0;
-    }
-
+    if (pacer.limitChanged()) gSdl.glSetSwapInterval(pacer.hz == 0 ? 0 : 1);
     const double t0 = nowSec();
-    if (prevT > 0.0) {
-      fpsWinFrames++;
-      double winElapsed = t0 - fpsWinT;
-      if (winElapsed >= 0.25) {
-        float instFps = (float)(fpsWinFrames / winElapsed);
-        float instMs = (float)(winElapsed * 1000.0 / fpsWinFrames);
-        front.fpsNow = front.fpsNow < 1.f ? instFps : lerp(front.fpsNow, instFps, .45f);
-        front.frameMsNow = front.frameMsNow < .1f ? instMs : lerp(front.frameMsNow, instMs, .45f);
-        fpsWinT = t0;
-        fpsWinFrames = 0;
-      }
-    }
-    const float rawDt = prevT > 0.0 ? clampf((float)(t0 - prevT), 0.0005f, 0.05f) : (1.0f / 60.0f);
-    prevT = t0;
-    const float dt = limHz == 0 ? rawDt : pace.step(t0);
+    const float dt = pacer.begin(t0);
 
     inp.pump(dt);
     ears.away = false;
@@ -3385,18 +3131,9 @@ static int runHeaded(const Options &opt) {
 
     game.frame(dt, 0, pw, ph, baseScale * R.scale);
 
-    const double t1 = nowSec();
-    pace.cost(std::max((float)((t1 - t0) * 1000.0), R.gpuMs));
-
-    if (limHz > 0) {
-      const double period = 1.0 / (double)limHz;
-      if (nextPresent <= 0.0 || t1 - nextPresent > period * 2.0) nextPresent = t1;
-      nextPresent += period;
-      const double wakeAt = nextPresent - 0.0012;
-      if (wakeAt > t1) {
-        glFlush();
-        sleepUntil(wakeAt);
-      }
+    if (const double wake = pacer.end(t0, nowSec())) {
+      glFlush();
+      sleepUntil(wake);
     }
 
     const double tSwap0 = nowSec();

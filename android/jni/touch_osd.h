@@ -90,12 +90,46 @@ struct TouchOsd {
 
   bool isDown(int id) const { return (heldMask & (1u << id)) != 0; }
 
+#ifdef GRIDLOCK_TUNE
+  // touch.<button>.x and .y move a button (pixels of a screen 720 high), .size makes it bigger; touch.stick.* the same for the stick.
+  static float tuned(const char *button, const char *what, float def) {
+    static std::map<std::string, std::unique_ptr<Tuning::Number>> all;
+    const std::string name = std::string("touch.") + button + "." + what;
+    auto &q = all[name];
+    if (!q) q.reset(new Tuning::Number(name.c_str(), def));
+    return q->v;
+  }
+  void tune() {
+    static const char *const names[] = {"",    "rt",    "lt",     "a",         "b",        "x",   "y",    "lb", "rb",
+                                        "reset", "map", "cam", "pause", "replay", "replay_angle", "replay_back", "weapon", "radio"};
+    static_assert(sizeof names / sizeof *names == OSD_RADIO + 1, "a name for each button");
+    for (auto &b : btns) {
+      const char *n = names[b.id];
+      const float k = tuned(n, "size", 1);
+      b.cx += tuned(n, "x", 0);
+      b.cy += tuned(n, "y", 0);
+      b.rx *= k;
+      b.ry *= k;
+    }
+  }
+#endif
   void rebuildLayout(float W, float H, int gameMode, int heroMode, int vehIdx, int weapon) {
+    layout(W, H, gameMode, heroMode, vehIdx, weapon);
+#ifdef GRIDLOCK_TUNE
+    tune();
+#endif
+  }
+  void layout(float W, float H, int gameMode, int heroMode, int vehIdx, int weapon) {
     btns.clear();
     restX = std::min(W * 0.22f, 290.f);
     if (restX < 258.f) restX = 258.f;
     restY = H - 144.f;
     stickR = 78.f;
+#ifdef GRIDLOCK_TUNE
+    restX += tuned("stick", "x", 0);
+    restY += tuned("stick", "y", 0);
+    stickR *= tuned("stick", "size", 1);
+#endif
     if (!stickActive) {
       stickOriginX = stickKnobX = restX;
       stickOriginY = stickKnobY = restY;

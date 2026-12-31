@@ -19,7 +19,6 @@
 #include "gameplay/skating.inl"
 #include "gameplay/player.inl"
 #include "gameplay/replay_camera.inl"
-#include "gameplay/traffic.inl"
 #include "gameplay/feature.h"
 #include "gameplay/places.inl"
 #include "gameplay/features.inl"

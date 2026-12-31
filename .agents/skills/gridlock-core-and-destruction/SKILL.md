@@ -18,7 +18,7 @@ GRIDLOCK '02 compiles 6 translation units:
 - `src/world/world_kit.cpp`
 - `src/entities/characters.cpp`
 - `src/entities/vehicle_art.cpp`
-- `src/gridlock.cpp` (includes `world.inl`, `vehicles.inl`, `audio.inl`, `destruction.inl`, `gameplay/*.inl` through `src/game.h`, then `app/game_loop.cpp`, `gameplay/police.cpp`, `ui/*.cpp` and `linux_main.cpp`/`android_main.cpp`; a dev build compiles all after `game_loop.cpp` by themselves, see `tools/build_units.sh` and `src/core/shared.h`)
+- `src/gridlock.cpp` (includes `world.inl`, `vehicles.inl`, `audio.inl`, `destruction.inl`, `gameplay/*.inl` through `src/game.h`, then `app/game_loop.cpp`, `gameplay/*.cpp`, `ui/*.cpp` and `linux_main.cpp`/`android_main.cpp`; a dev build compiles all after `game_loop.cpp` by themselves, see `tools/build_units.sh` and `src/core/shared.h`)
 
 Always check `docs/CODE_MAP.md` first (or regenerate via `python3 tools/gen_index.py`), then read **targeted 250–400-line slices** — never dump whole 4k–6k `.inl` files. Use `grep -rn` / `git grep -n` capped with `| head -n 60`.
 

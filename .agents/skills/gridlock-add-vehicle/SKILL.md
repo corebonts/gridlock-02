@@ -8,7 +8,7 @@ description: >-
 
 # Add a New Vehicle to GRIDLOCK '02
 
-Follow these steps in order. Do not edit `audio_dsp.cpp`, `driving.inl`, `traffic.inl`, or `saves.inl` — the 1-file vehicle registry handles all subsystems automatically.
+Follow these steps in order. Do not edit `audio_dsp.cpp`, `driving.inl`, `traffic.cpp`, or `saves.inl` — the 1-file vehicle registry handles all subsystems automatically.
 
 ## Step 1: Choose a Base Chassis & Read References
 

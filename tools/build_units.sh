@@ -1,10 +1,21 @@
 # Shared by linux/build.sh and android/build.sh (sourced, not run).
 #
-# A development build compiles the menus, the police and the host apart from the rest of the game, so that an edit there takes
+# A development build compiles the menus, most of the gameplay and the host apart from the rest of the game, so that an edit there takes
 # seconds. They share one precompiled src/game.h. Every other build compiles src/gridlock.cpp as one piece.
 # A new unit goes here and into the list at the end of src/gridlock.cpp.
 GAME_UNITS=(
   "police:$ROOT_DIR/src/gameplay/police.cpp"
+  "traffic:$ROOT_DIR/src/gameplay/traffic.cpp"
+  "player:$ROOT_DIR/src/gameplay/player.cpp"
+  "skating:$ROOT_DIR/src/gameplay/skating.cpp"
+  "street_life:$ROOT_DIR/src/gameplay/street_life.cpp"
+  "reactions:$ROOT_DIR/src/gameplay/life/reactions.cpp"
+  "pastimes:$ROOT_DIR/src/gameplay/life/pastimes.cpp"
+  "skaters:$ROOT_DIR/src/gameplay/life/skaters.cpp"
+  "missions:$ROOT_DIR/src/gameplay/missions.cpp"
+  "story:$ROOT_DIR/src/gameplay/story.cpp"
+  "cold_front:$ROOT_DIR/src/gameplay/cold_front.cpp"
+  "side_jobs:$ROOT_DIR/src/gameplay/side_jobs.cpp"
   "ink:$ROOT_DIR/src/ui/ink.cpp"
   "hud:$ROOT_DIR/src/ui/hud.cpp"
   "city_plan:$ROOT_DIR/src/ui/city_plan.cpp"
@@ -79,6 +90,7 @@ compile_units() {
     obj="$dir/$name.o"
     if [ "$pch" -nt "$obj" ] || needs_compile "$src" "$obj" "$dir/$name.d"; then
       echo "    [cc] $name.o"
+      while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n || true; done  # its result is asked for later, by PID
       "$@" "${use[@]}" -MMD -MF "$dir/$name.d" -c "$src" -o "$obj" &
       PIDS+=($!)
       NAMES+=("$name")

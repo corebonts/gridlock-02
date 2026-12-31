@@ -96,7 +96,7 @@ COMMON_CXXFLAGS=(
   -I"$LINUX_DIR"
 )
 
-SPLIT=0  # menus, police and host apart from the game, see tools/build_units.sh
+SPLIT=0  # menus, most of the gameplay and host apart, see tools/build_units.sh
 case "$MODE" in
   dev)
     OPT_FLAGS=(-O1 -g0 -DGRIDLOCK_TUNE -DGRIDLOCK_SPLIT)

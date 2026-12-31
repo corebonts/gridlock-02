@@ -1,3 +1,4 @@
+#include "game.h"
 // Cold Front. The checkpoint already snapshots cnt and num, so partial loads,
 // time remaining and the last completed exposure survive a retry.
 namespace ColdFront {
@@ -40,7 +41,7 @@ static bool reverseBay(const Vehicle &truck, vec3 bay, float &backed) {
 }
 }  // namespace ColdFront
 
-inline void Missions::coldFront(float dt) {
+void Missions::coldFront(float dt) {
   using namespace ColdFront;
   if (st == 0) {
     if (!fresh) return;

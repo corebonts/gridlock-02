@@ -710,16 +710,9 @@ struct Engine {
         if (oHit(OSD_CAM)) extraHits.push_back(K_CAM);
         if (oHit(OSD_REPLAY)) extraHits.push_back(K_REPLAY);
         if (oOn(OSD_A)) nextDown[K_OLLIE] = true;
-        if (oHit(OSD_UTIL)) {
-          if (missions.failed >= 0)
-            extraHits.push_back(K_T);
-          else if (hero.mode == PM_FOOT)
-            cycleWeapon(+1, extraHits);
-          else if (inCar || onBike)
-            extraHits.push_back(K_MUSIC);
-          else
-            extraHits.push_back(K_RESET);
-        }
+        if (oHit(OSD_WPN) && hero.mode == PM_FOOT) cycleWeapon(+1, extraHits);
+        if (oHit(OSD_RADIO)) extraHits.push_back(K_MUSIC);
+        if (oHit(OSD_UTIL)) extraHits.push_back(missions.canRetry() ? K_T : K_RESET);
 
         if (onBoard) {
           if (oOn(OSD_RB)) nextDown[K_MANUAL] = true;

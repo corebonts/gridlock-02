@@ -18,6 +18,10 @@ struct OsdBtn {
   bool round = true;
   const char *label = "";
   unsigned accent = Ink::CAB;
+  int icon = -1;        // drawn as a sticker like the weapon's: accent is its face, shaded towards accent2
+  bool hidden = false;  // lies over something the HUD draws (minimap, weapon sticker): only takes the touch
+  unsigned accent2 = 0, mark = Ink::NIGHT;
+  float tilt = 0;
 };
 
 enum OsdBtnId {
@@ -29,13 +33,15 @@ enum OsdBtnId {
   OSD_Y,
   OSD_LB,
   OSD_RB,
-  OSD_UTIL,   // weapon cycle / radio / reset
+  OSD_UTIL,   // reset / retry a failed job
   OSD_MAP,
   OSD_CAM,
   OSD_PAUSE,
   OSD_REPLAY,
   OSD_REP_ANGLE,
   OSD_REP_BACK,
+  OSD_WPN,
+  OSD_RADIO,
 };
 
 struct TouchOsd {
@@ -112,12 +118,19 @@ struct TouchOsd {
     const bool gunOut = (heroMode == PM_FOOT && weapon >= WP_PISTOL);
     const bool canGlide = (heroMode == PM_FOOT && player.canDeployGlide());
 
-    // Top-center utility strip (compact, clear of score & cash)
-    const float midX = W * 0.5f;
-    btns.push_back({OSD_MAP, midX - 132.f, 34.f, 36.f, 18.f, false, "MAP", Ink::PAPER});
-    btns.push_back({OSD_CAM, midX - 44.f, 34.f, 36.f, 18.f, false, "CAM", Ink::PAPER});
-    btns.push_back({OSD_REPLAY, midX + 44.f, 34.f, 36.f, 18.f, false, "REC", Ink::PAPER});
-    btns.push_back({OSD_PAUSE, midX + 132.f, 34.f, 38.f, 18.f, false, "PAUSE", Ink::CAB});
+    // Top left: a row of stickers. The top center stays free for the FPS counter and the compass
+    auto sticker = [&](int id, int slot, int icon, float tilt, unsigned face, unsigned shadeFace, unsigned mark = Ink::NIGHT) {
+      btns.push_back({id, 56.f + slot * 72.f, 52.f, 28.f, 28.f, false, "", face, icon, false, shadeFace, mark, tilt});
+    };
+    // each its own color, slapped on at its own angle
+    sticker(OSD_CAM, 0, IC_TAPE, -.11f, 0x5ab4f0, 0x2f86cc);
+    sticker(OSD_REPLAY, 1, IC_REC, .07f, 0xf0503a, 0xc92a18, Ink::PAPER);
+    sticker(OSD_PAUSE, 2, IC_PAUSE, -.035f, Ink::PAPER, 0xd8cdb0);
+    if (riding) sticker(OSD_RADIO, 3, IC_RADIO, .12f, Ink::GO, 0x35a558);
+
+    // The minimap opens the city map, the weapon sticker at the top right picks the next weapon
+    btns.push_back({OSD_MAP, 112.f, H - 112.f, 84.f, 84.f, true, "", Ink::PAPER, -1, true});
+    if (heroMode == PM_FOOT) btns.push_back({OSD_WPN, W - 60.f, 56.f, 36.f, 36.f, false, "", Ink::PAPER, -1, true});
 
     if (gliding) {
       btns.push_back({OSD_A, W - 94.f, H - 114.f, 54.f, 54.f, true, "FLARE", Ink::GO});
@@ -125,12 +138,8 @@ struct TouchOsd {
       return;
     }
 
-    // Left shoulder buttons (above bottom-left minimap)
-    const char *ltLbl = riding ? "BRK" : onBoard ? "BRK" : "AIM";
     const bool airTricks = onBoard && (sk8.st == SK_AIR || sk8.st == SK_GRIND);
     const char *lbLbl = onBoard ? (airTricks ? "SHOVE" : sk8.tow >= 0 ? "DROP" : "TOW") : riding ? "BACK" : "SK8";
-    btns.push_back({OSD_LT, 112.f, H - 252.f, 46.f, 26.f, false, ltLbl, Ink::STOP});
-    if (!plane) btns.push_back({OSD_LB, 112.f, H - 318.f, 46.f, 22.f, false, lbLbl, Ink::PAPER});
 
     // Right primary thumb cluster
     const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? (airTricks ? "GRAB" : "PUSH") : (gunOut ? "FIRE" : "HIT");
@@ -139,7 +148,16 @@ struct TouchOsd {
     const char *bLbl = onBoard ? "HEEL" : riding ? "HORN" : "DUCK";
     const char *yLbl = onBoard ? "OFF" : riding ? "EXIT" : "RIDE";
     const char *rbLbl = onBoard ? "MAN" : isBmx ? "MAN" : onBike ? "WHL" : inCar ? "HORN" : "USE";
-    const char *utLbl = onBoard ? "RST" : riding ? "RADIO" : "WPN";
+
+    // Left side, above the minimap: get on or off, and what goes with it
+    if (riding) {
+      btns.push_back({OSD_Y, 112.f, H - 252.f, 46.f, 26.f, false, yLbl, Ink::CAB});
+      if (!plane) btns.push_back({OSD_LB, 112.f, H - 318.f, 46.f, 22.f, false, lbLbl, Ink::PAPER});
+    } else {
+      btns.push_back({OSD_LT, 112.f, H - 252.f, 46.f, 26.f, false, onBoard ? "BRK" : "AIM", Ink::STOP});
+      btns.push_back({OSD_LB, 112.f, H - 318.f, 46.f, 22.f, false, lbLbl, Ink::PAPER});
+      btns.push_back({OSD_Y, 112.f, H - 384.f, 46.f, 22.f, false, yLbl, Ink::CAB});
+    }
 
     if (onBoard) {
       // THPS-style: OLLIE (hold to speed up, release to ollie) is the primary thumb button
@@ -147,14 +165,20 @@ struct TouchOsd {
       btns.push_back({OSD_RT, W - 216.f, H - 96.f, 42.f, 42.f, true, rtLbl, Ink::CAB});
     } else {
       btns.push_back({OSD_RT, W - 94.f, H - 114.f, 54.f, 54.f, true, rtLbl, Ink::CAB});
-      btns.push_back({OSD_A, W - 216.f, H - 96.f, 46.f, 46.f, true, aLbl, canGlide ? Ink::CAB : Ink::GO});
+      if (riding) {  // the brake sits beside the gas, the handbrake above it
+        btns.push_back({OSD_LT, W - 216.f, H - 96.f, 46.f, 46.f, true, "BRK", Ink::STOP});
+        btns.push_back({OSD_A, W - 98.f, H - 236.f, 40.f, 40.f, true, aLbl, Ink::GO});
+      } else {
+        btns.push_back({OSD_A, W - 216.f, H - 96.f, 46.f, 46.f, true, aLbl, canGlide ? Ink::CAB : Ink::GO});
+      }
     }
     if (!plane) btns.push_back({OSD_X, W - 302.f, H - 178.f, 40.f, 40.f, true, xLbl, Ink::PAPER});
     if (!plane) btns.push_back({OSD_B, W - 208.f, H - 204.f, 40.f, 40.f, true, bLbl, Ink::PAPER});
-    btns.push_back({OSD_Y, W - 98.f, H - 236.f, 40.f, 40.f, true, yLbl, Ink::CAB});
     if (plane) rbLbl = "FIRE";
     if (!plane || cars.v[vehIdx].kind == VK_VIPER) btns.push_back({OSD_RB, W - 282.f, H - 274.f, 46.f, 24.f, false, rbLbl, Ink::PAPER});
-    btns.push_back({OSD_UTIL, W - 98.f, H - 316.f, 44.f, 22.f, false, utLbl, Ink::PAPER});
+    const bool retry = missions.canRetry();
+    if (retry || onBoard || heroMode == PM_SWIM)
+      btns.push_back({OSD_UTIL, W - 98.f, H - 316.f, 44.f, 22.f, false, retry ? "RETRY" : "RST", Ink::PAPER});
   }
 
   int hitButton(float x, float y) const {
@@ -286,6 +310,15 @@ struct TouchOsd {
     // 2. Action buttons
     for (const auto &b : btns) {
       const bool on = isDown(b.id);
+      if (b.hidden) {  // a ring while it is pressed
+        if (on && b.round) ink.disc(b.cx, b.cy, b.rx, Ink::C(Ink::PAPER, .18f), 3.f, Ink::C(Ink::PAPER, .9f));
+        if (on && !b.round) ink.box(b.cx - b.rx, b.cy - b.ry, b.rx * 2.f, b.ry * 2.f, 14.f, Ink::C(Ink::PAPER, .25f), {0, 0, 0, -1}, 3.f, Ink::C(Ink::PAPER, .9f));
+        continue;
+      }
+      if (b.icon >= 0) {
+        Hud::sticker(b.cx, b.cy, b.rx * 2.f, b.icon, on ? 1.15f : 1.f, b.tilt, on ? 0xffffff : b.accent, on ? Ink::PAPER : b.accent2, on ? Ink::NIGHT : b.mark);
+        continue;
+      }
       const float bgA = on ? 0.86f : 0.42f;
       const unsigned fillCol = on ? b.accent : Ink::NIGHT;
       const unsigned borderCol = on ? 0xffffff : b.accent;

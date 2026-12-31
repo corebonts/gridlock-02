@@ -1060,7 +1060,7 @@ void main() {
       const float liveA = (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA);
       Ink::Dim d(ink, liveA);
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
-      const float compTop = std::max(hud.topEndY, (showFps && fpsNow > .5f) ? (gTouchOsdAlpha > .25f ? 90.f : 46.f) : (gTouchOsdAlpha > .25f ? 58.f : 14.f));
+      const float compTop = std::max(hud.topEndY, (showFps && fpsNow > .5f) ? 46.f : 14.f);
       gCompass3D.draw(s, v, dt, compTop, liveA * (1 - hud.helpA), compass3d);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
@@ -1076,7 +1076,7 @@ void main() {
     if (showFps && fpsNow > .5f) {
       std::string txt = fmt("%3.0f FPS  %4.1fms", fpsNow, frameMsNow);
       if (R.scale < .99f) txt += fmt("  %.0f%%", R.scale * 100.f);
-      const float w = ink.width(FN_TAPE, 15, txt) + 22, x = (ink.W - w) * .5f, y = gTouchOsdAlpha > .25f ? 58.f : 14.f;
+      const float w = ink.width(FN_TAPE, 15, txt) + 22, x = (ink.W - w) * .5f, y = 14.f;
       unsigned col = fpsNow >= 55 ? Ink::GO : fpsNow >= 36 ? Ink::CAB : Ink::STOP;
       ink.plate(x, y, w, 28, .78f, 7);
       ink.text(FN_TAPE, 15, x + w * .5f, y + 14.5f, C(col), txt, 0, Hud::ol(1.6f));

@@ -56,6 +56,8 @@ enum Icon {
   IC_HOME,
   IC_CHECK,
   IC_CHARGE,
+  IC_REC,
+  IC_PAUSE,
   IC_N
 };
 
@@ -484,6 +486,14 @@ struct Ink {
         p.poly(W_, {{68, 44}, {92, 26}, {92, 70}, {68, 54}});
         p.disc(K, 22, 50, 8);
         p.disc(K, 46, 50, 8);
+        break;
+      case IC_REC:
+        p.ring(W_, 48, 48, 38, 9);
+        p.disc(W_, 48, 48, 22);
+        break;
+      case IC_PAUSE:
+        p.fill(W_, 18, 10, 23, 76);
+        p.fill(W_, 55, 10, 23, 76);
         break;
       case IC_FIST:
         p.fill(W_, 22, 30, 60, 38);

@@ -594,6 +594,17 @@ struct Hud {
     take(x, top, w, h);
   }
 
+  // a die-cut sticker with an icon on it: the weapon, and the touch buttons at the top left
+  static void sticker(float cx, float cy, float size, int icon, float pop, float tilt = .075f, unsigned face = Ink::CAB, unsigned shadeFace = 0xf09a12,
+                      unsigned mark = Ink::NIGHT) {
+    const float k = size / 64.f, x = cx - size * .5f, y = cy - size * .5f;
+    Ink::Turn r(ink, cx, cy, tilt, pop);
+    ink.shade(x - k, y, size + 2 * k, size + 4 * k, 13 * k, 6 * k, C(0, .45f));
+    ink.box(x, y, size, size, 13 * k, C(0xffffff));
+    ink.box(x + 3.5f * k, y + 3.5f * k, size - 7 * k, size - 7 * k, 10 * k, C(face), C(shadeFace), 2.2f * k, C(Ink::NIGHT));
+    ink.icon(icon, cx, cy, 43 * k, C(mark));
+  }
+
   // ---- the corner that says how you are doing ----
   double cash = 40, cashFrom = 40;
   float cashT = 9, hpA = 1, heatA = 0, starK = 0, coolT = 0, hurtT = 9, heatWas = 0, wantT = 9, clearT = 9, weapT = 9;
@@ -619,13 +630,9 @@ struct Hud {
     weapT += dt;
     {
       float pop = 1 + .22f * sat(1 - weapT * 4);
-      Ink::Turn r(ink, xr - 32, y + 32, .075f, pop);
-      ink.shade(xr - 65, y, 66, 68, 13, 6, C(0, .45f));
-      ink.box(xr - 64, y, 64, 64, 13, C(0xffffff));
-      ink.box(xr - 60.5f, y + 3.5f, 57, 57, 10, C(Ink::CAB), C(0xf09a12), 2.2f, C(Ink::NIGHT));
       static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG, IC_LAUNCHER, IC_CHARGE};
       static_assert(sizeof(ic) / sizeof(*ic) == WP_N, "weapon icon table out of sync");
-      ink.icon(ic[hero.weapon], xr - 32, y + 32, 43, C(Ink::NIGHT));
+      sticker(xr - 32, y + 32, 64, ic[hero.weapon], pop);
     }
     if (hero.weapon >= WP_PISTOL) {
       int n = hero.ammo[hero.weapon];
@@ -857,10 +864,11 @@ struct Hud {
     distT += dt;
     streetT += dt;
     float y = ink.H - 28 - 168 - 26;
+    const float x0 = gTouchOsdAlpha > .25f ? 188.f : 30.f;  // beside the touch buttons above the minimap
     float a = sat(distT * 3) * sat((5.2f - distT) * 1.5f), b = sat(streetT * 4) * sat((4 - streetT) * 1.8f);
     if (b > .01f && !street.empty()) {
       Ink::Dim d(ink, b);
-      float w = ink.width(FN_DIN, 19, street, .04f) + 24, x = 30 - 16 * (1 - sat(streetT * 4));
+      float w = ink.width(FN_DIN, 19, street, .04f) + 24, x = x0 - 16 * (1 - sat(streetT * 4));
       ink.shade(x - 1, y - 12, w + 2, 27, 4, 4, C(0, .4f));
       ink.box(x, y - 13, w, 26, 4, C(Ink::SIGN), {0, 0, 0, -1}, 1.6f, C(0xeaf4ec));
       Fx f;
@@ -875,9 +883,9 @@ struct Hud {
       std::string n = DS_NAME[dist];
       Fx f = ol(2.8f, Ink::NIGHT, 2);
       f.track = .02f;
-      Ink::Turn r(ink, 30, y, -.03f);
-      ink.text(FN_MARK, 30, 30 - 20 * (1 - sat(distT * 3)), y, C(0xffffff, a), n, -1, f);
-      take(28, y - 24, ink.width(FN_MARK, 30, n, .02f), 42);
+      Ink::Turn r(ink, x0, y, -.03f);
+      ink.text(FN_MARK, 30, x0 - 20 * (1 - sat(distT * 3)), y, C(0xffffff, a), n, -1, f);
+      take(x0 - 2, y - 24, ink.width(FN_MARK, 30, n, .02f), 42);
     }
     if (nameT < 3.6f && dialA > .1f) {
       float q = sat(nameT * 4) * sat((3.6f - nameT) * 2.4f), z = 29;
@@ -1594,17 +1602,20 @@ struct Hud {
       yc = topCentre(s, dt);
     }
     topEndY = yc;
+    const bool touchOsd = gTouchOsdAlpha > .25f;
+    if (touchOsd) take(20, 20, 280, 72);  // the buttons at the top left
     if (reserveCompass) {
-      float cy0 = std::max(yc, gTouchOsdAlpha > .25f ? 58.f : 14.f);
+      float cy0 = std::max(yc, 14.f);
       take(X - 88.f, cy0, 176.f, 98.f);
       yc = cy0 + 98.f;
     }
     // left column. Advice waits while a big title needs the room
     {
-      float y = score(k, s, dt, 24);
+      const float top = touchOsd ? 96.f : 24.f;  // under the touch buttons
+      float y = score(k, s, dt, top);
       Ink::Dim calm(ink, 1 - helpA);
       y = task(y, dt);
-      const bool wait = !gDash.big.empty() && y > 122 && ink.W < 960;
+      const bool wait = !gDash.big.empty() && y > top + 98 && ink.W < 960;
       bool done = false;
       std::string line;
       float left = 1;

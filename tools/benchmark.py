@@ -10,7 +10,7 @@
 
 Scenes: src/app/bench.inl. Names of the parts: src/core/profile.h. Builds and results are in linux/build/bench/ and are not committed.
 On the phone the two versions are the apps com.gridlock02.bench.before and .after, beside the game, whose saves they never see.
-`night` starts after ten quiet minutes, throws a run away when somebody else's build or test came in between, and repeats it.
+`night` uses the phone only while its screen is off. On the PC it starts after ten quiet minutes, throws a run away when somebody else's build or test came in between, and repeats it.
 """
 import argparse
 import datetime
@@ -137,7 +137,10 @@ def play(label, out, scenes="", frames=0, shots=None, watch=False):
 
 
 def adb(*a):
-    return sh(ADB, *a, capture_output=True, timeout=60).stdout
+    try:
+        return sh(ADB, *a, capture_output=True, timeout=60).stdout
+    except subprocess.TimeoutExpired:  # out of reach for a moment
+        return ""
 
 
 def phone_state():
@@ -145,10 +148,11 @@ def phone_state():
         return None
     t = adb("shell", "dumpsys", "battery")
     num = lambda k: int(re.search(rf"^\s*{k}: (\d+)", t, re.M).group(1))
-    return num("level"), num("temperature") / 10
+    return (num("level"), num("temperature") / 10) if "temperature" in t else None
 
 
-def phone_ready(until):
+def phone_ready(until, asleep=False):
+    """Cool and charged enough; asleep: and nobody has its screen on."""
     while time.time() < until:
         s = phone_state()
         if not s:
@@ -157,7 +161,7 @@ def phone_ready(until):
         if s[0] <= BATTERY:
             log(f"the phone has only {s[0]} %")
             return False
-        if s[1] <= TEMP:
+        if s[1] <= TEMP and not (asleep and "mWakefulness=Awake" in adb("shell", "dumpsys", "power")):
             return True
         time.sleep(30)  # it cools down
     return False
@@ -221,16 +225,27 @@ def night(a):
         return None
 
     quiet.first = True
+
+    def phone(until):
+        """True when it has had its turn."""
+        if not phone_ready(until, True):
+            return False
+        try:
+            install(a.labels)
+            rounds(a.labels, a.rounds, lambda l, out: phone_play(l, out) if phone_ready(end, True) else None, "phone")
+        except RuntimeError as e:
+            log("ERROR", e)
+        return True
+
+    later = a.phone and not phone(start.timestamp() + 5400)
+    if later:
+        log("the phone is in use or out of reach: once more after the PC")
     try:
         rounds(a.labels, a.rounds, quiet, "linux")
     except RuntimeError as e:
-        log("ERROR", e)  # the phone can still have its turn
-    if a.phone:
-        if phone_ready(end):
-            install(a.labels)
-            rounds(a.labels, a.rounds, lambda l, out: phone_play(l, out) if phone_ready(end) else None, "phone")
-        else:
-            log("phone part left out")
+        log("ERROR", e)
+    if later and not phone(end):
+        log("phone part left out")
     log("night is over")
 
 

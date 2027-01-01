@@ -842,17 +842,14 @@ static float pace() {  // mean speed of the traffic
     if (q.on && q.driver == DR_CIVIL && (q.mode == VM_RAIL || q.mode == VM_SIM)) v += len(q.v), c++;
   return c ? v / c : 0;
 }
-static float meanPace(int sec) {
-  float s = 0;
-  for (int i = 0; i < sec; i++) run(120), s += pace();
-  return s / sec;
-}
-// 45 collisions around the square. stay: everybody keeps his seat, to compare the traffic. Returns its mean speed in the end.
+// 45 collisions around the square. stay: everybody keeps his seat, to compare the traffic. Returns its mean speed over all of them.
 static float rowMany(bool stay) {
   anew(SQUARE, 14);
   run(1200);
-  const float before = meanPace(40);
   vec3 home0 = SQUARE;
+  float paceSum = 0;
+  int paceN = 0, hitOut = 0, knots = 0;
+  std::set<std::pair<int, uint32_t>> hits;  // the cars he ran into
   int idle = 0, crashes = 0, floored = 0, rowsMost = 0, scenesMost = 0, out = 0, ran = 0, home = 0, cut = 0, longest = 0;
   vec3 stood = hero.p;
   std::map<int, int> age;
@@ -877,7 +874,7 @@ static float rowMany(bool stay) {
         if (!n.on || n.role != Life::RO_DRIVER) continue;
         assert(n.owns >= 0 && drivers(n.owns, n.ownGen) <= 1);
         now[n.id] = age.count(n.id) ? age[n.id] + 1 : 1;
-        if (!age.count(n.id)) out++, car[n.id] = {n.owns, n.ownGen};
+        if (!age.count(n.id)) out++, hitOut += (int)hits.count({n.owns, n.ownGen}), car[n.id] = {n.owns, n.ownGen};
         longest = std::max(longest, now[n.id]);
         floored += n.rag >= 0 && was.count(n.id) && was[n.id].rag < 0;
         was[n.id] = n;
@@ -895,6 +892,7 @@ static float rowMany(bool stay) {
                  there && v.driver == DR_CIVIL ? "home" : "not", stageName(w), w.st, len(w.p - v.p), len(w.p - hero.p), w.hp, w.tries, there ? "there" : "gone", v.driver, v.health, v.fireT);
         }
       age = now;
+      if (!idle && i % 120 == 0) paceSum += pace(), paceN++;
     }
   };
   int spot = 0;
@@ -910,10 +908,20 @@ static float rowMany(bool stay) {
     if (stay) TrafficTest::stayIn(0);
     const int t = target(50);
     if (t < 0) {
-      assert(++idle < 400);
-      watch(120);
+      if (++idle > 40) {  // nobody moves any more: the square has knotted itself up, and only fresh traffic helps
+        assert(++knots <= 4);
+        cut += (int)age.size();
+        age.clear();
+        anew(home0, 14);
+        run(5 * 120);
+        stood = hero.p;
+        idle = 0;
+      } else
+        watch(120);
       continue;
     }
+    idle = 0;
+    hits.insert({t, cars.v[t].gen});
     ram(t, tr.r(3, 14), tr.chance(.4f));
     crashes++;
     watch((int)(tr.r(2, 14) * 120));  // sometimes he stays, sometimes he makes off
@@ -925,18 +933,18 @@ static float rowMany(bool stay) {
   giveBack();
   anew(SQUARE, 14);
   watch(60 * 120);
-  const float after = meanPace(90);
-  printf("  %d collisions: %d drivers got out, %d drove on, %d did not, %d went with a remade crowd, %d were knocked down; at most %d rows, %d in scenes; the longest %.0f s; traffic %.2f m/s before, %.2f after\n", crashes, out, home, ran, cut, floored, rowsMost,
-         scenesMost, longest * DT, before, after);
+  const float mean = paceSum / paceN;
+  printf("  %d collisions: %d drivers got out, %d drove on, %d did not, %d went with a remade crowd, %d were knocked down; at most %d rows, %d in scenes; the longest %.0f s; %d of the rammed drivers got out; %d knots; traffic %.2f m/s\n", crashes, out, home, ran, cut, floored, rowsMost,
+         scenesMost, longest * DT, hitOut, knots, mean);
   // The traffic has scrapes of its own, so somebody may be out; nobody is still out from the collisions above, which ended over 60 s of watching ago.
   for (const auto &q : age) assert(q.second < 60 * 120);
-  assert(stay ? out < 8 : out > 20 && home > (out - cut) * 3 / 4);
-  return after;
+  assert(stay ? hitOut <= 3 /* hit once more by somebody else */ : hitOut > 10 && home > (out - cut) * 3 / 4);
+  return mean;
 }
 static void rows() {
   const float v = rowMany(false), w = rowMany(true);
-  printf("  traffic afterwards %.2f m/s, %.2f m/s when nobody gets out\n", v, w);
-  assert(v > w * .7f);
+  printf("  traffic %.2f m/s, %.2f m/s when nobody gets out\n", v, w);
+  assert(v > w * .8f);
 }
 // For comparison: how the traffic does over ten minutes without any of this. argv[2] "ram": with collisions after which everybody stays in his car.
 static bool ramming = false;
@@ -2233,6 +2241,7 @@ int main(int argc, char **argv) {
   const std::string only = argc > 1 ? argv[1] : "";
   ramming = argc > 2 && !strcmp(argv[2], "ram");
   shooting = argc > 2 && !strcmp(argv[2], "shots");
+  if (argc > 2 && atoi(argv[2]) > 0) tr = Rng{(uint32_t)atoi(argv[2])};  // "rows 7": other collisions than usual
   int shard = 0, shards = 1;  // "2/4": the second quarter of the parts, for running them side by side
   const bool some = sscanf(only.c_str(), "%d/%d", &shard, &shards) == 2 && shard >= 1 && shard <= shards;
   const bool all = only.empty() || some;

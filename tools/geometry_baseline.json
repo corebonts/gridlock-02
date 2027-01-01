@@ -984,8 +984,8 @@
   "reason": "corner or end overlap, under 5 m2 over the whole city"
  },
  "zfight src/world/kit_blocks.cpp[m.quad(P(Q(a, ks), CURB), P(Q(b, ks), CURB), P(Q(b, rim), CURB), P(Q(a, rim), CU] src/world/kit_blocks.cpp[uint32_t w = m.vert(P(e, CURB), {0, 1, 0}, e);]": {
-  "area": 5.392,
-  "reason": "backlog: present when the gate was added, not yet fixed"
+  "area": 11.150,
+  "reason": "backlog: flares of the kerb cuts against the kerb stones, seen from afar; the metro stairs at the corners added to it, accepted by the user 2027-01-01"
  },
  "zfight src/world/kit_blocks.cpp[m.quad(c - e + n, c + e + n, c + e - n, c - e - n);]": {
   "area": 181.051,

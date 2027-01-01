@@ -217,18 +217,24 @@ bool Player::findLedge(vec3 d, float reach, float hi, Ledge &o) const {
     }
   }
   o.over = thick < 1.1f && (thick < .55f || o.h < 1.35f);
+  float onto = .42f;  // how far past the edge he ends up when he does not go over
   if (o.over) {
     o.land = o.edge - o.n * (thick + .40f);
     gy = floorAt(o.land, top + .1f);
-    if (gy < hero.p.y - 5 && waterY({o.land.x, gy, o.land.z}) < gy) return false;
-    o.land.y = gy;
-    if (!roomAt({o.land.x, std::max(gy, top - .9f), o.land.z}) || (car >= 0 && !roomAt(o.land))) {
-      if (thick < .5f) return false;
-      o.over = false;
+    if (gy < hero.p.y - 5 && waterY({o.land.x, gy, o.land.z}) < gy) {
+      if (car >= 0 || !(W.sol[sol].bldFlags & SOL_TRIM)) return false;
+      o.over = false;  // a roof parapet with the street behind it: up onto it, not over it
+      onto = std::min(onto, thick * .5f);
+    } else {
+      o.land.y = gy;
+      if (!roomAt({o.land.x, std::max(gy, top - .9f), o.land.z}) || (car >= 0 && !roomAt(o.land))) {
+        if (thick < .5f) return false;
+        o.over = false;
+      }
     }
   }
   if (!o.over) {
-    o.land = o.edge - o.n * .42f;
+    o.land = o.edge - o.n * onto;
     o.land.y = floorAt(o.land, top + .15f);
     if (!roomAt(o.land, car) || o.land.y < top - .3f) return false;
   }

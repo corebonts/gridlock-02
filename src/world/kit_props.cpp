@@ -35,6 +35,16 @@ int Kit::solidPoly(const Poly &p, float y0, float y1, int surf, bool thin) {
   for (int k = 0; k < s.np; k++) s.pt[k] = p[rev ? s.np - 1 - k : k] - c;
   return i;
 }
+// Cornices, belts, copings and parapets stand out from the wall below them or up from the roof, so the building's own prism does not hold them up. This
+// is a strip along a..b for one: from `in` behind the wall line to `out` in front of it (the side that MB walls face, with a on the left), both ends `ext`
+// longer. Low ones are left out, so that nothing changes on the pavement. It is thin, so the camera and lines of sight treat it like a rail, not a wall.
+void Kit::trimSolid(vec2 a, vec2 b, float in, float out, float ext, float y0, float y1) {
+  float L = len(b - a);
+  if (farView || y1 < CURB + 4.5f || L < .2f) return;
+  vec2 d = (b - a) * (1 / L), n{-d.y, d.x}, c = (a + b) * .5f + n * ((out - in) * .5f);
+  int i = solid(SOL_BOX, {c.x, 0, c.y}, {L * .5f + ext, 0, (in + out) * .5f}, atan2f(d.y, d.x), y0, y1, y1, SF_CONCRETE, true);
+  sol[i].bldFlags = SOL_TRIM;
+}
 // While a tile is being built only its own solids and the land exist.
 Ground Kit::ground(float x, float z, float yMax) const {
   float ty = terrainY(x, z);

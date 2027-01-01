@@ -2203,6 +2203,7 @@ void Kit::roof(const Lot &l, const Tier &t, bool top) {
     m.st = front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
     // just proud of a taller wall that carries on in the same plane; a shared one laps up over its coping, which stops short
     flatWall(m, 0, w, 0, front || farView ? ph : ph + .05f, .006f);
+    trimSolid(a, b, .32f, front ? .04f : 0, 0, y, y + std::min(ph + .08f, PARAPET_SOLID));
     if (farView) {
       if (corn && front) {
         m.st = S(l.trim, M_PLAIN, .7f);
@@ -2216,6 +2217,7 @@ void Kit::roof(const Lot &l, const Tier &t, bool top) {
     m.bbox({0, ph - .02f + lift, -.32f}, {w, ph + .08f + lift, front ? .04f : -.006f}, 3);  // a shared wall's coping stays on its own side
     if (!front) continue;
     if (corn) {
+      trimSolid(a, b, 0, .64f, .1f, y + .1f, y + .46f);
       m.st = S(l.trim, M_PLAIN, .7f);
       m.bbox({-.03f, -.25f + stagger, 0}, {w + .03f, .1f + lift, .22f + stagger}, 16);
       m.bbox({-.08f, .1f + lift, 0}, {w + .08f, .36f + lift, .5f + stagger}, 16);
@@ -2226,6 +2228,7 @@ void Kit::roof(const Lot &l, const Tier &t, bool top) {
         m.bbox({x - .08f, -.2f, .22f}, {x + .08f, .1f, .44f}, 16 | 8);
       }
     } else if (l.mat == M_FACADE && l.style != 4 && l.style != 2) {
+      trimSolid(a, b, 0, .45f, .1f, y - .3f, y + .22f);
       m.bbox({-.05f, -.3f, 0}, {w + .05f, .05f + lift, .3f}, 16);
       m.bbox({-.1f, .05f + lift, 0}, {w + .1f, .22f + lift, .45f}, 16);
     }
@@ -2448,10 +2451,10 @@ void Kit::raise(const Lot &l, int salt, int blockId, int lotIdx, Tenants *tenant
     if (!farView) {
       const uint8_t bf = (uint8_t)(1 | (l.mat == M_CURTAIN ? 2 : 0));
       for (size_t si = solBefore; si < sol.size(); si++) {
-        if (sol[si].surf == SF_BRICK) {
+        if (sol[si].surf == SF_BRICK || (sol[si].bldFlags & SOL_TRIM)) {
           sol[si].wallCol = l.wall;
           sol[si].wallG = CURB + l.G;
-          sol[si].bldFlags = bf;
+          sol[si].bldFlags |= bf;
           sol[si].blockId = (int16_t)blockId;
           sol[si].lotIdx = (int16_t)lotIdx;
           sol[si].tierIdx = (int8_t)ti;

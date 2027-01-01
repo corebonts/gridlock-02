@@ -40,7 +40,7 @@ void Structure::init(const Tile &t, const Solid &hit, const std::vector<Solid> &
   std::vector<const Solid *> parts;
   for (int j = t.sol0; j < t.sol0 + t.nsol; j++) {
     auto &s = sol[j];
-    if (s.structure != key) continue;
+    if (s.structure != key || (s.bldFlags & SOL_TRIM)) continue;  // trim is cut with the bays but does not shape them
     vec2 h = s.reach();
     parts.push_back(&s);
     lo = {std::min(lo.x, s.cx - h.x), std::min(lo.y, s.y0), std::min(lo.z, s.cz - h.y)};

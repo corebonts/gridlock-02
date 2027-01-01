@@ -87,6 +87,7 @@ void lm_broadcast_tower_build(const Block &b, bool nr) {
   for (float y : {324.f,335.f,346.f}) {
     ring(y,y+2,11,11,white);
     ring(y+2,y+3,11,11,red);
+    collision(y,y+3,11);
     if (nr)
       for (int i = 0; i < 6; ++i) {
         vec3 dir{cosf(i*PI/3),0,sinf(i*PI/3)}, base{x,y+5,z};

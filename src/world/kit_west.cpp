@@ -61,6 +61,8 @@ void Kit::wBelt(const WWall &w, float y, float h, float d, Finish f) {
   m.st = f;
   const float u = y + cornerLift(m);
   m.bbox({-d + .005f, u, -.02f}, {w.w + d - .005f, u + h, d}, 16);  // an end cap never in the face of the belt round the corner
+  vec2 a{w.o.x, w.o.z}, b = a + vec2{w.r.x, w.r.z} * w.w;
+  if (d >= .25f) trimSolid(a, b, .02f, d, d, w.o.y + y, w.o.y + y + h);
 }
 // A block of building over a convex outline, y measured from the pavement. On the side that faces "shops" the wall starts above them: they have rooms of
 // their own.
@@ -86,6 +88,8 @@ void Kit::wMass(const Poly &p, float y0, float y1, Finish f, int seed, bool nr, 
       m.bbox({0, y1, -.3f}, {w.w, y1 + .95f, .02f}, 4);
       m.st = t;
       m.bbox({-.05f, y1 + .95f, -.36f}, {w.w + .05f, y1 + 1.1f + cornerLift(m), .08f});
+      vec2 a{w.o.x, w.o.z}, b = a + vec2{w.r.x, w.r.z} * w.w;
+      trimSolid(a, b, .36f, .08f, 0, w.o.y + y1, w.o.y + y1 + PARAPET_SOLID);
     }
   if (k & WM_PIERS)
     for (auto &w : ws)
@@ -1892,7 +1896,16 @@ void Kit::empire(const Block &b, bool nr) {
     wCrown(m, false);
   }
   if (nr) {
-    solidBox({x - 25, 200, z - 14.5f}, {x + 25, CURB + 317, z + 14.5f}, SF_CONCRETE);
+    // The crown steps in and out as wCrown draws it. The ones marked as trim go with the mass beside them.
+    auto crown = [&](float hx, float hz, float y0, float y1, bool trim) {
+      int i = solidBox({x - hx, y0, z - hz}, {x + hx, y1, z + hz}, SF_CONCRETE);
+      if (trim) sol[i].bldFlags = SOL_TRIM;
+    };
+    crown(25, 14.5f, 200, CURB + 295.8f, false);
+    crown(21, 17.5f, CURB + 278.8f, CURB + 303, true);
+    crown(19, 11.5f, CURB + 295.8f, CURB + 317, false);
+    crown(16, 14, CURB + 303, CURB + 317, true);
+    crown(20, 15, CURB + 317, CURB + 318.6f, true);
     solidBox({x - 9, CURB + 317, z - 9}, {x + 9, CURB + 329, z + 9}, SF_CONCRETE);
     solidBox({x - 5.3f, CURB + 329, z - 5.3f}, {x + 5.3f, CURB + 366, z + 5.3f}, SF_METAL);
     solidBox({x - 4.2f, CURB + 366, z - 4.2f}, {x + 4.2f, CURB + 381, z + 4.2f}, SF_METAL);

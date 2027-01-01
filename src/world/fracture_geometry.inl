@@ -40,6 +40,19 @@ static void tag(const Tile &t, Kit &k) {
       for (int m : masses)
         if (k.sol[m].structure == old) k.sol[m].structure = a.structure;
     }
+  // Ledges and parapets go with the mass they hang on, so that nothing is left to stand on in the air.
+  for (Solid &s : k.sol) {
+    if (!(s.bldFlags & SOL_TRIM) || s.structure >= 0) continue;
+    for (int i : masses) {
+      const Solid &a = k.sol[i];
+      vec2 h = a.reach() + s.reach();
+      if (fabsf(a.cx - s.cx) >= h.x || fabsf(a.cz - s.cz) >= h.y || a.y0 > s.y0 + .1f || a.yb < s.y0 - .1f) continue;
+      s.structure = a.structure;
+      s.bldFlags |= 1;
+      s.wallCol = a.wallCol;
+      break;
+    }
+  }
 }
 static Vtx interpolate(const Vtx &a, const Vtx &b, float f) {
   Vtx v = a;

@@ -8,6 +8,7 @@
 
 enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER };
 enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
+constexpr uint8_t SOL_TRIM = 4;  // in Solid::bldFlags
 struct Solid {
   SolidType t;
   float cx, cz, hx, hz, cs, sn, y0, ya, yb, R;
@@ -16,7 +17,7 @@ struct Solid {
   int prop = -1, np = 0;
   uint32_t wallCol = 0;  // packed 0xRRGGBB building wall color when > 0
   float wallG = 0.f;     // ground-floor storefront height (world Y) when > 0
-  uint8_t bldFlags = 0;  // bit 0: building facade solid, bit 1: glass curtain-wall tower
+  uint8_t bldFlags = 0;  // bit 0: building facade solid, bit 1: glass curtain-wall tower, SOL_TRIM: see Kit::trimSolid
   int structure = -1;    // Stable within a generated tile, even after cutting a solid into several prisms.
   int16_t blockId = -1;  // gMap.block index for collapsible BK_CITY lots (-1 outside ordinary city lots)
   int16_t lotIdx = -1;   // index into Kit::plan(block)

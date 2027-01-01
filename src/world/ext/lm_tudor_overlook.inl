@@ -33,15 +33,19 @@ void lm_tudor_overlook_build(const Block &b, bool nr) {
     extFacadeBox(w-20,w+20,z-18,z+18,37,54,0x894435,M_FACADE,1,0xbca88e,b.id+s,nr,0);
     extFacadeBox(w-13,w+13,z-13,z+13,54,66,0x884433,M_FACADE,1,0xcdbb97,b.id+s,nr,0);
     // Stepped gables flanking a slate roof, with paired chimney pots.
+    for (int i = 0; nr && i < 6; ++i) {  // under the slate slopes
+      float hw = 12-i*2;
+      solidBox({w-hw,66,z-12},{w+hw,66+(i+.5f)*8/6,z+12},SF_CONCRETE);
+    }
     for (int t : {-1,1}) {
       float u = w+t*11;
       for (int i = 0; i < 8; ++i) {
         float a = z+t*12;
-        extBox({w-13+i*1.5f,66.f+i,a-1},{w+13-i*1.5f,66.99f+i,a+1},brick,-1,nr);
-        extBox({w-13.2f+i*1.5f,66.8f+i,a-1.1f},{w+13.2f-i*1.5f,67.f+i,a+1.1f},stone,-1,nr);
+        extBox({w-13+i*1.5f,66.f+i,a-1},{w+13-i*1.5f,66.99f+i,a+1},brick,SF_BRICK,nr);
+        extBox({w-13.2f+i*1.5f,66.8f+i,a-1.1f},{w+13.2f-i*1.5f,67.f+i,a+1.1f},stone,SF_CONCRETE,nr);
       }
       extBox({u-1.4f,66,z-3},{u+1.4f,75.99f,z+3},brick,SF_BRICK,nr);
-      extBox({u-1.6f,75,z-3.2f},{u+1.6f,76,z+3.2f},stone,-1,nr);
+      extBox({u-1.6f,75,z-3.2f},{u+1.6f,76,z+3.2f},stone,SF_CONCRETE,nr);
       for (int j : {-1,1})
         extBox({u-.65f,76,z+j*1.5f-.65f},{u+.65f,77.5f,z+j*1.5f+.65f},brick,-1,nr);
       m.st = slate;

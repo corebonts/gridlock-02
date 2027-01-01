@@ -5,6 +5,8 @@
     return solid(SOL_BOX, c, (hi - lo) * .5f, 0, lo.y, hi.y, hi.y, surf, thin);
   }
   int solidPoly(const Poly &p, float y0, float y1, int surf, bool thin = false);
+  static constexpr float PARAPET_SOLID = .95f;  // how high a roof parapet stops a man: a jump from the roof still clears it
+  void trimSolid(vec2 a, vec2 b, float in, float out, float ext, float y0, float y1);
   Ground ground(float x, float z, float yMax) const;
   Rail &rail(std::vector<vec3> p, int surf, const char *name, bool closed = false);
 

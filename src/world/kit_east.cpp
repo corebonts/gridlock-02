@@ -45,6 +45,7 @@ void Kit::East::course(const Poly &p, float y, float h, float d, Finish f) {
     MB w = fr(a, b, y + edgeLift(i, p.size(), b - a));
     w.st = f;
     w.bbox({-d + .005f, 0, -.3f}, {len(b - a) + d - .005f, h, d}, nr ? 16 : 16 | 3);  // an end cap never in the next run's face
+    if (nr && d >= .25f) k.trimSolid(a, b, .3f, d, d, y, y + h);
   }
 }
 void Kit::East::cornice(const Poly &p, float y, float h, float d, Finish f, bool dentils) {
@@ -61,6 +62,7 @@ void Kit::East::cornice(const Poly &p, float y, float h, float d, Finish f, bool
     w.bbox({-d * .55f + .005f, h * .3f, 0}, {L + d * .55f - .005f, h * .55f, d * .55f}, 16);
     w.bbox({-d + .005f, h * .55f, -.4f}, {L + d - .005f, h * .86f, d}, 16);
     w.bbox({-d * 1.1f + .005f, h * .86f, -.4f}, {L + d * 1.1f - .005f, h, d * 1.1f}, 16);
+    if (d >= .25f) k.trimSolid(a, b, .4f, d * 1.1f, d * 1.1f, y + h * .55f, y + h);
     if (dentils) {
       float s = std::max(.7f, h * .5f);
       int n = (int)(L / s);
@@ -74,6 +76,7 @@ void Kit::East::parapet(const Poly &p, float y, float h, Finish f, float t) {
     MB w = fr(a, b, y + edgeLift(i, p.size(), b - a));
     w.st = f;
     w.bbox({0, 0, -t}, {len(b - a), h, .006f}, 4);
+    if (nr) k.trimSolid(a, b, t, 0, 0, y, y + std::min(h, PARAPET_SOLID));
   }
 }
 // Vertical piers standing off a wall, one per `step`, so that a tall flat wall catches the light.
@@ -565,6 +568,15 @@ void Kit::East::hip(float x0, float x1, float z0, float z1, float y0, float y1, 
     m.quad(a[i], a[j], b[j], b[i]);
   }
   if (x1 - x0 > 2 * in + .1f && z1 - z0 > 2 * inz + .1f) m.quad(b[0], b[1], b[2], b[3]);
+  if (!nr) return;
+  // Stairs of boxes under the slopes hold whoever lands on them. A shallow roof gets steps low enough to walk up.
+  float h = y1 - y0;
+  int n = std::max(1, (int)ceilf(h / (h < std::max(in, inz) ? .4f : 1.5f)));
+  for (int i = 0; i <= n; i++) {
+    float u = (float)i / n, ax = in * u, az = inz * u, top = y0 + h * std::min(i + .5f, (float)n) / n;
+    if (x1 - x0 <= 2 * ax || z1 - z0 <= 2 * az || top < C + 4.5f) continue;
+    k.sol[k.solidBox({x0 + ax, y0, z0 + az}, {x1 - ax, top, z1 - az}, SF_METAL)].bldFlags = SOL_TRIM;
+  }
 }
 void Kit::East::cone(const Poly &p, float y0, vec3 top, Finish f) {
   m.st = f;
@@ -2275,6 +2287,11 @@ void Kit::East::gate(const Block &b) {
     w.bbox({0, 10.6f, 0}, {48, 11.4f, .6f}, 16 | 3);
     w.bbox({-.3f, H - 2.6f, 0}, {48.3f, H - .4f, 1.3f}, 16);
     w.bbox({0, H - .4f, -.3f}, {48, H + 1.2f, .2f}, 16);
+    if (nr) {
+      k.trimSolid(a, e, 0, .6f, 0, 10.6f, 11.4f);
+      k.trimSolid(a, e, 0, 1.3f, .3f, H - 2.6f, H - .4f);
+      k.trimSolid(a, e, .3f, .2f, 0, H - .4f, H + k.PARAPET_SOLID);
+    }
     if (nr)
       for (int i = 0; i < 48; i++) w.bbox({i + .25f, H - 3.1f, 0}, {i + .75f, H - 2.6f, .8f}, 16);
   }
@@ -2289,6 +2306,7 @@ void Kit::East::gate(const Block &b) {
     for (vec2 q : t) {
       m.st = st;
       m.bbox({q.x - 2.4f, 138, q.y - 2.4f}, {q.x + 2.4f, 155, q.y + 2.4f}, 4);
+      if (nr) k.sol[k.solidBox({q.x - 2.4f, 138, q.y - 2.4f}, {q.x + 2.4f, 155, q.y + 2.4f}, SF_CONCRETE)].bldFlags = SOL_TRIM;  // turret
       cone(rc(q.x - 2.4f, q.x + 2.4f, q.y - 2.4f, q.y + 2.4f), 155, {q.x, 161, q.y}, verdigris());
     }
     hip(cx - 22, cx + 22, 98, 130, 151, 172, 17, verdigris(.92f), 11.5f);
@@ -2792,6 +2810,7 @@ void Kit::East::hotel(const Block &b) {
   for (vec2 q : {vec2{x1 - 1.5f, z0 + 1.5f}, vec2{x1 - 1.5f, z1 - 1.5f}, vec2{x0 + 1.5f, z0 + 1.5f}, vec2{x0 + 1.5f, z1 - 1.5f}}) {
     Poly t = ngon(q.x, q.y, 4.6f, nr ? 14 : 8);
     walls(t, 11.9f, H + 5, wh, 3, 10.2f);
+    solidP(t, H, H + 5);
     m.st = st;
     m.cyl({q.x, 8, q.y}, {q.x, 11.9f, q.y}, 1.6f, 4.6f, nr ? 14 : 8);
     cornice(t, H + 3.6f, 1.6f, .7f, st, false);

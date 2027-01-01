@@ -163,6 +163,7 @@ static void people() {
     hero.p = me;
     // Once in a while the crowd shoves somebody down the steps, who then walks up again.
     int in = 0, people_ = 0, near_ = 0;
+    std::vector<int> who;  // he takes some seconds for it, so people count and not looks
     for (int t = 0; t < 120 * 40; t++) {
       gTime += DT;
       life.step(DT, me, {}, false);
@@ -172,12 +173,13 @@ static void people() {
           people_++;
           near_ += len(flat(n.p - me)) < 16;
           if (fabsf(n.p.y - CURB) < 7 && openPavement(n.p.x, n.p.z)) {
+            if (std::find(who.begin(), who.end(), n.id) == who.end()) who.push_back(n.id);
             if (in++ < 8) printf("  somebody at %.1f %.2f %.1f, mode %d, act %d, link %d, site %d, slide %.1f\n", n.p.x, n.p.y, n.p.z, (int)n.mode, (int)n.act, n.link, n.site, len(n.slide));
           }
         }
     }
     CHECK(near_ > 20 || d.kind == WAY_HOUSE, "way %zu: nobody about (%d)", w, near_);
-    CHECK(in * 200 <= near_, "way %zu: %d times somebody stood on the open stairs as if there were a pavement (of %d near by)", w, in, near_);
+    CHECK(who.size() <= 1 && in <= 15, "way %zu: %zu people stood on the open stairs as if there were a pavement, for %d s", w, who.size(), in);
   }
 }
 static void cost() {

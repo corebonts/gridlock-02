@@ -95,11 +95,14 @@ static void fare() {
   hero.cash = 100;
   for (int i = 0; i < 24; i++) {
     metroRider.seen = 0;
+    for (int k = 0; k < LAW_N; k++)  // only the clerk in the booth here: an officer sees it every time, which test_metro_police checks
+      if (police.a[k].on) police.drop(k);
+    police.duty = 0, police.transitT = 9;
     pass(9, 5.6f, true);
     caught += hero.heat > 0;
   }
   printf("  gate at s %.1f, jumped 24 times, caught %d times, $%ld left\n", gate, caught, (long)hero.cash);
-  CHECK(caught > 2 && caught < 18, "caught %d of 24 times", caught);
+  CHECK(caught > 0 && caught < 14, "caught %d of 24 times", caught);
   hero.heat = 0;
 }
 static void sit() {

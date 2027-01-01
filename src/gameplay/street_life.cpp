@@ -234,11 +234,13 @@ void Life::pair(int i, int m, float lat) {
 }
 // Room to stand at p? Moves p onto the floor and clear of what is close.
 bool Life::stand(vec3 &p) {
+  const bool pavement = fabsf(p.y - CURB) < .5f;
   Ground g = W.ground(p.x, p.z, p.y + .9f);
   if (g.y < p.y - .9f || (g.y > p.y + .4f && solidNear(p, .1f, [](const Solid &s) { return s.thin; }))) return false;
   vec3 q{p.x, g.y, p.z}, nn;
   W.collide(q, .30f, .34f, 1.7f, nn);
   if (len(flat(q - p)) > .5f) return false;
+  if (pavement && metro::openPavement(q.x, q.z)) return false;  // over stairs to the metro; the floor looked up here is already a few steps down
   p = {q.x, W.ground(q.x, q.z, g.y + .4f).y, q.z};
   return !blocked(p, .2f);
 }

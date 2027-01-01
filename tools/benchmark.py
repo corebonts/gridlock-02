@@ -152,7 +152,7 @@ def phone_state():
     return (num("level"), num("temperature") / 10) if "temperature" in t else None
 
 
-def phone_ready(until, asleep=False):
+def phone_ready(until, asleep=False, warm=TEMP):
     """Cool and charged enough; asleep: and nobody has its screen on."""
     while time.time() < until:
         s = phone_state()
@@ -162,7 +162,7 @@ def phone_ready(until, asleep=False):
         if s[0] <= BATTERY:
             log(f"the phone has only {s[0]} %")
             return False
-        if s[1] <= TEMP and not (asleep and "mWakefulness=Awake" in adb("shell", "dumpsys", "power")):
+        if s[1] <= warm and not (asleep and "mWakefulness=Awake" in adb("shell", "dumpsys", "power")):
             return True
         time.sleep(30)  # it cools down
     return False
@@ -205,15 +205,15 @@ def install(labels):
 
 
 def lab(variants, scenes, n):
-    """Tries shader texts on the phone: a variant is a folder of linux/build/bench/lab/ with any of common.glsl, scene.vert and scene.frag."""
+    """Tries shader texts on the phone: a variant is a folder of linux/build/bench/lab/ with any of common.glsl, scene.vert, scene.frag and tune.txt (src/core/tune.h)."""
     files = "/sdcard/Android/data/com.gridlock02.bench.lab/files/save"
-    names = ("common.glsl", "scene.vert", "scene.frag")
+    names = ("common.glsl", "scene.vert", "scene.frag", "tune.txt")
     (STORE / "lab/bench.txt").write_text(scenes + "\n")
     try:
         adb("push", STORE / "lab/bench.txt", files + "/bench.txt")
         for i in range(n):
             for v in variants if i % 2 == 0 else variants[::-1]:
-                if not phone_ready(time.time() + 1800):
+                if not phone_ready(time.time() + 1800, warm=TEMP + 3):  # only rough answers are wanted
                     return
                 d = STORE / "lab" / v
                 d.mkdir(exist_ok=True)
@@ -283,6 +283,9 @@ def night(a):
 
 
 # ---- results ----
+CONSTANT = ("gpu", "final")  # a pass whose work is the same in every picture: it tells how fast the GPU was running
+
+
 def read(label, kind):
     """{scene: {(kind, name): [(median, p95, mean) of each run]}}"""
     res = {}
@@ -299,6 +302,13 @@ def show(labels, kind, everything):
     data = [read(l, kind) for l in labels]
     if not all(data):
         sys.exit(f"no {kind} results for {' or '.join(l for l, d in zip(labels, data) if not d)}")
+    if kind == "phone":  # a warm phone lowers the clock of its GPU by some per cent: reckon every run at the same one
+        best = min(r[0] for d in data for rows in d.values() for r in rows.get(CONSTANT, []))
+        for rows in (rows for d in data for rows in d.values() if CONSTANT in rows):
+            k = [best / r[0] for r in rows[CONSTANT]]
+            for key in rows:
+                if key[0] == "gpu":
+                    rows[key] = [tuple(x * f for x in r) for r, f in zip(rows[key], k)]
     for scene in data[0]:
         print(f"\n== {scene} ({kind}, median of {len(next(iter(data[0][scene].values())))} runs; slowest 5 % in brackets)")
         rows = data[0][scene]

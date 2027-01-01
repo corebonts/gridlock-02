@@ -71,6 +71,7 @@ if [ "$MODE" = "dev" ]; then
   MODE_LABEL="DEV (-O1, no LTO)"
 elif [ "$MODE" = "bench" ]; then
   OPT_FLAGS=(-O3 -flto=thin -DGRIDLOCK_PROFILE)
+  if [ "$LABEL" = "lab" ]; then OPT_FLAGS+=(-DGRIDLOCK_TUNE); fi  # switches of an experiment: tune.txt
   LINK_LTO_FLAGS=(-flto=thin)
   MODE_LABEL="BENCHMARK (-O3 -flto=thin)"
   APK="$BUILD_DIR/gridlock-02-bench-$LABEL.apk"

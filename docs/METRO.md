@@ -1,6 +1,6 @@
 # The metro
 
-How the metro is put together and how to extend it. State: **59 St, 50 St and the tunnel between them are in the game, and trains run there.** The rest is a map that nobody can see yet.
+How the metro is put together and how to extend it. State: **line A is in the game from the yard to Battery Point.** Lines B and C are a plan that nobody can see yet.
 
 ## The idea
 
@@ -90,6 +90,22 @@ Cost: a tile with half a station has about 60,000 triangles and 25 to 35 lamps, 
 ```sh
 ./tools/run_game_test.sh tools/test_metro_trains.cpp --dev -- ride     # or clock, doors, board, hit, replay; long: ten minutes aboard
 python3 tools/sfx_lab.py render --set a1 --only train_
+```
+
+## The yard and the closed station
+
+- **Northwood Yard** is the stretch before the first platform of line A: four tracks (`YARD_TRACK`, `yardO()`), an inspection pit (`PIT_*`), the repair shop and the crew room (rows in `roomDefs()`). `MetroDig::yard` builds it.
+- **Cars that are parked** are rows of `metro::parked()`: `Metro::draw` shows them, the yard makes them solid. The work train is `MetroDig::workTrain`.
+- **A closed station** (`ST_CLOSED`) has no modern signs, few lamps and no yellow edge. Wall letters for it: X adverts of the forties, K bricked-up stairs, L boards and rubble.
+
+## Lost property, map, transit police
+
+- **Lost property** (`src/gameplay/ext/ft_relics.inl`): rows of `RELICS`, placed from the middle of a stop like a room. Saved by number, so add at the end.
+- **The map** draws every built line and its open stations by itself (`Chart::metroLines`); the radar shows the line only below ground.
+- **Transit police** (`src/gameplay/transit.cpp`): officers (`Actor`) with a `stop`. They walk a round in the hall or on a platform, see who jumps the turnstile, and come after a wanted player. `Police::metroWay` leads them over the stairs. Box stations only, and they do not board trains or go up to the street.
+
+```sh
+./tools/run_game_test.sh tools/test_metro_police.cpp --dev -- duty     # or fare, chase, relics
 ```
 
 ## Passengers, fares, seats

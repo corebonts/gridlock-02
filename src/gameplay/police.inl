@@ -20,6 +20,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
   float yaw = 0, sp = 0, phase = 0, hp = 1, react = 0, t = 0, probe = 0, think = 0, fire = 1, aim = 0, pitch = 0, kick = 0, hold = 0, stun = 0, swing = -1,
         struck = -9, lost = 9, downT = 0, crouch = 0, duck = 0, beat = 0, flash = 0, sayT = 0;
   bool sees = false, open = true;
+  int stop = -1, side = 1, turnAt = 0;  // of the transit police: the metro station he belongs to (stopDefs()), and on which side of the line he walks his round
   const char *say = nullptr;
   Look look;  // at: what the gun points at. hold: seconds of having a grip on the suspect. lost: seconds since he saw him. duck: seconds left behind cover.
               // open: his last look along the barrel showed nothing in the way
@@ -148,6 +149,14 @@ struct Police {
   void answer(vec3 p);
   void stroll(Actor &n, float d, float dt);
   void tyres(float dt);
+  // ---- the transit police: transit.cpp
+  int dutyStop = -1, duty = 0;  // the station the player was at last, and who is on duty there: 1 in the hall, 2 on a platform
+  float transitT = 0;
+  void transit(float dt);
+  vec3 metroWay(Actor &n, vec3 to);  // where to walk next to get there, by the stairs
+  void metroRound(Actor &n, float d, float dt);
+  int transitCop(int stop, bool hall);
+  bool fareBeaten();  // true: one of them has seen it
   void fly(float dt);
   int insiders(int i) const {
     int n = 0;

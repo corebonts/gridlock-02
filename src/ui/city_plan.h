@@ -16,6 +16,8 @@ struct Chart {
   std::vector<V> vb;
   GLuint vao = 0, vbo = 0, rao = 0, rbo = 0;
   GLsizei n = 0, rn = 0;
+  GLint metroAt = 0;  // the lines of the metro lie behind the city in the same buffer
+  GLsizei metroN = 0;
   Prog prog;
   struct Part {
     vec2 c;
@@ -55,7 +57,8 @@ struct Chart {
     vec2 to(vec2 w) const;
     vec2 back(vec2 q) const;
   };                                        // world point `at` lands on `mid`, k canvas units to the metre, turned by a
-  void render(const Eye &e, float round);
+  void render(const Eye &e, float round, bool metro);
+  void metroLines();
 
   // ---- foot & skate navigation: bidirectional roads + pedestrian paths (parks, plazas, bridge walkways, arcades) ----
   struct FootNav {

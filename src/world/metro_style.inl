@@ -23,7 +23,7 @@ struct MetroStyle {
   MetroMotif motif;
   MetroFence fence;
   // What comes one after the other along the walls, a letter for each bay of 4.5 m, over and over. T name in mosaic, A large advert, S two posters of shows,
-  // P three small posters, B bench, M map of the lines, O motif in a round frame, C telephone, D door that is always locked, G graffiti, _ nothing
+  // P three small posters, B bench, M map of the lines, X advert of the forties, K stairs that were bricked up, L boards and rubble, O motif in a round frame, C telephone, D door that is always locked, G graffiti, _ nothing
   const char *plat, *side;
   // What stands in the paid part of the hall, from one end to the other, evenly spread. R ring of columns under a dome, N newsstand, K poster column,
   // B bench all round, F flower stall, H shoeshine stand, V photo booth, _ nothing
@@ -45,7 +45,7 @@ inline const MetroStyle &metroStyle(metro::Look look) {
       // LK_HERALD
       {{0xe4dfd0, TL_BOND}, {0x3f5a34, TL_SQUARE}, {0x928a7c, TL_TERRAZZO}, 0x9c7a34, 0x39502f, 0x2c4a2a, 0xf0e2b4, 1.1f, .5f, MC_TILED, MR_BEAMS, ML_TUBE, COOL, MZ_STRIPE, MO_HORSE, MF_HALF, "TAB_ACTAM", "AMCAO", "NFBN"},
       // LK_GHOST
-      {{0xcfc4a4, TL_BOND}, {0x54442e, TL_BOND}, {0x5b554a, TL_MOSAIC}, 0x6e5a30, 0x4a3a2c, 0x3a3328, 0xd8c99a, 1.2f, 1.f, MC_IRON, MR_JACK, ML_BULB, WARM, MZ_DIAMOND, MO_LEAF, MF_BARS, "TGGPGT_G", "G_", "_"},
+      {{0xcfc4a4, TL_BOND}, {0x54442e, TL_BOND}, {0x5b554a, TL_MOSAIC}, 0x6e5a30, 0x4a3a2c, 0x3a3328, 0xd8c99a, 1.2f, 1.f, MC_IRON, MR_JACK, ML_BULB, WARM, MZ_DIAMOND, MO_LEAF, MF_BARS, "TXGKXLTGXB", "G_", "_"},
       // LK_BRICK
       {{0xb0623c, TL_BOND}, {0x4a2c22, TL_BOND}, {0x7c766c, TL_QUARRY}, 0x2c2c2c, 0x2e3236, 0x3a201a, 0xf0dcc0, .8f, .4f, MC_IRON, MR_JACK, ML_BULB, WARM, MZ_STRIPE, MO_BRICK, MF_BARS, "TPB_GCT_M", "PMGC", "_B_"},
       // LK_FERRY

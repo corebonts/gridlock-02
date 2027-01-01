@@ -292,6 +292,30 @@ void Kit::paintMetro() {
   tMtPhoto = plate(256, 96, 0xe8e4f4, 0xb02a80, "PHOTOS", "4 POSES  $3  -  READY IN 4 MINUTES", F_FUTURA);
   tMtFlower = plate(320, 80, 0x1f5a3c, 0xf7e4b0, "FLOWERS", "ROSES $10 A DOZEN", F_BRUSH);
   tMtVolt = plate(192, 192, 0xe8b020, 0x141414, "600 V", "HIGH VOLTAGE", F_IMPACT);
+  tMtYard = plate(640, 112, 0x1f3a5c, 0xf4f0e2, "NORTHWOOD YARD", "ALL PERSONS MUST SIGN IN WITH THE YARDMASTER", F_COPPER);
+  tMtSlow = plate(160, 128, 0xe8b020, 0x141414, "5", "MILES AN HOUR", F_HELV);
+  for (int i = 0; i < 4; i++) tMtTrackNo[i] = plate(128, 128, 0xf4f0e2, 0x1c1c1e, fmt("%d", i + 1).c_str(), "TRACK");
+  tMtGang = plate(384, 80, 0xd8a61c, 0x1c1c1e, "TRACK GANG 9", "DO NOT COUPLE - MEN AT WORK");
+  tMtSleep = A.add(512, 192, [&](Paint &p) {
+    p.all(0x5f5044);
+    p.text("THE SLEEPERS", F_MARK, 66, 256, 120, 0xe8d9a8, 480);
+    p.text("no stairs - no rent - no last train", F_MARK, 30, 256, 52, 0xc9805a, 470);
+  });
+  auto old = [&](int i, unsigned bg, unsigned fg, unsigned hot, const char *font, const char *big, const char *mid, const char *low) {  // enamel and paper of 1948
+    tMtOld[i] = A.add(480, 240, [&](Paint &p) {
+      p.all(blend(bg, 0x6c5c40, .35f));
+      p.frame(blend(hot, 0x5c4c34, .4f), 8, 7);
+      p.text(big, font, 74, 240, 156, blend(fg, 0x6c5c40, .2f), 440);
+      p.text(mid, F_COPPER, 30, 240, 94, blend(hot, 0x5c4c34, .3f), 430);
+      p.text(low, F_COPPER, 20, 240, 50, blend(fg, 0x6c5c40, .35f), 430);
+      Rng r((uint32_t)i * 7 + 3);
+      for (int j = 0; j < 26; j++) p.disc(blend(0x4a3422, bg, r.r(.1f, .6f)), r.r(4, 476), r.chance(.6f) ? r.r(0, 26) : r.r(0, 240), r.r(2, 9));  // rust
+    });
+  };
+  old(0, 0xe6d6a8, 0x8c1c1c, 0x8c1c1c, F_BRUSH, "Zip Cola", "FIVE CENTS", "AT EVERY STAND IN THE METRO");
+  old(1, 0x24463a, 0xf0e2b4, 0xd8a63c, F_ROCK, "HAT WEEK", "MCMXLVIII", "A GENTLEMAN IS KNOWN BY HIS BRIM");
+  old(2, 0xd8c08a, 0x23344e, 0xa8481c, F_COPPER, "DR. PELL'S", "LIVER SALTS", "FOR THE MORNING AFTER THE NIGHT TRAIN");
+  old(3, 0x23344e, 0xf0e2b4, 0xc8502c, F_FUTURA, "BEACON RADIO", "HEAR THE SERIES AT HOME", "$19.95 - EASY TERMS - 34 ST");
   tMtClosed = plate(256, 72, 0xe08a20, 0x141414, "CLOSED", "FOR REPAIRS");
   for (int i = 0; i < metro::SPACE_N; i++) tMtRoom[i] = plate(256, 64, 0xf4f0e2, 0x1c1c1e, metroCaps(metro::SP_NAME[i]).c_str(), "");
 }
@@ -572,6 +596,7 @@ struct MetroDig {
       if (lo < f - .5f && hi > f - .5f) below.push_back({p->s0, p->o0, p->s1, p->o1});
       if (hi > f + q.h + .1f && lo < f + q.h) above.push_back({p->s0, p->o0, p->s1, p->o1});
     }
+    if (q.kind == metro::SP_YARD) below.push_back({metro::PIT_0, metro::YARD_TRACK[0] - metro::PIT_HW, metro::PIT_1, metro::YARD_TRACK[0] + metro::PIT_HW});
     const float deep = q.kind == metro::SP_PLATFORM ? 1.45f : .3f;
     for (const Rect &r : carve({s0, q.o0, s1, q.o1}, below)) {
       m.st = floorOf(q);
@@ -968,6 +993,40 @@ struct MetroDig {
         q.ball({.36f, 1.02f, .08f}, {.035f, .035f, .035f}, 8, 6);
         Kit::decal(q, {-.3f, 1.45f, .046f}, {.6f, 0, 0}, {0, .225f, 0}, Kit::tMtStaff);
         break;
+      case 'X':
+        frame(0, 1.18f, 2.2f, 1.1f, 0x5a4630);
+        Kit::decal(q, {-1.1f, 1.18f, .012f}, {2.2f, 0, 0}, {0, 1.1f, 0}, Kit::tMtOld[r.i(4)]);
+        break;
+      case 'K':  // the way up to the street until 1948: an arch full of rough brick, with boards across it
+        q.st = S(0x7a4a38, M_BRICK, .95f);
+        q.bbox({-1.25f, 0, 0}, {1.25f, 2.25f, .07f}, 16 | 4);
+        q.st = S(st.trim, M_TILE, 1.f, 0, TL_BOND / 8.f);
+        for (float x : {-1.45f, 1.25f}) q.bbox({x, 0, 0}, {x + .2f, 2.25f, .12f}, 16 | 4);
+        q.bbox({-1.45f, 2.25f, 0}, {1.45f, 2.47f, .12f}, 16);
+        q.st = S(0x6b4f34, M_WOOD, .95f);
+        for (int i = 0; i < 4; i++) {
+          MB t = q;
+          t.X = q.X * mTrans({r.r(-.06f, .06f), .45f + i * .5f, .09f + .004f * i}) * mQuat(qaxis({0, 0, 1}, r.r(-.09f, .09f)));
+          t.bbox({-1.2f, -.09f, 0}, {1.2f, .09f, .03f});
+        }
+        break;
+      case 'L': {  // planks against the wall, a heap of fallen tiles and plaster before it
+        for (int i = 0; i < 4; i++) {
+          MB t = q;
+          t.X = q.X * mTrans({-1.0f + i * .31f, 0, .5f + .05f * i}) * mQuat(qaxis({1, 0, 0}, -.19f - .012f * i));
+          t.st = S(i & 1 ? 0x6b5236 : 0x59452f, M_WOOD, .95f);
+          t.bbox({-.13f, 0, -.02f}, {.13f, 2.1f + .15f * (i % 3), .02f});
+        }
+        for (int i = 0; i < 46; i++) {
+          const float t = r.r(0, TAU), w = sqrtf(r.f()) * .62f, h = .26f * (1 - w / .66f);
+          MB p = q;
+          p.X = q.X * mTrans({.85f + cosf(t) * w, h * r.f(), .62f + sinf(t) * w * .7f}) * mQuat(qaxis(norm(vec3{r.r(-1, 1), 1, r.r(-1, 1)}), r.r(0, TAU)));
+          p.st = S(i % 3 == 0 ? st.wall.col : i % 3 == 1 ? 0x8c8272u : st.dado.col, M_STONE, .95f, 0, .4f);
+          p.box({0, .03f, 0}, {r.r(.04f, .11f), r.r(.02f, .05f), r.r(.03f, .08f)});
+        }
+        lump(q, {-1.15f, 0, 0}, {.1f, 2.2f, .7f}, SF_WOOD);
+        break;
+      }
       case 'G': Kit::decal(q, {-1.1f, 1.05f + r.r(-.1f, .3f), .012f}, {2.2f, 0, 0}, {0, .92f, 0}, Kit::tTags[r.i(8)]); break;
       default: break;
     }
@@ -1015,6 +1074,24 @@ struct MetroDig {
     for (float s = from(s0, 2.64f); s < s1; s += 2.64f)
       if (!hits(gap, s, .05f)) bar(s - .04f, s + .04f, t - .1f, t - .07f, y - .17f, y + .16f, BELOW);
   }
+  // Rails that run out of the straight: path(s) gives their o. A hair lower and narrower than the others, in which they begin and end.
+  template <class F>
+  void bent(F &&path, float c0, float c1, int n, float s0, float s1, float y) {
+    for (int i = 0; i < n; i++) {
+      const float a0 = lerp(c0, c1, (float)i / n), a1 = lerp(c0, c1, (float)(i + 1) / n), mid = (a0 + a1) / 2;
+      if (!mine(mid) || mid < s0 || mid >= s1) continue;
+      const float o0 = path(a0), o1 = path(a1);
+      for (float g : {-.7525f, .7525f}) {
+        const float v = y - .006f;
+        const vec3 up{0, 1, 0}, A = at(a0, o0 + g - .030f, v), B = at(a1, o1 + g - .030f, v), C = at(a1, o1 + g + .030f, v), D = at(a0, o0 + g + .030f, v), d{0, .13f, 0};
+        m.quadFacing(A, B, C, D, up);
+        if (!fine) continue;
+        const vec3 side = norm(D - A), in = side * .012f;  // leaning in, so that they share no plane with a rail they run along
+        m.quadFacing(D, C, C - d - in, D - d - in, side);
+        m.quadFacing(A, B, B - d + in, A - d + in, -side);
+      }
+    }
+  }
   // The rails of the switches, a hair lower and narrower than the others, in which they begin and end.
   void crossing(float s0, float s1, float y) {
     if (!metro::loops(line)) return;
@@ -1022,22 +1099,8 @@ struct MetroDig {
     if (e.x >= e.y) return;
     m.st = S(0xa4a6a6, M_METAL, .35f, 0, .45f);
     for (int dir : {1, -1}) {
-      const float c0 = dir > 0 ? e.x + metro::SWITCH_0 : e.y - metro::SWITCH_1, L = metro::SWITCH_1 - metro::SWITCH_0;
-      const int n = 28;
-      for (int i = 0; i < n; i++) {
-        const float a0 = c0 + L * i / n, a1 = c0 + L * (i + 1) / n;
-        if (!mine((a0 + a1) / 2) || a1 < s0 || (a0 + a1) / 2 < s0 || (a0 + a1) / 2 >= s1) continue;
-        const float o0 = metro::trackAt(line, dir, a0), o1 = metro::trackAt(line, dir, a1);
-        for (float g : {-.7525f, .7525f}) {
-          const float v = y - .006f;
-          const vec3 up{0, 1, 0}, A = at(a0, o0 + g - .030f, v), B = at(a1, o1 + g - .030f, v), C = at(a1, o1 + g + .030f, v), D = at(a0, o0 + g + .030f, v), d{0, .13f, 0};
-          m.quadFacing(A, B, C, D, up);
-          if (!fine) continue;
-          const vec3 side = norm(D - A), in = side * .012f;  // leaning in, so that they share no plane with a rail they run along
-          m.quadFacing(D, C, C - d - in, D - d - in, side);
-          m.quadFacing(A, B, B - d + in, A - d + in, -side);
-        }
-      }
+      const float c0 = dir > 0 ? e.x + metro::SWITCH_0 : e.y - metro::SWITCH_1;
+      bent([&](float s) { return metro::trackAt(line, dir, s); }, c0, c0 + metro::SWITCH_1 - metro::SWITCH_0, 28, s0, s1, y);
     }
   }
   void tunnel(const Space &q) {
@@ -1179,8 +1242,9 @@ struct MetroDig {
     const float e = q.o0 > 0 ? 1.f : -1.f, wall = e * metro::BOX_WALL, edge = e * metro::BOX_EDGE, mid = (q.s0 + q.s1) / 2, f = q.ya, top = f + q.h, s0 = std::max(q.s0, a), s1 = std::min(q.s1, b);
     if (s1 <= s0) return;
     auto lane = [&](float w0, float w1, float v) { level(1, s0, s1, std::min(edge + e * w0, edge + e * w1), std::max(edge + e * w0, edge + e * w1), f + v, f + v); };
-    m.st = S(0xd8a61c, M_TILE, .6f, 0, TL_MOSAIC / 8.f);  // yellow studs along the edge
-    lane(.1f, .7f, .006f);
+    const bool shut = metro::stopDefs()[q.stop].flags & metro::ST_CLOSED;  // nothing has been done here since
+    m.st = shut ? S(0xb9ad8c, M_PAINT, .9f) : S(0xd8a61c, M_TILE, .6f, 0, TL_MOSAIC / 8.f);  // yellow studs along the edge
+    lane(.1f, shut ? .2f : .7f, .006f);
     m.st = plain(0x9a958a);
     lane(0, .1f, .006f);
     k.rail({at(s0, edge, f), at(s1, edge, f)}, SF_CONCRETE, "Platform Edge");
@@ -1189,7 +1253,7 @@ struct MetroDig {
     for (float s = from(s0, BAY); s < s1; s += BAY) {
       if (s < q.s0 + 1 || s > q.s1 - 1 || hits(stairs, s, .2f)) continue;
       column(s, edge + e * .95f, f, top, y);
-      if ((int)roundf(s / BAY) % 2 == 0)
+      if (!shut && (int)roundf(s / BAY) % 2 == 0)
         for (float t : {-1.f, 1.f}) {
           MB n = spot(s + t * (y.column == MC_TILED ? .25f : y.column == MC_ROUND ? .25f : .16f), edge + e * .95f, f + 1.75f, false, t > 0 ? -PI / 2 : PI / 2);
           n.st = S(0x141414, M_METAL, .5f);
@@ -1202,9 +1266,10 @@ struct MetroDig {
       if (const float s = (d.u0 + d.u1) / 2; mine(s)) doorFrame(s, wall, -e, f, y.steel, Kit::tMtStaff);
     const float step = y.lamp == ML_TROUGH ? BAY : BAY / 2;
     for (float s = from(s0, step) + step / 2; s < s1 + step; s += step)
-      if (s > q.s0 + .7f && s < q.s1 - .7f) lamp(s, edge + e * 2.45f - (hits(stairs, s, .7f) ? e * 1.9f : 0), y.roof == MR_JACK ? top - .17f : top - .01f, y, (int)floorf(s / step) % (y.lamp == ML_TROUGH ? 2 : 4) == 0);
+      if (shut && (int)floorf(s / step) % 6 != 0) continue;  // a few lamps for the men of the track gang
+      else if (s > q.s0 + .7f && s < q.s1 - .7f) lamp(s, edge + e * 2.45f - (hits(stairs, s, .7f) ? e * 1.9f : 0), y.roof == MR_JACK ? top - .17f : top - .01f, y, shut || (int)floorf(s / step) % (y.lamp == ML_TROUGH ? 2 : 4) == 0);
     for (float u : {-15.5f, 15.5f})  // which way the trains go
-      if (mine(mid + u))
+      if (!shut && mine(mid + u))
         for (int t = 0; t < 2; t++) {
           MB n = spot(mid + u, edge + e * 2.3f, top - .62f, false, t ? -PI / 2 : PI / 2);
           n.st = S(0x141414, M_METAL, .5f);
@@ -1804,6 +1869,7 @@ struct MetroDig {
         Kit::decal(p, {1.1f, 1.4f, .012f}, {.5f, 0, 0}, {0, .7f, 0}, Kit::tPosters[10]);
         break;
       }
+      case metro::SP_STORE: shop(p, hl, r); break;
       default:
         for (int i = 0; i < 3; i++) k.prop(PR_CRATES, xform(p.X, {-hl + 1 + i * 1.3f, 0, .6f}), yaw(mid) + i);
         break;
@@ -1818,6 +1884,415 @@ struct MetroDig {
         picture(o, to, (d->s0 + d->s1) / 2 + (left ? 1.1f : -1.1f) * 1.f, d->ya + 1.5f, .8f, .2f, Kit::tMtRoom[q.kind], .016f, .05f);
       }
   }
+  // The repair shop: benches, a lathe, a pillar drill, a motor on trestles. z from the back wall into the room.
+  void shop(MB &p, float hl, Rng &r) {
+    for (float x0 = -hl + .6f; x0 < hl - 4; x0 += 9.2f) {
+      p.st = S(0x6b4f34, M_WOOD, .8f);  // a bench with drawers, tools on a board over it
+      p.bbox({x0, .84f, .04f}, {x0 + 3.6f, .92f, .78f});
+      p.st = S(0x4a5a50, M_METAL, .5f);
+      for (float x : {x0 + .05f, x0 + 2.75f}) p.bbox({x, 0, .08f}, {x + .8f, .84f, .7f}, 4 | 8);
+      p.st = S(0x24282a, M_METAL, .5f);
+      for (float x : {x0 + .05f, x0 + 2.75f})
+        for (int i = 0; i < 3; i++) p.bbox({x + .25f, .2f + i * .26f, .7f}, {x + .55f, .23f + i * .26f, .72f}, 16);
+      p.st = S(0x7a6a4a, M_WOOD, .9f);
+      p.bbox({x0 + .1f, 1.15f, 0}, {x0 + 3.5f, 2.15f, .03f}, 16);
+      for (int i = 0; i < 15; i++) {
+        const float x = x0 + .25f + i * .22f, h = r.r(.18f, .5f);
+        p.st = S(i % 4 == 1 ? 0xa03020u : 0x9aa0a4u, M_METAL, .4f, 0, .5f);
+        p.bbox({x - .015f, 2.02f - h, .03f}, {x + .015f, 2.02f, .05f}, 16);
+        p.bbox({x - .05f, 2.02f - h - .06f, .03f}, {x + .05f, 2.02f - h, .06f}, 16);
+      }
+      p.st = S(0x2c5a8c, M_METAL, .5f);  // the vice
+      p.bbox({x0 + 1.55f, .92f, .5f}, {x0 + 1.8f, 1.08f, .74f}, 4);
+      p.bbox({x0 + 1.5f, 1.08f, .46f}, {x0 + 1.85f, 1.17f, .58f});
+      p.bbox({x0 + 1.5f, 1.08f, .66f}, {x0 + 1.85f, 1.17f, .76f});
+      lump(p, {x0, 0, .04f}, {x0 + 3.6f, .92f, .78f}, SF_WOOD);
+      const int kind = (int)roundf((x0 + hl) / 9.2f) % 3;
+      const float x = x0 + 5.6f;
+      if (kind == 0) {  // a lathe for wheelsets
+        p.st = S(0x3f6a52, M_METAL, .5f);
+        p.bbox({x - 1.3f, 0, .15f}, {x - .5f, 1.35f, .85f}, 4);
+        p.bbox({x - .5f, 0, .25f}, {x + 1.5f, .7f, .75f}, 4);
+        p.bbox({x + 1.05f, .7f, .28f}, {x + 1.45f, 1.25f, .72f}, 4);
+        p.st = S(0xa8adb0, M_METAL, .3f, 0, .6f);
+        p.cyl({x - .5f, 1.0f, .5f}, {x - .3f, 1.0f, .5f}, .3f, .3f, 16);
+        p.cyl({x - .3f, 1.0f, .5f}, {x + 1.05f, 1.0f, .5f}, .08f, .08f, 10, false);
+        p.cyl({x + .2f, 1.0f, .5f}, {x + .32f, 1.0f, .5f}, .24f, .24f, 16);
+        lump(p, {x - 1.3f, 0, .15f}, {x + 1.5f, 1.35f, .85f}, SF_METAL, false);
+      } else if (kind == 1) {  // a traction motor on trestles
+        for (float e : {-.7f, .7f}) {
+          p.st = S(0xa0822a, M_METAL, .6f);
+          p.bbox({x + e - .06f, 0, .2f}, {x + e + .06f, .55f, .9f}, 4);
+        }
+        p.st = S(0x3c4044, M_METAL, .6f);
+        p.cyl({x - .8f, .95f, .55f}, {x + .8f, .95f, .55f}, .4f, .4f, 18);
+        p.st = S(0xb06a30, M_METAL, .35f, 0, .7f);
+        p.cyl({x + .8f, .95f, .55f}, {x + 1.0f, .95f, .55f}, .2f, .2f, 14);
+        p.st = S(0xa8adb0, M_METAL, .3f, 0, .6f);
+        p.cyl({x - 1.05f, .95f, .55f}, {x - .8f, .95f, .55f}, .07f, .07f, 8);
+        lump(p, {x - .9f, 0, .15f}, {x + 1.0f, 1.35f, .95f});
+      } else {  // a pillar drill and a rack of shoes for the third rail
+        p.st = S(0x5a6a70, M_METAL, .5f);
+        p.bbox({x - .3f, 0, .15f}, {x + .3f, .1f, .8f}, 4);
+        p.cyl({x, .1f, .32f}, {x, 1.9f, .32f}, .06f, .06f, 10, false);
+        p.bbox({x - .25f, .95f, .3f}, {x + .25f, 1.0f, .75f});
+        p.bbox({x - .17f, 1.5f, .2f}, {x + .17f, 1.95f, .8f});
+        p.st = S(0xa8adb0, M_METAL, .3f, 0, .6f);
+        p.cyl({x, 1.15f, .6f}, {x, 1.5f, .6f}, .015f, .035f, 8);
+        lump(p, {x - .3f, 0, .15f}, {x + .3f, 1.95f, .8f});
+        p.st = S(0x4f5a60, M_METAL, .6f);
+        for (float v : {.3f, .9f, 1.5f}) p.bbox({x + .8f, v, .05f}, {x + 2.2f, v + .04f, .5f});
+        for (float u : {.8f, 2.15f})
+          for (float z : {.05f, .45f}) p.bbox({x + u, 0, z}, {x + u + .05f, 1.9f, z + .05f}, 4);
+        for (int i = 0; i < 15; i++) {
+          p.st = S(i % 3 ? 0x6a4a30u : 0x8a8f92u, M_METAL, .7f);
+          const float a0 = x + .9f + (i % 5) * .25f, v = .345f + (i / 5) * .6f;
+          p.bbox({a0, v, .1f}, {a0 + .18f, v + .14f, .44f}, 4);
+        }
+        lump(p, {x + .8f, 0, .05f}, {x + 2.2f, 1.9f, .5f});
+      }
+    }
+  }
+  // Where somebody lives behind the closed station.
+  void camp(const Space &q) {
+    const float mid = (q.s0 + q.s1) / 2, y = q.ya;
+    if (!fine || !mine(mid)) return;
+    MB p = spot(mid, q.o0, y);  // z from the back wall towards the door
+    Rng r(1948);
+    Kit::decal(p, {-2.2f, 1.0f, .012f}, {4.4f, 0, 0}, {0, 1.65f, 0}, Kit::tMtSleep, .03f);
+    Kit::decal(p, {3.2f, .9f, .012f}, {2.0f, 0, 0}, {0, .8f, 0}, Kit::tTags[3]);
+    Kit::decal(p, {-7.4f, 1.15f, .012f}, {2.2f, 0, 0}, {0, 1.1f, 0}, Kit::tMtOld[3]);
+    for (int i = 0; i < 3; i++) {  // beds on pallets, each with a blanket of its own
+      const float x = -8.2f + i * 2.5f, z = 3.35f;
+      if (i == 2) continue;
+      p.st = S(0x6b5236, M_WOOD, .95f);
+      for (int j = 0; j < 5; j++) p.bbox({x - .48f + j * .21f, .08f, z - 1}, {x - .36f + j * .21f, .12f, z + 1});
+      for (float w : {-.9f, 0.f, .8f}) p.bbox({x - .48f, 0, z + w}, {x + .48f, .08f, z + w + .1f}, 4);
+      p.st = S(0xa89c84, M_CLOTH, .95f);
+      p.bbox({x - .45f, .12f, z - .95f}, {x + .45f, .30f, z + .95f});
+      p.st = S(i ? 0x3c5a44 : 0x7a2c2c, M_CLOTH, .95f);
+      Kit::patch(p, 10, 10, [&](float u, float v) { return vec3{x + lerp(-.5f, .5f, u), .335f + .035f * sinf(u * 11 + i) * sinf(v * 9) - .16f * (fabsf(u - .5f) > .46f), z + lerp(.95f, -.45f, v)}; });
+      p.st = S(0xd0c6ac, M_CLOTH, .95f);
+      p.ball({x, .36f, z - .68f}, {.32f, .09f, .19f}, 12, 7);
+      lump(p, {x - .48f, 0, z - 1}, {x + .48f, .32f, z + 1}, SF_WOOD);
+    }
+    // a fire in an oil drum, with a ring of seats
+    p.st = S(0x5a3424, M_METAL, .85f);
+    p.cyl({0, 0, 2.9f}, {0, .88f, 2.9f}, .29f, .29f, 18, false);
+    for (float v : {.28f, .58f, .86f}) p.cyl({0, v, 2.9f}, {0, v + .025f, 2.9f}, .305f, .305f, 18);
+    p.st = S(vec3{1.f, .42f, .10f}, M_GLOW, .4f, .7f);
+    p.cyl({0, .74f, 2.9f}, {0, .78f, 2.9f}, .27f, .27f, 16);
+    for (int i = 0; i < 7; i++) {
+      const float t = i * 2.4f, w = .05f + .025f * i;
+      p.st = S(i & 1 ? vec3{1.f, .62f, .16f} : vec3{1.f, .34f, .07f}, M_GLOW, .4f, .9f);
+      p.cyl({cosf(t) * w, .78f, 2.9f + sinf(t) * w}, {cosf(t) * w * .5f, 1.0f + .05f * (i % 3), 2.9f + sinf(t) * w * .5f}, .05f, .004f, 6, false);
+    }
+    lump(p, {-.3f, 0, 2.6f}, {.3f, .9f, 3.2f});
+    light(mid, q.o0 + 2.9f, y + 1.35f, vec3{2.0f, .95f, .34f}, 9);
+    k.prop(PR_CRATES, xform(p.X, {1.5f, 0, 2.1f}), yaw(mid) + .5f);
+    k.prop(PR_CHAIR, xform(p.X, {-1.15f, 0, 2.2f}), yaw(mid) + .6f);
+    k.prop(PR_CHAIR, xform(p.X, {1.1f, 0, 3.7f}), yaw(mid) + 3.6f);
+    k.prop(PR_CART, xform(p.X, {8.6f, 0, 1.3f}), yaw(mid) + .3f);
+    // a shelf of books made of boards and bricks, a radio on top
+    for (int i = 0; i < 3; i++) {
+      p.st = S(0x6b4f34, M_WOOD, .9f);
+      p.bbox({5.6f, .22f + i * .4f, .06f}, {7.6f, .26f + i * .4f, .34f});
+      p.st = S(0x8a4632, M_BRICK, .95f);
+      for (float x : {5.65f, 7.35f}) p.bbox({x, i * .4f + (i ? -.14f : 0.f), .1f}, {x + .2f, .22f + i * .4f, .3f}, 4 | 8);
+      if (i == 2) break;
+      for (float x = 5.92f; x < 7.25f;) {
+        const float w = r.r(.025f, .06f), h = r.r(.18f, .27f);
+        p.st = S(vec3{r.r(.2f, .6f), r.r(.15f, .45f), r.r(.12f, .4f)}, M_PLAIN, .8f);
+        p.bbox({x, .26f + i * .4f, .1f}, {x + w, .26f + i * .4f + h, .3f}, 4);
+        x += w + .004f;
+      }
+    }
+    p.st = S(0x5a3a22, M_WOOD, .4f);
+    p.bbox({6.3f, 1.06f, .1f}, {6.85f, 1.4f, .32f}, 4);
+    p.st = S(0xffc060, M_GLOW, .4f, .5f);
+    p.bbox({6.58f, 1.26f, .32f}, {6.8f, 1.33f, .326f}, 16);
+    lump(p, {5.6f, 0, .05f}, {7.6f, 1.06f, .35f}, SF_WOOD);
+    // bulbs on a wire somebody has tapped
+    vec3 was;
+    for (int i = 0; i <= 24; i++) {
+      const float u = i / 24.f, sag = .22f * (1 - fabsf(sinf(u * PI * 3)));
+      const vec3 c{lerp(-9.6f, 9.6f, u), q.h - .25f - .2f + sag, 1.4f + .5f * sinf(u * 5)};
+      p.st = S(0x1a1a1a, M_RUBBER, .9f);
+      if (i) p.cyl(was, c, .008f, .008f, 4, false);
+      was = c;
+      if (i % 4 != 2) continue;
+      p.st = S(vec3{1.f, .78f, .42f}, M_GLOW, .4f, .8f);
+      p.ball(c - vec3{0, .07f, 0}, {.035f, .05f, .035f}, 8, 6);
+    }
+    for (float x : {-6.4f, 6.4f}) light(mid + x, q.o0 + 1.9f, y + 2.5f, vec3{1.1f, .8f, .45f}, 7);
+  }
+  // ---- the yard: see YARD_* and parked() in metro_map.inl
+  void shade(float s, float o, float y, float ceil, vec3 col, float r) {  // an enamel shade on a rod
+    if (!mine(s)) return;
+    MB q = spot(s, o, y);
+    q.st = S(0x2c3a34, M_METAL, .5f);
+    q.cyl({0, .2f, 0}, {0, ceil - y, 0}, .014f, .014f, 6, false);
+    Kit::lathe(q, {0, 0, 0}, {0, 1, 0}, {{.27f, 0}, {.25f, .05f}, {.1f, .15f}, {.05f, .24f}, {0, .24f}}, 16);
+    q.st = S(0xe6e2d4, M_PLAIN, .5f);
+    Kit::lathe(q, {0, .145f, 0}, {0, -1, 0}, {{0, .01f}, {.09f, .01f}, {.25f, .14f}}, 16);
+    q.st = S(col * .7f, M_GLOW, .4f, .85f);
+    q.ball({0, .03f, 0}, {.06f, .08f, .06f}, 10, 7);
+    light(s, o, y - .12f, col, r);
+  }
+  void wheelset(MB &p, float x, float z) {  // its axle across the walk
+    p.st = S(0x6e5444, M_METAL, .7f);
+    for (float e : {-.42f, .42f}) p.cyl({x, .42f, z + e - .08f}, {x, .42f, z + e + .08f}, .42f, .40f, 14);
+    p.st = S(0x4a4440, M_METAL, .6f);
+    p.cyl({x, .42f, z - .6f}, {x, .42f, z + .6f}, .08f, .08f, 10);
+  }
+  // A yellow engine, a flat car with rails and a van for the gang. x along the train from its middle, y above the rails.
+  void workTrain(float s0, float o, float y) {
+    auto frame = [&](MB &p, float hl) {
+      p.st = S(0x2a2c2e, M_METAL, .7f);
+      p.bbox({-hl, .78f, -1.35f}, {hl, 1.08f, 1.35f});
+      for (float e : {-1.f, 1.f}) {
+        p.bbox({e > 0 ? hl : -hl - .28f, .72f, -.14f}, {e > 0 ? hl + .28f : -hl, .98f, .14f}, e > 0 ? 1 : 2);
+        const float b = e * (hl - 2.1f);
+        p.st = S(0x3c3834, M_METAL, .8f);
+        for (float z : {-1.06f, .94f}) p.bbox({b - 1.25f, .34f, z}, {b + 1.25f, .6f, z + .12f});
+        p.bbox({b - .4f, .36f, -.94f}, {b + .4f, .78f, .94f}, 8);
+        for (float w : {-.85f, .85f})
+          for (float z : {-.76f, .76f}) {
+            p.st = S(0x77797c, M_METAL, .5f, 0, .2f);
+            p.cyl({b + w, .40f, z - .05f}, {b + w, .40f, z + .05f}, .40f, .40f, 16);
+          }
+        p.st = S(0x2a2c2e, M_METAL, .7f);
+      }
+    };
+    auto hull = [&](float s, float hl, float top) { block(s - hl, s + hl, o - 1.4f, o + 1.4f, y + .3f, y + top, SF_METAL); };
+    if (const float s = s0 + 6.6f; mine(s)) {
+      MB p = spot(s, o, y);
+      frame(p, 6.3f);
+      hull(s, 6.3f, 3.5f);
+      p.st = S(0xd8a61c, M_METAL, .5f);
+      p.bbox({-5.7f, 1.08f, -.85f}, {1.4f, 2.55f, .85f}, 4 | 2);  // hood
+      p.bbox({1.4f, 1.08f, -1.33f}, {4.5f, 2.2f, 1.33f}, 4);      // cab, its windows and its roof
+      for (float x : {1.4f, 2.85f, 4.38f})
+        for (float z : {-1.33f, 1.21f}) p.bbox({x, 2.2f, z}, {x + .12f, 3.15f, z + .12f}, 12);
+      p.bbox({1.25f, 3.15f, -1.42f}, {4.65f, 3.3f, 1.42f});
+      p.st = S(0x0e1418, M_PLAIN, .15f);
+      p.bbox({1.46f, 2.2f, -1.27f}, {4.44f, 3.15f, 1.27f}, 12);
+      p.st = S(0x1c1c1e, M_METAL, .6f);
+      for (int i = 0; i < 9; i++)
+        for (float e : {-1.f, 1.f}) p.bbox({-5.2f + i * .5f, 1.5f, e > 0 ? .85f : -.87f}, {-4.9f + i * .5f, 2.2f, e > 0 ? .87f : -.85f}, e > 0 ? 16 : 32);
+      p.cyl({-3.6f, 2.55f, 0}, {-3.6f, 2.95f, 0}, .11f, .11f, 10);
+      p.bbox({-1.6f, 2.55f, -.3f}, {-.2f, 2.68f, .3f}, 4);
+      for (int i = 0; i < 9; i++) {  // stripes on both ends of the frame
+        p.st = S(i & 1 ? 0xd8a61c : 0x1c1c1e, M_PAINT, .6f);
+        for (float e : {-1.f, 1.f}) p.bbox({e > 0 ? 6.3f : -6.312f, .80f, -1.33f + i * .295f}, {e > 0 ? 6.312f : -6.3f, 1.06f, -1.33f + (i + 1) * .295f}, e > 0 ? 1 : 2);
+      }
+      p.st = S(0xb8bcbe, M_METAL, .4f, 0, .4f);
+      for (float z : {-1.25f, 1.25f}) {
+        p.cyl({-6.1f, 1.95f, z}, {1.3f, 1.95f, z}, .018f, .018f, 6, false);
+        for (float x : {-6.1f, -4.2f, -2.3f, -.4f}) p.cyl({x, 1.08f, z}, {x, 1.95f, z}, .018f, .018f, 6, false);
+      }
+      for (float z : {-.5f, .5f}) {
+        p.st = S(0x2a2c2e, M_METAL, .5f);
+        p.cyl({-5.78f, 2.2f, z}, {-5.7f, 2.2f, z}, .15f, .15f, 12);
+        p.st = S(0xc8c4b0, M_PLAIN, .2f);
+        p.cyl({-5.79f, 2.2f, z}, {-5.78f, 2.2f, z}, .12f, .12f, 12);
+      }
+      for (float e : {-1.f, 1.f}) {
+        MB t = spot(s, o, y, e < 0);
+        Kit::decal(t, {e > 0 ? 1.55f : -4.35f, 1.35f, 1.336f}, {2.8f, 0, 0}, {0, .58f, 0}, Kit::tMtGang);
+      }
+    }
+    if (const float s = s0 + 21; mine(s)) {  // the flat car
+      MB p = spot(s, o, y);
+      frame(p, 7.f);
+      hull(s, 7.f, 1.7f);
+      p.st = S(0x6b5236, M_WOOD, .95f);
+      p.bbox({-6.95f, 1.08f, -1.33f}, {6.95f, 1.14f, 1.33f}, 4);
+      for (float x : {-5.f, -1.7f, 1.7f, 5.f}) p.bbox({x - .1f, 1.14f, -1.1f}, {x + .1f, 1.24f, 1.1f}, 4);
+      for (int i = 0; i < 7; i++) {  // rails
+        p.st = S(i % 3 ? 0x6e5444u : 0x8a8f92u, M_METAL, .6f);
+        const float z = -.95f + i * .16f;
+        p.bbox({-6.2f, 1.24f, z - .06f}, {6.2f, 1.255f, z + .06f});
+        p.bbox({-6.2f, 1.255f, z - .01f}, {6.2f, 1.36f, z + .01f}, 12);
+        p.bbox({-6.2f, 1.36f, z - .034f}, {6.2f, 1.40f, z + .034f});
+      }
+      for (int i = 0; i < 12; i++) {  // and sleepers
+        p.st = S(0x2f2923, M_WOOD, .95f);
+        const float z = .34f + (i % 3) * .27f, v = 1.24f + (i % 2) * .165f, x = i < 6 ? -4.2f : 1.2f;
+        p.bbox({x, v, z}, {x + 2.6f, v + .155f, z + .24f});
+      }
+    }
+    if (const float s = s0 + 36.2f; mine(s)) {  // the van of the gang
+      MB p = spot(s, o, y);
+      frame(p, 6.6f);
+      hull(s, 6.6f, 3.4f);
+      p.st = S(0x6a3a2a, M_WOOD, .8f);
+      p.bbox({-6.5f, 1.08f, -1.33f}, {6.5f, 3.15f, 1.33f}, 4);
+      p.st = S(0x2f3234, M_METAL, .7f);
+      p.bbox({-6.6f, 3.15f, -1.42f}, {6.6f, 3.28f, 1.42f});
+      p.cyl({-4.6f, 3.28f, .6f}, {-4.6f, 3.75f, .6f}, .08f, .08f, 10);
+      for (float e : {-1.f, 1.f}) {
+        MB t = spot(s, o, y, e < 0);
+        t.st = S(0x54301f, M_WOOD, .85f);
+        t.bbox({-1.1f, 1.12f, 1.33f}, {1.1f, 2.95f, 1.38f}, 16);
+        t.st = S(0x2f3234, M_METAL, .6f);
+        t.bbox({-1.3f, 2.95f, 1.33f}, {2.4f, 3.03f, 1.41f}, 16);
+        t.bbox({.85f, 1.8f, 1.38f}, {.92f, 2.1f, 1.42f}, 16);
+        t.st = S(0x0e1418, M_PLAIN, .15f);
+        for (float x : {-4.9f, 3.6f}) t.bbox({x, 1.95f, 1.33f}, {x + 1.1f, 2.6f, 1.345f}, 16);
+        Kit::decal(t, {-3.4f, 1.7f, 1.338f}, {1.9f, 0, 0}, {0, .4f, 0}, Kit::tMtGang);
+      }
+    }
+  }
+  void yard(const Space &q) {
+    const float s0 = std::max(q.s0, a), s1 = std::min(q.s1, b), y = q.ya, g = y - BALLAST, top = y + q.h;
+    if (s1 <= s0) return;
+    const float *T = metro::YARD_TRACK, END = 3.2f;
+    for (int i = 0; i < 4; i++) {
+      const float in = i < 2 ? 1.f : -1.f, e = i == 0 || i == 3 ? metro::YARD_FAN_0 : q.s1;
+      std::vector<Rect> pit;
+      if (i == 0) pit.push_back({metro::PIT_0 - .3f, 0, metro::PIT_1 + .3f, 1});
+      for (const Rect &r : carve({std::max(s0, END), 0, std::min(s1, e), 1}, pit))
+        if (r.u1 > r.u0) track(r.u0, r.u1, T[i], y, in);
+    }
+    m.st = S(0xa4a6a6, M_METAL, .35f, 0, .45f);
+    for (int i : {0, 3}) bent([&](float s) { return metro::yardO(i, s); }, metro::YARD_FAN_0, metro::YARD_FAN_1, 30, s0, s1, y);
+    m.st = S(0xa4a6a6, M_METAL, .35f, 0, .45f);  // over the pit the rails lie on its edges
+    const float p0 = std::max(s0, metro::PIT_0 - .3f), p1 = std::min(s1, metro::PIT_1 + .3f);
+    for (float e : {-.7525f, .7525f})
+      if (p1 > p0) bar(p0, p1, T[0] + e - .036f, T[0] + e + .036f, g, y, BELOW | BACK | AHEAD);
+    if (!fine) return;
+    m.st = S(0x2f2923, M_WOOD, .95f);
+    for (float s = from(std::max(s0, metro::YARD_FAN_0), .66f); s < std::min(s1, metro::YARD_FAN_1); s += .66f)
+      for (int i : {0, 3}) {
+        const float e = i ? 1.f : -1.f, c = fabsf(metro::yardO(i, s)), lo = std::max(c - 1.3f, 3.42f), hi = c + 1.3f;
+        if (hi - lo > .15f) bar(s - .11f, s + .11f, e > 0 ? lo : -hi, e > 0 ? hi : -lo, y - BALLAST - .02f, y - .17f, BELOW);
+      }
+    if (p1 > p0) {  // the pit: steps at both ends, lamps in its walls
+      const float u0 = std::max(s0, metro::PIT_0), u1 = std::min(s1, metro::PIT_1), f = y + metro::PIT_Y, lo = T[0] - metro::PIT_HW, hi = T[0] + metro::PIT_HW;
+      const int n = std::max(1, (int)roundf((g - f) / metro::STEP));
+      const float run = n * metro::TREAD;
+      m.st = S(0xb8b4a4, M_TILE, .85f, 0, TL_SQUARE / 8.f);
+      for (float e : {-1.f, 1.f}) {
+        side(e < 0 ? lo : hi, -e, u0, u1, f, g);
+        block(u0, u1, e < 0 ? lo - .3f : hi, e < 0 ? lo : hi + .3f, f, g - .3f);
+      }
+      if (metro::PIT_0 >= s0 && metro::PIT_0 < s1) across(metro::PIT_0, 1, lo, hi, f, g);
+      if (metro::PIT_1 > s0 && metro::PIT_1 <= s1) across(metro::PIT_1, -1, lo, hi, f, g);
+      m.st = S(0x6f6b62, M_TILE, .9f, 0, TL_QUARRY / 8.f);
+      level(1, u0, u1, lo, hi, f, f);
+      block(u0, u1, lo, hi, f - .3f, f);
+      if (mine(metro::PIT_0 + run / 2)) steps(metro::PIT_0 + run, metro::PIT_0, lo, hi, f, g, f, plain(0x77736a), plain(0x77736a), 0xd8a61c, false);
+      if (mine(metro::PIT_1 - run / 2)) steps(metro::PIT_1 - run, metro::PIT_1, lo, hi, f, g, f, plain(0x77736a), plain(0x77736a), 0xd8a61c, false);
+      for (float s = metro::PIT_0 + 4; s < metro::PIT_1 - 3; s += 5.5f) {
+        if (!mine(s)) continue;
+        for (float e : {-1.f, 1.f}) {
+          const float i = e < 0 ? lo : hi;
+          m.st = S(vec3{1.f, .92f, .72f}, M_GLOW, .4f, .6f);
+          bar(s - .5f, s + .5f, std::min(i, i - e * .05f), std::max(i, i - e * .05f), f + .62f, f + .74f, e < 0 ? LEFT : RIGHT);
+        }
+        light(s, T[0], f + .7f, vec3{1.2f, 1.05f, .75f}, 4.5f);
+      }
+    }
+    // Steel: one row in the middle, one on either side of it while there is room between the tracks.
+    for (float s = from(s0, BAY); s < s1; s += BAY) {
+      m.st = S(0x4a5650, M_METAL, .65f);
+      if (s > .5f && s < q.s1 - .5f) bar(s - .15f, s + .15f, q.o0, q.o1, top - .5f, top, ABOVE | LEFT | RIGHT);
+      if (s < 3 || s > q.s1 - 2) continue;
+      for (float o : {-4.1f, 0.f, 4.1f}) {
+        if (o != 0 && (s > metro::YARD_FAN_0 - 6 || (int)roundf(s / BAY) % 2)) continue;
+        m.st = S(0x4a5650, M_METAL, .65f);
+        bar(s - .13f, s + .13f, o - .15f, o - .125f, g, top - .5f, BELOW | ABOVE);
+        bar(s - .13f, s + .13f, o + .125f, o + .15f, g, top - .5f, BELOW | ABOVE);
+        bar(s - .014f, s + .014f, o - .125f, o + .125f, g, top - .5f, BELOW | ABOVE | LEFT | RIGHT);
+        block(s - .13f, s + .13f, o - .15f, o + .15f, g, top, SF_METAL, true);
+        if (o == 0 && (int)roundf(s / BAY) % 4 == 0)
+          for (float e : {-1.f, 1.f}) {
+            MB n = spot(s, e * .15f, y + 1.7f, e < 0);
+            Kit::decal(n, {-.13f, 0, .012f}, {.26f, 0, 0}, {0, .26f, 0}, Kit::tMtTrackNo[e < 0 ? 1 : 2]);
+          }
+      }
+    }
+    if (mine(END))
+      for (int i = 0; i < 4; i++) {  // where the tracks end
+        MB p = spot(END, T[i], y);
+        p.st = S(0x3c3834, M_METAL, .7f);
+        for (float z : {-.75f, .75f}) {
+          p.bbox({-.35f, -BALLAST, z - .09f}, {-.1f, 1.05f, z + .09f}, 4);
+          p.quadFacing({-.35f, .8f, z - .05f}, {-.35f, .8f, z + .05f}, {-1.3f, -.2f, z + .05f}, {-1.3f, -.2f, z - .05f}, {-1, 1, 0});
+        }
+        for (int j = 0; j < 8; j++) {
+          p.st = S(j & 1 ? 0xc8c4b8 : 0xb3201c, M_PAINT, .6f);
+          p.bbox({-.38f, .72f, -1.2f + j * .3f}, {.02f, 1.02f, -.9f + j * .3f}, j == 0 ? 16 : j == 7 ? 32 : 48);
+        }
+        lump(p, {-.4f, -BALLAST, -1.2f}, {.05f, 1.05f, 1.2f}, SF_METAL, false);
+        p.st = S(0xff2a1a, M_GLOW, .4f, .8f);
+        p.ball({.03f, 1.16f, 0}, {.06f, .07f, .07f}, 8, 6);
+      }
+    // The walk along the left wall, its lamps, and what stands there.
+    m.st = S(0xa88a2c, M_PAINT, .85f);
+    for (float s = from(s0, 2); s < std::min(s1, metro::YARD_FAN_1); s += 2)
+      if (s > 2) bar(s, s + 1.2f, -7.98f, -7.9f, g, g + .006f, BELOW);
+    for (float s = from(s0, 9) + 4.5f; s < s1; s += 9) shade(s, -8.5f, y + 3.1f, top, vec3{1.5f, 1.16f, .68f}, 9.5f);
+    for (float s = from(s0, 13.5f) + 6.75f; s < s1; s += 13.5f) shade(s, 2.1f, y + 4.1f, top, vec3{1.5f, 1.45f, 1.2f}, 13);
+    const auto doors = doorsAt(q.o0);
+    for (const Rect &d : doors)
+      if (const float s = (d.u0 + d.u1) / 2; mine(s)) doorFrame(s, q.o0, 1, y, 0x4a5650, Kit::tMtStaff);
+    Rng r((uint32_t)(s0 * 3 + 11));
+    for (float s = from(s0, 6) + 3; s < s1; s += 6) {
+      if (!mine(s) || hits(doors, s, 2.6f)) continue;
+      MB p = spot(s, q.o0, g);
+      switch ((int)(s / 6) % 7) {
+        case 0:
+        case 1:
+          for (float x : {-1.1f, 0.f, 1.1f}) wheelset(p, x, .72f);
+          lump(p, {-1.5f, 0, .1f}, {1.5f, .84f, 1.33f});
+          break;
+        case 2:  // sand for the brakes
+          p.st = S(0x4a5650, M_METAL, .6f);
+          p.bbox({-.9f, 0, .05f}, {.9f, .9f, .8f}, 4 | 16);
+          p.st = S(0xd8a61c, M_METAL, .6f);
+          p.bbox({-.95f, .9f, .02f}, {.95f, .96f, .86f}, 0);
+          lump(p, {-.95f, 0, .02f}, {.95f, .96f, .86f});
+          break;
+        case 3:
+          for (int i = 0; i < 5; i++) {
+            p.st = S(0x2f2923, M_WOOD, .95f);
+            p.bbox({-1.3f, (i / 3) * .17f, .1f + (i % 3) * .31f + (i / 3) * .15f}, {1.3f, .155f + (i / 3) * .17f, .35f + (i % 3) * .31f + (i / 3) * .15f}, 4);
+          }
+          lump(p, {-1.3f, 0, .1f}, {1.3f, .33f, .96f}, SF_WOOD);
+          break;
+        case 4:
+          for (int i = 0; i < 3; i++) {
+            p.st = S(i == 1 ? 0x8a3a20 : 0x2c5a8c, M_METAL, .6f);
+            const vec3 c{-.75f + i * .7f, 0, .42f + .1f * (i & 1)};
+            p.cyl(c, c + vec3{0, .88f, 0}, .29f, .29f, 16);
+            for (float v : {.29f, .58f}) p.cyl(c + vec3{0, v, 0}, c + vec3{0, v + .02f, 0}, .303f, .303f, 16, false);
+          }
+          lump(p, {-1.05f, 0, .12f}, {.95f, .88f, .82f});
+          break;
+        case 5: k.prop(PR_CRATES, xform(p.X, {0, 0, .6f}), yaw(s)); break;
+        default:
+          Kit::decal(p, {-.5f, 1.5f, .012f}, {1, 0, 0}, {0, .8f, 0}, Kit::tMtSlow);
+          break;
+      }
+    }
+    for (float s : {26.f, 88.f})
+      if (mine(s)) picture(q.o0, 1, s, y + 2.5f, 4.2f, .735f, Kit::tMtYard, .03f);
+    m.st = S(0x7a2c22, M_METAL, .6f);  // the main for the sprinklers, and cables
+    const auto c = cuts(s0, s1);
+    for (size_t i = 1; i < c.size(); i++) m.cyl(at(c[i - 1], q.o1 - .2f, y + 3.5f), at(c[i], q.o1 - .2f, y + 3.5f), .08f, .08f, 8, false);
+    for (int i = 0; i < 3; i++) {
+      m.st = S(0x1d1e20, M_RUBBER, .8f);
+      bar(s0, s1, q.o1 - .165f, q.o1 - .1f, y + 2.6f + i * .16f, y + 2.665f + i * .16f, BACK | AHEAD);
+    }
+    for (const metro::Parked &c0 : metro::parked()) {
+      const float lo = std::max(s0, c0.s - TRAIN_HL), hi = std::min(s1, c0.s + TRAIN_HL);
+      if (hi > lo) block(lo, hi, T[c0.track] - metro::CAR_HW, T[c0.track] + metro::CAR_HW, y + .36f, y + 3.62f, SF_METAL);
+    }
+    workTrain(metro::WORK_0, T[3], y);
+  }
+  static constexpr float TRAIN_HL = 9.f;
   void build() {
     for (const Space *q : all) {
       shell(*q);
@@ -1835,6 +2310,8 @@ struct MetroDig {
         case metro::SP_SIGNAL:
         case metro::SP_STAFF:
         case metro::SP_STORE: plant(*q); break;
+        case metro::SP_CAMP: camp(*q); break;
+        case metro::SP_YARD: yard(*q); break;
         default: break;
       }
     }

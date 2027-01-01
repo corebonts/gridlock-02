@@ -34,7 +34,14 @@ struct MetroRider : Feature, MetroRiderSaved {
     }
     const metro::Space *q = metro::room(hero.p + vec3{0, .8f, 0});  // from the floor of the hall the platform below is as near
     if (!q) return;
-    if (q->stop >= 0) stops |= 1ull << q->stop;
+    if (q->stop >= 0) {
+      if (!(stops >> q->stop & 1) && metro::stopDefs()[q->stop].flags & metro::ST_CLOSED && q->kind == metro::SP_PLATFORM) {
+        places.pay(500, "A station that is on no map");
+        gDash.say(fmt("%s, CLOSED 1948", metro::stopDefs()[q->stop].name), "No stairs lead here any more. Somebody has swept the platform", 0xd8c99a, 5);
+        stops |= 1ull << q->stop;
+      } else if (!(metro::stopDefs()[q->stop].flags & metro::ST_CLOSED))
+        stops |= 1ull << q->stop;
+    }
     fare(*q);
     ride();
     if (able) seat();
@@ -60,7 +67,9 @@ struct MetroRider : Feature, MetroRiderSaved {
       return;
     }
     if (hero.mode == PM_RAGDOLL) return;
-    if (seen <= 0 && r.chance(.35f)) {
+    if (police.fareBeaten()) {
+      gDash.say("FARE BEATING", "The transit police saw that", 0xd8352a, 3);
+    } else if (seen <= 0 && r.chance(.2f)) {
       seen = 60;
       police.raise(1, 1);
       gDash.say("FARE BEATING", "Somebody in a booth picked up a phone", 0xd8352a, 3);

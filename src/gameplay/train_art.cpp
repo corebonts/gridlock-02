@@ -411,6 +411,17 @@ static void buildTrains() {
 void Metro::draw(const Snap &s, const View &v) {
   if (train.empty() || !metro::layers(v.eye).under) return;
   if (!art.ready) buildTrains();
+  const metro::Map &M = metro::map();
+  for (const metro::Parked &q : metro::parked()) {  // dark and shut, in the yard
+    const float y = M.frame(metro::LN_A, q.s).p.y, o = metro::YARD_TRACK[q.track];
+    const vec3 p = M.world(metro::LN_A, q.s, o, y), d = M.frame(metro::LN_A, q.s).d;
+    if (!metro::inside(p + vec3{0, 1, 0}) || len(p - v.eye) > 170) continue;
+    const mat4 X = mTrans(p) * mQuat(qaxis({0, 1, 0}, -(atan2f(d.z, d.x) + (q.turned ? PI : 0))));
+    R.inst(&art.body[q.paint & 1], X);
+    for (int k = 0; k < 2; k++)
+      for (int j = 0; j < 2; j++) R.inst(&art.leaf[k][j], X);
+    if (art.sign[metro::LN_A].n) R.inst(&art.sign[metro::LN_A], X);
+  }
   for (const TrainS &t : s.train) {
     if (t.id < 0) continue;
     for (int c = 0; c < CARS; c++) {

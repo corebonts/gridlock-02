@@ -3,3 +3,4 @@
 #include "gameplay/ext/ft_homes.inl"
 #include "gameplay/ext/ft_stunts.inl"
 #include "gameplay/ext/ft_metro.inl"
+#include "gameplay/ext/ft_relics.inl"

@@ -484,11 +484,45 @@ void Chart::cut(vec2 at, float r) {
   GLint a = part.empty() ? 0 : part.back().first + part.back().n;
   if ((GLint)vb.size() > a) part.push_back({at, r, a, (GLsizei)((GLint)vb.size() - a)});
 }  // closes a piece of the drawing that can be left out when it is far away
+// The metro's lines, from the first open station of what is built to the last. Stations are blips.
+void Chart::metroLines() {
+  const metro::Map &M = metro::map();
+  for (const metro::BuiltDef &b : metro::builtDefs()) {
+    const metro::Line &l = M.line[b.line];
+    if (l.def->form == metro::WALK) continue;
+    const vec2 e = metro::turns(b.line);
+    if (e.x >= e.y) continue;
+    auto at = [&](float s) {
+      const vec3 p = M.world(b.line, s, 0, 0);
+      return vec2{p.x, p.z};
+    };
+    std::vector<vec2> p{at(e.x)};
+    for (size_t i = 0; i < l.p.size(); i++)
+      if (l.d[i] > e.x + 2 && l.d[i] < e.y - 2) p.push_back({l.p[i].x, l.p[i].z});
+    p.push_back(at(e.y));
+    band(p, 6.f, 2.7f, Ink::C(Ink::NIGHT, .8f));
+    band(p, 3.8f, 1.6f, Ink::C(l.def->col));
+  }
+  static std::vector<std::string> names;  // blips keep a pointer to them
+  names.clear();
+  names.reserve(M.stop.size());
+  std::vector<int> hubs;  // one blip for a station with two lines
+  for (const metro::Stop &q : M.stop)
+    for (const metro::BuiltDef &b : metro::builtDefs())
+      if (q.def->line == b.line && q.s > b.s0 && q.s < b.s1 && !(q.def->flags & metro::ST_CLOSED) && std::find(hubs.begin(), hubs.end(), q.def->hub) == hubs.end()) {
+        hubs.push_back(q.def->hub);
+        names.push_back(fmt("METRO: %s, %s", q.def->name, q.def->sub));
+        fixed.push_back({M.world(b.line, q.s, 0, 0), M.line[b.line].def->col, BI_METRO, false, names.back().c_str()});
+      }
+}
 void Chart::init() {
   prog = makeProg("plan", VS_PLAN, FS_PLAN, "", false, false);
   build();
   cut({0, 0}, 1e9f);
   n = (GLsizei)vb.size();
+  metroAt = (GLint)vb.size();
+  metroLines();
+  metroN = (GLsizei)vb.size() - metroAt;
   auto arrays = [](GLuint &a, GLuint &b) {
     glGenVertexArrays(1, &a);
     glGenBuffers(1, &b);
@@ -553,7 +587,7 @@ vec2 Chart::Eye::back(vec2 q) const {
   float c = cosf(a), s = sinf(a);
   return {at.x + d.x * c + d.y * s, at.y - d.x * s + d.y * c};
 }
-void Chart::render(const Eye &e, float round) {  // round > 0 cuts a circle of that radius out of it
+void Chart::render(const Eye &e, float round, bool metro) {  // round > 0 cuts a circle of that radius out of it
   ink.flush();
   glBindFramebuffer(GL_FRAMEBUFFER, ink.fb);
   glViewport(0, 0, ink.pw, ink.ph);
@@ -587,6 +621,7 @@ void Chart::render(const Eye &e, float round) {  // round > 0 cuts a circle of t
     }
   glBindVertexArray(vao);
   glMultiDrawArrays(GL_TRIANGLES, from.data(), many.data(), (GLsizei)from.size());
+  if (metro && metroN) glDrawArrays(GL_TRIANGLES, metroAt, metroN);
   if (rn) {
     glBindVertexArray(rao);
     glDrawArrays(GL_TRIANGLES, 0, rn);
@@ -1275,7 +1310,7 @@ Chart::CompassNav Chart::compassNav(const Snap &s) const {
 int Chart::iconOf(int b) {
   static const int k[] = {IC_DOT, IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS, IC_SHIELD,
                           IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS, IC_HOME,
-                          IC_STAR, IC_FLAME, IC_TAPE, IC_TAPE};
+                          IC_STAR, IC_FLAME, IC_TAPE, IC_TAPE, IC_DOT};
   return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
 }
 bool Chart::pale(unsigned c) {
@@ -1291,6 +1326,11 @@ void Chart::blip(float x, float y, const Blip &b, float t, float sz, float dy, f
   }
   if (b.icon == BI_DOT) {
     ink.disc(x, y, sz * .40f, Ink::C(b.col, a), sz * .12f, Ink::C(Ink::NIGHT));
+    return;
+  }
+  if (b.icon == BI_METRO) {
+    ink.disc(x, y, sz * .5f, Ink::C(b.col, a), sz * .11f, Ink::C(Ink::NIGHT, a));
+    ink.text(FN_CAPS, sz * .72f, x, y, Ink::C(Ink::NIGHT, a), "M", 0);
     return;
   }
   if (b.icon == BI_GOAL) {
@@ -1356,7 +1396,7 @@ void Chart::radar(const Snap &s, const View &v, float dt, float cx, float cy, fl
   ink.shade(cx - r - 5, cy - r - 2, 2 * r + 10, 2 * r + 12, r + 6, 9, Ink::C(0, .45f));
   ink.disc(cx, cy, r + 5, Ink::C(Ink::NIGHT));
   ink.disc(cx, cy, r, Ink::C(WATER));
-  render(e, r - .5f);
+  render(e, r - .5f, s.pos.y < -3 && metro::inside(s.pos));  // on the radar only for who is down there
   if (gDash.search) {
     vec2 q = e.to({gDash.searchAt.x, gDash.searchAt.z});
     float R_ = gDash.searchR * e.k, d = len(q - e.mid);
@@ -1784,7 +1824,7 @@ void Chart::big(const Snap &s, float dt) {
   eye = view();
   routing(dt, s.pos, {0, 0, 0}, footMode(s.mode));
   ink.box(0, 0, W_, H, 0, Ink::C(WATER));
-  render(eye, 0);
+  render(eye, 0, true);
   used.clear();
   const float k = mag;
   // panels first, so that names keep clear of them
@@ -1793,7 +1833,7 @@ void Chart::big(const Snap &s, float dt) {
   std::vector<unsigned> lc;
   static const char *what[] = {"",         "Destination", "Story job",   "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
                                "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary", "Home for sale",
-                               "Speed trap", "Smash board", "Lost tape", "Secret tape"};
+                               "Speed trap", "Smash board", "Lost tape", "Secret tape", "Metro station"};
   bool anyDone = false;
   auto note = [&](const Blip &b) {
     if (b.done) anyDone = true;

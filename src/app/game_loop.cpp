@@ -146,7 +146,7 @@ void Game::warm(GLuint fb, int pw, int ph, float scale, const std::function<void
   ui.flush(fb, pw, ph);
   ink.begin(fb, pw, ph);
   ink.box(0, 0, 1, 1, 0, {0, 0, 0, 1});
-  chart.render(Chart::Eye(), 9);
+  chart.render(Chart::Eye(), 9, false);
   for (auto &q : one) q.free();
   R.statics.clear();
   R.glassy.clear();

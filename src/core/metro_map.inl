@@ -56,7 +56,7 @@ inline const std::vector<StopDef> &stopDefs() {
       {"50 St", "THEATER DISTRICT", LN_A, {bwayX(-228), -228}, 30, 3, 0, LK_THEATER},
       {"42 St", "TIMES SQUARE", LN_A, {bwayX(270), 270}, 40, 4, 0, LK_TIMES},
       {"34 St", "HERALD SQUARE", LN_A, {bwayX(900), 900}, 40, 5, 0, LK_HERALD},
-      {"30 St", "CLOSED 1948", LN_A, {616, 1292}, 0, 6, ST_CLOSED, LK_GHOST},
+      {"30 St", "FUR MARKET", LN_A, {616, 1292}, 0, 6, ST_CLOSED, LK_GHOST},
       {"25 St", "SOUTH VILLAGE", LN_A, {616, 1634}, 30, 7, 0, LK_BRICK},
       {"Battery Point", "FERRIES * PROMENADE", LN_A, {616, 1985}, 30, 8, ST_TERMINAL, LK_FERRY},
       {"12 Av", "HUDSON PIERS", LN_B, {-352, 380}, 40, 9, ST_TERMINAL, LK_CONCRETE},
@@ -136,11 +136,34 @@ inline const std::vector<RoomDef> &roomDefs() {
       {SP_POWER, 5, 70, 100, -11.3f, -5.6f, "HERALD SUBSTATION"},
       {SP_CAMP, 6, 50, 70, -11.3f, -5.6f, "THE SLEEPERS' ROOM"},        // somebody lives behind the closed station
       {SP_SIGNAL, 14, 60, 76, -11.3f, -5.6f, "59 ST RELAY ROOM"},
+      {SP_STORE, 0, -281, -251, -12.9f, -9.9f, "CAR REPAIR SHOP"},      // beside the yard: in front of the inspection pit
+      {SP_STAFF, 0, -235, -223, -12.9f, -9.9f, "YARD CREW ROOM"},
   };
   return v;
 }
 // The stretch before the first platform of a line is its yard.
 static const float YARD_END = 205;  // s on line A
+static const float YARD_O0 = -9.6f, YARD_O1 = 8.3f;                            // a walk along the left wall, then four tracks
+static const float YARD_TRACK[4] = {-6.1f, -2.1f, 2.1f, 6.1f};                 // the middle two are those of the line
+static const float YARD_FAN_0 = 150, YARD_FAN_1 = 200;                         // where the outer tracks run into the others
+static const float PIT_0 = 30, PIT_1 = 62, PIT_HW = .6f, PIT_Y = -1.35f;       // the inspection pit under the first track; its floor below the rails
+// Where track i of the yard runs, as o.
+inline float yardO(int i, float s) {
+  const float w = sat((s - YARD_FAN_0) / (YARD_FAN_1 - YARD_FAN_0));
+  return lerp(YARD_TRACK[i], YARD_TRACK[i < 2 ? 1 : 2], w * w * (3 - 2 * w));
+}
+// Cars that stand in the yard for good: their middle, and which way they look. Drawn by Metro, solid in the yard itself.
+struct Parked {
+  int track;
+  float s;
+  bool turned;
+  int paint;
+};
+inline const std::vector<Parked> &parked() {
+  static const std::vector<Parked> v = {{0, 46, false, 1}, {0, 108, true, 0}, {1, 62, false, 0}, {1, 80.4f, true, 0}, {1, 98.8f, false, 0}, {1, 117.2f, true, 0}};
+  return v;
+}
+static const float WORK_0 = 12, WORK_1 = 55;  // the work train on the last track
 
 // What is really there in the game: whole stretches, from just before one station to just behind another. Everything outside of them is a plan that
 // nobody can see, fall into or hear. Add a row when a stretch is finished.
@@ -419,7 +442,8 @@ struct Map {
     std::sort(on.begin(), on.end(), [&](int a, int b) { return stop[a].s < stop[b].s; });
     float from = 0;
     if (l == LN_A) {
-      alongRails(SP_YARD, l, 0, YARD_END, -GAL_1, 8.3f, 0, BOX_H + .4f);
+      alongRails(SP_YARD, l, 0, YARD_END, YARD_O0, YARD_O1, 0, BOX_H + .4f);
+      doorway(l, 64, YARD_O1, GAL_0);  // the service gallery begins here
       from = YARD_END;
     }
     for (int i : on) {
@@ -512,7 +536,8 @@ struct Map {
     }
     const float m = t.s + (r.a + r.b) * .5f;
     add(r.kind, l, r.stop, t.s + r.a, t.s + r.b, r.o0, r.o1, railY(l, m), railY(l, m), 3.2f, r.name);
-    doorway(l, m, r.o1 < 0 ? r.o1 : BOX_HW, r.o1 < 0 ? -BOX_HW : r.o0);
+    const float left = l == LN_A && m < YARD_END ? YARD_O0 : -BOX_HW;
+    doorway(l, m, r.o1 < 0 ? r.o1 : BOX_HW, r.o1 < 0 ? left : r.o0);
   }
   void way(int i) {
     const WayDef &d = wayDefs()[i];

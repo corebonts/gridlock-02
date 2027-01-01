@@ -159,12 +159,13 @@ vec3 Police::course(Actor &n, vec3 d, float L) {
   return -d;
 }
 void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
+  if (n.stop >= 0) to = metroWay(n, to);
   vec3 e = flat(to - n.p), w{0, 0, 0};
   float l = len(e);
   if (l > .12f && sp > 0 && n.stun <= 0) {
     if ((n.probe -= dt) <= 0) {
       n.probe = .12f;
-      n.dir = course(n, e / l, std::min(l, 3.2f));
+      n.dir = n.stop >= 0 && to.y > n.p.y + .15f ? e / l : course(n, e / l, std::min(l, 3.2f));  // up a flight of stairs: a ray would take the steps for a wall
     }
     w = n.dir * std::min(sp, l * 4);
   }
@@ -349,6 +350,7 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
 
 // His round: along the pavement, now and then a stop to look about. Never over the road, and never standing in it.
 void Police::stroll(Actor &n, float d, float dt) {
+  if (n.stop >= 0) return metroRound(n, d, dt);
   const auto &net = life.net;
   auto off = [&](int i) {
     const auto &q = net.link[i];
@@ -1373,8 +1375,8 @@ void Police::dispatch(float dt) {
   if ((beatT -= dt) <= 0) {
     beatT = 1.2f;
     int n = 0;
-    for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - hero.p) < 110;
-    if (n < (st < 2 ? 2 : 0) && !hero.busted) {
+    for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && q.stop < 0 && len(q.p - hero.p) < 110;
+    if (n < (st < 2 ? 2 : 0) && !hero.busted && !metro::inside(hero.p)) {
       vec3 c = hero.p + turned({1, 0, 0}, r.r(-PI, PI)) * r.r(45, 85);
       if (const Block *b = gMap.blockAt(c.x, c.z)) {
         vec3 q{r.chance(.5f) ? b->x0 + 2.4f : b->x1 - 2.4f, CURB, clampf(c.z, b->z0 + 4, b->z1 - 4)};
@@ -1650,6 +1652,7 @@ void Police::step(float dt) {
   hear();
   watch(dt);
   dispatch(dt);
+  transit(dt);
   for (int i = 0; i < UNITS; i++)
     if (u[i].on) drive(i, dt);
   for (int k = 0; k < LAW_N; k++)

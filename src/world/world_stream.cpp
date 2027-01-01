@@ -241,7 +241,7 @@ void World::listTiles() {
       const float s0 = lerp(d.s0, d.s1, (float)i / n), s1 = lerp(d.s0, d.s1, (float)(i + 1) / n);
       float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
       for (int j = 0; j <= 16; j++)
-        for (float o : {-12.f, 12.f}) {
+        for (float o : {-13.5f, 13.5f}) {
           const vec3 p = m.world(d.line, lerp(s0, s1, j / 16.f), o, 0);
           x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), z0 = std::min(z0, p.z), z1 = std::max(z1, p.z);
         }

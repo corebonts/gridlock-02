@@ -3,21 +3,9 @@
 
 static constexpr float COLUMN_STEP = 4.5f;  // the columns of a platform stand at the multiples of this
 
+using Flight = MetroFlight;
+
 namespace {
-// The flights between the platform and the hall of a stop, on one side.
-struct Flight {
-  float foot, top, out;  // out: +1 when one walks off the foot towards growing s
-  float o, yFoot, yTop;
-};
-std::vector<Flight> flightsOf(int stop, int side) {
-  std::vector<Flight> v;
-  for (const metro::Space &q : metro::map().space)
-    if (q.kind == metro::SP_STAIR && q.stop == stop && q.built && (q.o0 > 0) == (side > 0)) {
-      const bool up = q.yb > q.ya;
-      v.push_back({up ? q.s0 : q.s1, up ? q.s1 : q.s0, up ? -1.f : 1.f, (q.o0 + q.o1) / 2, std::min(q.ya, q.yb), std::max(q.ya, q.yb)});
-    }
-  return v;
-}
 // A way between the street and the paid part of the hall, from up there down to just behind the turnstile.
 int entry(int stop, int side, Rng &r, vec3 *way) {
   const metro::Map &m = metro::map();

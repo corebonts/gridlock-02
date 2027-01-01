@@ -326,6 +326,7 @@ enum BlipIcon {
   BI_BOARD,
   BI_TAPE,
   BI_SECRET_TAPE,
+  BI_METRO,
   BI_N
 };
 struct Blip {

@@ -1381,7 +1381,7 @@ void main(){ float m=textureLod(uTex,q,0.).a; if(m<.004){ o=vec4(0.); return; } 
   o=vec4(c*m,m); }
 )GLSL";
 static const char *FS_SSRMIX = R"GLSL(
-in vec2 q; out vec4 o; uniform sampler2D uTex,uSsr,uZ; void main(){ float m=textureLod(uTex,q,0.).a; if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*1.25*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m,0.); }
+in vec2 q; out vec4 o; uniform sampler2D uSsr,uZ; void main(){ vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*1.25*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } if(s.a<.004) discard; o=vec4(s.rgb/w,0.); }
 )GLSL";
 // Light scattered by the air between the eye and what it sees, half size: halos around lamps and the beams of headlights. uL: place and beam (cosine of its
 // half angle, 0 all round), colour, direction of each of the strongest lights in view.
@@ -3466,11 +3466,20 @@ struct Renderer {
     p.v3("uCam", cam);
     p.v2("uRes", w, h);
   }
-  void full(Target &t) {
-    glBindFramebuffer(GL_FRAMEBUFFER, t.fb);
-    glViewport(0, 0, t.w, t.h);
+  // What becomes of the picture that a target still holds. A phone draws in small tiles in memory of its own: Keep makes it fetch the old picture first,
+  // Drop says that every pixel is drawn anew.
+  enum struct Load { Keep, Drop };
+  // Begins a pass that fills a target. Everything that reads or adds to one target goes between two of these, so that the target is fetched and stored once.
+  // name: for the benchmark, see core/profile.h.
+  void pass(const char *name, GLuint fb, int w, int h, Load load) {
+    (void)name;
+    GPU_PASS(name);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    if (load == Load::Drop) gridlockInvalidate(GL_FRAMEBUFFER, fb ? GL_COLOR_ATTACHMENT0 : GL_COLOR);
+    glViewport(0, 0, w, h);
     glBindVertexArray(emptyVao);
   }
+  void pass(const char *name, const Target &t, Load load) { pass(name, t.fb, t.w, t.h, load); }
 
   // ---- light and weather of this moment -----------------------------------
   static float byHour(const float (*k)[2], int n, float h) {
@@ -4121,12 +4130,11 @@ struct Renderer {
     gridlockReverseDepth(true);
     PROFILE_NEXT("render.mirror");
     if (mirror) {  // mirrored scene for the puddles; only the part of the screen that shows them is worth drawing
-      GPU_PASS("mirror");
-      full(refl);
+      pass("mirror", refl, Load::Drop);
+      glClearColor(0, 0, 0, 0);
+      glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);  // all of it: nothing old has to be fetched
       glEnable(GL_SCISSOR_TEST);
       glScissor(rc[0], rc[1], rc[2], rc[3]);
-      glClearColor(0, 0, 0, 0);
-      glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
       see(Cull(RVP, true), all, rcam, px * 3, 0, 260);
       float w = (float)refl.w, h = (float)refl.h;
       opaque(low, RVPeye, rcam, w, h, inMirror);
@@ -4214,8 +4222,7 @@ struct Renderer {
     glDisable(GL_DEPTH_TEST);
     auto tri = [] { glDrawArrays(GL_TRIANGLES, 0, 3); };
     PROFILE_NEXT("render.post");
-    GPU_PASS("depth");
-    full(zT);
+    pass("depth", zT, Load::Drop);
     linz.use();
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
     linz.m("uP", Pd);
@@ -4230,45 +4237,43 @@ struct Renderer {
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if (raining || ((river || fr.envA.x > .05f) && !lite)) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
+    // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
+    const bool mirrors = raining || ((river || fr.envA.x > .05f) && !lite), hazy = !air_.empty() && !lite;
+    if (mirrors) {
       GPU_PASS("reflection mips");
-      tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
-      GPU_PASS("reflections");
-      full(ssrT);
+      pass("reflections", ssrT, Load::Drop);
       common(ssr, v.eye, (float)ssrT.w, (float)ssrT.h);
       ssr.m("uVP", VP);
       rays(ssr);
       tri();
-      GPU_PASS("reflections mixed in");
-      glBindFramebuffer(GL_FRAMEBUFFER, hdr.fb);
-      glViewport(0, 0, W, H);
-      tex(TU_D, GL_TEXTURE_2D, ssrT.tex);
-      ssrMix.use();
-      glEnable(GL_BLEND);
-      glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
-      tri();
-      glDisable(GL_BLEND);
     }
-    if (!air_.empty() && !lite) {
-      GPU_PASS("air");
-      full(airT);
+    if (hazy) {
+      pass("air", airT, Load::Drop);
       common(air, v.eye, (float)airT.w, (float)airT.h);
       rays(air);
       glUniform4fv(air.u("uL"), (GLsizei)air_.size(), &air_[0].x);
       air.i("uN", (int)air_.size() / 3);
       air.f("uDens", .010f + .018f * fr.envA.z + .10f * sat(gEnv.fog));
       tri();
-      GPU_PASS("air mixed in");
-      glBindFramebuffer(GL_FRAMEBUFFER, hdr.fb);
-      glViewport(0, 0, W, H);
-      tex(TU_A, GL_TEXTURE_2D, airT.tex);
-      copy.use();
+    }
+    if (mirrors || hazy) {  // both are added to the picture in one go. Neither shader may read hdr.tex, which is being drawn into
+      pass("light mixed in", hdr, Load::Keep);
       glEnable(GL_BLEND);
-      glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
-      tri();
+      if (mirrors) {
+        tex(TU_D, GL_TEXTURE_2D, ssrT.tex);
+        ssrMix.use();
+        glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
+        tri();
+      }
+      if (hazy) {
+        tex(TU_A, GL_TEXTURE_2D, airT.tex);
+        copy.use();
+        glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
+        tri();
+        tex(TU_A, GL_TEXTURE_2D, hdr.tex);
+      }
       glDisable(GL_BLEND);
-      tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     }
     {
       const bool cut = len(v.eye - lastEye) > 12 || fabsf(gEnv.hour - lastHour) > .2f;
@@ -4276,8 +4281,7 @@ struct Renderer {
       lastEye = v.eye;
       lastHour = gEnv.hour;
       lastT = gTime;
-      GPU_PASS("meter");
-      full(eyeT);
+      pass("meter", eyeT, Load::Keep);
       common(meter, v.eye, 1, 1);
       meter.f("uRate", cut ? 1.f : 1 - expf(-1.4f * dt));
       if (cut)
@@ -4289,39 +4293,32 @@ struct Renderer {
       glDisable(GL_BLEND);
       tex(TU_METER, GL_TEXTURE_2D, eyeT.tex);
     }
-    GPU_PASS("occlusion");
-    full(aoT);
+    pass("occlusion", aoT, Load::Drop);
     common(ao, v.eye, (float)aoT.w, (float)aoT.h);
     ao.m("uP", P);
     tri();
-    GPU_PASS("occlusion blur");
-    full(aoB);
+    pass("occlusion blur", aoB, Load::Drop);
     common(blur, v.eye, (float)aoT.w, (float)aoT.h);
     tex(TU_A, GL_TEXTURE_2D, aoT.tex);
     blur.v3("uSunS", ss);
     tri();
-    GPU_PASS("bloom down");
     down.use();
     for (int i = 0; i < BL; i++) {
-      full(bloom[i]);
+      pass("bloom down", bloom[i], Load::Drop);
       tex(TU_A, GL_TEXTURE_2D, i ? bloom[i - 1].tex : hdr.tex);
       down.f("uFirst", i ? 0 : 1);
       tri();
     }
-    GPU_PASS("bloom up");
     up.use();
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
     for (int i = BL - 1; i > 0; i--) {
-      full(bloom[i - 1]);
+      pass("bloom up", bloom[i - 1], Load::Keep);
       tex(TU_A, GL_TEXTURE_2D, bloom[i].tex);
       tri();
     }
     glDisable(GL_BLEND);
-    GPU_PASS("final");
-    glBindFramebuffer(GL_FRAMEBUFFER, outFb);
-    glViewport(0, 0, outW, outH);
-    glBindVertexArray(emptyVao);
+    pass("final", outFb, outW, outH, Load::Drop);
     common(post, v.eye, (float)outW, (float)outH);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);

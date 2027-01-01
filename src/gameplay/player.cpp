@@ -871,17 +871,71 @@ vec3 Player::chestOf(int i) const {
   if (i >= NPC_N && police.a[i - NPC_N].rag >= 0) return police.rag[police.a[i - NPC_N].rag].p[J_CHEST];
   return n.p + vec3{0, n.rag >= 0 ? .25f : 1.15f, 0};
 }
+// Thin horizontal slabs, stair treads, landings and ramps that W.ray(all=false) skips like railings.
+static bool slabBlocked(vec3 a, vec3 b) {
+  vec3 e = b - a;
+  float L = len(e);
+  if (L < .01f) return false;
+  vec3 d = e / L;
+  for (int si : W.list((a + b) * .5f, L * .5f + 1.f)) {
+    const Solid &s = W.sol[si];
+    if (!s.thin || s.yb < s.y0) continue;
+    const bool horizontal = (s.t == SOL_BOX && s.yb - s.y0 <= .45f && std::min(s.hx, s.hz) > .15f && std::max(s.hx, s.hz) > .55f) ||
+                            (s.t == SOL_WEDGE && std::min(s.hx, s.hz) > .25f);
+    if (horizontal && s.hit(a, d, L) < L - .02f) return true;
+  }
+  return false;
+}
+static bool sightClear(vec3 from, vec3 to, int skipCar = -1) {
+  vec3 e = to - from;
+  float L = len(e);
+  if (L < .01f) return true;
+  if (!W.clear(from, to) || slabBlocked(from, to)) return false;
+  vec3 d = e / L;
+  int hitCar = -1;
+  float ct = carsRay(from, d, L, &hitCar, hero.veh);
+  if (skipCar >= 0) {
+    if (hitCar >= 0 && hitCar != skipCar && ct < L - .1f) return false;
+  } else {
+    if (hitCar >= 0 && ct < L - .35f) return false;
+  }
+  return true;
+}
+static bool inCameraView(vec3 camEye, vec3 look, float fov, vec3 at) {
+  vec3 to = at - camEye;
+  float z = dot(to, look);
+  if (z <= .2f) return false;
+  vec3 rt = cross(look, vec3{0, 1, 0});
+  float rl = len(rt);
+  if (rl < 1e-4f) return true;
+  rt = rt / rl;
+  vec3 up = cross(rt, look);
+  float tanV = tanf(std::max(fov, .6f) * .5f);
+  float tanH = tanV * 1.78f;
+  return fabsf(dot(to, up)) <= z * tanV * 1.05f && fabsf(dot(to, rt)) <= z * tanH * 1.05f;
+}
+static vec3 carAimPoint(int carId, vec3 from) {
+  vec3 at;
+  if (!Occupants::aimPoint(carId, from, at)) at = cars.v[carId].at({0, cars.v[carId].s().cy, 0});
+  return at;
+}
 // The person or vehicle nearest to a direction, preferring people. Returns false when there is nobody.
 bool Player::pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) const {
   float best = 1e9f;
   npc = car = -1;
+  const bool hasCam = range > 4.f && len(camEye - o) < 20.f && len(hero.look) > .5f;
+  auto visible = [&](vec3 at, int skipCar) {
+    if (!sightClear(o, at, skipCar)) return false;
+    if (hasCam && (!inCameraView(camEye, hero.look, mcam.fov, at) || !sightClear(camEye, at, skipCar))) return false;
+    return true;
+  };
   for (int i = 0; i < NPC_ALL; i++) {
     if (!life.npc[i].on || life.npc[i].rag >= 0) continue;
-    vec3 e = chestOf(i) - o;
+    vec3 at = chestOf(i), e = at - o;
     float l = len(e);
     if (l > range || l < .1f) continue;
     float c = dot(e / l, d);
-    if (c < cone || !W.clear(o, chestOf(i))) continue;
+    if (c < cone || !visible(at, -1)) continue;
     float s = l * .04f + (1 - c) * 4;
     if (s < best) {
       best = s;
@@ -891,11 +945,11 @@ bool Player::pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) c
   if (npc < 0)
     for (auto &c : cars.v) {
       if (!c.on || c.id == hero.veh) continue;
-      vec3 e = c.at({0, c.s().cy, 0}) - o;
+      vec3 at = carAimPoint(c.id, o), e = at - o;
       float l = len(e);
-      if (l > range) continue;
+      if (l > range || l < .1f) continue;
       float q = dot(e / l, d);
-      if (q < cone) continue;
+      if (q < cone || !visible(at, c.id)) continue;
       float s = l * .04f + (1 - q) * 4;
       if (s < best) {
         best = s;
@@ -966,8 +1020,21 @@ void Player::arms(const Input &in, float dt) {
     if (!pick(eye, norm(flat(hero.look)), 42, .55f, lockNpc, lockCar)) pick(eye, yawDir(hero.yaw), 42, .2f, lockNpc, lockCar);
     if (lockNpc >= 0 && lockNpc == n0) pick(eye, yawDir(hero.yaw), 42, .55f, lockNpc, lockCar);
   }
+  const bool hasCam = len(camEye - eye) < 20.f && len(hero.look) > .5f;
   bool q = in.down[K_Q] && !scope, mouse = scope || in.down[K_AIM] || (in.down[K_FIRE] && gunOut());
-  if (!q || (lockNpc >= 0 && (!life.npc[lockNpc].on || len(chestOf(lockNpc) - eye) > 55)) || (lockCar >= 0 && !cars.v[lockCar].on)) lockNpc = lockCar = -1;
+  if (!q) lockNpc = lockCar = -1;
+  if (lockNpc >= 0) {
+    vec3 at = chestOf(lockNpc);
+    if (!life.npc[lockNpc].on || len(at - eye) > 55 || !sightClear(eye, at) || (hasCam && !sightClear(camEye, at))) lockNpc = -1;
+  }
+  if (lockCar >= 0) {
+    if (!cars.v[lockCar].on)
+      lockCar = -1;
+    else {
+      vec3 at = carAimPoint(lockCar, eye);
+      if (len(at - eye) > 55 || !sightClear(eye, at, lockCar) || (hasCam && !sightClear(camEye, at, lockCar))) lockCar = -1;
+    }
+  }
   if (int a, b; lockNpc >= NPC_N && life.npc[lockNpc].rag >= 0 && pick(eye, aimDir, 42, .55f, a, b) && a >= NPC_N)
     lockNpc = a;  // one policeman down: on to the next
   bool fire = gunOut() && ((hero.weapon == WP_SMG ? in.down[K_KICK] || in.down[K_FIRE] : in.hit[K_KICK] || in.hit[K_FIRE]));

@@ -100,17 +100,22 @@ float World::ray(vec3 o, vec3 d, float maxT, bool all,
 // As ray, but the land counts too.
 float World::sight(vec3 o, vec3 d, float maxT, bool all) const {
   float t = ray(o, d, maxT, all);
-  if (d.y > -.02f && terrainFlat(o.x, o.z) && terrainFlat(o.x + d.x * t, o.z + d.z * t)) return t;
-  for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
+  const vec3 end = o + d * t;
+  if (o.y >= 0.f && end.y >= 0.f && o.z >= -912.f && end.z >= -912.f && terrainFlat(o.x, o.z) && terrainFlat(end.x, end.z) &&
+      o.x >= westShoreX(o.z) && o.x <= eastShoreX(o.z) && end.x >= westShoreX(end.z) && end.x <= eastShoreX(end.z))
+    return t;
+  const float step = std::max(.5f, t / 40);
+  for (float s = 0; s < t; s += step) {
     vec3 p = o + d * s;
     if (!underground(p) && !openCut(p.x, p.z) && p.y < terrainY(p.x, p.z)) return s;
   }
+  if (t > 0 && !inUnderRiverTunnel(end) && !inTunnelOpenCut(end.x, end.z) && end.y < terrainY(end.x, end.z) - .02f) return std::max(0.f, t - .02f);
   return t;
 }
 bool World::clear(vec3 a, vec3 b) const {
   vec3 e = b - a;
   float L = len(e);
-  return L < .01f || ray(a, e / L, L) >= L - .02f;
+  return L < .01f || sight(a, e / L, L) >= L - .02f;
 }
 // ---- props ----
 // Takes a broken prop out of the world; whoever knocked it down spawns the flying piece.

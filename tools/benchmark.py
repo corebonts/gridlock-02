@@ -221,6 +221,8 @@ def night(a):
         start += datetime.timedelta(days=1)
     end = start.replace(hour=7).timestamp()
     log(f"armed for {start:%a %H:%M} to 07:00: {' '.join(a.labels)}{', phone too' if a.phone else ''}")
+    if a.phone and phone_state():
+        install(a.labels)  # now, while somebody is there to say yes to the phone's question
     time.sleep(max(0, start.timestamp() - time.time()))
 
     def quiet(l, out):

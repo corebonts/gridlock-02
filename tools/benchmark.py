@@ -14,6 +14,7 @@ On the phone the two versions are the apps com.gridlock02.bench.before and .afte
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -190,6 +191,11 @@ def phone_play(label, out):
 
 def install(labels):
     for l in labels:
+        # A phone may ask its owner about an installation, and at night nobody answers: leave out what is there already.
+        there = adb("shell", f"md5sum $(pm path com.gridlock02.bench.{l} | cut -d: -f2)").split()
+        if there and there[0] == hashlib.md5((STORE / l / "bench.apk").read_bytes()).hexdigest():
+            continue
+        log("installing", l)
         r = sh(ADB, "install", "-r", STORE / l / "bench.apk", capture_output=True)
         if "Success" not in r.stdout:
             raise RuntimeError(f"installing {l}: {r.stdout}{r.stderr}")

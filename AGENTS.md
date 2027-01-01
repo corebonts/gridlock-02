@@ -77,6 +77,7 @@
   ```
   Preflights ADB before building and fails fast in ≤3s if unreachable — ask the user for the current wireless `host:port` instead of port-scanning.
 - **Tune without rebuilding** (dev builds only): put `name value` lines in `tune.txt` and send it with `adb push tune.txt /sdcard/Android/data/com.gridlock02.app/files/save/` (on Linux it goes in the save folder). The running game takes it over within half a second. `tune_keys.txt` in the same folder lists the names: vehicle handling, camera, touch buttons. Make another number tunable with `TUNE("group.name", 3.0f)` (`src/core/tune.h`, main thread only), and put the final value into the code.
+- **Speed**: on the phone pixels cost and triangles hardly do. Measure with `tools/benchmark.py` before and after any change to the renderer or its shaders; rules and budgets are in the skill `gridlock-core-and-destruction`, section 2.
 - **Search tools**: Prefer `grep -rn` / `git grep -n` (check if `rg` is installed before assuming it), and cap output with `| head -n 60`.
 - **Token & time hygiene**: Run builds and tests in the foreground (Bash timeout up to 600000 ms). For anything longer, use `run_in_background` and wait for the completion notice — never `sleep` or loop on a log or output file. Never fork `linux_main.cpp` to `/tmp`, never hand-write PIL PPM→PNG scripts (use `tools/shot.py`), and do not spawn full-context forked subagents on overlapping files.
 

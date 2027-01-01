@@ -35,6 +35,23 @@ After editing a single TU's headers/includes, typecheck fast before linking:
   - Never include Linux-only headers (`<SDL...>`, `<X11/...>`, `<linux/...>`) anywhere in `src/`.
 - **Single-pass visual checks**: Use `tools/shot.py capture` / `compare` for shader or lighting look-dev — do not write ad-hoc PPM→PNG scripts.
 
+### Speed: what costs and how to measure it
+
+Measured on the target phone (Adreno 840, 1699 x 782, whole GPU frame): street by day 7.7 ms, Times Square at night 12.2 ms, high view 13.1 ms. The governor lowers the resolution above 13.5 ms, so aim to keep every scene below that.
+
+- **Pixels cost, triangles hardly do.** 2.4 million triangles with plain colours took about 1 ms of drawing. New geometry is cheap; new work in the scene shader is not.
+- **Solid things are drawn twice**: first only their depth (program `solid`), then the picture, so that a hidden pixel is never shaded. A material that discards pixels, or a mesh that fades, must stay out of the depth pass (`FM_CUT`, `fades`, `inThin`), or it leaves holes. Both passes must place a vertex the same way to the last bit: change positions only in `VS_SCENE_TEXT`, outside the `P_...` switches.
+- **One `envGloss` a shader family.** It is long, and a family that held it twice was up to 6 ms slower in the high view. Set a direction, a blur and a strength (as `gR`, `gS`, `gK` do for window glass) and let the one call at the end do it. Use `envMatte` for anything rough.
+- **One walk over the lamps a pixel**: `lamps()` takes the roughness of a clear coat as well. Do not call it a second time.
+- A full-screen pass starts with `pass(name, target, Load::Keep | Load::Drop)`; `Drop` says that the old picture is not needed. Never read a texture that is being drawn to.
+- Time a part of the program with `PROFILE("name")` / `PROFILE_NEXT("name")` and a GPU pass with `GPU_PASS("name")` (`src/core/profile.h`, empty in a normal build).
+- `tools/benchmark.py` runs fixed scenes (`src/app/bench.inl`): `build <label>`, `try <label> --scenes high` (pictures), `run` / `phone <labels>` (alternating rounds), `show <labels> --on phone`, `night` (waits for an idle PC). The phone uses apps of its own, never the game.
+- `tools/benchmark.py lab <folders>` tries other texts of the scene shader (`common.glsl`, `scene.vert`, `scene.frag`) and `tune.txt` on the phone without a new build, about 40 s a variant. Keep a change only if it gains more than runs differ (about 0.3 ms), and compare pictures before and after.
+
+### World queries
+
+Solids and rails enter and leave the collision grid only through `link` / `unlink` / `settle` / `vacate` (`world_stream.cpp`); for a single one use `addDynSolid` and `updateDynSolid`. Never change `cx, cz, hx, hz, cs, sn` of a solid in the grid directly: it is found again by its footprint. `tools/test_world_queries.cpp` compares all queries with a plain search.
+
 ## 3. Destruction, Fracture & Replay Testing
 
 When modifying `src/world/destruction.cpp`, `src/world/fracture_geometry.inl`, `src/world/fracture_runtime.cpp`, `src/world/structure.cpp`, or the replay (`src/gameplay/replay_camera.inl`, `replay.cpp`, `cameras.cpp`, `moments.cpp`):

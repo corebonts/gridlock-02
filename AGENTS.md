@@ -42,7 +42,10 @@
 ## Fast Commands & Efficiency Rules
 
 - **Test narrowly while fixing, fully once at the end**: rerun only the failing scene, suite (`verify --only <suite>`) or circle (`geometry --at X Z R`), and run the full `verify` / city-wide gate when the fixes are done. Give a long multi-scene test a part-name argument so that one scene can run alone.
-- **Permanent tests** are `tools/test_<name>.cpp`; `run_all_tests.sh`, `verify` (`all` or `--only tests`, 6–8 min) and CI pick up a new file by themselves. End `main()` with `return 0;`, and make a test pass on its own: leftovers and random draws of an earlier one change the crowd. Run just yours with `run_all_tests.sh <name>`.
+- **Permanent tests** are `tools/test_<name>.cpp`; `run_all_tests.sh`, `verify` (`all` or `--only tests`, 9–13 min with the build) and CI pick up a new file by themselves. End `main()` with `return 0;`, and make a test pass on its own: leftovers and random draws of an earlier one change the crowd. Run just yours with `run_all_tests.sh <name>`.
+- **This machine has 4 physical cores shared by several sessions**: run one build, test suite, gate or screenshot job at a time.
+- **Probes** should run in about a minute. Take the scene name as an argument (`-- <scene>`), so one scene can be rerun alone.
+- **The full suite takes 9–13 min with its build**: start it with `run_in_background`.
 - **A new save field** of a feature goes into its `Saved` struct and `each()`, nothing else. One of the core (cash, jobs, options) goes in four places in the same change: the `SaveData` member, `each()`, `Saves::take()` and `Saves::apply()` (options: `keep()` and `options()`). `run_all_tests.sh saves` names the one that was forgotten.
 - **Controls**: what a gamepad button does is decided once, in `src/app/input_map.inl`, for Linux and Android. Only the touch buttons are Android's own (`android/jni/`).
 - **Story jobs** are rows of `DEF[]` in `missions.inl` (what happens in them: `story.cpp`), with their police and traffic settings. Add at the end only: saves keep the position.

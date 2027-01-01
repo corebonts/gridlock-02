@@ -230,8 +230,10 @@ void Game::tick(bool control) {
   hero.look = hero.mode == PM_BOARD ? yawDir(cam.yaw)
             : hero.mode == PM_FOOT && player.gunOut() ? mcam.forward()
             : norm(yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
+  PROFILE("tick.metro");
   stuntStep(DT);
   metroTrains.step(DT);  // first of all: whoever is aboard goes where the train goes
+  PROFILE_NEXT("tick.player");
   player.step(k, DT);
   if (hero.mode == PM_BOARD) {
     sk8.step(k, active);
@@ -241,13 +243,18 @@ void Game::tick(bool control) {
   }
   vec3 home = hero.p;
   if (mode == TITLE) hero.p = front.focus;  // on the title the city lives where the camera flies
+  PROFILE_NEXT("tick.traffic");
   traffic.step(DT, hero.p);
   lots.step(hero.p);
+  PROFILE_NEXT("tick.police");
   police.step(DT);
+  PROFILE_NEXT("tick.air and water");
   aviation.step();
   marinas.step();
   harbor.step();
+  PROFILE_NEXT("tick.cars");
   cars.step(DT);
+  PROFILE_NEXT("tick.destruction");
   gDestruct.step(DT);
   if (!gDestruct.pendingDets.empty()) {
     for (const auto &det : gDestruct.pendingDets) {
@@ -284,11 +291,13 @@ void Game::tick(bool control) {
     }
     gDestruct.crushWaves.clear();
   }
+  PROFILE_NEXT("tick.life");
   life.playerRun = missions.cur == Missions::TRICKS || sk8.cb.on;
   int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
   if (h >= 0 && hero.mode == PM_BOARD) {
     sk8.bump(flat(life.npc[h].p - sk8.pos));
   }
+  PROFILE_NEXT("tick.missions");
   if (mode == TITLE)
     hero.p = home;
   else
@@ -296,6 +305,7 @@ void Game::tick(bool control) {
   missions.step(DT);
   nobodys();
   sane();
+  PROFILE_NEXT("tick.snapshot");
   prev = cur;
   cur = Snap();
   cur.t = gTime;
@@ -307,6 +317,7 @@ void Game::tick(bool control) {
   police.write(cur);
   metroTrains.write(cur);
   recd.push(cur);
+  PROFILE_NEXT("tick.effects");
   fx.step(cur, DT);
 }
 // Hands the audio thread everything that can be heard from the camera at this moment (45h_ears).
@@ -557,6 +568,7 @@ View Game::advance(float dt, bool fixed) {
       mcam.look(sx * g, sy * (front.invert ? -g : g));
     }
     if (mode != PAUSE) {
+      PROFILE("tick");
       if (!was) acc += dt;
       int n = 0;
       while (acc >= DT * .999 && n < 8) {
@@ -566,6 +578,7 @@ View Game::advance(float dt, bool fixed) {
         memset(in.hit, 0, sizeof in.hit);
       }
       if (n == 8 || fixed) acc = 0;
+      PROFILE_NEXT("blend pictures");
       mixSnap(shown, prev, cur, fixed ? 1.f : (float)(acc / DT));
       if (!front.shake) shown.shake = sk8.shake = 0;
     }
@@ -573,6 +586,7 @@ View Game::advance(float dt, bool fixed) {
     if (pauseFrozen) {
       v = frozenView;
     } else {
+      PROFILE("camera");
       float cd = mode == PAUSE ? 0 : dt;
       if (shown.mode == PM_BOARD) {
         v = cam.update(shown, sk8, cd, mode == TITLE);
@@ -616,6 +630,7 @@ View Game::advance(float dt, bool fixed) {
         W.projectileFocus.push_back(c.p + c.fwd() * 75.f);
       }
   }
+  PROFILE("stream");
   if (mode == PLAY || (mode == TITLE && front.page != Front::CHART)) W.stream(mode == TITLE ? front.focus : hero.p, hero.v + metroTrains.speed());
   return v;
 }
@@ -672,10 +687,14 @@ void Game::renderWorld(const View &v, GLuint fb, int pw, int ph, float scale) {
   R.lights.clear();
   const vec3 camFwd = norm(v.at - v.eye);
   const bool rp = mode == REPLAY && replay.on;
+  PROFILE("draw.destruction");
   gDestruct.updateOffscreen(v.eye, camFwd);
   gDestruct.syncRenderer(rp, shown.t);
+  PROFILE_NEXT("draw.city");
   W.draw(v.eye, camFwd);
+  PROFILE_NEXT("draw.destruction");
   gDestruct.draw(v, rp, shown.t);
+  PROFILE_NEXT("draw.player");
   lanternLights(v.eye);
   static Mesh m;
   m.clear();
@@ -687,16 +706,25 @@ void Game::renderWorld(const View &v, GLuint fb, int pw, int ph, float scale) {
   player.draw(b, s, v);
   if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
     R.inst(&life.boardMesh[s.outfit.style[4]], mTrans(s.boardP) * mQuat(s.boardQ));
+  PROFILE_NEXT("draw.life");
   life.draw(b, s, v);
+  PROFILE_NEXT("draw.police");
   police.draw(b, s, v);
   drawRiders(b, s, v);
+  PROFILE_NEXT("draw.cars");
   cars.draw(s, v);
+  PROFILE_NEXT("draw.metro");
   metroTrains.draw(s, v);
+  PROFILE_NEXT("draw.signals and missions");
   traffic.drawSignals(b, v.eye);
   harbor.draw(b, v);
   missions.draw(b, s, v);
+  PROFILE_COUNT("dynamic triangles", m.i.size() / 3);
+  PROFILE_NEXT("draw.upload");
   R.dyn.upload(m, true);
+  PROFILE_NEXT("draw.effects");
   fx.emitQuads(v);
+  PROFILE_NEXT("render");
   R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
 }
 void Game::draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
@@ -726,5 +754,7 @@ void Game::draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale)
     frozenValid = false;
     renderWorld(v, fb, pw, ph, scale);
   }
+  GPU_PASS("interface");
+  PROFILE("interface");
   front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
 }

@@ -190,6 +190,7 @@ struct Options {
   std::string outDir;
   std::string screenshot;
   std::string fontsDir;
+  std::string bench;  // --bench FILE: where the results go
 };
 
 static bool parseVec2Arg(const char *s, vec2 &out) {
@@ -413,6 +414,21 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       const char *v = needVal(a);
       if (!v) return false;
       opt.outDir = v;
+#ifdef GRIDLOCK_PROFILE
+    } else if (strcmp(a, "--bench") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      opt.bench = v;
+      opt.headless = true;
+    } else if (strcmp(a, "--bench-scenes") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      Bench::only = v;
+    } else if (strcmp(a, "--bench-frames") == 0) {
+      const char *v = needVal(a);
+      if (!v) return false;
+      Bench::length = std::max(1, atoi(v));
+#endif
     } else if (strcmp(a, "--no-audio") == 0) {
       opt.noAudio = true;
     } else if (strcmp(a, "--frames") == 0) {
@@ -2186,6 +2202,10 @@ static int runHeadless(const Options &opt) {
     unlink((smokeSaveDir + "/save.txt").c_str());
     unlink((smokeSaveDir + "/save.bad.txt").c_str());
     gAndroidSaveDir = smokeSaveDir;
+  } else if (!opt.bench.empty()) {  // never the player's own saves
+    char dir[] = "/tmp/gridlock-bench-XXXXXX";
+    if (!mkdtemp(dir)) return 1;
+    gAndroidSaveDir = dir;
   } else {
     gAndroidSaveDir = defaultSaveDir();
   }
@@ -2837,6 +2857,18 @@ static int runHeadless(const Options &opt) {
     }
 
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "=== SMOKE TEST %s ===", rc == 0 ? "PASSED" : "FAILED");
+#ifdef GRIDLOCK_PROFILE
+  } else if (!opt.bench.empty()) {
+    Bench::path = opt.bench;
+    if (!opt.outDir.empty())
+      Bench::shown = [&](const char *scene) {
+        std::string n = scene;
+        std::replace(n.begin(), n.end(), ' ', '_');
+        writePpmScreenshot(opt.outDir + "/" + n + ".ppm", pw, ph);
+      };
+    while (Bench::frame(0, pw, ph, baseScale)) glFinish();
+    if (drainGlErrors("bench") != 0) rc = 1;
+#endif
   } else if (!didInspect) {
     for (int i = 0; i < opt.frames; i++) {
       game.frame(1.0f / 60.0f, 0, pw, ph, baseScale * R.scale);

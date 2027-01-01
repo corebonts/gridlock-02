@@ -14,6 +14,7 @@ while [ "$#" -gt 0 ]; do
     --release) MODE="release" ;;
     --asan) MODE="asan" ;;
     --audit) MODE="audit" ;;
+    --bench) MODE="bench" ;;
     --clean) CLEAN=1 ;;
     --parts) PARTS_ONLY=1 ;;
     --no-ccache) USE_CCACHE=0 ;;
@@ -36,11 +37,12 @@ while [ "$#" -gt 0 ]; do
       ;;
     --cxx=*) CXX="${1#--cxx=}" ;;
     -h|--help)
-      echo "Usage: $0 [--dev | --release | --asan | --audit] [--parts] [--clean] [--no-ccache] [--check <tu>] [--cxx <compiler>]"
+      echo "Usage: $0 [--dev | --release | --asan | --audit | --bench] [--parts] [--clean] [--no-ccache] [--check <tu>] [--cxx <compiler>]"
       echo "  --dev        Fast incremental dev build (-O1) [default]"
       echo "  --release    Optimized release build (-O3)"
       echo "  --asan       Debug build with AddressSanitizer + UBSan"
       echo "  --audit      Geometry audit build (source lines for tools/geometry_report.py)"
+      echo "  --bench      Release build with the profiler and the benchmark (tools/benchmark.py)"
       echo "  --parts      Only the objects a game test links against: no gridlock.o, no game binary"
       echo "  --clean      Clean cached object files for the selected mode before building"
       echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
@@ -75,6 +77,8 @@ if [ "$MODE" = "asan" ]; then
   BIN_OUT="$BUILD_DIR/gridlock-asan"
 elif [ "$MODE" = "audit" ]; then
   BIN_OUT="$BUILD_DIR/gridlock-audit"
+elif [ "$MODE" = "bench" ]; then
+  BIN_OUT="$BUILD_DIR/gridlock-bench"
 else
   BIN_OUT="$BUILD_DIR/gridlock"
 fi
@@ -108,6 +112,11 @@ case "$MODE" in
     OPT_FLAGS=(-O3 -DNDEBUG)
     LINK_FLAGS=()
     MODE_LABEL="RELEASE (-O3)"
+    ;;
+  bench)
+    OPT_FLAGS=(-O3 -DNDEBUG -DGRIDLOCK_PROFILE)
+    LINK_FLAGS=()
+    MODE_LABEL="BENCHMARK (-O3)"
     ;;
   audit)
     OPT_FLAGS=(-O1 -g -fno-omit-frame-pointer -DGRIDLOCK_GEOMETRY_AUDIT)

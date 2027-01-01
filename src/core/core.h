@@ -42,6 +42,7 @@ extern std::string gAndroidSaveDir;
 
 #include "core/shared.h"
 #include "core/tune.h"
+#include "core/profile.h"
 
 #include "core/math.inl"
 #include "core/renderer.inl"

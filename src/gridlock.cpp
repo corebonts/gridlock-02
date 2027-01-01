@@ -59,6 +59,10 @@
 #include "ui/wardrobe.cpp"
 #include "ui/selector.cpp"
 
+#ifdef GRIDLOCK_PROFILE
+#include "app/bench.inl"
+#endif
+
 #ifndef GAME_TEST
 #if defined(__ANDROID__)
 #include "android/jni/android_main.cpp"

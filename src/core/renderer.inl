@@ -2078,6 +2078,8 @@ struct GpuMesh {
         glBindBuffer(GL_ARRAY_BUFFER, ivb);
         for (int a = 0; a < 4; a++) glVertexAttribPointer(5 + a, 4, GL_FLOAT, 0, sizeof(InstV), (void *)(at + a * 16));
         glVertexAttribPointer(9, 1, GL_FLOAT, 0, sizeof(InstV), (void *)(at + offsetof(InstV, def)));
+        PROFILE_COUNT("draws", 1);
+        PROFILE_COUNT("triangles", (double)q.n[lod] / 3 * k);
         glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)q.n[lod], GL_UNSIGNED_INT, (void *)(size_t)(q.first[lod] * 4), k);
       }
   }
@@ -3728,6 +3730,8 @@ struct Renderer {
     still();
     for (auto &r : runs[f]) {
       if (r.vao != v) glBindVertexArray(v = r.vao);
+      PROFILE_COUNT("draws", 1);
+      PROFILE_COUNT("triangles", r.n / 3);
       glDrawElements(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_INT, (void *)(size_t)(r.first * 4));
     }
   }
@@ -3870,6 +3874,9 @@ struct Renderer {
   bool dozing = false;  // dozing: only a few pictures a second are made and the chip runs at its slowest, which says nothing about what it can do
   int tqTurn = 0;       // only one picture in four is timed: asking costs a break in the GPU's work
   void clockStart() {
+#ifdef GRIDLOCK_PROFILE
+    return;  // the profiler asks instead, and only one question can be open. The resolution stays where the benchmark put it
+#endif
     if (!gGlesCaps.hasTimerQuery) return;
     if (tqTurn = (tqTurn + 1) & 3; tqTurn) return;
     if (!tq[0]) glGenQueries(4, tq);
@@ -3889,6 +3896,9 @@ struct Renderer {
     glBeginQuery(GL_TIME_ELAPSED, tq[tqAt]);
   }
   void clockStop() {
+#ifdef GRIDLOCK_PROFILE
+    return;
+#endif
     if (!gGlesCaps.hasTimerQuery) return;
     if (tqTurn) return;
     glEndQuery(GL_TIME_ELAPSED);
@@ -3925,6 +3935,7 @@ struct Renderer {
 
   void render(const View &v, vec3 focus, GLuint outFb, int outW, int outH) {
     clockStart();
+    PROFILE("render.lights and order");
     mat4 P = mPersp(v.fov, (float)W / H, nearZ, farZ);
     vec3 fwd = norm(v.at - v.eye), upv = v.up;
     if (v.roll != 0) upv = qrot(qaxis(fwd, v.roll), upv);
@@ -3936,6 +3947,7 @@ struct Renderer {
     gridLights(v.eye);
     lights.clear();
     sortInsts();
+    PROFILE_NEXT("render.pick");
     // which shadow maps need work: the sun moves in steps of a thirtieth of a degree, the big maps take turns
     static const float R[CASC] = {12, 48, 175, 760}, SNAP[CASC] = {0, 8, 24, 110};
     static const int WAIT[CASC] = {0, 0, 14, 45};
@@ -4002,6 +4014,8 @@ struct Renderer {
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
     if (lit)
       for (int c = 0; c < 3; c++) inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, TX(c));
+    PROFILE_NEXT("render.upload");
+    PROFILE_COUNT("instances queued", insts.size());
     glBindBuffer(GL_ARRAY_BUFFER, ivb);
     if (!iv.empty()) glBufferData(GL_ARRAY_BUFFER, iv.size() * sizeof(InstV), iv.data(), GL_STREAM_DRAW);
     tex(TU_DEF, GL_TEXTURE_2D, defTex);
@@ -4021,6 +4035,8 @@ struct Renderer {
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
 
+    PROFILE_NEXT("render.shadows");
+    GPU_PASS("shadows");
     glDisable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -4047,6 +4063,7 @@ struct Renderer {
     if (raining && (len(ra - roofAt) > .1f || roofVer != statVer)) {
       roofAt = ra;
       roofVer = statVer;
+      GPU_PASS("roofs");
       glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
       glViewport(0, 0, 512, 512);
       glClear(GL_DEPTH_BUFFER_BIT);
@@ -4102,7 +4119,9 @@ struct Renderer {
     for (auto &q : fades)
       if (!q.rest) all.erase(std::find(all.begin(), all.end(), q.m));
     gridlockReverseDepth(true);
+    PROFILE_NEXT("render.mirror");
     if (mirror) {  // mirrored scene for the puddles; only the part of the screen that shows them is worth drawing
+      GPU_PASS("mirror");
       full(refl);
       glEnable(GL_SCISSOR_TEST);
       glScissor(rc[0], rc[1], rc[2], rc[3]);
@@ -4123,6 +4142,8 @@ struct Renderer {
       tex(TU_REFL, GL_TEXTURE_2D, refl.tex);
     }
     // main view
+    PROFILE_NEXT("render.main");
+    GPU_PASS("main");
     const float fw = (float)W, fh = (float)H;
     glBindFramebuffer(GL_FRAMEBUFFER, msFb);
     glViewport(0, 0, W, H);
@@ -4192,6 +4213,8 @@ struct Renderer {
     if (cw > 0 && sunCol.x > .3f) ss = {c.x / cw * .5f + .5f, c.y / cw * .5f + .5f, sat(dot(fwd, sun) * 2.f - .4f) * sat(sunCol.x)};
     glDisable(GL_DEPTH_TEST);
     auto tri = [] { glDrawArrays(GL_TRIANGLES, 0, 3); };
+    PROFILE_NEXT("render.post");
+    GPU_PASS("depth");
     full(zT);
     linz.use();
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
@@ -4208,13 +4231,16 @@ struct Renderer {
       p.v3("uUp", top);
     };
     if (raining || ((river || fr.envA.x > .05f) && !lite)) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
+      GPU_PASS("reflection mips");
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
+      GPU_PASS("reflections");
       full(ssrT);
       common(ssr, v.eye, (float)ssrT.w, (float)ssrT.h);
       ssr.m("uVP", VP);
       rays(ssr);
       tri();
+      GPU_PASS("reflections mixed in");
       glBindFramebuffer(GL_FRAMEBUFFER, hdr.fb);
       glViewport(0, 0, W, H);
       tex(TU_D, GL_TEXTURE_2D, ssrT.tex);
@@ -4225,6 +4251,7 @@ struct Renderer {
       glDisable(GL_BLEND);
     }
     if (!air_.empty() && !lite) {
+      GPU_PASS("air");
       full(airT);
       common(air, v.eye, (float)airT.w, (float)airT.h);
       rays(air);
@@ -4232,6 +4259,7 @@ struct Renderer {
       air.i("uN", (int)air_.size() / 3);
       air.f("uDens", .010f + .018f * fr.envA.z + .10f * sat(gEnv.fog));
       tri();
+      GPU_PASS("air mixed in");
       glBindFramebuffer(GL_FRAMEBUFFER, hdr.fb);
       glViewport(0, 0, W, H);
       tex(TU_A, GL_TEXTURE_2D, airT.tex);
@@ -4248,6 +4276,7 @@ struct Renderer {
       lastEye = v.eye;
       lastHour = gEnv.hour;
       lastT = gTime;
+      GPU_PASS("meter");
       full(eyeT);
       common(meter, v.eye, 1, 1);
       meter.f("uRate", cut ? 1.f : 1 - expf(-1.4f * dt));
@@ -4260,15 +4289,18 @@ struct Renderer {
       glDisable(GL_BLEND);
       tex(TU_METER, GL_TEXTURE_2D, eyeT.tex);
     }
+    GPU_PASS("occlusion");
     full(aoT);
     common(ao, v.eye, (float)aoT.w, (float)aoT.h);
     ao.m("uP", P);
     tri();
+    GPU_PASS("occlusion blur");
     full(aoB);
     common(blur, v.eye, (float)aoT.w, (float)aoT.h);
     tex(TU_A, GL_TEXTURE_2D, aoT.tex);
     blur.v3("uSunS", ss);
     tri();
+    GPU_PASS("bloom down");
     down.use();
     for (int i = 0; i < BL; i++) {
       full(bloom[i]);
@@ -4276,6 +4308,7 @@ struct Renderer {
       down.f("uFirst", i ? 0 : 1);
       tri();
     }
+    GPU_PASS("bloom up");
     up.use();
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
@@ -4285,6 +4318,7 @@ struct Renderer {
       tri();
     }
     glDisable(GL_BLEND);
+    GPU_PASS("final");
     glBindFramebuffer(GL_FRAMEBUFFER, outFb);
     glViewport(0, 0, outW, outH);
     glBindVertexArray(emptyVao);

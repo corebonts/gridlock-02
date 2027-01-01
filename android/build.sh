@@ -4,15 +4,18 @@ set -euo pipefail
 MODE="release"
 CLEAN=0
 USE_CCACHE=1
+LABEL=""
 for arg in "$@"; do
   case "$arg" in
+    --bench=before|--bench=after) MODE="bench"; LABEL="${arg#--bench=}" ;;
     --dev) MODE="dev" ;;
     --clean) CLEAN=1 ;;
     --no-ccache) USE_CCACHE=0 ;;
     -h|--help)
-      echo "Usage: $0 [--dev] [--clean] [--no-ccache]"
+      echo "Usage: $0 [--dev | --bench=before | --bench=after] [--clean] [--no-ccache]"
       echo "  (default)    Release ARM64 AOT build (-O3 -flto=thin)"
       echo "  --dev        Fast incremental dev build (-O1, no LTO)"
+      echo "  --bench=...  Release build with the profiler and the benchmark, as an app of its own beside the game (tools/benchmark.py)"
       echo "  --clean      Clean cached object files for the selected mode before building"
       echo "  --no-ccache  Disable auto-detected ccache compiler prefix"
       exit 0
@@ -34,6 +37,8 @@ ANDROID_DIR="$ROOT_DIR/android"
 BUILD_DIR="$ANDROID_DIR/build"
 OBJ_DIR="$BUILD_DIR/obj/$MODE"
 STAGE_DIR="$BUILD_DIR/apk_stage"
+MANIFEST="$ANDROID_DIR/app/src/main/AndroidManifest.xml"
+APK="$BUILD_DIR/gridlock-02-arm64.apk"
 SO_DIR="$STAGE_DIR/lib/arm64-v8a"
 SO_OUT="$SO_DIR/libgridlock.so"
 
@@ -64,6 +69,15 @@ if [ "$MODE" = "dev" ]; then
   OPT_FLAGS=(-O1 -DGRIDLOCK_TUNE -DGRIDLOCK_SPLIT)  # tune.txt, see src/core/tune.h
   LINK_LTO_FLAGS=()
   MODE_LABEL="DEV (-O1, no LTO)"
+elif [ "$MODE" = "bench" ]; then
+  OPT_FLAGS=(-O3 -flto=thin -DGRIDLOCK_PROFILE)
+  LINK_LTO_FLAGS=(-flto=thin)
+  MODE_LABEL="BENCHMARK (-O3 -flto=thin)"
+  APK="$BUILD_DIR/gridlock-02-bench-$LABEL.apk"
+  sed -e "s/package=\"com.gridlock02.app\"/package=\"com.gridlock02.bench.$LABEL\"/" -e "s/Gridlock '02/Bench $LABEL/" \
+    -e 's/android:name=".MainActivity"/android:name="com.gridlock02.app.MainActivity" android:showWhenLocked="true" android:turnScreenOn="true"/' \
+    "$MANIFEST" > "$BUILD_DIR/AndroidManifest-bench.xml"
+  MANIFEST="$BUILD_DIR/AndroidManifest-bench.xml"
 else
   OPT_FLAGS=(-O3 -flto=thin)
   LINK_LTO_FLAGS=(-flto=thin)
@@ -191,7 +205,7 @@ fi
 "$BUILD_TOOLS/aapt2" link \
   -o "$BUILD_DIR/gridlock-unaligned.apk" \
   -I "$PLATFORM_JAR" \
-  --manifest "$ANDROID_DIR/app/src/main/AndroidManifest.xml" \
+  --manifest "$MANIFEST" \
   -A "$ANDROID_DIR/app/src/main/assets" \
   -R "$RES_ZIP" \
   --auto-add-overlay \
@@ -231,8 +245,8 @@ fi
   --ks-pass "pass:$KEYSTORE_PASS" \
   --key-pass "pass:$KEY_PASS" \
   --ks-key-alias "$KEY_ALIAS" \
-  --out "$BUILD_DIR/gridlock-02-arm64.apk" \
+  --out "$APK" \
   "$BUILD_DIR/gridlock-aligned.apk"
 
-"$BUILD_TOOLS/apksigner" verify "$BUILD_DIR/gridlock-02-arm64.apk"
-echo "==> SUCCESS [$MODE]: $BUILD_DIR/gridlock-02-arm64.apk ($(du -h "$BUILD_DIR/gridlock-02-arm64.apk" | cut -f1))"
+"$BUILD_TOOLS/apksigner" verify "$APK"
+echo "==> SUCCESS [$MODE]: $APK ($(du -h "$APK" | cut -f1))"

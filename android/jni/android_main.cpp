@@ -617,11 +617,26 @@ struct Engine {
         game.warm(0, pw, ph, scale, [this](float k) { showLoading(0.92f + 0.08f * k); });
         game.in = Input();
         initialized = true;
+#ifndef GRIDLOCK_PROFILE  // a benchmark runs at night
         snd.start();
         audioStarted = true;
+#endif
         __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "Game initialized and warmed up!");
       }
 
+#ifdef GRIDLOCK_PROFILE
+      eglSwapInterval(display, 0);
+      while (!front.quit) {
+        {
+          std::lock_guard<std::mutex> lk(mu);
+          if (quit || surfaceChanged || surfaceDestroyed || paused || surface == EGL_NO_SURFACE) break;
+        }
+        front.quit = !Bench::frame(0, pw, ph, 782.f / ph);  // as many lines as the game itself draws on the phone it is made for
+        eglSwapBuffers(display, surface);
+      }
+      if (front.quit) break;
+      continue;
+#endif
       FramePacer pacer(now(), pace);
 
       while (true) {

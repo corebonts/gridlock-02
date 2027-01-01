@@ -3686,7 +3686,8 @@ void Mixer::add(const float *x, int n, float g0, float g1, float pan, float rev,
   }
 // ---- a train --------------------------------------------------------------------
 // Everything in it goes by the distance it has run: the joints of the rails (every 11.9 m) knock under one axle after the other, the teeth of the gears and the
-// wear of the rails sing at a pitch that follows the wheels. The brakes shriek only while it is slow.
+// wear of the rails sing at a pitch that follows the wheels. The brakes moan, low and dull, only while it is slow: anything
+// sharp above 1 kHz here is nails on a blackboard.
 bool TrainVoice::run(float *o, int n) {
   constexpr float SR = Mixer::SR, JOINT = 11.9f;
   static constexpr float AXLE[8] = {7.35f, 5.25f, -5.25f, -7.35f, 25.75f, 23.65f, -23.65f, -25.75f};  // from the middle of the car one is in: its own, and the next ones
@@ -3716,8 +3717,8 @@ bool TrainVoice::run(float *o, int n) {
     if ((c.t -= dt) < 0) {
       c.t = .09f + .30f * fabsf(nz());
       c.to = brake > .02f && nz() > -.1f ? .3f + .7f * fabsf(nz()) : 0;
-      if (c.a < .12f) c.f = 1500 * powf(2, .55f + .75f * nz());
-      c.slide = .22f * nz();
+      if (c.a < .12f) c.f = 330 * powf(2, .45f * nz());
+      c.slide = .10f * nz();
     }
   const float cut = lerp(16000, 420, sqrtf(sat(dull))), a = 1 - expf(-TAU * cut / SR), rumbleG = powf(q, 1.25f), inMix = lerp(1, .62f, aboard);
   for (int i = 0; i < n; i++) {
@@ -3753,14 +3754,14 @@ bool TrainVoice::run(float *o, int n) {
       bite += (fabsf(x) - bite) * .02f;
       float sing = 0;
       for (Ride::Shriek &c : cry) {
-        c.a += (c.to - c.a) * .0006f;
+        c.a += (c.to - c.a) * .00025f;
         c.wob += (y - c.wob) * .03f;
         c.f += c.f * c.slide / SR;
-        c.ph += c.f * (1 + .30f * c.wob) / SR;
+        c.ph += c.f * (1 + .22f * c.wob) / SR;
         c.ph -= floorf(c.ph);
-        sing += SHRIEK.at(c.ph) * c.a;
+        sing += (osc(c.ph) + .18f * osc(c.ph * 2 + .2f)) * c.a;
       }
-      s += (sing * bite * .085f + roar.s1 * .02f) * brake * lerp(1, .5f, aboard);
+      s += (sing * bite * .055f + mid.s1 * bite * .10f) * brake * lerp(1, .6f, aboard);  // shoes rubbing on the wheels
     }
     s = tanhf(s * .9f) * (g0 + (gain - g0) * (i + 1) / n);
     lp1 += (s - lp1) * a;

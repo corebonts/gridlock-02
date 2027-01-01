@@ -1897,7 +1897,7 @@ static int auditLandmarkCell(const ExtLandmarkDesc &d, const std::string &outDir
 
   int badVerts = 0;
   for (const auto &v : nearK.mesh.v) {
-    const bool subCut = (inTunnelOpenCut(v.p.x, v.p.z) ||
+    const bool subCut = (openCut(v.p.x, v.p.z) ||
                          (d.specialId == BK_EXT_JERSEY_TUNNEL && v.p.x >= TUN_PORTAL_E - 20.f && v.p.x <= TUN_E0 + 4.f && fabsf(v.p.z - TUN_Z) <= TUN_HW + 2.5f)) &&
                         v.p.y >= TUN_Y - 2.0f;
     if (!isVecFinite(v.p) || !isVecFinite(v.n) || (!subCut && v.p.y < -2.0f)) badVerts++;
@@ -2293,7 +2293,7 @@ static int runHeadless(const Options &opt) {
     const float ty = terrainY(x, z);
     const vec3 qp{x, ty, z};
     const bool inWat = (waterY(x, z) > -100.0f);
-    const bool inTun = inUnderRiverTunnel(qp) || inTunnelOpenCut(x, z);
+    const bool inTun = underground(qp) || openCut(x, z);
     const char *dsName = DS_NAME[districtAt(qp)];
     W.stream({x, std::max(ty, 0.0f), z}, {0, 0, 0}, true);
 

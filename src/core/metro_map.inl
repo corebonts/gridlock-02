@@ -138,6 +138,17 @@ inline const std::vector<RoomDef> &roomDefs() {
 // The stretch before the first platform of a line is its yard.
 static const float YARD_END = 205;  // s on line A
 
+// What is really there in the game: whole stretches, from just before one station to just behind another. Everything outside of them is a plan that
+// nobody can see, fall into or hear. Add a row when a stretch is finished.
+struct BuiltDef {
+  int line;
+  float s0, s1;
+};
+inline std::vector<BuiltDef> &builtDefs() {  // a test may fill it before it first asks for map()
+  static std::vector<BuiltDef> v = {};
+  return v;
+}
+
 // ---- what follows from it ------------------------------------------------------
 struct Line {
   int id = 0;
@@ -155,6 +166,7 @@ struct Space {
   float s0, s1, o0, o1, ya, yb, h;  // ya, yb: its floor at s0 and at s1. h: from there to the ceiling
   const char *name;
   int way;  // the WayDef of an entrance or a hatch, or -1
+  bool built = false;  // part of builtDefs()
   float floor(float s) const { return s1 > s0 ? lerp(ya, yb, sat((s - s0) / (s1 - s0))) : ya; }
   bool holds(float s, float o, float pad = 0) const { return s >= s0 - pad && s <= s1 + pad && o >= o0 - pad && o <= o1 + pad; }
 };
@@ -253,8 +265,10 @@ struct Map {
     return hit;
   }
   // The space a point is in, or null for rock, street and sky. Cheap above ground.
-  const Space *at(vec3 p, float pad = 0) const {
-    if (p.y > CURB + .05f || p.y < DEEP - 2) return nullptr;
+  const Space *at(vec3 p, float pad = 0) const { return find(p, pad, pad, pad, false); }
+  // The same with a margin of its own to the sides, below the floor and above the ceiling, and if wanted only among what is built.
+  const Space *find(vec3 p, float side, float below, float above, bool builtOnly) const {
+    if (p.y > CURB + .05f || p.y < DEEP - 2 - below) return nullptr;
     const int c = cellOf(p.x, p.z);
     if (c < 0 || cell[c].empty()) return nullptr;
     int seen = -1;
@@ -265,22 +279,43 @@ struct Map {
       if (!locate(r.line, p.x, p.z, s, o)) continue;
       for (int i : near_[r.line][bucket(r.line, s)]) {
         const Space &q = space[i];
+        if (builtOnly && !q.built) continue;
         const float f = q.floor(s);
-        if (q.holds(s, o, pad) && p.y >= f - pad - (q.kind == SP_TUNNEL || q.kind == SP_YARD ? BED : 0) && p.y <= f + q.h + pad) return &q;
+        if (q.holds(s, o, side) && p.y >= f - below - (q.kind == SP_TUNNEL || q.kind == SP_YARD ? BED : 0) && p.y <= f + q.h + above) return &q;
       }
     }
     return nullptr;
   }
   // Where the pavement is open over a flight of stairs: no ground at street level.
-  bool openCut(float x, float z) const {
+  bool openCut(float x, float z, bool builtOnly = false) const {
     const int c = cellOf(x, z);
     if (c < 0) return false;
     for (int w : cut[c]) {
       const WayDef &d = wayDefs()[w];
       float s, o;
+      if (builtOnly && !wayBuilt[w]) continue;
       if (d.kind != WAY_HATCH && locate(d.line, x, z, s, o) && fabsf(o - d.o) < WAY_HW && (s - d.s) * d.down > 0 && (s - d.s) * d.down < WAY_OPEN) return true;
     }
     return false;
+  }
+  std::vector<uint8_t> wayBuilt;
+  // Too close to an open flight of stairs for anything that stands on the pavement.
+  bool inTheWay(int w, float x, float z) const {
+    const WayDef &d = wayDefs()[w];
+    float s, o;
+    if (!locate(d.line, x, z, s, o)) return false;
+    const float u = (s - d.s) * d.down;
+    return u > -1.4f && u < WAY_OPEN + .8f && fabsf(o - d.o) < WAY_HW + .8f;
+  }
+  // The corners of the hole that a flight of stairs leaves in the pavement.
+  Poly hole(int w) const {
+    const WayDef &d = wayDefs()[w];
+    Poly p;
+    for (int k = 0; k < 4; k++) {
+      const vec3 q = world(d.line, d.s + (k == 1 || k == 2 ? d.down * WAY_OPEN : 0), d.o + (k < 2 ? -WAY_HW : WAY_HW), 0);
+      p.push_back({q.x, q.z});
+    }
+    return p;
   }
 
   Map() {
@@ -297,6 +332,13 @@ struct Map {
     for (int i = 0; i < (int)line.size(); i++) dig(i);
     for (auto &r : roomDefs()) room(r);
     for (size_t i = 0; i < wayDefs().size(); i++) way((int)i);
+    wayBuilt.assign(wayDefs().size(), 0);
+    for (Space &q : space)
+      for (const BuiltDef &b : builtDefs())
+        if (const float m = (q.s0 + q.s1) / 2; q.line == b.line && m > b.s0 && m < b.s1) {
+          q.built = true;
+          if (q.way >= 0) wayBuilt[q.way] = 1;
+        }
     near_.resize(line.size());
     for (auto &l : line) near_[l.id].resize((size_t)(l.len / BUCKET) + 2);
     for (size_t i = 0; i < space.size(); i++)
@@ -455,4 +497,55 @@ inline const Map &map() {
   static const Map m;
   return m;
 }
+
+// ---- what the engine asks ------------------------------------------------------
+// All of it is about what is built, and costs next to nothing while nothing is.
+static const float ROOM_SIDE = 1.2f, ROOM_BELOW = 3.5f, ROOM_ABOVE = .6f;  // bodies reach into walls and floors a little
+inline const Space *room(vec3 p) {
+  if (p.y > -.35f || builtDefs().empty()) return nullptr;
+  return map().find(p, ROOM_SIDE, ROOM_BELOW, ROOM_ABOVE, true);
+}
+inline bool inside(vec3 p) { return room(p) != nullptr; }
+inline bool openPavement(float x, float z) { return !builtDefs().empty() && map().openCut(x, z, true); }
+// The ceiling above a point in a room.
+inline float ceiling(vec3 p) {
+  const Space *q = room(p);
+  float s, o;
+  return q && map().locate(q->line, p.x, p.z, s, o) ? q->floor(s) + q->h : 1e9f;
+}
+// Street and metro hide each other: both only need to be there for an eye close to a flight of stairs.
+struct Layers {
+  bool street = true, under = true;
+  int key() const { return street * 2 + under; }
+  bool shows(vec3 p) const { return p.y > -1.5f ? street : under || !inside(p); }
+};
+static const float SEE_DOWN = 90, SEE_UP = 16;  // metres from the stairs, from above and from below
+inline Layers layers(vec3 eye) {
+  Layers l;
+  if (builtDefs().empty()) return l;
+  const Map &m = map();
+  float d = 1e9f;
+  for (size_t i = 0; i < wayDefs().size(); i++) {
+    const WayDef &w = wayDefs()[i];
+    if (!m.wayBuilt[i] || w.kind == WAY_HATCH) continue;
+    const vec3 a = m.world(w.line, w.s, w.o, 0), e = m.world(w.line, w.s + w.down * WAY_RUN, w.o, 0) - a, q = flat(eye - a);
+    d = std::min(d, len(q - e * sat(dot(q, e) / dot(e, e))));
+  }
+  if (inside(eye))
+    l.street = d < SEE_UP && eye.y > MEZZ_Y - .5f;
+  else
+    l.under = d < SEE_DOWN;
+  return l;
+}
 }  // namespace metro
+
+// ---- below ground anywhere -----------------------------------------------------
+// The Palisade Tunnel and the metro. Ask these, not one of the two, wherever the land is not the floor.
+static inline bool underground(vec3 p) { return inUnderRiverTunnel(p) || metro::inside(p); }
+static inline bool openCut(float x, float z) { return inTunnelOpenCut(x, z) || metro::openPavement(x, z); }
+// How high a head may go here; 1e9 under the sky.
+static inline float ceilingY(vec3 p) {
+  if (inTunnelSkate(p)) return TUN_SKATE_CEIL;
+  if (inUnderRiverTunnel(p)) return inTunnelOpenCut(p.x, p.z) ? 1e9f : tunnelY(p.x) + TUN_H;
+  return metro::openPavement(p.x, p.z) ? 1e9f : metro::ceiling(p);
+}

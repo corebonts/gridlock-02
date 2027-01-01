@@ -1616,17 +1616,9 @@ void Skater::air_(const Input &in) {
     if (vn < 0) vel -= wn * (vn * 1.15f);
   }
   // Keep airborne skaters inside underground tunnel / caisson ceiling clearance.
-  if (inTunnelSkate(p)) {
-    if (p.y > TUN_SKATE_CEIL - 1.9f) {
-      p.y = TUN_SKATE_CEIL - 1.9f;
-      if (vel.y > 0) vel.y = 0;
-    }
-  } else if (inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z)) {
-    float ceilMax = tunnelY(p.x) + TUN_H - 1.9f;
-    if (p.y > ceilMax) {
-      p.y = ceilMax;
-      if (vel.y > 0) vel.y = 0;
-    }
+  if (const float top = ceilingY(p) - 1.9f; p.y > top) {
+    p.y = top;
+    if (vel.y > 0) vel.y = 0;
   }
   pos = p;
   if (airT > .07f && tryGrind()) return;

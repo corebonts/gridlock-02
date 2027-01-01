@@ -1,6 +1,6 @@
 # The metro
 
-How the metro is put together and how to extend it. State: **step 0 of the plan, the map and its test**. Nothing is drawn, solid or rideable yet.
+How the metro is put together and how to extend it. State: **the map, and an engine that is ready for it** (steps 0 and 1 of the plan). No station or tunnel is built yet, so nothing of it shows in the game.
 
 ## The idea
 
@@ -32,6 +32,29 @@ Every mezzanine floor is at -6.4, so passages between stations need no steps. Tr
 | All rooms, stops, lines | `map().space`, `.stop`, `.line` |
 
 `at()` and `openCut()` look only at a 32 m cell, and `at()` returns at once above ground.
+
+These answer for the whole plan. The engine asks only about what is **built**, and for that there are other functions, below.
+
+## What is built
+
+`builtDefs()` in `metro_map.inl` lists the finished stretches: `{line, from s, to s}`. It is empty now. A stretch in the list changes the game by itself:
+- the pavement gets a hole over each of its stairs, in the picture and in what one stands on, and bins, trees and paper boxes make room (`src/world/openings.inl`);
+- the land stops being solid in its rooms, and there is no river water in them;
+- street and metro become two layers that hide each other, except near the stairs.
+
+So add a stretch only together with its floors and walls: without them people fall out of the world. The tiles for those are of the kind `TK_METRO`, which nothing creates yet.
+
+| Question | Call |
+| --- | --- |
+| Below ground, in the metro or the Palisade Tunnel? | `underground(p)`. Ask this wherever the land is not the floor, not `inUnderRiverTunnel` |
+| A hole in the land here? | `openCut(x, z)` |
+| How high is the ceiling? | `ceilingY(p)`, 1e9 under the sky |
+| In a metro room? Which? | `metro::inside(p)`, `metro::room(p)` |
+| Which layers can this eye see? | `metro::layers(eye)`: `.street`, `.under` |
+
+What the layers do: `World::draw` leaves out the tiles of a hidden layer, `Game::renderWorld` its people, cars and lamps, the sound muffles it, and the crowd and the traffic above grow thin while the player is below (`life.below`). `SEE_UP` and `SEE_DOWN` say how near to the stairs both are there.
+
+`tools/test_metro_layers.cpp` checks all this with the stretch from 59 St to 50 St taken as built.
 
 ## Extending it
 

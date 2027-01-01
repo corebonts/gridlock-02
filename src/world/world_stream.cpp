@@ -15,7 +15,7 @@ std::vector<int> World::railList(vec3 p, float r) const {
 // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
 Ground World::ground(float x, float z, float yMax) const {
   float ty = terrainY(x, z);
-  bool cut = inTunnelOpenCut(x, z) || (ty > yMax && inUnderRiverTunnel({x, yMax, z}));
+  bool cut = openCut(x, z) || (ty > yMax && underground({x, yMax, z}));
   Ground g{cut ? -1e9f : ty, cut ? vec3{0, 1, 0} : terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
   for (int i : cell[cz(z) * GX + cx(x)]) {
     const Solid &s = sol[i];
@@ -90,7 +90,7 @@ float World::sight(vec3 o, vec3 d, float maxT, bool all) const {
   if (d.y > -.02f && terrainFlat(o.x, o.z) && terrainFlat(o.x + d.x * t, o.z + d.z * t)) return t;
   for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
     vec3 p = o + d * s;
-    if (!inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z) && p.y < terrainY(p.x, p.z)) return s;
+    if (!underground(p) && !openCut(p.x, p.z) && p.y < terrainY(p.x, p.z)) return s;
   }
   return t;
 }
@@ -270,6 +270,7 @@ void World::buildNear(const Tile &t, Kit &k) {
     default:
       break;
   }
+  openPavement(t, k);
   k.edges();
   k.settle();
   Fracture::tag(t, k);
@@ -748,7 +749,9 @@ void World::draw(vec3 eye, vec3 fwd) {
   R.statics.clear();
   R.glassy.clear();
   R.fades.clear();
+  const metro::Layers see = metro::layers(eye);
   for (auto &t : tile) {
+    if (!(t->kind == TK_METRO ? see.under : see.street)) continue;
     if (t->state == Tile::LIVE) {
       R.statics.push_back(&t->mesh);
       if (float k = (gTime - t->swap) / SWAP; k < 1 && t->far.n) {
@@ -760,7 +763,7 @@ void World::draw(vec3 eye, vec3 fwd) {
     } else if (t->far.n)
       R.statics.push_back(&t->far);
     if (t->state != Tile::LIVE) continue;
-    const bool alwaysLit = t->kind == TK_TUNNEL;
+    const bool alwaysLit = t->kind == TK_TUNNEL || t->kind == TK_METRO;
     if (alwaysLit || gEnv.lamps())
       for (auto &l : t->lights) {
         const bool underground = alwaysLit || l.p.y < -1.5f;
@@ -785,10 +788,10 @@ void World::draw(vec3 eye, vec3 fwd) {
       }
     }
   }
-  if (gEnv.lamps())
+  if (gEnv.lamps() && see.street)
     for (auto &e : emit)
       if (e.kind == 6) R.lamp(e.p);
-  R.statVer = version;
+  R.statVer = version * 4 + see.key();  // the shadow maps follow when a layer comes or goes
 }
 int Slots::take(int n) {
   if (n <= 0) return 0;

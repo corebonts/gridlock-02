@@ -228,7 +228,7 @@ float ModeCam::room(vec3 o, vec3 d, float L) {
   float m = L;
   for (int i = 1; i <= 8; i++) {
     vec3 a = o + d * (L * i / 8);
-    if (!inUnderRiverTunnel(a) && !inTunnelOpenCut(a.x, a.z) && terrainY(a.x, a.z) > a.y + 1.1f) {
+    if (!underground(a) && !openCut(a.x, a.z) && terrainY(a.x, a.z) > a.y + 1.1f) {
       m = L * (i - 1) / 8;
       break;
     }
@@ -565,7 +565,7 @@ View ModeCam::update(const Snap &s, float dt) {
     dist = R < dist ? damp(dist, R, 26, dt) : damp(dist, R, 3.5f, dt);
     float L = std::min(dist, R);
     eye = p0 + d * L;
-    const bool inTun = inUnderRiverTunnel(eye) || inTunnelOpenCut(eye.x, eye.z);
+    const bool inTun = underground(eye) || openCut(eye.x, eye.z);
     float land = inTun ? -1e9f : terrainY(eye.x, eye.z), g = std::max(ChaseCam::floorUnder(eye, eye.y + .5f, piv.y), land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
           w = waterY(eye) + .22f;
     ChaseCam::aside(eye, flat(d) * -1.f, rt);

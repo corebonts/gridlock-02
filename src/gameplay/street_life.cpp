@@ -157,6 +157,7 @@ void Life::poll() {
   for (rOut = 150; rOut > 90 && mass(rOut) - wantIn > FAR_N - 14; rOut -= 6) {
   }
   wantFar = std::min(FAR_N - 14.f, mass(rOut) - wantIn);
+  if (below) wantIn *= .25f, wantFar = 0;  // nobody sees the street from the metro; a few stay for when he comes up
   pool.clear();
   float sum = 0;
   for (auto &u : v)
@@ -2910,7 +2911,11 @@ int Life::step(float dt, vec3 sp, vec3 sv, bool bailed) {
   bool fresh = jump > 30;
   if (fresh) reset();
   if (fresh || ((W.version != seenVer || len(flat(me - seenAt)) > 28) && tick % 12 == 0)) survey();
-  if (fresh || len(flat(me - poolAt)) > 14) poll();
+  const bool deep = metro::inside(me) && !metro::layers(me + vec3{0, 1.6f, 0}).street;
+  if (fresh || deep != below || len(flat(me - poolAt)) > 14) {
+    below = deep;
+    poll();
+  }
   hear(dt, bailed);
   if (tick % 3 == 0) threats(dt * 3);
   if (fresh)

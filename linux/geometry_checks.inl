@@ -417,14 +417,14 @@ static void look(const Scene &sc, vec3 eye, bool aerial, const char *where, Repo
     // the water is one sheet, part of no tile: what lies beyond it is hidden, except down a tunnel's open cut
     if (eye.y > WATER_Y && point.y < WATER_Y) {
       const vec3 wet = eye + s.d * (s.t * (eye.y - WATER_Y) / (eye.y - point.y));
-      if (!inTunnelOpenCut(wet.x, wet.z)) continue;
+      if (!openCut(wet.x, wet.z)) continue;
     }
     rep.add(culled ? "seethrough" : "backlit", whoOf(*q.v[0]), whoOf(*q.v[0]), 1, 0, eye + s.d * s.t, eye, q.mat, where);
   }
 }
 
 static const char *kindName(TileKind k) {
-  static const char *n[] = {"block", "shore", "east", "park", "edgeN", "edgeS", "bridge", "jersey", "airfield", "water", "tunnel"};
+  static const char *n[] = {"block", "shore", "east", "park", "edgeN", "edgeS", "bridge", "jersey", "airfield", "water", "tunnel", "metro"};
   return n[k];
 }
 
@@ -453,7 +453,7 @@ static void sweepCell(int cx, int cz, const std::vector<const Tile *> &near_, st
   sc.bvh.build(sc.tris);
   coplanar(sc.tris, sc.bvh, box, 0, where, rep);
 
-  auto dry = [](float x, float z) { return !inRiver(x, z) && !inTunnelOpenCut(x, z) && waterY(x, z) < -100.f; };
+  auto dry = [](float x, float z) { return !inRiver(x, z) && !openCut(x, z) && waterY(x, z) < -100.f; };
   auto tiled = [&](float x, float z) {
     for (const Tile *t : near_)
       if (x >= t->x0 && x < t->x1 && z >= t->z0 && z < t->z1) return true;

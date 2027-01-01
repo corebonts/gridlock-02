@@ -640,7 +640,7 @@ void Traffic::refill(vec3 c) {
   // limit for all of them together too. A chase empties the streets: people hear it coming
   coverage(c);
   if (act.empty()) return;
-  const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
+  const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f) * (life.below ? .35f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
   float all = 0;
   for (auto &q : act) all += q.want * gMap.lane[q.lane].len;
   all = (all * 1.2f + 60) * few;

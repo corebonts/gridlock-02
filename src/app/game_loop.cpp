@@ -691,6 +691,12 @@ void Game::renderWorld(const View &v, GLuint fb, int pw, int ph, float scale) {
   traffic.drawSignals(b, v.eye);
   harbor.draw(b, v);
   missions.draw(b, s, v);
+  if (const metro::Layers see = metro::layers(v.eye); !see.street || !see.under) {  // people, cars and lamps behind the rock: neither drawn nor lit
+    auto lost = [&](vec3 p) { return !see.shows(p); };
+    R.insts.erase(std::remove_if(R.insts.begin(), R.insts.end(), [&](const auto &q) { return lost({q.x.m[12], q.x.m[13], q.x.m[14]}); }), R.insts.end());
+    R.lights.erase(std::remove_if(R.lights.begin(), R.lights.end(), [&](const Light &q) { return lost(q.p); }), R.lights.end());
+    R.bulbs.erase(std::remove_if(R.bulbs.begin(), R.bulbs.end(), lost), R.bulbs.end());
+  }
   R.dyn.upload(m, true);
   fx.emitQuads(v);
   R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);

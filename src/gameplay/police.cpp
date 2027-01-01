@@ -1511,7 +1511,7 @@ void Police::fly(float dt) {
     float s = 0;
     int w = streets.nearest(who, s);
     vec3 d{1, 0, 0}, t = w >= 0 ? streets.at(2 * w, s, &d) : who;
-    const bool open = w < 0 || len(flat(t - who)) > 45 || (inRiver(who.x, who.z) && !inUnderRiverTunnel(who)) ||
+    const bool open = w < 0 || len(flat(t - who)) > 45 || (inRiver(who.x, who.z) && !underground(who)) ||
                       (w < (int)gMap.road.size() && (gMap.road[w].kind == RK_BRIDGE || gMap.road[w].kind == RK_TUNNEL));
     vec3 back = norm(flat(c.p - who) + vec3{.01f, 0, 0});
     if (open)

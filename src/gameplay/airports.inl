@@ -64,7 +64,7 @@ struct AirTraffic {
 
   void impact(vec3 p, vec3 normal, int hitSol, bool fromJet, long launchTick = -1, vec3 launchPos = {}, vec3 approach = {}, int owner = -1,
               bool hitHeli = false) {
-    const bool inTun = inUnderRiverTunnel(p) || inTunnelOpenCut(p.x, p.z);
+    const bool inTun = underground(p) || openCut(p.x, p.z);
     float wy = waterY(p);
     if (!inTun && p.y <= wy + .05f && wy > terrainY(p.x, p.z) - .05f) {
       fx.splash({p.x, wy, p.z}, 2.2f);
@@ -131,7 +131,7 @@ struct AirTraffic {
         // Intersect the rocket segment with terrain/water so diving shots detonate on the surface, never underground —
         // while rockets fired inside the under-river tunnel fly freely through the bores until hitting a solid/car/NPC.
         auto hitsSurface = [](vec3 q) {
-          if (inUnderRiverTunnel(q) || inTunnelOpenCut(q.x, q.z)) return false;
+          if (underground(q) || openCut(q.x, q.z)) return false;
           return q.y <= std::max(terrainY(q.x, q.z), waterY(q));
         };
         bool hitGround = false;

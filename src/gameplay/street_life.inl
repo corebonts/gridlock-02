@@ -1006,6 +1006,7 @@ struct Life {
   Fig fig[FAR_N];
   int figs = 0;
   float rIn = 60, rOut = 130, wantIn = 30, wantFar = 100;  // rIn: people live within, rOut: figures within
+  bool below = false;                                         // the player is in the metro, away from the stairs
   vec3 spot(const WalkNet::Link &l, float s, float lat) const { return l.p + l.d * s + side(l.d) * lat; }
   static float figPhase(int kit, float s, float scale) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * 4.75f / scale; }
   int blank() const;

@@ -140,7 +140,7 @@ bool Player::roomAt(vec3 p, int skip) {
     if (c.id != skip && carNear(c, p, .5f))
       for (float h : {.55f, 1.1f})
         if (carBall(c, p + vec3{0, h, 0}, .24f, n) > 0) return false;
-  return waterY(p) < p.y + .3f && (inUnderRiverTunnel(p) || inTunnelOpenCut(p.x, p.z) || terrainY(p.x, p.z) < p.y + .6f);
+  return waterY(p) < p.y + .3f && (underground(p) || openCut(p.x, p.z) || terrainY(p.x, p.z) < p.y + .6f);
 }
 // Somewhere to stand near p, trying wider and wider rings.
 vec3 Player::freeNear(vec3 p, float yMax) {
@@ -466,7 +466,7 @@ void Player::walkOn(float dt) {  // one step of the body through the world: wall
         break;
       }
   }
-  if (!inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z) && terrainY(p.x, p.z) > hero.p.y + .7f && terrainFlat(p.x, p.z)) {
+  if (!underground(p) && !openCut(p.x, p.z) && terrainY(p.x, p.z) > hero.p.y + .7f && terrainFlat(p.x, p.z)) {
     p.x = p0.x;
     p.z = p0.z;
     hv = {0, 0, 0};
@@ -2033,7 +2033,7 @@ void Player::gliding(const Input &in, float dt) {
     }
   }
   float wy = waterY(p);
-  if (!inUnderRiverTunnel(p) && !inTunnelOpenCut(p.x, p.z) && p.y <= wy + .25f && wy > terrainY(p.x, p.z) - .05f) {
+  if (!underground(p) && !openCut(p.x, p.z) && p.y <= wy + .25f && wy > terrainY(p.x, p.z) - .05f) {
     hero.p = {p.x, wy - .4f, p.z};
     hero.v = {hv.x, vy, hv.z};
     swim0();

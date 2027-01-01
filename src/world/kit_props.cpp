@@ -61,7 +61,7 @@ void Kit::slopeSolid(float x0, float x1, float z0, float z1, float y0, float y1,
 // While a tile is being built only its own solids and the land exist.
 Ground Kit::ground(float x, float z, float yMax) const {
   float ty = terrainY(x, z);
-  if (inTunnelOpenCut(x, z) || (ty > yMax && inUnderRiverTunnel({x, yMax, z}))) ty = -1e9f;
+  if (openCut(x, z) || (ty > yMax && underground({x, yMax, z}))) ty = -1e9f;
   Ground g{ty, {0, 1, 0}, SF_ASPHALT, -1};
   for (size_t i = 0; i < sol.size(); i++) {
     const Solid &s = sol[i];
@@ -108,7 +108,7 @@ void Kit::settle() {
     const float h = PROPS[q.kind].h;
     const bool tree = streetTree(q.kind) != nullptr, tall = tree || q.kind == PR_LAMP;
     bool bad = false;
-    float u, v, y = (inUnderRiverTunnel(q.p) || inTunnelOpenCut(q.p.x, q.p.z)) ? -1e9f : terrainY(q.p.x, q.p.z);
+    float u, v, y = (underground(q.p) || openCut(q.p.x, q.p.z)) ? -1e9f : terrainY(q.p.x, q.p.z);
     if (!PROPS[q.kind].noSettle) {
       for (const Solid &s : sol) {
         if (!s.local(q.p.x, q.p.z, u, v)) continue;

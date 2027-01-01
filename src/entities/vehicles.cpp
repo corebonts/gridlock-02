@@ -425,7 +425,7 @@ void Fx::sim(const Snap &s, float dt) {
       }
     }  // settled leaves lie flat
     if (p.kind != VAPOUR && p.kind != LEAF && p.kind != FLAME) {
-      if (!inUnderRiverTunnel(p.p)) {
+      if (!underground(p.p)) {
         float g = terrainY(p.p.x, p.p.z) + .02f;
         if (p.p.y < g || p.p.y < waterY(p.p)) {
           if (p.kind != SPARK) continue;

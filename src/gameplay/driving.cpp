@@ -243,12 +243,12 @@ void Contacts::add(Shell &a, Shell *b, vec3 p, vec3 n, float depth, int na, int 
 // Contacts of a body with the land and everything standing on it.
 void Contacts::world(Shell &s) {
   const Hull &h = *s.h;
-  const bool inTun = inUnderRiverTunnel(s.G) || inTunnelOpenCut(s.G.x, s.G.z);
+  const bool inTun = underground(s.G) || openCut(s.G.x, s.G.z);
   float ground = inTun ? -1e9f : terrainY(s.G.x, s.G.z);
   if (!inTun && (s.lo.y < ground + .02f || !terrainFlat(s.G.x, s.G.z) || !terrainFlat(s.lo.x, s.lo.z) || !terrainFlat(s.hi.x, s.hi.z)))
     for (int k = 0; k < h.n; k++) {
       vec3 p = s.P[h.skin[k]];
-      if (inUnderRiverTunnel(p) || inTunnelOpenCut(p.x, p.z)) continue;
+      if (underground(p) || openCut(p.x, p.z)) continue;
       float y = terrainY(p.x, p.z);
       if (p.y >= y) continue;
       vec3 n = terrainN(p.x, p.z);
@@ -1289,7 +1289,7 @@ static void driveCar(Shell &b, float dt) {
     }
     hub[w] = b.world(locHub);
     g[w] = underWheel(hub[w], b.X, s.wheelR, hub[w].y + T * b.Y.y + .08f);
-    if (!inUnderRiverTunnel(hub[w]) && !inTunnelOpenCut(hub[w].x, hub[w].z) && g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
+    if (!underground(hub[w]) && !openCut(hub[w].x, hub[w].z) && g[w].y < terrainY(hub[w].x, hub[w].z) - .5f) continue;
     comp[w] = (g[w].y + s.wheelR - hub[w].y) / std::max(.35f, b.Y.y);
   }
   const float tc = c.in.hand ? 1.6f : f.spin;
@@ -1548,7 +1548,7 @@ static void scatter(Vehicle &c, vec3 at, vec3 v, float bang) {
   fx.burst(at, v + vec3{0, 1.2f, 0}, 5 + (int)(24 * k), 2 + 3 * k, {.05f, .05f, .055f}, 1, .017f, Fx::DROP, 9.8f, 1.3f);
   if (bang > 9)
     fx.burst(at, v + vec3{0, 2.2f + 2 * k, 0}, 2 + (int)(9 * k), 2 + 3 * k, k > .7f ? c.col * .6f : vec3{.06f, .06f, .065f}, 1, .034f, Fx::DROP, 9.8f, 1.5f);
-  if (const float g = W.ground(at.x, at.z, at.y + .3f).y; at.y - g < 1.6f && (!inRiver(at.x, at.z) || inUnderRiverTunnel(at)))
+  if (const float g = W.ground(at.x, at.z, at.y + .3f).y; at.y - g < 1.6f && (!inRiver(at.x, at.z) || underground(at)))
     fx.litter({at.x + c.v.x * .06f, g, at.z + c.v.z * .06f}, .6f + 1.1f * k, .30f + .60f * k, c.col);
 }
 // A moment after a hard hit it shows what else has gone: the radiator, the horn.
@@ -1939,7 +1939,7 @@ void Garage::solve(float dt) {
       }
       if (l > 1e-5f) c.q = qnorm(qmul(qaxis(c.w / l, l * dt), c.q));
       c.p = s.G + c.v * dt + s.move - c.up() * c.s().cgY;
-      if (!inUnderRiverTunnel(c.p) && !inTunnelOpenCut(c.p.x, c.p.z)) {
+      if (!underground(c.p) && !openCut(c.p.x, c.p.z)) {
         float g = terrainY(c.p.x, c.p.z);
         if (c.p.y < g - 2.5f) {
           c.p.y = g + .3f;

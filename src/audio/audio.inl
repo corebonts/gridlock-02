@@ -184,6 +184,10 @@ struct Ears {
     float L = len(d);
     return L < 3 ? 0.f : W.ray(eye, d / L, L - 1.6f) < L - 1.7f ? 1.f : 0.f;
   }
+  // Street and metro hardly hear each other, except at the stairs.
+  metro::Layers ear;
+  bool earIn = false;
+  float rock(vec3 p) const { return (ear.street && ear.under) || metro::inside(p) == earIn ? 1.f : .15f; }
   // Turns one entry of the diary into something to play.
   void tell(const Audio::Note &q, const Snap &s, float slow, bool rp) {
     if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.sfx != SX_RIFLE && q.where != Audio::AT_SCREEN) {
@@ -203,10 +207,11 @@ struct Ears {
     if (world && (sfx == SX_SHOT || sfx == SX_SMG || sfx == SX_RIFLE)) vol *= .8f;
     if (world) {
       float d = std::max(0.f, len(q.p - eye) - (rp ? 2.f : 4.f)), rf = sfxReach(sfx);
-      vol *= fall(d, rf);
+      const float through = rock(q.p);
+      vol *= fall(d, rf) * through;
       if (vol < .004f) return;
       pn = pan(q.p) * smooth(1, 8, d + 2);
-      dull = sat((d - 12) / 260) * .8f;
+      dull = sat((d - 12) / 260) * .8f + (through < 1 ? .45f : 0);
       if (d > 5 && hidden(q.p + vec3{0, .6f, 0}) > 0) {
         dull += .30f;
         vol *= .72f;
@@ -358,6 +363,8 @@ struct Ears {
     Scene &o = snd.post.put();
     o = Scene();
     eye = from;
+    ear = metro::layers(eye);
+    earIn = metro::inside(eye);
     vec3 f = norm(flat(look));
     right = {-f.z, 0, f.x};
     float dt = s.t - lastT;
@@ -465,7 +472,7 @@ struct Ears {
       const float d = std::max(0.f, t.d - VEH[c.kind].half.x), a = fall(d, big                                           ? 11.f
                                                                            : c.kind == VK_MUSCLE || c.kind == VK_CHOPPER ? 10.f
                                                                                                                          : 7.5f) *
-                                                                   smooth(170, 110, d);
+                                                                   smooth(170, 110, d) * rock(c.p);
       if ((i + tick) % 7 == 0) t.wall = t.d < 180 ? hidden(c.p + vec3{0, 1, 0}) : 1;
       const bool lit = c.lights & VL_HORN;
       if (!lit)
@@ -627,6 +634,7 @@ struct Ears {
         w = {n.id, n.pose == PK_RAGDOLL ? 2 : 0, n.phase, r.r(0, 4), -1};
         continue;
       }
+      if (rock(n.p) < 1) continue;
       const float k = 1 / (1 + (d / 13) * (d / 13));
       sum += k * (1 + .8f * n.talk + n.cheer);
       side += k * pan(h);
@@ -779,7 +787,7 @@ struct Ears {
     o.fountainPan = near_[1].pan;
     o.steam = near_[2].g;
     o.steamPan = near_[2].pan;
-    const bool inTun = inUnderRiverTunnel(p) && p.y < -2.f;
+    const bool inTun = underground(p) && p.y < -2.f;
     if (inTun) {
       o.birds = o.leaves = o.gulls = o.water = o.crickets = o.wind = o.rain = o.pigeons = 0;
       o.subway = std::max(grate, inTunnelSkate(p) ? .08f : .22f);

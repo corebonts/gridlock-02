@@ -1270,7 +1270,7 @@ void main(){
 #ifdef P_CUT
   oC=out_(c,alpha);
 #else
-  oC=out_(c,mw*(1.-hazeAmt(vP)));
+  oC=out_(c,mw*smoothstep(-1.15,-.7,vP.y)*(1.-hazeAmt(vP)));      // deeper down the reflection pass takes every mirror for open water
 #endif
 }
 )GLSL";

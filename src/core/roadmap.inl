@@ -642,7 +642,8 @@ static vec3 terrainN(float x, float z) {
 static inline float waterY(float x, float z) {
   return inRiver(x, z) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
-static inline float waterY(vec3 p) { return inUnderRiverTunnel(p) ? -1e9f : waterY(p.x, p.z); }
+static inline bool underground(vec3 p);  // metro_map.inl: the tunnel below and the metro
+static inline float waterY(vec3 p) { return underground(p) ? -1e9f : waterY(p.x, p.z); }
 
 // ---- blocks ----------------------------------------------------------------
 // Block (i, n) lies between avenues i and i+1 and between street n+1 (north) and street n (south).

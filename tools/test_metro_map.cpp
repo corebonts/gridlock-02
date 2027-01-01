@@ -339,7 +339,7 @@ static void suggest() {
               bool in = false, cut = false;  // stairs come down inside of a hall, a hatch beside everything that lies above the gallery
               for (auto &h : M.space) {
                 if (h.line != q.line) continue;
-                in |= h.kind == (q.kind == WAY_HATCH ? SP_GALLERY : SP_MEZZ) && a >= h.s0 && b <= h.s1;
+                in |= h.kind == (q.kind == WAY_HATCH ? SP_GALLERY : SP_MEZZ) && a >= h.s0 && b <= h.s1 && (q.kind != WAY_HATCH || fabsf(h.floor(a) - M.frame(h.line, a).p.y) < .1f);  // not where the gallery is raised beside a platform
                 cut |= q.kind == WAY_HATCH && h.kind == SP_MEZZ && a < h.s1 + 2 && b > h.s0 - 2;
                 cut |= q.kind != WAY_HATCH && (h.kind == SP_STAIR || h.kind == SP_ESCALATOR) && a - (down < 0 ? 1.4f : 0) < h.s1 && b + (down > 0 ? 1.4f : 0) > h.s0 && w.o - WAY_HW < h.o1 && w.o + WAY_HW > h.o0;
               }

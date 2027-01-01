@@ -16,6 +16,7 @@ struct Kit : KitData {
 #include "world/ext/industrial_kit.inl"
 #include "world/ext/airfield.inl"
 #include "kit_tunnel.inl"
+#include "kit_metro.inl"
 };
 
 struct KitCall {

@@ -37,8 +37,11 @@ enum Mat : uint8_t {
   M_RIVER,
   M_CURTAIN,
   M_FACADE,
-  M_SCREEN  // see the renderer notes: M_FACADE and M_CURTAIN draw a whole wall of windows on one quad, M_SCREEN is a moving video billboard
+  M_SCREEN,  // see the renderer notes: M_FACADE and M_CURTAIN draw a whole wall of windows on one quad, M_SCREEN is a moving video billboard
+  M_TILE     // glazed tiles and other hard floors and walls of stations. Parameter: a TileLay, roughness: how worn and dirty it is
 };
+// Running bond as in every old station, squares, mosaic, large panels, unglazed floor tiles, terrazzo in panels.
+enum TileLay : uint8_t { TL_BOND, TL_SQUARE, TL_MOSAIC, TL_PANEL, TL_QUARRY, TL_TERRAZZO };
 
 // What a person wears, in the parameter byte of M_CLOTH (its low four bits). F_NONE is plain cloth: awnings, flags, animals.
 // For people the roughness byte means something else, as every fabric has a roughness of its own (Vtx::m[1], vC.a in the shader):
@@ -1034,6 +1037,13 @@ void main(){
     rough=mix(.78,.92,blot); if(hi&&fb.y<.8) N=bump(N,v*.25*(1.-m)-m,.0080*(1.-far));
   } else if(pane<.996&&stone){                     // cut stone; param = block size
     vec2 bs=fac?vec2(1.6,.85):mix(vec2(.9,.45),vec2(2.4,1.0),par); vec2 b=uv/bs; b.x+=.5*mod(floor(b.y),2.); float fs=smoothstep(.4,1.2,fw/bs.y),j=max(pline(b.x,.007/bs.x,f2.x/bs.x),pline(b.y,.007/bs.y,f2.y/bs.y)); float g=texture(uNoise,uv*1.1).b,l=ns(uv*.13); alb*=(.74+.20*mix(h21(floor(b)),.5,fs))*(.72+.35*l+.18*g); alb*=1.-.45*j; alb*=mix(1.,.83,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2))); rough=mix(.66,.86,l); if(hi) N=bump(N,g*.3*close-j,.0075);
+  } else if(id==31){                               // station tiles; param: enum TileLay, vC.a: wear. Water has run down the walls and feet have dulled the floors
+    int ty=int(par*8.+.5); bool up=abs(N.y)>.7; float old=vC.a; vec2 sz=ty==0?vec2(.152,.076):ty==1?vec2(.108):ty==2?vec2(.024):ty==3?vec2(.305,.203):ty==4?vec2(.203):vec2(1.22);
+    vec2 b=uv/sz,fb=f2/sz; if(ty==0) b.x+=.5*mod(floor(b.y),2.); vec2 c=floor(b),gw=vec2(ty==2?.0016:ty==5?.003:ty==4?.004:.0019)/sz; float far=smoothstep(.25,.9,max(fb.x,fb.y)),j=max(pline(b.y,gw.y,fb.y),pline(b.x,gw.x,fb.x)),v=mix(h21(c),.5,far),v2=mix(h21(c+9.),.5,far),l=ns(uv*.13),q=ns(uv*.47+.3),g=texture(uNoise,uv*1.3).b;
+    alb*=mix(1.,.72+.50*v,ty==2?.75:ty==5?.2:.28)*mix(vec3(1.),mix(vec3(1.05,1.,.93),vec3(.96,1.,1.05),v2),.7); if(ty==5){ float k=texture(uNoise,uv*7.).r; alb*=mix(1.,.72+.56*k,1.-smoothstep(.004,.03,fw)); }
+    float run=up?smoothstep(.45,.75,ns(uv*.21+.6)):smoothstep(.50,.80,ns(uv*vec2(.9,.07)+.4))*smoothstep(.3,.7,ns(uv*.05+.2)),dirt=old*(.45*run+.35*smoothstep(.35,.8,q*.6+l*.5)); alb=mix(alb,alb*vec3(.42,.36,.27),dirt); alb*=1.-old*.25*(1.-l);
+    float gone=step(1.-.03*old,mix(h21(c+5.),0.,far))*(ty==5?0.:1.); alb=mix(alb,vec3(.12,.11,.10)*(.7+.6*g),gone); alb=mix(alb,mix(vec3(.30,.29,.27),vec3(.085,.078,.068),old)*(ty==5?1.3:1.),j*.8);
+    rough=(up?mix(.34,.72,old*.6+.4*q):mix(.16,.42,old))+.10*(g-.5)+.4*max(j,gone)+.25*dirt; rough=clamp(rough,.12,.95); spec=up?.04:.05; if(hi&&fb.y<.8) N=bump(N,(v*.30*(1.-j)-j-gone)*(1.-far),ty==2?.0010:.0022);
   } else if(id==4){                                // apartment glass with a room behind it, set in a modelled frame
     vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02)))),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
     vec3 inn=windowCol(vec2(lq.x*1.05,lq.y),vec2(-.72,.9),vec2(.72,2.7),r,vec3(dot(-V,R3),-V.y,max(dot(V,N),.05)),N,V,sh,fw,lit,0.,far);
@@ -1680,6 +1690,7 @@ static Fam famOf(uint8_t m) {
     case M_WINDOW:
     case M_FACADE:
     case M_CURTAIN:
+    case M_TILE:
       return FM_WALL;
     case M_SHOPWIN:
     case M_WATER:
@@ -1863,7 +1874,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   for (size_t t = 0; t < nt; t++) {
     const uint32_t *w = &m.i[t * 3];
     const uint8_t k = m.v[w[0]].m[0];
-    if ((k != M_BRICK && k != M_STONE && k != M_FACADE && k != M_CURTAIN) || fabsf(m.v[w[0]].n.y) > .5f) continue;
+    if ((k != M_BRICK && k != M_STONE && k != M_FACADE && k != M_CURTAIN && k != M_TILE) || fabsf(m.v[w[0]].n.y) > .5f) continue;
     const vec3 a = m.v[w[0]].p, b = m.v[w[1]].p, c = m.v[w[2]].p;
     if (std::max({a.y, b.y, c.y}) - std::min({a.y, b.y, c.y}) > 2 && std::max({len(flat(b - a)), len(flat(c - b)), len(flat(a - c))}) > 2)
       wall[w[0]] = wall[w[1]] = wall[w[2]] = 1;

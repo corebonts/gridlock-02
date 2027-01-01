@@ -73,4 +73,10 @@ static void openPavement(const Tile &t, Kit &k) {
     k.sol.erase(std::remove_if(k.sol.begin(), k.sol.end(), [](const Solid &s) { return s.hx < 0; }), k.sol.end());
     k.sol.insert(k.sol.end(), more.begin(), more.end());
   }
+  // The railing and the lamps come with the tile the first step lies in.
+  if (t.kind != TK_BLOCK && t.kind != TK_SHORE && t.kind != TK_EAST && t.kind != TK_PARK && t.kind != TK_EDGE_N && t.kind != TK_EDGE_S) return;
+  for (size_t w = 0; w < m.wayBuilt.size(); w++) {
+    const metro::WayDef &d = metro::wayDefs()[w];
+    if (const vec3 p = m.world(d.line, d.s, d.o, 0); m.wayBuilt[w] && p.x >= t.x0 && p.x < t.x1 && p.z >= t.z0 && p.z < t.z1) k.metroHead((int)w);
+  }
 }

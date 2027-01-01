@@ -49,6 +49,7 @@ KIT_UNITS=(  # their objects lie beside world_kit.o, because the tests link agai
   "kit_river_nj:$ROOT_DIR/src/world/kit_river_nj.cpp"
   "kit_north:$ROOT_DIR/src/world/kit_north.cpp"
   "kit_tunnel:$ROOT_DIR/src/world/kit_tunnel.cpp"
+  "kit_metro:$ROOT_DIR/src/world/kit_metro.cpp"
   "land_kit:$ROOT_DIR/src/world/ext/land_kit.cpp"
   "industrial_kit:$ROOT_DIR/src/world/ext/industrial_kit.cpp"
   "airfield:$ROOT_DIR/src/world/ext/airfield.cpp"

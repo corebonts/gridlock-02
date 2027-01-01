@@ -105,7 +105,7 @@ inline bool climbs(int k) { return k == SP_STAIR || k == SP_ESCALATOR || k == SP
 static const float CAR_L = 18.4f, CAR_HW = 1.525f, GAP = .075f, PLAT_H = 1.1f;  // a car, the gap at the platform edge, the platform above the rails
 static const float BOX_TRACK = 2.1f, BOX_EDGE = BOX_TRACK + CAR_HW + GAP, BOX_WALL = 8.3f, BOX_HW = 4.9f, BOX_H = 4.6f, BOX_HALL_H = 3.4f;
 static const float TUBE_TRACK = 5.6f, TUBE_EDGE = TUBE_TRACK - CAR_HW - GAP, TUBE_R = 2.7f, TUBE_H = 4.3f, TUBE_HALL_H = 4.f;
-static const float GAL_0 = 8.9f, GAL_1 = 11.3f, GAL_H = 2.6f;     // the service gallery of a box, on the right of the line
+static const float GAL_0 = 8.9f, GAL_1 = 11.3f, GAL_H = 2.6f, GAL_STEPS = 2.8f;  // the service gallery of a box, on the right of the line
 static const float MEZZ_HW = 11.6f;                                // as wide as the street with its pavements, so that stairs come down straight into it
 static const float BED = .45f;                                    // sleepers and ballast below the rails
 static const float STEP = .17f, TREAD = .28f, LANDING = 1.4f;     // stairs
@@ -332,6 +332,16 @@ struct Map {
     for (int i = 0; i < (int)line.size(); i++) dig(i);
     for (auto &r : roomDefs()) room(r);
     for (size_t i = 0; i < wayDefs().size(); i++) way((int)i);
+    for (const BuiltDef &b : builtDefs())  // what runs on past the end of a built stretch is there up to that end
+      for (float cut : {b.s0, b.s1})
+        for (size_t i = 0, n = space.size(); i < n; i++) {
+          Space &q = space[i];
+          if (q.line != b.line || (q.kind != SP_TUNNEL && q.kind != SP_YARD && q.kind != SP_GALLERY) || cut < q.s0 + .5f || cut > q.s1 - .5f) continue;
+          Space rest = q;
+          rest.ya = q.yb = q.floor(cut);
+          rest.s0 = q.s1 = cut;
+          space.push_back(rest);
+        }
     wayBuilt.assign(wayDefs().size(), 0);
     for (Space &q : space)
       for (const BuiltDef &b : builtDefs())
@@ -411,7 +421,18 @@ struct Map {
       from = stop[i].s + PLAT;
     }
     tunnel(l, from, line[l].len, true);
-    if (f == BOX) alongRails(SP_GALLERY, l, l == LN_A ? 60 : 2, line[l].len - 2, GAL_0, GAL_1, 0, GAL_H);
+    if (f == BOX) {  // the gallery runs at the height of the rails, and up a few steps at that of the platforms beside a station
+      float g = l == LN_A ? 60 : 2;
+      for (int i : on) {
+        const float a = stop[i].s - PLAT, b = stop[i].s + PLAT, y = railY(l, stop[i].s), up = y + PLAT_H;
+        alongRails(SP_GALLERY, l, g, a - GAL_STEPS, GAL_0, GAL_1, 0, GAL_H);
+        add(SP_GALLERY, l, -1, a - GAL_STEPS, a, GAL_0, GAL_1, y, up, GAL_H);
+        add(SP_GALLERY, l, -1, a, b, GAL_0, GAL_1, up, up, GAL_H);
+        add(SP_GALLERY, l, -1, b, b + GAL_STEPS, GAL_0, GAL_1, up, y, GAL_H);
+        g = b + GAL_STEPS;
+      }
+      alongRails(SP_GALLERY, l, g, line[l].len - 2, GAL_0, GAL_1, 0, GAL_H);
+    }
   }
   void tunnel(int l, float a, float b, bool end) {
     if (b <= a) return;
@@ -460,7 +481,7 @@ struct Map {
     } else {
       add(SP_TUNNEL, l, i, a, b, -BOX_EDGE, BOX_EDGE, y, y, BOX_H);
       for (float c : {-1.f, 1.f}) add(SP_PLATFORM, l, i, a, b, c > 0 ? BOX_EDGE : -BOX_WALL, c > 0 ? BOX_WALL : -BOX_EDGE, py, py, BOX_HALL_H, d.name);
-      for (float u : {-24.f, 24.f}) doorway(l, s + u, BOX_WALL, GAL_0);
+      for (float u : {-24.f, 24.f}) add(SP_ADIT, l, i, s + u - .6f, s + u + .6f, BOX_WALL, GAL_0, py, py, 2.2f);
       add(SP_STAFF, l, i, s - 12, s - 2, -GAL_1, -GAL_0, py, py, 2.6f);
       add(SP_POWER, l, i, s + 2, s + 10, -GAL_1, -GAL_0, py, py, 2.6f);
       for (float u : {-7.f, 6.f}) add(SP_ADIT, l, i, s + u - .6f, s + u + .6f, -GAL_0, -BOX_WALL, py, py, 2.2f);

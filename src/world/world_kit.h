@@ -97,6 +97,9 @@ struct Kit : KitData {
   void tunnelFar(float x0, float x1);
   void tunnelSkateNear();
   void tunnelSkateFar();
+  void metroNear(int line, float s0, float s1);
+  void metroFar(int line, float s0, float s1);
+  void metroHead(int way);
   void airfield(int i, bool fine);
   void jerseyNear(float x0, float x1, float z0, float z1);
   void jerseyFar(float x0, float x1, float z0, float z1);

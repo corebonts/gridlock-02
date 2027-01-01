@@ -233,6 +233,23 @@ void World::listTiles() {
   for (int j = -NJ_NORTH_ROWS; j < 0; ++j)
     for (int i = -5; i < 4; ++i)
       addTile(TK_JERSEY, i, j, NJ_OLD_EDGE + 175.f * i, NJ_OLD_EDGE + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
+  // The metro lies below the tiles of the street: pieces of about 48 m along each line that is there.
+  const metro::Map &m = metro::map();
+  for (const metro::BuiltDef &d : metro::builtDefs()) {
+    const int n = std::max(1, (int)roundf((d.s1 - d.s0) / METRO_TILE));
+    for (int i = 0; i < n; i++) {
+      const float s0 = lerp(d.s0, d.s1, (float)i / n), s1 = lerp(d.s0, d.s1, (float)(i + 1) / n);
+      float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+      for (int j = 0; j <= 16; j++)
+        for (float o : {-12.f, 12.f}) {
+          const vec3 p = m.world(d.line, lerp(s0, s1, j / 16.f), o, 0);
+          x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), z0 = std::min(z0, p.z), z1 = std::max(z1, p.z);
+        }
+      addTile(TK_METRO, d.line, 0, x0, x1, z0, z1);
+      tile.back()->s0 = s0;
+      tile.back()->s1 = s1;
+    }
+  }
 }
 void World::buildNear(const Tile &t, Kit &k) {
   switch (t.kind) {
@@ -266,6 +283,9 @@ void World::buildNear(const Tile &t, Kit &k) {
       break;
     case TK_JERSEY:
       k.jerseyNear(t.x0, t.x1, t.z0, t.z1);
+      break;
+    case TK_METRO:
+      k.metroNear(t.a, t.s0, t.s1);
       break;
     default:
       break;
@@ -308,6 +328,9 @@ void World::buildFar(const Tile &t, Kit &k, const DamageSnapshot *mask) {
       break;
     case TK_JERSEY:
       k.jerseyFar(t.x0, t.x1, t.z0, t.z1);
+      break;
+    case TK_METRO:
+      k.metroFar(t.a, t.s0, t.s1);
       break;
     case TK_WATER:
       k.waterFar();

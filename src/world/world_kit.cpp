@@ -48,6 +48,7 @@ void Kit::paintJersey() {
   k->paintJersey();
   k->paintIndustrialKit();
   k->paintTunnel();
+  if (!metro::builtDefs().empty()) k->paintMetro();
 }
 void Kit::paintExt() {
   gridlock_kit_impl::KitCall k(*this);
@@ -170,6 +171,18 @@ void Kit::signalHeads(int node, std::vector<SignalHead> &out) { gridlock_kit_imp
 void Kit::westLive(MB &b, vec3 eye) { gridlock_kit_impl::Kit::westLive(b, eye); }
 
 const std::vector<Kit::East::Way> &Kit::East::ways() { return gridlock_kit_impl::Kit::East::ways(); }
+void Kit::metroNear(int line, float s0, float s1) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->metroNear(line, s0, s1);
+}
+void Kit::metroFar(int line, float s0, float s1) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->metroFar(line, s0, s1);
+}
+void Kit::metroHead(int way) {
+  gridlock_kit_impl::KitCall k(*this);
+  k->metroHead(way);
+}
 void Kit::airfield(int i, bool fine) {
   gridlock_kit_impl::KitCall k(*this);
   k->airfield(i, fine);
@@ -183,6 +196,7 @@ void Kit::airfield(int i, bool fine) {
 #include "world/kit_river_nj.cpp"
 #include "world/kit_north.cpp"
 #include "world/kit_tunnel.cpp"
+#include "world/kit_metro.cpp"
 #include "world/ext/land_kit.cpp"
 #include "world/ext/industrial_kit.cpp"
 #include "world/ext/airfield.cpp"

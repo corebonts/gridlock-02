@@ -10,6 +10,7 @@ struct Tile {
   TileKind kind = TK_BLOCK;
   int a = 0, b = 0;
   float x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+  float s0 = 0, s1 = 0;  // a TK_METRO tile: from where to where along line a
   std::atomic<int> state{EMPTY};  // a, b: which block, street or cell of its kind
   GpuMesh mesh, glass, far;
   Kit *kit = nullptr;
@@ -42,7 +43,7 @@ struct Slots {
 #include "openings.inl"
 
 struct World {
-  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, DROP_R_DAMAGED = 420, SWAP = .7f;
+  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, METRO_TILE = 48, DROP_R = 230, DROP_R_DAMAGED = 420, SWAP = .7f;
   static const int GX = 512 + NJ_EXTENSION / 8, GZ = 345 + (NORTH_EXTENSION + SOUTH_EXTENSION) / 8;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
                                         // one look melts into the other
   std::vector<Solid> sol;

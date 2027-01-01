@@ -24,7 +24,7 @@
 //  8. AUDIO DSP — declarations shared between audio_dsp.cpp and audio.inl
 // ============================================================================
 
-static constexpr int AUDIO_VK_N = 15;
+static constexpr int AUDIO_VK_N = 16;  // the built-in kinds, then an electric cart
 static constexpr int AUDIO_NOISES_VOX = 10, AUDIO_SCREAMS = 4, AUDIO_OWS = 5;  // per kind of voice: low ones first, then as many high ones
 static constexpr int AUDIO_CHEERS = 4, AUDIO_OOHS = 3, AUDIO_TALKERS = 4;
 

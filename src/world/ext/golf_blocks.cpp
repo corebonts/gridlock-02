@@ -38,7 +38,7 @@ void Kit::paintGolf() {
   tGolfCarts = gAtlas.add(256, 48, [](Paint &p) {
     p.all(0x173a2a);
     p.frame(0xd8c48a, 4, 2);
-    p.text("CARTS", F_COPPER, 30, 128, 13, 0xf4ead0, 236);
+    p.text("CARTS", F_COPPER, 28, 128, 17, 0xf4ead0, 236);
   });
   tGolfRange = gAtlas.add(320, 64, [](Paint &p) {
     p.all(0xf0e8d0);
@@ -751,7 +751,7 @@ void Kit::golfYard(const Rect &t, bool fine) {
       solidBox({a, Y, z - .25f}, {b, Y + 1.84f, z + .25f}, SF_CONCRETE);
       extWarmLight({x, Y + 3.3f, z + 1}, 11);
       Rng r((int)x);
-      foliage(m, {(a + b) * .5f, Y + .35f, z + .95f}, {3.6f, .35f, .45f}, 90, r, .16f, .45f);
+      foliage(m, {(a + b) * .5f, Y + .14f, z + .95f}, {3.6f, .16f, .45f}, 90, r, .13f, .45f);
     }
   }
   const vec2 c{Golf::DRIVE_X, Golf::CIRCLE_Z};
@@ -784,7 +784,7 @@ void Kit::golfYard(const Rect &t, bool fine) {
   }
   East e(*this, fine);
   static const vec3 tr[] = {{-2448, -806, 11}, {-2512, -862, 9}, {-2438, -822, 12}, {-2428, -804, 10}, {-2408, -803, 11}, {-2391, -832, 9}, {-2394, -866, 10}, {-2434, -864, 8},
-                            {-2504, -861, 10}, {-2525, -800, 9}, {-2499, -899, 11}, {-2392, -812, 8},  {-2526, -856, 10}};
+                            {-2500, -853.5f, 10}, {-2525, -800, 9}, {-2499, -899, 11}, {-2392, -812, 8},  {-2526, -856, 10}};
   for (int i = 0; i < 13; i++)
     if (t.has(tr[i].x, tr[i].y)) {
       Rng r(i * 71 + 5);
@@ -831,6 +831,34 @@ void Kit::golfYard(const Rect &t, bool fine) {
   extWarmLight({-2412, Y + 2.9f, -911}, 12);
   extWarmLight({-2398, Y + 2.9f, -911}, 12);
   prop(PR_TRASH, {-2387.5f, Y, -906}, 0);
+}
+
+// Electric carts (code 15): on the chargers in the barn, lined up in the yard, and left beside some of the tees.
+void Kit::golfCarts(std::vector<Spot> &out) {
+  for (int i = 0; i < 9; i++)
+    if (i != 3 && i != 6) out.push_back({{-2418.1f + i * 3.5f, NJ_Y, -917.3f}, PI / 2, 15});
+  for (int i = 0; i < 3; i++) out.push_back({{-2423.f + i * 2.1f, NJ_Y, -899.5f}, -PI / 2, 15});
+  const Golf::Land &g = Golf::land();
+  for (int k : {0, 1, 2, 4, 6, 7, 8}) {  // the nearest free stretch of path
+    const vec2 tee = g.teeAt(k);
+    float best = 1e9f;
+    vec2 at = tee;
+    for (float x = tee.x - 30; x <= tee.x + 30; x += 1)
+      for (float z = tee.y - 30; z <= tee.y + 30; z += 1) {
+        const float d = sqrtf(Golf::Land::len2(vec2{x, z} - tee));
+        if (d < best && d > 7 && g.read(g.path, x, z) < .35f && g.lie(x, z) == Golf::L_PATH) best = d, at = {x, z};
+      }
+    if (best > 100) continue;
+    float yaw = 0, mid = 1e9f;  // along the path: the heading in which the next metres stay nearest to its middle
+    for (int a = 0; a < 24; a++) {
+      float sum = 0;
+      for (float s : {-2.f, -1.f, 1.f, 2.f}) sum += g.read(g.path, at.x + cosf(a * PI / 24) * s, at.y + sinf(a * PI / 24) * s);
+      if (sum < mid) mid = sum, yaw = a * PI / 24;
+    }
+    const vec2 side{-sinf(yaw), cosf(yaw)};  // beside it, on the side of the tee, where others can still pass
+    at = at + side * ((tee.x - at.x) * side.x + (tee.y - at.y) * side.y > 0 ? 2.3f : -2.3f);
+    out.push_back({{at.x, terrainY(at.x, at.y), at.y}, yaw, 15});
+  }
 }
 
 // ---- the driving range ----

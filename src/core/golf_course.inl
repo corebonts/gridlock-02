@@ -418,6 +418,7 @@ struct Land {
         const float a = x + r.r(0, 9), b = z + r.r(0, 9), edge = rim(a, b);
         if (edge < 3.5f) continue;
         if (a > CLUB.x - 4 && b > CLUB.z - 4 && edge > 11) continue;  // the yard and the range are planted by hand
+        if (fabsf(a - DRIVE_X) < 13 && b > CLUB.z - 40) continue;  // the way in
         if (read(fair, a, b) > -7 || read(green, a, b) > -13 || read(tee, a, b) > -9 || read(sand, a, b) > -5 || read(path, a, b) < 3.2f || read(lake, a, b) > -6) continue;
         float line = 1e9f;
         bool play = false;
@@ -436,6 +437,9 @@ struct Land {
           for (const vec3 &q : brook) wet |= len2({q.x - a, q.z - b}) < 30;
           if (wet) continue;
         }
+        bool close = false;  // no trunk inside another
+        for (const Tree &o : all) close |= len2({o.x - a, o.z - b}) < 7;
+        if (close) continue;
         const bool low = fabsf(a + 2340) < 85 && b > -900;  // below the approach to the airfield
         const int kind = r.chance(.16f) ? 2 : r.chance(.25f) ? 1 : 0;
         const float t = kind == 2 ? r.r(8, 15) : r.r(7.5f, 12) + 5 * wood;

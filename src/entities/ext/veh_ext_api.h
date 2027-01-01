@@ -25,6 +25,7 @@ enum VehAudioBase : uint8_t {
   AUDIO_VAN = 8,
   AUDIO_TRUCK = 9,
   AUDIO_BUS = 10,
+  AUDIO_ELECTRIC = 15,  // after the built-in two-wheelers
 };
 
 enum VehFeelPreset : uint8_t {

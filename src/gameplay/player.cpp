@@ -117,7 +117,7 @@ void Player::takeWheel() {
   const bool silentCraft = c.s().cls == VC_BICYCLE || c.kind == VK_SAILBOAT || c.kind == VK_ROWBOAT;
   wire = c.engine || silentCraft ? 0 : .5f;
   c.engine = !silentCraft;
-  if (wire > 0) snd.play(SX_START, .7f);
+  if (wire > 0) snd.play(audioKindOf(c.kind) == AUDIO_ELECTRIC ? SX_CLICK : SX_START, .7f);
   act = A_MOVE;
   aiming = false;
   aimW = 0;

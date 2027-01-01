@@ -980,7 +980,7 @@ static void row() {
 static void owner() {
   // Every ordinary car can belong to a passer-by, whatever its paint. A new vehicle goes into one of the two lists.
   static const std::set<std::string> OWNED{"coupe", "wagon", "pickup", "boxsedan", "hothatch", "roadster", "roadster_ht"},
-      UNOWNED{"ambulance", "fueltruck", "airtug", "mailvan", "bucket_truck", "firetruck", "parks", "meter", "inspector", "trike", "oldcab"};
+      UNOWNED{"ambulance", "fueltruck", "airtug", "mailvan", "bucket_truck", "firetruck", "parks", "meter", "inspector", "trike", "oldcab", "golfcart"};
   for (int k = VK_EXT_FIRST; k < VK_N; k++) {
     Vehicle c;
     c.kind = k;

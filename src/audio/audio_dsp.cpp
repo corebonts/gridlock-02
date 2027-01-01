@@ -25,6 +25,7 @@ enum AudioVehKind {
   AVK_CHOPPER,
   AVK_SCOOTER,
   AVK_BMX,
+  AVK_ELECTRIC,
   AVK_N
 };
 static_assert(AVK_N == AUDIO_VK_N, "AudioVehKind must match AUDIO_VK_N");
@@ -1007,7 +1008,8 @@ static const HornSpec HORN[AVK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{
                                     {{440, 554, 659, 0}, 2600, 110, .85f},   {{311, 392, 0, 0}, 2300, 90, 1},     {{330, 415, 0, 0}, 2000, 90, .95f},
                                     {{294, 370, 440, 0}, 1900, 60, .9f},     {{392, 494, 0, 0}, 2400, 100, .95f}, {{370, 466, 0, 0}, 2000, 90, .85f},
                                     {{196, 249, 0, 0}, 1500, 16, 1.25f}, {{233, 294, 0, 0}, 1500, 30, 1.1f},  {{523, 0, 0, 0}, 3000, 130, .6f},
-                                    {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}};
+                                    {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0},
+                                    {{587, 0, 0, 0}, 3200, 120, .42f}};
 
 
 static float saw(float &p, float inc) {  // saw wave whose corner is rounded off, so high notes stay clean
@@ -2952,7 +2954,8 @@ const MotorSpec MOTOR[AUDIO_VK_N] = {
     {2,  {0, .4375f}, 0,   .24f, 800,  3400, 13.2f, .62f,  210,   640,  620,  1350,
      88, 1.7f,        150, .22f, .012f, 1150, .002f, 11.2f, .045f, 2.0f, 1.75f, .075f},  // chopper: potato, potato
     {2, {0, .5f}, 0, .05f, 1300, 8200, 2.7f, .70f, 520, 2300, 1700, 4600, 310, .5f, 540, .50f, .30f, 3100, .040f, 5.3f, .020f, 2.6f, 1.00f},
-    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0}};
+    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},
+    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0}};  // electric: see the end of Ride::run_
 
 // The light aircraft's engine: two cylinders heard at a time, on a short open pipe.
 static const MotorSpec PROP = {2,  {0, .4375f}, 0,   .20f, 820,  5600, 8.8f,  .58f,  240,   950,  900,  2000,
@@ -3093,7 +3096,7 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
     const RideIn t = in.key == key ? in : RideIn{key, in.kind};
     const int kind = std::max(0, std::min((int)AVK_N - 1, t.kind));
     const MotorSpec &m = MOTOR[kind];
-    const bool two = kind >= AVK_SPORTBIKE, heavy = kind == AVK_TRUCK || kind == AVK_BUS;
+    const bool two = kind >= AVK_SPORTBIKE && kind <= AVK_BMX, heavy = kind == AVK_TRUCK || kind == AVK_BUS;
     e(gain, in.key == key ? t.gain : 0, 14);
     e(dop, t.dop, 12);
     float r0 = e(rpm, t.engine ? std::max(t.rpm, m.idle * .92f) : 0, t.own ? 26 : 12), run0 = e(run, t.engine ? 1.f : 0.f, 9),
@@ -3222,7 +3225,7 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
       }
       patch += (patchTo - patch) * (1 - expf(-9 * dt));
       if (axle > 0) {
-        static constexpr float APART[AVK_N] = {2.98f, 2.98f, 2.42f, 2.60f, 2.80f, 3.02f, 5.70f, 2.98f, 3.36f, 4.50f, 7.05f, 1.42f, 1.67f, 1.22f, 0.94f};
+        static constexpr float APART[AVK_N] = {2.98f, 2.98f, 2.42f, 2.60f, 2.80f, 3.02f, 5.70f, 2.98f, 3.36f, 4.50f, 7.05f, 1.42f, 1.67f, 1.22f, 0.94f, 1.64f};
         if (axle == 1) thump += .9f, axle = 2, axleT = APART[kind];
         else if ((axleT -= speed * dt) < 0) thump += .7f, axle = 0;
       }
@@ -3371,7 +3374,7 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
     // seams between the plates of the bridge go by under both axles
     if (deck > .5f && speed > 3) {
       seam += speed * dt;
-      static constexpr float WHEELBASE[AVK_N] = {2.98f, 2.98f, 2.42f, 2.60f, 2.80f, 3.02f, 5.70f, 2.98f, 3.36f, 4.50f, 7.05f, 1.42f, 1.67f, 1.22f, 0.94f};
+      static constexpr float WHEELBASE[AVK_N] = {2.98f, 2.98f, 2.42f, 2.60f, 2.80f, 3.02f, 5.70f, 2.98f, 3.36f, 4.50f, 7.05f, 1.42f, 1.67f, 1.22f, 0.94f, 1.64f};
       float wb = WHEELBASE[kind];
       if (last < 15 && seam >= 15) cue(Cue{SX_JOINT, .10f + .012f * speed, .55f});
       if (seam >= 15 + wb) {
@@ -3468,6 +3471,49 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
           for (int k = 0; k < 3; k++) y += hub[k].bp(hit) * HUB[k][2];
         const float w = whir * (.75f + .25f * osc(legs)) * (.85f + .15f * osc(links));
         o[i] += y * coast + (jingle.bp(knock) + .6f * jingle2.bp(knock)) * go * .22f + (chainF[0].bp(x) + .35f * chainF[1].bp(x)) * w + (rubber[0].bp(x) + rubber[1].bp(x) * .30f * (.3f + .7f * dry)) * road * (1 + clampf(bump * 7, -.6f, .9f)) * patch;
+      }
+    }
+    if (kind == AVK_ELECTRIC) {
+      // A golf cart: a brushed motor and a pair of straight gears. Standing, it makes no sound at all. Under the pedal a relay as big as a fist drops in, then
+      // the gears sing higher the faster it rolls, roughened by the brushes; lifting off leaves the gears alone and much quieter. Bags and clubs rattle behind.
+      const bool on = t.engine && load > .07f;
+      if (on != (held2 > .5f) && (popT -= dt) < 0) {
+        held2 = on, popT = .22f;
+        tock = on ? 1 : .55f;
+      }
+      e(push, on ? .35f + .65f * load : 0, 11);
+      const float go = smooth(.12f, 1.3f, speed), sp_ = speed * dop, mesh = (30 + sp_ * 138) / SR, dry = 1 - soft, pull = go * push, roll_ = go * sat(speed / 7),
+                  tone = go * (.20f + .80f * push) * (.55f + .45f * sat(speed / 5)), whine = tone * .050f, rough = tone * .34f, hum_ = pull * .42f, road = roll_ * (.17f + .13f * soft);
+      static constexpr float RELAY[3][3] = {{760, 3.2f, 1}, {1840, 5, .8f}, {3900, 4, .45f}};
+      for (int k = 0; k < 3; k++) hub[k].set(RELAY[k][0], RELAY[k][1]);
+      chainF[0].set(std::min(9000.f, 120 + sp_ * 139), 3.2f);
+      chainF[1].set(std::min(9000.f, 260 + sp_ * 251), 2.4f);
+      tw.set(150 + 16 * sp_, 1.6f);
+      rubber[0].set(190 + 11 * speed, 1.1f);
+      rubber[1].set(640 + 40 * speed + 500 * soft, .8f);
+      jingle.set(1730, 9), jingle2.set(3080, 12);
+      if ((slapT -= dt * roll_ * (.5f + .9f * soft)) < 0) {  // over a bump: two or three knocks of steel on steel, never the same
+        if (slaps <= 0) slaps = 1 + (int)(4 * fabsf(nz())), slapA = .35f + .65f * fabsf(nz());
+        slap = slapA * (.5f + .5f * fabsf(nz()));
+        slapA *= .72f;
+        slapT = --slaps > 0 ? .02f + .05f * fabsf(nz()) : .25f + 1.5f * fabsf(nz());
+      }
+      for (int i = 0; i < n; i++) {
+        const float x = nz(), y = nz();
+        bump += (x - bump) * .010f;
+        humJ += (y - humJ) * .0012f;  // the load on the gears is never quite steady
+        const float d = mesh * (1 + .22f * humJ);
+        chain += d, links += d * .618f, legs += d / 13;
+        if (chain >= 1) chain -= 1;
+        if (links >= 1) links -= 1;
+        if (legs >= 1) legs -= 1;
+        const float turn = osc(legs), hit = tock, knock = slap;
+        tock *= .50f, slap *= .58f;
+        float click = 0;
+        for (int k = 0; k < 3; k++) click += hub[k].bp(hit) * RELAY[k][2];
+        const float song = osc(chain + .02f * turn) + .42f * osc(links) + .30f * osc(chain * 2 + .2f) + .13f * osc(chain * 3);
+        o[i] += click * .55f + song * whine * (.72f + .20f * turn + 3.f * bump) + (chainF[0].bp(x) + .5f * chainF[1].bp(y)) * rough * (.8f + .2f * turn) + tw.bp(x) * hum_ * (.8f + .3f * turn) +
+                (rubber[0].bp(y) + rubber[1].bp(x) * (.16f + .44f * soft)) * road * (1 + clampf(bump * 8, -.7f, 1.1f)) * patch + (jingle.bp(knock) + .7f * jingle2.bp(knock)) * roll_ * .30f;
       }
     }
     return true;

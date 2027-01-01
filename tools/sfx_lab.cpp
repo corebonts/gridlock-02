@@ -120,7 +120,7 @@ static float slipEvents(float t, float slide) {
   return std::max(h.v, smooth(.30f, 1.f, slide));
 #endif
 }
-enum { K_CAB, K_SEDAN, K_COMPACT, K_SPORT, K_MUSCLE, K_SUV, K_LIMO, K_POLICE, K_VAN, K_TRUCK, K_BUS, K_SBIKE, K_CHOPPER, K_SCOOTER, K_BMX };
+enum { K_CAB, K_SEDAN, K_COMPACT, K_SPORT, K_MUSCLE, K_SUV, K_LIMO, K_POLICE, K_VAN, K_TRUCK, K_BUS, K_SBIKE, K_CHOPPER, K_SCOOTER, K_BMX, K_ELECTRIC };
 
 static std::vector<SceneDef> scenes() {
   std::vector<SceneDef> v;
@@ -219,6 +219,16 @@ static std::vector<SceneDef> scenes() {
                  const float sp = t < 3 ? 1 + 2.3f * t : t < 4.5f ? 7.9f - .5f * (t - 3) : t < 5.5f ? 7.1f + (t - 4.5f) : std::max(0.f, 8.1f - 2.9f * (t - 5.5f));
                  s.ride[0] = bike(sp, t < 3 || (t > 4.5f && t < 5.5f), true);
                }});
+#ifndef LAB_OLD
+  for (bool own : {true, false})
+    v.push_back({own ? "cart_ride" : "cart_near", 10, [own](Mixer &, float t, Scene &s) {  // the pedal goes down, full speed, lifting off, on again over grass, stop
+                   const float sp = t < 1 ? 0 : t < 4 ? 6.7f * (1 - expf(-(t - 1) * 1.1f)) : t < 5.5f ? 6.4f - 1.6f * (t - 4) : t < 7.5f ? 4 + .9f * (t - 5.5f) : std::max(0.f, 5.8f - 3.6f * (t - 7.5f));
+                   RideIn r = car(K_ELECTRIC, 0, (t > 1 && t < 4) || (t > 5.5f && t < 7.5f) ? .9f : 0, sp);
+                   r.soft = t > 5.5f, r.own = own;
+                   if (!own) r.gain = .4f, r.dull = .1f;
+                   s.ride[0] = r;
+                 }});
+#endif
   v.push_back({"passby", 5, [](Mixer &, float t, Scene &s) {
                  const float x = (t - 2.5f) * 16, d = sqrtf(x * x + 16);
                  RideIn r = car(K_SEDAN, 2300, .35f, 16);

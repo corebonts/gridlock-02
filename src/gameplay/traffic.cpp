@@ -329,6 +329,8 @@ void Traffic::init() {
         o.kind = VK_TRUCK;
       else if (k.want == 14)
         o.kind = VK_BUS;
+      else if (k.want == 15)
+        o.kind = VK_GOLFCART;
       else {
         float f = q.f();
         if (k.want == 11) {  // NJ used car lot: varied mix with sport/muscle
@@ -339,7 +341,7 @@ void Traffic::init() {
           o.kind = f < .40f ? VK_SEDAN : f < .62f ? VK_COMPACT : f < .80f ? VK_SUV : f < .93f ? VK_VAN : VK_MUSCLE;
         }
       }
-      o.locked = q.chance(.32f);
+      o.locked = q.chance(.32f) && k.want != 15;
       spot.push_back(o);
     }
   }

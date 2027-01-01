@@ -26,3 +26,4 @@
 #include "entities/ext/veh_roadster_ht.inl"
 #include "entities/ext/veh_oldcab.inl"
 #include "entities/ext/veh_heli.inl"
+#include "entities/ext/veh_golfcart.inl"

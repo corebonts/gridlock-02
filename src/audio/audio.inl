@@ -1,6 +1,6 @@
 #include "audio/audio_dsp.h"
 
-static_assert(AUDIO_VK_N == VK_BASE_N, "AUDIO_VK_N must match VK_BASE_N");
+static_assert(AUDIO_VK_N == VK_BASE_N + 1 && AUDIO_ELECTRIC == VK_BASE_N, "the audio kinds are the built-in vehicles and the electric motor");
 
 // ---- the game's side of the sound --------------------------------------------
 // Runs on the main thread. Every sound the simulation asks for is written into a diary with its time and place; once a picture the new entries are placed
@@ -905,11 +905,11 @@ struct Ears {
         radioCar = in;
         radioGen = c.gen;
         if (dialGen[in] != c.gen) {
-          static const int8_t TASTE[VK_BASE_N][3] = {{ST_CANDELA, ST_CHATTER, ST_CRATE},  {ST_CHATTER, ST_BLUE, ST_MIRROR},    {ST_MIRROR, ST_GUTTER, ST_CANDELA},
+          static const int8_t TASTE[AUDIO_VK_N][3] = {{ST_CANDELA, ST_CHATTER, ST_CRATE},  {ST_CHATTER, ST_BLUE, ST_MIRROR},    {ST_MIRROR, ST_GUTTER, ST_CANDELA},
                                                 {ST_MIRROR, ST_CRATE, ST_MIRROR},    {ST_GUTTER, ST_CRATE, ST_GUTTER},    {ST_CRATE, ST_CANDELA, ST_CHATTER},
                                                 {ST_BLUE, ST_MIRROR, ST_BLUE},       {ST_CHATTER, ST_BLUE, ST_CRATE},     {ST_CANDELA, ST_GUTTER, ST_CHATTER},
                                                 {ST_CHATTER, ST_CANDELA, ST_GUTTER}, {ST_BLUE, ST_CHATTER, ST_CANDELA},   {ST_MIRROR, ST_GUTTER, ST_CRATE},
-                                                {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}};
+                                                {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}, {}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : rode ? TASTE[audioKindOf(c.kind)][c.gen % 3] : (int)ST_MIRROR;
           rode = true;

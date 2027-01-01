@@ -241,6 +241,7 @@ TRUTH = {
     "engine_": ("a car, truck or motorcycle engine revving", ["a chainsaw", "a helicopter", "a foghorn", "an electronic synthesiser"]),
     "idle_": ("a car, truck or motorcycle engine idling", ["a chainsaw", "a helicopter", "a washing machine", "an electronic synthesiser"]),
     "bmx": ("a bicycle being ridden or coasting", ["an animal or monster growling or clicking its throat", "an insect", "a fishing reel or ratchet", "radio static", "an electronic synthesiser"]),
+    "cart": ("an electric golf cart or forklift driving", ["a vacuum cleaner", "a lawnmower", "a car engine", "an electric drill", "an electronic synthesiser"]),
     "passby": ("a car driving past", ["waves breaking", "an aeroplane", "steam or running water", "an electronic synthesiser"]),
     "tyres_drive": ("a car driving on a road", ["rain", "a jet flying over", "radio static", "waves breaking"]), "tyres_wet": ("tyres rolling on a wet road", ["rain", "radio static", "a jet flying over", "waves breaking"]),
     "tyres_faster": ("tyres rolling on a road at speed", ["rain", "a jet flying over", "radio static", "waves breaking", "wind"]),

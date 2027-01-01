@@ -6678,5 +6678,6 @@ void Kit::extraSpots(std::vector<Spot> &out) {
       for (float d : {-29.f, 29.f})
         addCarPark({b.cx()+d-20, b.cx()+d+20, b.z0, b.z1}, y, .38f, 290 + i*10 + j + int(d), 10, {b.cz()-44, b.cz()+44});
     }
+  golfCarts(out);
 }
 }  // namespace gridlock_kit_impl

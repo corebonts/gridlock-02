@@ -1031,8 +1031,8 @@ struct CarBuild {
     pair(o.lit[LT_HEAD_L], o.lit[LT_HEAD_R], [&](Pen &k) {
       k.m.st = S(0xfff3dc, M_GLOW, .5f, .55f);
       for (auto &b : bulbs) {
-        vec3 p = F(b.t, b.w, .004f);
-        k.turn(p, {1, 0, 0}, {{b.r * .92f, 0}, {.0001f, .004f}}, 12);
+        vec3 p = F(b.t, b.w, -.006f);
+        k.turn(p, sh.nrm(b.t, b.w), {{b.r * .92f, 0}, {.0001f, .004f}}, 12);
       }
     });
     if (amber1 > amber0)
@@ -5432,9 +5432,9 @@ void BikeArt::draw(const VehS &o, const View &v, float dist) {
       put(BP_HEADLAMP, (b ? g.bars : g.body).mat());
       vec3 h = b == 1 ? vec3{.78f, .80f, 0} : b == 2 ? vec3{.42f, .97f, 0} : vec3{.74f, .80f, 0};
       const BikeFrame &f = b ? g.bars : g.body;
-      if (dist < 90 && gEnv.night() > .15f && !(o.broken & 1u << VP_LAMP_L))
+      if (dist < 160 && gEnv.night() > .15f && !(o.broken & 1u << VP_LAMP_L))
         R.light(f.at(h), vec3{5.0f, 4.35f, 3.2f} * gEnv.night(), 26, norm(f.dir({1, -.10f, 0})), .86f);
     }
     if ((o.lights & VL_BRAKE) && part[b][BP_TAILLAMP][q].n) put(BP_TAILLAMP, g.body.mat());
-    if (o.lights & VL_BRAKE && part[b][BP_TAILLAMP][q].n && dist < 40) R.light(g.body.at({b == 1 ? -1.18f : -1.05f, .6f, 0}), {1.4f, .12f, .06f}, 3.2f);
+    if (o.lights & VL_BRAKE && part[b][BP_TAILLAMP][q].n && dist < 90) R.light(g.body.at({b == 1 ? -1.18f : -1.05f, .6f, 0}), {1.4f, .12f, .06f}, 3.2f);
   }

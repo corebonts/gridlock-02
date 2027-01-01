@@ -505,6 +505,17 @@ void Garage::draw(const Snap &s, const View &vw) {
   static Mesh crew;
   crew.clear();
   MB cm(&crew);
+  auto lampDot = [&](vec3 p, vec3 c, float r, float e) {
+    if (r <= 1e-4f) return;
+    vec3 d = p - vw.eye;
+    float l = len(d);
+    if (l < 1e-3f) return;
+    p -= d * (std::min(.5f, r) / l);
+    vec3 ax = fabsf(d.y) < l * .98f ? vec3{0, 1, 0} : vec3{1, 0, 0};
+    vec3 s = norm(cross(d, ax)) * r, u = norm(cross(s, d)) * r;
+    cm.st = S(c, M_GLOW, .5f, e);
+    cm.quad(p - u, p + s, p + u, p - s);
+  };
   for (int e = 0; e < n; e++) {
     const int at = near[e].second;
     const VehS &o = at < VEH_MAX ? s.veh_[at] : more[at - VEH_MAX];
@@ -560,6 +571,24 @@ void Garage::draw(const Snap &s, const View &vw) {
     }
     if (sp.cls != VC_CAR) {
       drawBike(o, vw, D);
+      if (night > .15f && sp.cls == VC_MOTO && D > 22 && D < 360) {
+        const vec3 toEye = norm(vw.eye - o.p), bfwd = qrot(o.q, {1, 0, 0});
+        if (dot(o.p - vw.eye, look) > 0) {
+          const float farK = smooth(22.f, 45.f, D) * smooth(370.f, 300.f, D);
+          if (o.lights & VL_HEAD && !(o.broken & 1u << VP_LAMP_L)) {
+            const float faceF = smooth(.02f, .28f, dot(bfwd, toEye));
+            if (faceF > 0)
+              lampDot(o.p + qrot(o.q, {sp.half.x + .06f, .82f, 0}), rgb(0xfff3dc), std::max(.07f, D * .0015f * zoom) * farK * (.55f + .45f * faceF), .70f * night);
+          }
+          if (o.lights & (VL_HEAD | VL_BRAKE)) {
+            const float faceR = smooth(.02f, .28f, -dot(bfwd, toEye));
+            const bool brk = (o.lights & VL_BRAKE) != 0;
+            if (faceR > 0)
+              lampDot(o.p + qrot(o.q, {-sp.half.x - .06f, .65f, 0}), rgb(brk ? 0xff2214 : 0xb81014),
+                      std::max(.05f, D * (brk ? .0013f : .0010f) * zoom) * farK * (.55f + .45f * faceR), (brk ? .40f : .12f) * night);
+          }
+        }
+      }
       continue;
     }
     Hang &hg = hang[std::min(at, VEH_MAX)];
@@ -604,24 +633,51 @@ void Garage::draw(const Snap &s, const View &vw) {
         R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),
                 17);
     }
-    if (night > .15f && D < 130 && beams < 12 && L & VL_HEAD && (lampL || lampR)) {
+    if (night > .15f && D < 220 && beams < 24 && L & VL_HEAD && (lampL || lampR)) {
+      const vec3 beamMid = o.p + fwd * 14 - vw.eye;
+      const float beamFwd = dot(beamMid, look);
+      if (beamFwd > -22 && (D < 24 || beamFwd > len(beamMid) * .35f)) {
+        const auto &f = A.info[k];
+        vec3 dir = norm(fwd - up * .075f), col = vec3{1, .87f, .63f} * (night * 5.4f);
+        if (beams < 4 && lampL && lampR)
+          for (float q : {-1.f, 1.f}) R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y, f.head.z * q}), col * .62f, 34, norm(dir + rt * (q * .06f)), .90f);
+        else
+          R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y,
+                                       lampL && lampR ? 0
+                                       : lampL        ? -f.head.z
+                                                      : f.head.z}),
+                  col * (lampL && lampR ? 1 : .6f), 34, dir, .88f);
+        if (beams < 14 && D < 140)
+          R.light(o.p + qrot(o.q, vec3{f.tail.x - .25f, f.tail.y, 0}), vec3{1, .05f, .03f} * (night * (L & VL_BRAKE ? 1.7f : .5f)), L & VL_BRAKE ? 5.f : 3.2f);
+        beams++;
+      }
+    }
+    if (night > .15f && ahead && D > 22 && D < 390 && (L & (VL_HEAD | VL_BRAKE))) {
       const auto &f = A.info[k];
-      vec3 dir = norm(fwd - up * .075f), col = vec3{1, .87f, .63f} * (night * 5.4f);
-      if (beams < 3 && lampL && lampR)
-        for (float q : {-1.f, 1.f}) R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y, f.head.z * q}), col * .62f, 34, norm(dir + rt * (q * .06f)), .90f);
-      else
-        R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y,
-                                     lampL && lampR ? 0
-                                     : lampL        ? -f.head.z
-                                                    : f.head.z}),
-                col * (lampL && lampR ? 1 : .6f), 34, dir, .88f);
-      if (beams < 7)
-        R.light(o.p + qrot(o.q, vec3{f.tail.x - .25f, f.tail.y, 0}), vec3{1, .05f, .03f} * (night * (L & VL_BRAKE ? 1.7f : .5f)), L & VL_BRAKE ? 5.f : 3.2f);
-      beams++;
+      const vec3 toEye = norm(vw.eye - o.p);
+      const float farK = smooth(22.f, 45.f, D) * smooth(390.f, 320.f, D);
+      if (L & VL_HEAD && (lampL || lampR)) {
+        const float faceF = smooth(.02f, .28f, dot(fwd, toEye));
+        if (faceF > 0) {
+          const float r = std::max(.08f, D * .0016f * zoom) * farK * (.55f + .45f * faceF);
+          if (lampL) lampDot(o.p + qrot(o.q, vec3{f.head.x + .08f, f.head.y, -f.head.z}), rgb(0xfff3dc), r, .75f * night);
+          if (lampR) lampDot(o.p + qrot(o.q, vec3{f.head.x + .08f, f.head.y, f.head.z}), rgb(0xfff3dc), r, .75f * night);
+        }
+      }
+      if (lid) {
+        const float faceR = smooth(.02f, .28f, -dot(fwd, toEye));
+        if (faceR > 0) {
+          const bool brk = (L & VL_BRAKE) != 0;
+          const float r = std::max(.06f, D * (brk ? .0014f : .0011f) * zoom) * farK * (.55f + .45f * faceR);
+          const float tz = f.tail.z > .05f ? f.tail.z : sp.half.z * .72f;
+          for (float q : {-1.f, 1.f})
+            lampDot(o.p + qrot(o.q, vec3{f.tail.x - .08f, f.tail.y, tz * q}), rgb(brk ? 0xff2214 : 0xb81014), r, (brk ? .40f : .12f) * night);
+        }
+      }
     }
     if (L & VL_FIRE && D < 160)
       R.light(o.p + up * (sp.cy + .5f) + fwd * (sp.half.x * .4f), vec3{1, .42f, .10f} * (2.6f + .7f * sinf(s.t * 23 + id) + .5f * sinf(s.t * 37)), 13);
-    if (k == VK_BUS && L & VL_HEAD && night > .15f && D < 60)
+    if (k == VK_BUS && L & VL_HEAD && night > .15f && D < 110)
       for (float x : {-3.2f, 1.6f}) R.light(o.p + qrot(o.q, vec3{x, 2.35f, 0}), vec3{.86f, 1, .88f} * (night * 1.3f), 4.2f);
     if (char_ > .85f && Z < 90) {  // a wreck that has burned out
       for (int i = -1; i < VP_N; i++) {

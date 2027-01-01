@@ -1518,7 +1518,7 @@ static std::string shaderHeader() {
 #ifdef GRIDLOCK_PROFILE
 // A benchmark build takes the text of a shader from a file in the save folder if there is one, so that a change can be measured on the phone without
 // another installation (tools/benchmark.py lab). What was built in is written beside it, to start from.
-static void fromFolder(const char *&text, const char *name) {
+inline void fromFolder(const char *&text, const char *name) {
   const std::string path = gAndroidSaveDir + "/" + name;
   if (FILE *f = fopen((path + ".built").c_str(), "wb")) {
     fputs(text, f);

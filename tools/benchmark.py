@@ -94,8 +94,8 @@ def build(label, linux_only):
     sh(*low, ROOT / "linux/build.sh", "--bench", check=True)
     shutil.copy2(ROOT / "linux/build/gridlock-bench", d / "gridlock-bench")
     if not linux_only:
-        if label not in ("before", "after"):
-            sys.exit("the phone knows only the labels before and after")
+        if label not in ("before", "after", "lab"):
+            sys.exit("the phone knows only the labels before, after and lab")
         env = dict(os.environ)
         if "KEYSTORE" not in env:  # a worktree has no key of its own, and a new one would not fit the apps that are installed
             common = Path(sh("git", "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=ROOT, capture_output=True, check=True).stdout.strip())
@@ -202,6 +202,28 @@ def install(labels):
         r = sh(ADB, "install", "-r", STORE / l / "bench.apk", capture_output=True)
         if "Success" not in r.stdout:
             raise RuntimeError(f"installing {l}: {r.stdout}{r.stderr}")
+
+
+def lab(variants, scenes, n):
+    """Tries shader texts on the phone: a variant is a folder of linux/build/bench/lab/ with any of common.glsl, scene.vert and scene.frag."""
+    files = "/sdcard/Android/data/com.gridlock02.bench.lab/files/save"
+    names = ("common.glsl", "scene.vert", "scene.frag")
+    (STORE / "lab/bench.txt").write_text(scenes + "\n")
+    try:
+        adb("push", STORE / "lab/bench.txt", files + "/bench.txt")
+        for i in range(n):
+            for v in variants if i % 2 == 0 else variants[::-1]:
+                if not phone_ready(time.time() + 1800):
+                    return
+                d = STORE / "lab" / v
+                d.mkdir(exist_ok=True)
+                for f in names:
+                    adb("push", d / f, f"{files}/{f}") if (d / f).exists() else adb("shell", "rm", "-f", f"{files}/{f}")
+                if phone_play("lab", d / "part.tsv"):
+                    (d / "part.tsv").rename(d / f"phone-{len(list(d.glob('phone-*.tsv')))}.tsv")
+                    log(f"lab {v} round {i + 1} done")
+    finally:
+        adb("shell", "rm", "-f", files + "/bench.txt", *(f"{files}/{f}" for f in names))
 
 
 def rounds(labels, n, one, kind):
@@ -318,6 +340,10 @@ def main():
         q.add_argument("--rounds", type=int, default=3)
         if c == "night":
             q.add_argument("--phone", action="store_true")
+    q = s.add_parser("lab")
+    q.add_argument("labels", nargs="+", help="folders in linux/build/bench/lab; an empty one is the program as it was built")
+    q.add_argument("--rounds", type=int, default=1)
+    q.add_argument("--scenes", default="times square night,high,street")
     q = s.add_parser("show")
     q.add_argument("labels", nargs="+")
     q.add_argument("--on", choices=["linux", "phone"], default="linux")
@@ -325,6 +351,9 @@ def main():
     a = p.parse_args()
     if a.cmd == "build":
         build(a.label, a.linux_only)
+    elif a.cmd == "lab":
+        install(["lab"])
+        lab(a.labels, a.scenes, a.rounds)
     elif a.cmd == "try":
         d = STORE / a.label / "shots"
         d.mkdir(parents=True, exist_ok=True)

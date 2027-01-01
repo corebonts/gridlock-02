@@ -191,6 +191,11 @@ static bool frame(GLuint fb, int pw, int ph, float scale) {
       if (shown) shown(SCENES[k].name);
     } else {
       if (path.empty()) path = gAndroidSaveDir + "/bench.tsv";
+      if (FILE *o = fopen((gAndroidSaveDir + "/bench.txt").c_str(), "r")) {  // which scenes, for a phone, which has no command line
+        char s[256];
+        if (only.empty() && fgets(s, sizeof s, o)) only.assign(s, strcspn(s, "\r\n"));
+        fclose(o);
+      }
       if (FILE *o = fopen(path.c_str(), "w")) {
         fprintf(o, "#\t%dx%d\t%s\n", (int)(pw * scale), (int)(ph * scale), (const char *)glGetString(GL_RENDERER));
         fclose(o);

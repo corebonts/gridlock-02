@@ -7,12 +7,12 @@ USE_CCACHE=1
 LABEL=""
 for arg in "$@"; do
   case "$arg" in
-    --bench=before|--bench=after) MODE="bench"; LABEL="${arg#--bench=}" ;;
+    --bench=before|--bench=after|--bench=lab) MODE="bench"; LABEL="${arg#--bench=}" ;;
     --dev) MODE="dev" ;;
     --clean) CLEAN=1 ;;
     --no-ccache) USE_CCACHE=0 ;;
     -h|--help)
-      echo "Usage: $0 [--dev | --bench=before | --bench=after] [--clean] [--no-ccache]"
+      echo "Usage: $0 [--dev | --bench=before | --bench=after | --bench=lab] [--clean] [--no-ccache]"
       echo "  (default)    Release ARM64 AOT build (-O3 -flto=thin)"
       echo "  --dev        Fast incremental dev build (-O1, no LTO)"
       echo "  --bench=...  Release build with the profiler and the benchmark, as an app of its own beside the game (tools/benchmark.py)"

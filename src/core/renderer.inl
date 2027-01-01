@@ -1493,6 +1493,24 @@ static std::string shaderHeader() {
   if (gGlesCaps.hasClipControl) hdr += "#define REVERSED_Z 1\n";
   return hdr;
 }
+#ifdef GRIDLOCK_PROFILE
+// A benchmark build takes the text of a shader from a file in the save folder if there is one, so that a change can be measured on the phone without
+// another installation (tools/benchmark.py lab). What was built in is written beside it, to start from.
+static void fromFolder(const char *&text, const char *name) {
+  const std::string path = gAndroidSaveDir + "/" + name;
+  if (FILE *f = fopen((path + ".built").c_str(), "wb")) {
+    fputs(text, f);
+    fclose(f);
+  }
+  if (FILE *f = fopen(path.c_str(), "rb")) {
+    static std::deque<std::string> kept;
+    std::string &s = kept.emplace_back();
+    for (int c; (c = fgetc(f)) != EOF;) s += (char)c;
+    fclose(f);
+    text = s.c_str();
+  }
+}
+#endif
 static GLuint submitStage(GLenum t, const char *src, bool common, const std::string &defs) {
   GLuint s = glCreateShader(t);
   std::string hdr = shaderHeader();
@@ -2462,6 +2480,11 @@ struct Renderer {
       GLuint vsId = 0, fsId = 0;
       bool fromCache = false;
     };
+#ifdef GRIDLOCK_PROFILE
+    fromFolder(GLSL_COMMON, "common.glsl");
+    fromFolder(VS_SCENE, "scene.vert");
+    fromFolder(FS_SCENE, "scene.frag");
+#endif
     std::vector<Spec> specs;
     specs.reserve(28);
     static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE", "P_WORN"};

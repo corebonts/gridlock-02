@@ -76,7 +76,7 @@
     return c[r.i(7)];
   }
   void jet(vec3 p, float yaw, int kind, bool fine);
-  void helicopter(vec3 p, float yaw, unsigned c, unsigned trim, bool fine);
+  void helipad(vec3 c, float r, bool fine);
   void tourBoat(vec3 p, float yaw, float L, float B, int decks, unsigned hullC, unsigned band_, int name, bool fine);
   void container(MB &m, vec3 lo, bool alongX, unsigned c, int tag, float L = 12.2f);
 

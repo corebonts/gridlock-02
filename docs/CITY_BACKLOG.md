@@ -69,7 +69,7 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | V11 | `[DONE]` **Worksite Pickup Truck** (`pickup`, `VK_PICKUP`) | `suv` | **Medium** | Classic boxy 90s pickup with open rear cargo bed, wooden bed crates & toolbox, rugged bumper, boosted in NJ, Piers, and Garment District. |
 | V12 | **City Sanitation Compactor** (`garbagetruck`) | `truck` | **Hard** | White & forest-green `"DEPT. OF SANITATION"` heavy rear-loader compactor truck with angled hopper tail, boosted at night & early morning (`nightMult = 2.5f`). |
 
-*Other completed extension vehicles in `src/entities/ext/vehicles_registry.inc`: `ambulance` (`VK_AMBULANCE`), `hudson` (`VK_HUDSON`), `falcon` (`VK_FALCON`), `viper` (`VK_VIPER`), `jetski` (`VK_JETSKI`), `runabout` (`VK_RUNABOUT`), `skiff` (`VK_SKIFF`), `sailboat` (`VK_SAILBOAT`), `rowboat` (`VK_ROWBOAT`), `fueltruck` (`VK_FUELTRUCK`), and `airtug` (`VK_AIRTUG`).*
+*Other completed extension vehicles in `src/entities/ext/vehicles_registry.inc`: `ambulance` (`VK_AMBULANCE`), `hudson` (`VK_HUDSON`), `falcon` (`VK_FALCON`), `viper` (`VK_VIPER`), `jetski` (`VK_JETSKI`), `runabout` (`VK_RUNABOUT`), `skiff` (`VK_SKIFF`), `sailboat` (`VK_SAILBOAT`), `rowboat` (`VK_ROWBOAT`), `fueltruck` (`VK_FUELTRUCK`), `airtug` (`VK_AIRTUG`), and `heli` (`VK_HELI`).*
 
 ### Ready-to-Paste Prompts (Vehicles)
 - **Easy (`V2`)**: *"Follow `.agents/skills/gridlock-add-vehicle/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to add **Channel 9 Live News Van** (`newsvan`, base `van`): white body with navy/yellow `"CITY NEWS 9 — EYEWITNESS LIVE"` decals, a roof-mounted white satellite dish + folded mast, and balanced Midtown/Theater traffic weights. Run `python3 tools/gridlock_kit.py verify --vehicle newsvan --asan`."*

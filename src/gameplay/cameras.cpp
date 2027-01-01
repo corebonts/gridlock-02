@@ -239,6 +239,7 @@ View ModeCam::update(const Snap &s, float dt) {
     View v;
     vec3 f = qrot(vs->q, {1, 0, 0}), p = vs->p + vec3{0, VEH[vs->kind].cy, 0};
     float planePitch = asinf(clampf(f.y, -1.f, 1.f));
+    if (vs->kind == VK_HELI) planePitch = clampf(planePitch * .2f - .10f + s.vel.y * .006f, -.25f, .1f);  // it leans to move: the horizon stays put, the ground in view
     if (was != 99) {
       flightPitch = planePitch;
       was = 99;

@@ -410,6 +410,10 @@ static void look(const Scene &sc, vec3 eye, bool aerial, const char *where, Repo
     const bool culled = q.fam == FM_WALL || q.fam == FM_GROUND;
     if (!culled && q.mat != M_GRASS && q.mat != M_ROCK) continue;
     const vec3 point = eye + s.d * s.t;
+    // the slack of the ray test grows with the triangle: past the edge of a long one there is no face to see from behind
+    const float over = std::max({std::min({q.a.x, q.b.x, q.c.x}) - point.x, point.x - std::max({q.a.x, q.b.x, q.c.x}), std::min({q.a.y, q.b.y, q.c.y}) - point.y,
+                                 point.y - std::max({q.a.y, q.b.y, q.c.y}), std::min({q.a.z, q.b.z, q.c.z}) - point.z, point.z - std::max({q.a.z, q.b.z, q.c.z})});
+    if (over > .0005f) continue;
     // the water is one sheet, part of no tile: what lies beyond it is hidden, except down a tunnel's open cut
     if (eye.y > WATER_Y && point.y < WATER_Y) {
       const vec3 wet = eye + s.d * (s.t * (eye.y - WATER_Y) / (eye.y - point.y));

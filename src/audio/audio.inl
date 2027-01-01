@@ -526,7 +526,7 @@ struct Ears {
       RideIn &q = o.ride[k];
       q.key = t.gen;
       q.kind = audioKindOf(c.kind);
-      q.aircraft = c.kind == VK_VIPER ? 3 : c.kind == VK_FALCON ? 2 : c.kind == VK_HUDSON ? 1 : 0;
+      q.aircraft = c.kind == VK_HELI ? 4 : c.kind == VK_VIPER ? 3 : c.kind == VK_FALCON ? 2 : c.kind == VK_HUDSON ? 1 : 0;
       q.boat = c.kind == VK_JETSKI ? 1 : (c.kind == VK_RUNABOUT || c.kind == VK_SKIFF) ? 2 : c.kind == VK_SAILBOAT ? 3 : c.kind == VK_ROWBOAT ? 4 : 0;
       q.own = mine && !rp;
       q.engine = (c.engine && waterY(c.p) < c.p.y + .5f) || q.boat >= 3;
@@ -676,7 +676,7 @@ struct Ears {
       }
   }
 
-  // The helicopter of the police, a car on fire, and the voices in a patrol car's radio.
+  // The helicopters, a car on fire, and the voices in a patrol car's radio.
   void overhead(Scene &o, const Snap &s, float dt, float slow, bool own, float cold) {
     if (s.law.heli) {
       if (dt > 1e-4f) {
@@ -693,6 +693,19 @@ struct Ears {
       o.rotorDop = clampf(340 / (340 + dot(airV - (own ? s.vel : vec3{}), norm(d))), .8f, 1.25f) * slow;
     } else
       airP = eye;
+    // The ones that anybody can fly: the loudest helicopter is the one heard. Rotor and turbine come up in pitch as it starts.
+    for (int i = 0; i < VEH_MAX; i++) {
+      const VehS &c = s.veh_[i];
+      if (!tr[i].seen || c.kind != VK_HELI || c.rpm < 300 || c.burn > .85f) continue;
+      const bool mine = own && i == s.veh;
+      const float turn = sat(c.rpm / 6000), L = len(c.p - eye), v = (mine ? .24f + .05f * sat(c.thr) : .30f * fall(L, 62) * (1 - .45f * tr[i].wall)) * turn * turn * cold;
+      if (v <= o.rotor) continue;
+      o.rotor = v;
+      o.rotorPan = mine ? 0 : pan(c.p) * .8f;
+      o.rotorNear = mine ? .9f : sat(fall(L, 70) * (1 - .6f * tr[i].wall) * 1.4f);
+      const float away = mine ? 0 : dot(tr[i].v - (own ? s.vel : vec3{}), norm(c.p - eye));
+      o.rotorDop = clampf(340 / (340 + away), .8f, 1.25f) * slow * lerp(.3f, 1.f, turn);
+    }
     int cop = -1;
     for (int i = 0; i < VEH_MAX; i++)
       if (const Track &t = tr[i]; t.seen) {

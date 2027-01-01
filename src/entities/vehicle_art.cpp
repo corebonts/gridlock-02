@@ -3598,7 +3598,7 @@ void CarArt::init(const std::function<void()> &pump) {
             for (auto &a : m.part) a = road(a, VEH[k].wheelR);
           }
           q.whole[l] = m.body;
-          for (int i = 0; i < VP_N; i++) {
+          for (int i = 0; i < VP_N && VEH[k].cls != VC_AIRCRAFT; i++) {  // an aircraft is always drawn piece by piece: its parts lie around the origin
             if (!m.part[i].i.empty()) addMesh(q.whole[l], m.part[i]);
             if (!m.pane[i].i.empty()) addMesh(q.glass[l], m.pane[i]);
           }

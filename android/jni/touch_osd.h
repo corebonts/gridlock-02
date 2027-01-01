@@ -148,6 +148,7 @@ struct TouchOsd {
     const bool gliding = (heroMode == PM_GLIDE);
     const bool isBmx = onBike && vehIdx >= 0 && cars.v[vehIdx].on && cars.v[vehIdx].s().cls == VC_BICYCLE;
     const bool plane = inCar && vehIdx >= 0 && cars.v[vehIdx].s().cls == VC_AIRCRAFT;
+    const bool heli = plane && cars.v[vehIdx].kind == VK_HELI;
     const bool riding = inCar || onBike;
     const bool gunOut = (heroMode == PM_FOOT && weapon >= WP_PISTOL);
     const bool canGlide = (heroMode == PM_FOOT && player.canDeployGlide());
@@ -176,8 +177,8 @@ struct TouchOsd {
     const char *lbLbl = onBoard ? (airTricks ? "SHOVE" : sk8.tow >= 0 ? "DROP" : "TOW") : riding ? "BACK" : "SK8";
 
     // Right primary thumb cluster
-    const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? (airTricks ? "GRAB" : "PUSH") : (gunOut ? "FIRE" : "HIT");
-    const char *aLbl = plane ? "STOP" : onBoard ? "OLLIE" : isBmx ? "HOP" : riding ? "DRIFT" : canGlide ? "GLIDE" : "JUMP";
+    const char *rtLbl = heli ? "UP" : inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? (airTricks ? "GRAB" : "PUSH") : (gunOut ? "FIRE" : "HIT");
+    const char *aLbl = heli ? "HOVER" : plane ? "STOP" : onBoard ? "OLLIE" : isBmx ? "HOP" : riding ? "DRIFT" : canGlide ? "GLIDE" : "JUMP";
     const char *xLbl = onBoard ? "FLIP" : onBike ? "TRICK" : inCar ? "USE" : gunOut && weapon == WP_RIFLE ? "ZOOM" : "PUNCH";
     const char *bLbl = onBoard ? "HEEL" : riding ? "HORN" : "DUCK";
     const char *yLbl = onBoard ? "OFF" : riding ? "EXIT" : "RIDE";
@@ -200,7 +201,7 @@ struct TouchOsd {
     } else {
       btns.push_back({OSD_RT, W - 94.f, H - 114.f, 54.f, 54.f, true, rtLbl, Ink::CAB});
       if (riding) {  // the brake sits beside the gas, the handbrake above it
-        btns.push_back({OSD_LT, W - 216.f, H - 96.f, 46.f, 46.f, true, "BRK", Ink::STOP});
+        btns.push_back({OSD_LT, W - 216.f, H - 96.f, 46.f, 46.f, true, heli ? "DOWN" : "BRK", Ink::STOP});
         btns.push_back({OSD_A, W - 98.f, H - 236.f, 40.f, 40.f, true, aLbl, Ink::GO});
       } else {
         btns.push_back({OSD_A, W - 216.f, H - 96.f, 46.f, 46.f, true, aLbl, canGlide ? Ink::CAB : Ink::GO});

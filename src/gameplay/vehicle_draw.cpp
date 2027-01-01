@@ -462,6 +462,21 @@ void drawRiders(MB &b, const Snap &s, const View &v) {
       drawHelmet(k, o.kind == VK_SCOOTER ? rgb(o.gen & 1 ? 0xeeeae0 : 0xc8362a) : o.kind == VK_CHOPPER ? rgb(0x18181a) : o.col, L > 14);
   }
 }
+// The helicopter, whoever flies it. turn: angle of the rotor; spin: 0 standing .. 1 at full speed; law: lettering and searchlight of the police.
+void drawHeli(vec3 p, quat q, vec4 tint, float turn, float spin, float D, bool burnt, bool law) {
+  const auto &g = carArt.lod[VK_HELI][D < 70 ? 0 : 1];
+  const auto &h = carArt.husk[VK_HELI];
+  const mat4 X = mTrans(p) * mQuat(q);
+  auto part = [&](int i, const mat4 &x) { R.inst(burnt && h.part[i].n ? &h.part[i] : &g.part[i], x, tint); };
+  R.inst(burnt ? &h.body : &g.body, X, tint);
+  part(VP_BUMP_R, X);
+  if (!burnt && D < 180) part(law ? VP_DOOR_RR : VP_DOOR_RL, X);
+  const mat4 big = X * mTrans(HELI_MAST) * mQuat(qaxis({0, 1, 0}, fmodf(turn, TAU))), tail = X * mTrans(HELI_TAIL) * mQuat(qaxis({0, 0, 1}, fmodf(turn * 5, TAU)));
+  part(VP_BUMP_F, big);
+  part(VP_TRUNK, big);
+  if (spin > .45f) part(VP_HOOD, big);
+  part(spin > .45f ? VP_DOOR_FR : VP_DOOR_FL, tail);
+}
 void Garage::draw(const Snap &s, const View &vw) {
   static Hang hang[VEH_MAX + 1];
   const CarArt &A = carArt;
@@ -501,6 +516,14 @@ void Garage::draw(const Snap &s, const View &vw) {
       const auto &g = A.lod[k][D < 70 ? 0 : 1];
       const auto &h = A.husk[k];
       const mat4 model = mTrans(o.p) * mQuat(o.q);
+      if (k == VK_HELI) {
+        drawHeli(o.p, o.q, {o.col.x, o.col.y, o.col.z, 1}, o.spinF, o.burn > .85f ? 0 : sat(o.rpm / 6000), D, burnt, false);
+        if (!burnt && o.rpm > 1200) {
+          if (fmodf(s.t + (o.gen & 7) * .13f, 1.1f) < .10f) R.inst(&A.lit[k][LT_RED], model);
+          if (night > .15f && D < 200) R.light(o.p + qrot(o.q, {3.05f, .45f, 0}), vec3{1, .96f, .86f} * (night * 9), 46, norm(qrot(o.q, {1, -.75f, 0})), .93f);
+        }
+        continue;
+      }
       auto part = [&](int i, const mat4 &x) { R.inst(burnt && h.part[i].n ? &h.part[i] : &g.part[i], x); };
       R.inst(burnt ? &h.body : &g.body, model);
       if (k != VK_VIPER || o.ex[0] < .5f) part(VP_BUMP_R, model);

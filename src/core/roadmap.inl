@@ -1726,6 +1726,9 @@ static inline vec3 airfieldServiceStand(int field, int slot) {
   return AIRFIELD[field] + vec3{s * 45.f, 0, field ? -46.f : -56.f};
 }
 
+// The helicopter's pad: on the far shoulder of the runway, behind the parked planes and out of their way.
+static inline vec3 helipadSpot(int field) { return AIRFIELD[field] + vec3{field ? 33.5f : -33.5f, 0, 157}; }
+
 static const vec3 AIR_PARK[] = {AIRFIELD[0] + vec3{73, 0, -24}, AIRFIELD[1] + vec3{92, 0, 36}};
 static const vec3 AIR_SPOT[] = {AIR_PARK[0] + vec3{0, .8f, 10}, AIR_PARK[1] + vec3{0, .8f, -13}};
 static const vec3 CARRIER_STERN{-488, 15, 46};

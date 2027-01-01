@@ -20,6 +20,7 @@ static void drawHelmet(const Skel &s, vec3 col, bool far) {
 Skel riderSkel(const VehS &o, const Look &L, float effort);
 Look driverLook(const VehS &o);
 void drawRiders(MB &b, const Snap &s, const View &v);
+void drawHeli(vec3 p, quat q, vec4 tint, float turn, float spin, float D, bool burnt, bool law);
 // ---- drawing vehicles from a snapshot ----------------------------------------
 // Intact cars are one body mesh, one glass mesh and four wheels. Once something is loose or gone the car is drawn part by part.
 

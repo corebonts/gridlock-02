@@ -8,12 +8,25 @@ struct AirTraffic {
   Rocket rounds[12]{};
   int launched = 0;
 
+  // Helicopters: one on the pad of each airfield, two on the Midtown Heliport (its third pad is free to land on), one by the carrier's pier.
+  static const int HELIS = 5, STANDS = 12 + HELIS;
+  struct Pad {
+    vec3 p;
+    float yaw;
+    unsigned col;
+  };
+  static Pad pad(int i) {
+    static const Pad P[HELIS - 2] = {{{-525, CURB, 948}, -.6f, 0x1f4a8a}, {{-548, CURB, 948}, 2.6f, 0xa82a22}, {{-468, CURB, -16}, 2.4f, 0x4c5a40}};
+    return i < 2 ? Pad{helipadSpot(i), -PI / 2, i ? 0x1f4a38u : 0x8e1f1cu} : P[i - 2];
+  }
+
   void stands() {
     // 0..5: aircraft bays (3 per airfield), 6..7: carrier deck Viper bays,
     // 8..11: airport ground support vehicles (Fuel Tanker & Follow-Me per airfield).
-    bool used[12] = {};
+    // 12..16: helicopters, see pad().
+    bool used[STANDS] = {};
     for (auto& c : cars.v)
-      if (c.on && c.stand >= 0 && c.stand < 12) {
+      if (c.on && c.stand >= 0 && c.stand < STANDS) {
         const bool keepFalling = c.abandoned && !c.wrecked && c.abandonT < 45.f && len(flat(c.p - hero.p)) < 950.f;
         if (c.driver < 0 && !keepFalling && len(flat(c.p - hero.p)) > 260)
           cars.remove(c.id);
@@ -21,8 +34,15 @@ struct AirTraffic {
           used[c.stand] = true;
       }
     const int types[] = {VK_HUDSON, VK_FALCON, VK_VIPER};
-    for (int j = 0; j < 12; j++) {
+    for (int j = 0; j < STANDS; j++) {
       if (used[j]) continue;
+      if (j >= 12) {
+        const Pad h = pad(j - 12);
+        if (len(flat(h.p - hero.p)) > 200) continue;
+        const int id = cars.spawn(VK_HELI, h.p, h.yaw, VM_PARKED, rgb(h.col));
+        if (id >= 0) cars.v[id].stand = j, cars.v[id].rpm = 0;
+        continue;
+      }
       if (j < 8) {
         bool carrier = j >= 6;
         vec3 p = carrier ? carrierStand(j - 6) : aircraftStand(j / 3, j % 3);

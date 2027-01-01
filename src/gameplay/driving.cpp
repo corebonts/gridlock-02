@@ -1,4 +1,5 @@
 #include "game.h"
+#include "helicopter.inl"
 #include "flight.inl"
 #include "boating.inl"
 

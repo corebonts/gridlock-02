@@ -3109,6 +3109,7 @@ bool Ride::run_(float *o, int n, void (*cueFn)(void *, const Ride::Cue &), void 
     e(spray, t.spray, 3);
     if (gain < .0008f && t.gain < .0008f) return false;
     memset(o, 0, sizeof(float) * n);
+    if (t.aircraft == 4) return false;  // Mixer::copter() plays it
     if (t.aircraft) {
       const float power = sat(rpm / 6200);
       if (t.aircraft == 3) {  // a jet: a torn, heavy roar with the fan whining somewhere in it

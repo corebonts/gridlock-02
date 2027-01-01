@@ -1,4 +1,4 @@
-// The planes: whoever flies one sits in its cockpit, on the ground and in the air. Run from the repository root with
+// The planes and the helicopter (how that one flies: test_helicopter.cpp): whoever flies one sits in its cockpit, on the ground and in the air. Run from the repository root with
 //   ./tools/run_game_test.sh tools/test_planes.cpp --dev                        the checks
 //   linux/build/tests/test_planes-dev "" hudson                                 the checks of one plane, once built; the three can run side by side
 //   ./tools/run_game_test.sh tools/test_planes.cpp --dev -- DIR [plane] [shot]  pictures of every plane into DIR, as PPM
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
   game.warm(0, W_, H_, 1, [](float) {});
   game.mode = Game::PLAY;
   front.title = false;
-  for (int kind : {VK_HUDSON, VK_FALCON, VK_VIPER}) {
+  for (int kind : {VK_HUDSON, VK_FALCON, VK_VIPER, VK_HELI}) {
     const std::string slug = vehSlug(kind);
     if (!only.empty() && only != slug) continue;
     const VehSpec &s = VEH[kind];
@@ -161,8 +161,10 @@ int main(int argc, char **argv) {
     c.airborne = true;
     c.p = p + vec3{-60, 90, 0};
     c.v = yawDir(yaw) * s.vmax * .7f;
+    c.rpm = 6000;
     game.in.down[K_UP] = true;
     game.in.rt = .8f;
+    game.in.ly = kind == VK_HELI ? 1.f : 0.f;
     run(50);
     game.in.down[K_RIGHT] = true;
     game.in.lx = .5f;
@@ -180,7 +182,7 @@ int main(int argc, char **argv) {
     cars.remove(id);
     // A crash throws the pilot out and spoils what comes after it in the same run, so the rest is skipped. One case by itself: its number as [shot].
     const int before = bad;
-    for (int k = 0; dir.empty() && k < 12 && bad == before; k++) {
+    for (int k = 0; kind != VK_HELI && dir.empty() && k < 12 && bad == before; k++) {
       static const float STICK[] = {.3f, 1, 1}, HOLD[] = {.5f, .25f, 1};
       if (one.empty() || atoi(one.c_str()) == k) takeOff(kind, k / 3 % 2, (k < 6 ? -1 : 1) * STICK[k % 3], HOLD[k % 3]);
     }

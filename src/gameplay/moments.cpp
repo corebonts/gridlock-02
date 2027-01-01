@@ -264,7 +264,7 @@ void Moments::news(float dt) {
         continue;
       }
       std::string title = e.who == me  ? "BLOWN UP"
-                          : isAircraft ? "PLANE CRASH"
+                          : isAircraft ? (cars.v[e.who].kind == VK_HELI ? "HELICOPTER CRASH" : "PLANE CRASH")
                           : isTanker   ? (fromAir ? "AIR STRIKE: FUEL TANKER" : "FUEL TANKER BLAST")
                           : isCop      ? "TAKEDOWN"
                           : fromAir    ? (hitBld ? "AIR STRIKE" : "ROCKET STRIKE")

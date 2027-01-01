@@ -1701,7 +1701,7 @@ void Player::driving(const Input &in, float dt) {
   if (c.s().cls == VC_AIRCRAFT) {
     if (in.hit[K_ENTER] && sinceMode > .3f) {
       const float gy = W.ground(c.p.x, c.p.z, c.p.y + 1.f).y;
-      const bool midAir = c.airborne || c.p.y - gy > 2.2f;
+      const bool heli = c.kind == VK_HELI, midAir = (c.airborne && !heli) || c.p.y - gy > 2.2f;  // a helicopter a step above the ground settles by itself
       if (midAir) {
         bailAircraft(hero.veh);
         return;
@@ -1711,7 +1711,7 @@ void Player::driving(const Input &in, float dt) {
         c.engine = false;
         c.in = {};
         c.v = {};
-        c.mode = VM_PARKED;
+        c.mode = heli ? VM_SIM : VM_PARKED;  // its rotor runs down first
         gEvents.push(EV_EXIT, c.p, 0, hero.veh, 0);
         toFoot(freeNear(c.at(c.s().door), c.p.y + 1), c.yaw());
         return;
@@ -1928,7 +1928,8 @@ void Player::bailAircraft(int idx) {
   hero.veh = -1;
   ignoreCar = idx;
   ignoreT = 2.0f;
-  vec3 spawnP = c.at({c.s().seat.x - .8f, c.s().cy + 1.8f, 0}) + vec3{0, .8f, 0};
+  vec3 spawnP = c.kind == VK_HELI ? c.at({c.s().seat.x, .6f, -3.2f}) - vec3{0, 1.2f, 0}  // out of the door and under the rotor
+                                  : c.at({c.s().seat.x - .8f, c.s().cy + 1.8f, 0}) + vec3{0, .8f, 0};
   vec3 n;
   W.collide(spawnP, .45f, .4f, 2.0f, n);
   float gy = floorAt(spawnP, spawnP.y + .5f);
@@ -1937,7 +1938,7 @@ void Player::bailAircraft(int idx) {
   hero.yaw = c.yaw();
   float sp = clampf(len(flat(c.v)) * .45f, 9.f, 22.f);
   glideSpeed = sp;
-  vy = clampf(c.v.y * .35f + 3.5f, -2.f, 6.5f);
+  vy = c.kind == VK_HELI ? std::min(0.f, c.v.y) : clampf(c.v.y * .35f + 3.5f, -2.f, 6.5f);
   hv = yawDir(hero.yaw) * sp;
   hero.v = {hv.x, vy, hv.z};
   glideT = 0;

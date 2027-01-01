@@ -60,6 +60,9 @@ struct VehSpec {
 #define VEH_CONST const
 #endif
 extern VEH_CONST VehSpec VEH[VK_N];  // only tune.txt ever writes to it
+// The helicopter's two rotors in body axes, and the radius of the big one. Model, drawing and physics share them.
+inline constexpr vec3 HELI_MAST{.80f, 3.02f, 0}, HELI_TAIL{-5.16f, 2.02f, -.26f};
+inline constexpr float HELI_ROTOR = 5.1f;
 
 struct Dent {
   vec3 d[LN];

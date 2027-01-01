@@ -1,4 +1,4 @@
-// The planes: a high-wing trainer, a low-wing sport plane and a carrier jet. Body axes: +x nose, +y up, +z right, y = 0 the ground under the wheels.
+// The aircraft: a high-wing trainer, a low-wing sport plane, a carrier jet and a light helicopter. Body axes: +x nose, +y up, +z right, y = 0 the ground under the wheels.
 // Everything is cut from a few smooth surfaces: AirBody (a lofted hull) and AirWing (an airfoil between two edges). Paint, glass, seams and prints are
 // patches of the same surface, so a canopy closes on its fuselage and a stripe follows the skin.
 // Meshes used besides the body: VP_BUMP_F the spinner, VP_TRUNK the propeller's blades, VP_HOOD their blur at speed (all three around the origin, see
@@ -768,6 +768,248 @@ struct Airframe {
     g.cyl({s.axF, .27f, -.12f}, {s.axF, .27f, .12f}, .04f, .04f, seg(8), false);
     g.st = S(0xf4f0dc, M_GLOW, .2f, .35f);
     g.cyl({s.axF + .06f, .86f, 0}, {s.axF + .12f, .86f, 0}, .065f, .07f, seg(12));
+  }
+  // ---- 3. light helicopter: two blades, skids, four seats; the police fly the same one ----
+  // The fuselage is white car paint, so the tint of the instance colours it. Meshes besides the body: VP_BUMP_F the rotor's hub, VP_TRUNK its blades, VP_HOOD
+  // their blur (around HELI_MAST), VP_DOOR_FL the tail rotor, VP_DOOR_FR its blur (around HELI_TAIL), VP_DOOR_RL the lettering of the civil ones and
+  // VP_DOOR_RR lettering and searchlight of the police.
+  void rotorBlades(MB &d, float R_, float root, float chord, float thick, Finish blade, Finish tip) {  // turns about y, towards +x at +z
+    for (int k = 0; k < 2; k++) {
+      const mat4 X = d.X;
+      d.X = X * mQuat(qaxis({0, 1, 0}, k * PI));
+      const AirWing W{{0, 0, 0}, {0, 0, 1}, {0, 1, 0}, {{0, chord * .30f}}, {{0, -chord * .70f}}, {{0, thick}}};
+      for (int part = 0; part < 2; part++) {
+        d.st = part ? tip : blade;
+        const float s0 = part ? R_ * .94f : root, s1 = part ? R_ : R_ * .94f;
+        for (float up : {1.f, -1.f})
+          patch(d, [&](float s_, float c_) { return W.at(s_, c_, up); }, [&](float u, float v) { return vec2{lerp(s0, s1, u), .5f - .5f * cosf(PI * v)}; }, part ? 1 : n(6), n(8),
+                W.at((s0 + s1) * .5f, .5f, 0));
+        const float e = part ? s1 : s0;
+        patch(d, [&](float c_, float k_) { return lerp(W.at(e, c_, -1), W.at(e, c_, 1), sat(k_)); }, [](float u, float v) { return vec2{.5f - .5f * cosf(PI * u), v}; }, n(8), 1,
+              W.at((s0 + s1) * .5f, .5f, 0));
+      }
+      d.X = X;
+    }
+  }
+  void rotorBlur(MB &d, float r0, float R_, float wide) {  // seen while it spins: a smear behind each blade, from above and below
+    d.st = S(0x2a2c2e, M_PANE, .5f);
+    for (int k = 0; k < 2; k++)
+      for (int i = 0; i < 6; i++) {
+        const float a0 = k * PI + (i - 3) * wide / 3, a1 = a0 + wide / 3;
+        const vec3 p{sinf(a0), 0, cosf(a0)}, q{sinf(a1), 0, cosf(a1)};
+        d.quad(p * r0, p * R_, q * R_, q * r0);
+      }
+  }
+  void spine(const AirBody &B, float x0, float x1, float half, int nu, float off) {  // a strip along the top, as wide at one end as at the other
+    region(m, B,
+           [&](float u, float v) {
+             const float x = lerp(x0, x1, u), z = (v * 2 - 1) * half / spl(B.w, x);
+             return vec2{x, asinf(sgn(z) * powf(std::min(1.f, fabsf(z)), 1 / spl(B.e, x))) / TAU};
+           },
+           nu, 2, off);
+  }
+  void helicopter(vec4 tName, vec4 tReg, vec4 tPolice, vec4 tUnit) {
+    const Finish paint = S(0xffffff, M_CARPAINT, .26f), cream = S(0xeae4d4, M_PLAIN, .32f), gold = S(0xc98a22, M_PLAIN, .32f), tan = S(0x8a7558, M_CLOTH, .9f),
+                 smoked = S(0x10181d, M_METAL, .08f, 0, .5f), dark = S(0x24272b, M_METAL, .45f, 0, .4f);
+    AirBody B;
+    B.w = {{-5.3f, .085f}, {-4, .125f}, {-2.7f, .185f}, {-2, .27f}, {-1.3f, .49f}, {-.6f, .74f}, {.2f, .87f}, {1.1f, .90f}, {2, .87f}, {2.7f, .76f}, {3.3f, .56f}, {3.7f, .34f}, {3.88f, .17f}, {3.94f, .03f}};
+    B.top = {{-5.3f, 1.985f}, {-4, 1.975f}, {-2.7f, 1.985f}, {-2, 2.01f}, {-1.3f, 2.05f}, {-.5f, 2.08f}, {.4f, 2.10f}, {1.5f, 2.10f}, {1.9f, 2.05f}, {2.5f, 1.84f}, {3, 1.56f}, {3.4f, 1.30f}, {3.7f, 1.09f}, {3.88f, .96f}, {3.94f, .89f}};
+    B.bot = {{-5.3f, 1.815f}, {-4, 1.725f}, {-2.7f, 1.60f}, {-2, 1.44f}, {-1.3f, 1.08f}, {-.6f, .70f}, {.2f, .56f}, {1.5f, .53f}, {2.6f, .55f}, {3.2f, .61f}, {3.6f, .70f}, {3.88f, .80f}, {3.94f, .87f}};
+    B.mid = {{-5.3f, 1.90f}, {-2.7f, 1.79f}, {-1.3f, 1.52f}, {-.5f, 1.34f}, {.4f, 1.27f}, {2.1f, 1.25f}, {2.8f, 1.14f}, {3.4f, .98f}, {3.94f, .88f}};
+    B.e = {{-5.3f, 1}, {-2, .90f}, {-.6f, .70f}, {.8f, .60f}, {2.1f, .66f}, {3.1f, .86f}, {3.9f, 1}};
+    const float A = -.52f, F = 3.46f;  // the cabin
+    m.st = paint;
+    skin(m, B, -5.3f, A, -.5f, .5f, n(18), n(32));
+    skin(m, B, F, 3.94f, -.5f, .5f, n(7), n(32));
+    skin(m, B, A, F, .25f, .75f, n(20), n(16));
+    cap(m, B, -5.3f, -1, n(32));
+    m.st = liner;
+    cap(m, B, A, 1, n(32), .05f);
+    cap(m, B, F, -1, n(32), .05f);
+    // roof, pillars, doors; the last stretch is the windscreen
+    const float side = .105f, X[] = {A, -.38f, .52f, .66f, 1.92f, 2.04f, F};
+    auto upper = [&](float x0, float x1, float t0, float t1, bool g, int nu, int nv) {
+      m.st = g ? glass : paint;
+      skin(m, B, x0, x1, t0, t1, nu, nv, g ? -.008f : 0);
+      if (!g && b.hi) {
+        m.st = liner;
+        skin(m, B, x0, x1, t0, t1, nu, nv, -.02f);
+      }
+    };
+    for (int i = 0; i < 6; i++) {
+      const bool screen = i == 5, win = i == 1 || i == 3;
+      const int nu = std::max(1, n(screen ? 12 : i & 1 ? 5 : 1));
+      if (screen)
+        upper(X[i], X[i + 1], -.25f, .25f, true, nu, n(20));
+      else {
+        upper(X[i], X[i + 1], -side, side, false, nu, n(8));
+        for (float k : {-1.f, 1.f}) upper(X[i], X[i + 1], k * side, k * .25f, win, nu, n(6));
+      }
+    }
+    m.st = paint;
+    spine(B, 2.03f, F + .02f, .022f, n(12), .007f);  // the post in the middle of the windscreen
+    ring(m, B, F + .01f, -.25f, .25f, .05f, n(20), .0085f);
+    band(m, B, {{0, 1.225f}, {2.1f, 1.225f}, {2.8f, 1.115f}, {3.4f, .955f}}, {{0, 1.275f}, {2.1f, 1.275f}, {2.8f, 1.165f}, {3.4f, 1.005f}}, A, F, n(16), .006f);
+    for (float k : {-1.f, 1.f}) {  // chin windows at the pilots' feet
+      m.st = smoked;
+      region(m, B, [&](float u, float v) { const float x = lerp(2.72f, 3.52f, u); return vec2{x, k * lerp(.285f + .02f * u, lerp(.405f, .385f, u), v)}; }, n(8), n(5), .005f);
+    }
+    // the inside
+    m.st = liner;
+    if (b.hi) skin(m, B, A, F, .25f, .75f, 12, 12, -.025f);
+    m.bbox({-.35f, .70f, -.52f}, {2.95f, .735f, .52f});
+    const vec3 hip = s.seat;
+    for (float z : {-1.f, 1.f}) b.seat(b.o.body, {hip.x, hip.y, z * fabsf(hip.z)}, .215f, tan, .24f, .27f);
+    if (b.hi) b.bench(b.o.body, {hip.x - 1.14f, hip.y + .02f, 0}, .60f, tan, .26f, .25f);
+    seatPilot(.735f, 2.05f, {hip.x + .40f, hip.y + .17f, hip.z}, .045f, .1f);
+    for (float z : {-1.f, 1.f}) {
+      stick({hip.x + .40f, hip.y + .17f, z * fabsf(hip.z)}, .735f);
+      m.st = black;  // the collective, left of each seat
+      if (b.hi) m.cyl({hip.x - .10f, .80f, z * fabsf(hip.z) - .27f}, {hip.x + .30f, 1.02f, z * fabsf(hip.z) - .27f}, .014f, .020f, 8);
+    }
+    panel({hip.x + 1.02f, 1.20f, 0}, .36f, .15f, 2, 5);
+    m.st = black;
+    m.box({hip.x + 1.08f, .89f, 0}, {.06f, .157f, .14f});  // the pedestal it stands on
+    // paint: a cream sweep from the nose up along the boom with a thin gold one under it
+    m.st = cream;
+    band(m, B, {{-5.2f, 1.87f}, {-2.7f, 1.74f}, {-1.3f, 1.34f}, {0, .80f}, {2.4f, .755f}, {3.8f, .855f}}, {{-5.2f, 1.945f}, {-2.7f, 1.87f}, {-1.3f, 1.50f}, {0, .93f}, {2.4f, .865f}, {3.8f, .895f}}, -5.15f, 3.8f, n(34), .0095f);
+    m.st = gold;
+    band(m, B, {{-5.2f, 1.845f}, {-2.7f, 1.69f}, {-1.3f, 1.27f}, {0, .735f}, {2.4f, .705f}, {3.8f, .835f}}, {{-5.2f, 1.857f}, {-2.7f, 1.716f}, {-1.3f, 1.31f}, {0, .775f}, {2.4f, .732f}, {3.8f, .847f}}, -5.15f, 3.8f, n(34), .0095f);
+    if (b.hi)
+      for (float k : {-1.f, 1.f}) {  // doors: gaps, handles, hinges
+        m.st = seam;
+        for (float x : {-.45f, .59f, 1.98f}) skin(m, B, x - .005f, x + .005f, k * .258f, k * .385f, 1, 8, .0135f);
+        skin(m, B, -.45f, 1.98f, k * .384f, k * .3865f, 12, 1, .0135f);
+        m.st = steel;
+        for (float x : {.44f, .78f}) {
+          const vec3 h = B.at(x, k * .272f);
+          m.box(h + vec3{0, 0, k * .020f}, {.065f, .013f, .010f});
+        }
+      }
+    // engine on the roof: cowling, intakes, grilles, two exhausts
+    AirBody E;
+    E.w = {{-2.0f, .12f}, {-1.5f, .27f}, {-.7f, .41f}, {.3f, .45f}, {1.0f, .40f}, {1.5f, .25f}, {1.74f, .06f}};
+    E.top = {{-2.0f, 2.03f}, {-1.5f, 2.25f}, {-.7f, 2.47f}, {.3f, 2.57f}, {1.0f, 2.52f}, {1.5f, 2.27f}, {1.74f, 2.06f}};
+    E.bot = {{0, 1.90f}};
+    E.mid = {{0, 1.97f}};
+    E.e = {{-2, .9f}, {0, .66f}, {1.7f, .9f}};
+    m.st = paint;
+    skin(m, E, -2.0f, 1.74f, -.25f, .25f, n(20), n(18));
+    for (float k : {-1.f, 1.f}) {
+      m.st = black;
+      region(m, E, [&](float u, float v) { const float a = TAU * u, r = v; return vec2{.98f + .17f * r * cosf(a), k * (.155f + .038f * r * sinf(a))}; }, n(16), 1, .007f);
+      m.st = steel;
+      if (b.hi)
+        region(m, E, [&](float u, float v) { const float a = TAU * u, r = lerp(1.f, 1.16f, v); return vec2{.98f + .17f * r * cosf(a), k * (.155f + .038f * r * sinf(a))}; }, 20, 1, .011f);
+      if (b.hi) {
+        m.st = seam;
+        for (int i = 0; i < 6; i++) skin(m, E, -.48f + i * .11f, -.43f + i * .11f, k * .135f, k * .20f, 1, 4, .006f);
+        skin(m, E, .44f, .45f, k * .04f, k * .24f, 1, 8, .006f);
+      }
+      const vec3 a{-.92f, 2.28f, k * .20f}, e{-1.26f, 2.64f, k * .27f}, d = norm(e - a);
+      m.st = steel;
+      m.cyl(a, e, .088f, .10f, seg(14), false);
+      m.st = black;
+      m.cyl(e - d * .02f, e + d * .004f, .092f, .092f, seg(14));
+    }
+    m.st = seam;
+    if (b.hi) spine(E, -1.7f, 1.5f, .005f, 20, .006f);
+    // mast and swashplate; the hub turns above them
+    m.st = dark;
+    m.cyl({HELI_MAST.x, 2.50f, 0}, {HELI_MAST.x, HELI_MAST.y - .06f, 0}, .062f, .055f, seg(12), false);
+    m.cyl({HELI_MAST.x, 2.52f, 0}, {HELI_MAST.x, 2.62f, 0}, .19f, .13f, seg(16));
+    m.st = steel;
+    m.cyl({HELI_MAST.x, 2.70f, 0}, {HELI_MAST.x, 2.735f, 0}, .15f, .15f, seg(16));
+    {
+      MB h(&b.o.part[VP_BUMP_F]), r(&b.o.part[VP_TRUNK]), blur(&b.o.part[VP_HOOD]);
+      const float R_ = HELI_ROTOR;
+      h.st = dark;
+      h.cyl({0, -.09f, 0}, {0, .08f, 0}, .10f, .085f, seg(14));
+      h.ball({0, .08f, 0}, {.085f, .05f, .085f}, seg(12), seg(6));
+      h.box({0, 0, 0}, {.075f, .035f, .46f});
+      if (b.hi)
+        for (float k : {-1.f, 1.f}) {
+          h.st = steel;
+          h.cyl({k * .125f, -.27f, 0}, {k * .125f, .02f, k * .16f}, .013f, .013f, 6);  // pitch links
+          h.cyl({0, .03f, k * .38f}, {0, .052f, k * .38f}, .030f, .030f, 8);
+          h.cyl({0, .03f, k * .44f}, {0, .052f, k * .44f}, .022f, .022f, 8);
+        }
+      rotorBlades(r, R_, .36f, .34f, .11f, S(0x1d2023, M_METAL, .5f, 0, .2f), S(0xd8a91c, M_PLAIN, .5f));
+      rotorBlur(blur, .5f, R_, .42f);
+    }
+    // tail: fins, stabilizer with end plates, skid, rotor on the left
+    const AirWing V{{0, 1.90f, 0}, {0, 1, 0}, {0, 0, 1}, {{0, -4.48f}, {1.05f, -5.16f}, {1.16f, -5.34f}}, {{0, -5.36f}, {1.05f, -5.78f}, {1.16f, -5.76f}}, {{0, .11f}, {1.16f, .08f}}},
+        U{{0, 1.88f, 0}, {0, -1, 0}, {0, 0, 1}, {{0, -4.66f}, {.66f, -5.14f}, {.74f, -5.24f}}, {{0, -5.34f}, {.66f, -5.56f}, {.74f, -5.53f}}, {{0, .11f}, {.74f, .08f}}};
+    wing(V, 0, 1.16f, 8, paint, paint, .15f);
+    wing(U, 0, .74f, 5, paint, paint, .1f);
+    m.st = cream;
+    for (float up : {1.f, -1.f}) along(V, up, .015f, .985f, .72f, .98f, 3, .005f);
+    m.st = gold;
+    for (float up : {1.f, -1.f}) along(V, up, .015f, .985f, .64f, .69f, 1, .005f);
+    for (float k : {-1.f, 1.f}) {
+      const AirWing H{{0, 1.86f, 0}, {0, 0, k}, {0, 1, 0}, {{0, -3.26f}, {1.02f, -3.36f}}, {{0, -3.78f}, {1.02f, -3.76f}}, {{0, .12f}}};
+      wing(H, .05f, 1.02f, 4, paint, paint);
+      const AirWing P{{0, 1.60f, k * 1.04f}, {0, 1, 0}, {0, 0, 1}, {{0, -3.28f}, {.62f, -3.46f}}, {{0, -3.78f}, {.62f, -3.90f}}, {{0, .07f}}};
+      wing(P, 0, .62f, 3, paint, paint);
+      const vec3 q = P.at(0, .5f, 0);
+      m.st = paint;
+      patch(m, [&](float c, float j) { return lerp(P.at(0, c, -1), P.at(0, c, 1), sat(j)); }, [](float u, float v) { return vec2{.5f - .5f * cosf(PI * u), v}; }, n(8), 1, q + vec3{0, .1f, 0});
+      navLight({-3.42f, 1.86f, k * 1.085f}, k);
+    }
+    m.st = steel;
+    m.cyl({-5.06f, 1.28f, 0}, {-5.62f, 1.02f, 0}, .018f, .016f, seg(8));
+    m.st = dark;
+    m.cyl({HELI_TAIL.x, HELI_TAIL.y, .02f}, {HELI_TAIL.x, HELI_TAIL.y, HELI_TAIL.z + .03f}, .060f, .040f, seg(12));
+    {
+      MB t(&b.o.part[VP_DOOR_FL]), blur(&b.o.part[VP_DOOR_FR]);
+      t.X = blur.X = mQuat(qaxis({1, 0, 0}, PI / 2));  // turns about z
+      t.st = dark;
+      t.cyl({0, -.045f, 0}, {0, .045f, 0}, .055f, .055f, seg(10));
+      rotorBlades(t, .80f, .04f, .145f, .12f, S(0x2a2d30, M_METAL, .5f, 0, .2f), S(0xc8301c, M_PLAIN, .5f));
+      rotorBlur(blur, .1f, .80f, .9f);
+    }
+    beacon({-5.50f, 3.10f, 0});
+    // skids on two bent cross tubes, with steps
+    MB g(&b.o.part[VP_BUMP_R]);
+    for (float k : {-1.f, 1.f}) {
+      const float z = k * s.track;
+      g.st = dark;
+      g.tube({{-1.15f, .05f, z}, {2.45f, .05f, z}, {2.78f, .11f, z}, {3.0f, .27f, z}}, .046f, seg(10));
+      for (float x : {s.axR, s.axF - .3f}) {
+        g.st = dark;
+        g.tube({{x, .05f, z}, {x, .31f, z * .95f}, {x, .51f, z * .77f}, {x, .62f, z * .46f}}, .040f, seg(10));
+      }
+      if (b.hi) {
+        g.st = black;
+        g.box({1.15f, .33f, z * .985f}, {.42f, .012f, .07f});
+        g.cyl({.80f, .08f, z}, {.80f, .33f, z}, .014f, .014f, 6, false);
+        g.cyl({1.50f, .08f, z}, {1.50f, .33f, z}, .014f, .014f, 6, false);
+      }
+    }
+    m.st = S(0xf4f0dc, M_GLOW, .2f, .35f);  // landing light under the nose
+    m.cyl({3.02f, .60f, 0}, {3.05f, .49f, 0}, .085f, .085f, seg(14));
+    if (b.hi) {
+      m.st = steel;
+      m.cyl({3.90f, .89f, 0}, {4.14f, .89f, 0}, .012f, .009f, 6);  // pitot tube
+      m.st = black;
+      for (float x : {-2.9f, -2.2f}) m.cyl({x, 1.99f, 0}, {x - .10f, 2.30f, 0}, .008f, .005f, 5);
+      m.st = seam;
+      for (float x : {-4.45f, -2.35f, -1.2f}) ring(m, B, x, -.5f, .5f, .010f, 40, .0135f);
+    }
+    // lettering: meshes of their own, so that either livery goes on the same fuselage
+    Mesh *const body = m.out;
+    m.out = &b.o.part[VP_DOOR_RL];
+    print(B, .74f, 1.84f, 1.045f, .19f, tName, .0135f);
+    print(B, -1.78f, -.96f, 1.80f, .16f, tReg, .0175f);
+    m.out = &b.o.part[VP_DOOR_RR];
+    print(B, .74f, 1.84f, 1.050f, .27f, tPolice, .0180f);
+    print(B, -1.64f, -1.10f, 1.80f, .18f, tUnit, .0220f);
+    m.st = dark;
+    m.cyl({2.30f, .56f, 0}, {2.30f, .40f, 0}, .035f, .035f, seg(8));
+    m.cyl({2.16f, .37f, 0}, {2.44f, .27f, 0}, .15f, .18f, seg(18));
+    m.st = S(0xfff4d8, M_GLOW, .5f, 5);
+    m.cyl({2.44f, .27f, 0}, {2.452f, .2657f, 0}, .165f, .165f, seg(18));
+    m.out = body;
   }
   void missile(vec3 c, float half, float r, Finish body, Finish nose) {
     const AirBody M = AirBody::tube(c, {{c.x - half, r * .9f}, {c.x + half * .82f, r}, {c.x + half * .94f, r * .75f}, {c.x + half, .006f}});

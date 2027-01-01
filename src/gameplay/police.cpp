@@ -1732,61 +1732,7 @@ void Police::write(Snap &s) const {
   l.beam = heli.beam;
   for (int i = 0; i < STRIPS; i++) l.strip[i] = strip[i];
 }
-static void chopperMesh(Mesh &o, Mesh &blades, Mesh &strip) {
-  MB m(&o);
-  const vec3 navy = rgb(0x16233f), white = rgb(0xdadde2);
-  auto ring = [&](float x, float y, float h, float w, vec3 c) { return Ring{{x, y, 0}, {0, h, 0}, {0, 0, w}, c, M_CARPAINT, .28f}; };
-  const Ring body[] = {ring(2.75f, 1.02f, .10f, .12f, navy), ring(2.5f, 1.06f, .36f, .42f, navy),   ring(1.9f, 1.18f, .62f, .74f, navy),
-                       ring(1.0f, 1.32f, .84f, .94f, navy),  ring(.1f, 1.42f, .95f, 1.0f, navy),    ring(-.9f, 1.5f, .90f, .96f, navy),
-                       ring(-1.7f, 1.68f, .62f, .66f, navy), ring(-2.4f, 1.92f, .34f, .32f, white), ring(-3.1f, 1.98f, .29f, .27f, white),
-                       ring(-3.3f, 2.0f, .28f, .26f, navy),  ring(-4.6f, 2.1f, .22f, .20f, navy),   ring(-6.4f, 2.28f, .15f, .13f, navy)};
-  m.loft(body, 12, 18, true, .82f);
-  m.st = S(0x0a0f16, M_CARPAINT, .06f);
-  m.ball({1.45f, 1.52f, 0}, {1.12f, .66f, .82f}, 18, 10);
-  for (float z : {-1.f, 1.f}) {
-    m.quad({.75f, 1.35f, z * 1.012f}, {-.75f, 1.42f, z * 1.02f}, {-.75f, 1.98f, z * .86f}, {.75f, 1.95f, z * .84f});
-    m.quad({.75f, 1.95f, z * .84f}, {-.75f, 1.98f, z * .86f}, {-.75f, 1.42f, z * 1.02f}, {.75f, 1.35f, z * 1.012f});
-  }
-  m.st = S(navy, M_CARPAINT, .3f);
-  m.box({-.35f, 2.42f, 0}, {.85f, .24f, .36f});
-  m.st = S(0x24272c, M_METAL, .4f, 0, .6f);
-  m.cyl({0, 2.5f, 0}, {0, 3.02f, 0}, .10f, .08f, 10);
-  m.ball({0, 3.02f, 0}, {.2f, .1f, .2f}, 10, 6);
-  m.cyl({-1.0f, 2.45f, .28f}, {-1.6f, 2.5f, .34f}, .12f, .14f, 10);
-  m.st = S(0x2a2d33, M_METAL, .45f, 0, .5f);
-  for (float z : {-1.08f, 1.08f}) {
-    m.tube({{-1.75f, .06f, z}, {1.55f, .06f, z}, {2.0f, .14f, z}, {2.25f, .34f, z}}, .045f, 8);
-    for (float x : {-.95f, .85f}) m.cyl({x, .06f, z}, {x, .72f, z * .55f}, .04f, .05f, 8, false);
-  }
-  m.st = S(navy, M_CARPAINT, .3f);
-  m.box({-6.25f, 2.9f, 0}, {.32f, .72f, .035f});
-  m.box({-6.05f, 1.86f, 0}, {.22f, .34f, .03f});
-  m.box({-5.2f, 2.2f, 0}, {.22f, .025f, 1.05f});
-  m.st = S(0x1a1c20, M_METAL, .4f, 0, .5f);
-  for (int i = 0; i < 6; i++) {
-    float t = i * PI / 3;
-    m.box({-6.3f + cosf(t) * .45f, 2.75f + sinf(t) * .45f, .2f}, {.06f + .38f * fabsf(cosf(t)), .06f + .38f * fabsf(sinf(t)), .01f});
-  }
-  m.st = S(0x15171b, M_METAL, .4f, 0, .5f);
-  m.cyl({1.9f, .48f, 0}, {2.15f, .36f, 0}, .17f, .2f, 14);
-  m.st = S(0xfff4d8, M_GLOW, .5f, 5);
-  m.cyl({2.15f, .36f, 0}, {2.16f, .355f, 0}, .17f, .17f, 14);
-  for (float z : {-1.f, 1.f}) {
-    m.st = S(0xffffff, M_SIGN, .45f);
-    vec3 a{-.35f - .8f * z, 1.02f, z * 1.03f}, b{-.35f + .8f * z, 1.02f, z * 1.03f}, up{0, .36f, -z * .012f};
-    m.quadUV(a, b, b + up, a + up, LawSigns::side);
-    vec3 c{-4.0f - .5f * z, 2.0f, z * .235f}, d{-4.0f + .5f * z, 2.0f, z * .235f};
-    m.quadUV(c, d, d + vec3{0, .24f, 0}, c + vec3{0, .24f, 0}, LawSigns::tail);
-  }
-  MB r(&blades);
-  r.st = S(0x17191d, M_METAL, .5f, 0, .4f);
-  for (int i = 0; i < 4; i++) {
-    r.X = mQuat(qaxis({0, 1, 0}, i * PI / 2));
-    r.box({2.7f, 0, 0}, {2.35f, .018f, .13f});
-    r.st = S(i & 1 ? 0xd8b020 : 0x17191d, M_METAL, .5f, 0, .4f);
-    r.box({4.95f, 0, 0}, {.12f, .019f, .132f});
-    r.st = S(0x17191d, M_METAL, .5f, 0, .4f);
-  }
+static void spikeMesh(Mesh &strip) {
   MB s(&strip);
   s.st = S(0x202226, M_RUBBER, .8f);
   s.box({0, .012f, 0}, {.5f, .012f, .16f});
@@ -1795,12 +1741,10 @@ static void chopperMesh(Mesh &o, Mesh &blades, Mesh &strip) {
     for (float z : {-.09f, .09f}) s.cyl({-.47f + i * .0627f, .02f, z}, {-.47f + i * .0627f, .085f, z}, .004f, .0005f, 5, false);
 }
 void Police::draw(MB &b, const Snap &s, const View &v) {
-  static GpuMesh body, blades, spikes, side[2];
-  if (!body.n) {
-    Mesh o, r, k;
-    chopperMesh(o, r, k);
-    body.upload(o);
-    blades.upload(r);
+  static GpuMesh spikes, side[2];
+  if (!spikes.n) {
+    Mesh k;
+    spikeMesh(k);
     spikes.upload(k);
     for (int van = 0; van < 2; van++) {  // lettering for the armoured trucks, in body axes and fine enough to buckle with the door it is on
       Mesh t;
@@ -1874,10 +1818,9 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     }
   if (s.law.heli) {
     const LawS &l = s.law;
-    mat4 X = mTrans(l.p) * mQuat(l.q);
-    R.inst(&body, X);
-    R.inst(&blades, X * mTrans({0, 3.04f, 0}) * mQuat(qaxis({0, 1, 0}, l.rotor)));
-    vec3 o = l.p + qrot(l.q, {2.1f, .4f, 0}), d = norm(l.beam - o);
+    const vec3 mast{HELI_MAST.x, 0, 0}, navy = rgb(0x1a2a4c);  // l.p is the spot under the rotor
+    drawHeli(l.p - qrot(l.q, mast), l.q, {navy.x, navy.y, navy.z, 1}, l.rotor, 1, len(l.p - v.eye), false, true);
+    vec3 o = l.p + qrot(l.q, vec3{2.46f, .26f, 0} - mast), d = norm(l.beam - o);
     float day = 1 - night, bl = fmodf(s.t, 1.1f);
     R.light(o, vec3{1, .96f, .86f} * (night * 21 + day * 4), len(l.beam - o) * 1.5f + 12, d, .9925f);
     if (bl < .09f) R.light(l.p + vec3{0, -.2f, 0}, {5, .3f, .2f}, 14);

@@ -34,6 +34,10 @@ void fly(Vehicle& c, float dt) {
     for (bool& wheel : c.contact) wheel = !c.airborne;
     return;
   }
+  if (c.kind == VK_HELI) {
+    flyHeli(c, dt);
+    return;
+  }
   const bool jet = c.kind == VK_VIPER, trainer = c.kind == VK_HUDSON;
   const bool unmanned = c.abandoned && c.driver == DR_NONE;
   const int by = c.driver == DR_NONE ? c.blame : c.driver;

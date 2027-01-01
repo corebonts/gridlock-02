@@ -25,3 +25,4 @@
 #include "entities/ext/veh_roadster.inl"
 #include "entities/ext/veh_roadster_ht.inl"
 #include "entities/ext/veh_oldcab.inl"
+#include "entities/ext/veh_heli.inl"

@@ -210,6 +210,8 @@ void Kit::airfield(int i, bool fine) {
     }
   }
 
+  helipad(helipadSpot(i), 6.2f, fine);
+
   // ---- 3. Architectural Hangars (Open Recessed Bays, Arched & Gable Roofs) ----
   const float hx = side * (i ? 66.f : 60.f);
   const float h1z = i ? -76.f : -92.f;

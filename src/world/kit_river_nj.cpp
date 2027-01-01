@@ -1068,33 +1068,21 @@ void Kit::jet(vec3 p, float yaw, int kind, bool fine) {
     solid(SOL_BOX, p - f * 1.6f, {2.4f, 0, 5.2f}, yaw, p.y + 1.7f, p.y + 2.0f, p.y + 2.0f, SF_METAL, true);
   }
 }
-void Kit::helicopter(vec3 p, float yaw, unsigned c, unsigned trim, bool fine) {
+// A painted landing pad, H included. c: its middle, on the ground; r: outside of the ring. The H reads from the east.
+void Kit::helipad(vec3 c, float r, bool fine) {
   MB m = mb();
-  m.X = mAt(p, yaw);
-  m.st = S(c, M_CARPAINT, .25f);
-  int s = fine ? 18 : 8;
-  m.ball({.4f, 1.75f, 0}, {2.3f, 1.15f, 1.05f}, s, s / 2);
-  m.st = S(trim, M_CARPAINT, .3f);
-  m.cyl({-1.4f, 2.1f, 0}, {-6.4f, 2.5f, 0}, .42f, .14f, s / 2, false);
-  plate(m, {-5.9f, 2.4f, .05f}, {-7.2f, 4.0f, .05f}, {-7.7f, 4.0f, .05f}, {-6.6f, 2.4f, .05f}, .1f);
-  m.st = S(0x1c2a30, M_METAL, .08f, 0, 1);
-  m.ball({1.25f, 1.85f, 0}, {1.55f, .88f, .97f}, s, s / 2);
-  m.st = S(0x2a2c2e, M_METAL, .5f);
-  m.cyl({0, 2.8f, 0}, {0, 3.35f, 0}, .14f, .1f, 8);
-  for (int k = 0; k < 4; k++) {
-    float a = k * PI / 2 + .5f;
-    vec3 d{cosf(a), 0, sinf(a)};
-    strut(m, {d.x * .2f, 3.3f, d.z * .2f}, {d.x * 5.4f, 3.16f, d.z * 5.4f}, .3f, .035f);
+  m.st = S(0xe8b01a, M_PAINT, .7f);
+  const float y = c.y + .02f, q = r - .6f;
+  const int N = fine ? 32 : 12;
+  for (int i = 0; i < N; i++) {
+    const float a = TAU * i / N, b = TAU * (i + 1) / N;
+    m.quadFacing({c.x + cosf(a) * r, y, c.z + sinf(a) * r}, {c.x + cosf(b) * r, y, c.z + sinf(b) * r}, {c.x + cosf(b) * q, y, c.z + sinf(b) * q},
+                 {c.x + cosf(a) * q, y, c.z + sinf(a) * q}, {0, 1, 0});
   }
-  if (!fine) return;
-  m.cyl({-6.9f, 3.0f, .2f}, {-6.9f, 3.0f, .26f}, .85f, .85f, 16);
-  for (float q : {-1.05f, 1.05f}) {
-    m.cyl({-1.7f, .08f, q}, {2.1f, .08f, q}, .055f, .055f, 7);
-    m.cyl({2.1f, .08f, q}, {2.5f, .3f, q}, .055f, .04f, 7);
-    for (float x : {-1.f, 1.1f}) m.cyl({x, .08f, q}, {x, .95f, q * .6f}, .045f, .045f, 6, false);
-  }
-  solid(SOL_BOX, p + yawDir(yaw) * .3f, {2.2f, 0, 1.0f}, yaw, p.y, p.y + 2.8f, p.y + 2.8f, SF_METAL, true);
-  solid(SOL_BOX, p - yawDir(yaw) * 4.4f, {2.6f, 0, .25f}, yaw, p.y + 1.7f, p.y + 2.7f, p.y + 2.7f, SF_METAL, true);
+  m.st = S(0xf0ece2, M_PAINT, .7f);
+  for (float s : {-1.6f, 1.6f})
+    m.quad({c.x + s - .35f, y, c.z + 2.6f}, {c.x + s + .35f, y, c.z + 2.6f}, {c.x + s + .35f, y, c.z - 2.6f}, {c.x + s - .35f, y, c.z - 2.6f});
+  m.quad({c.x - 1.25f, y, c.z + .35f}, {c.x + 1.25f, y, c.z + .35f}, {c.x + 1.25f, y, c.z - .35f}, {c.x - 1.25f, y, c.z - .35f});
 }
 // Passenger boat with glazed decks, bow +x, stern at p. decks: how many; name: sign on its side, or -1.
 void Kit::tourBoat(vec3 p, float yaw, float L, float B, int decks, unsigned hullC, unsigned band_, int name, bool fine) {
@@ -1595,21 +1583,8 @@ void Kit::heliport(bool fine) {
   for (float x : {-502.f, -525.f, -548.f}) {
     m.st = S(0x55585a, M_ASPHALT, .9f);
     m.quad({x - 9, CURB + .01f, 957}, {x + 9, CURB + .01f, 957}, {x + 9, CURB + .01f, 939}, {x - 9, CURB + .01f, 939});
-    m.st = S(0xe8b01a, M_PAINT, .7f);
-    const int N = fine ? 32 : 12;
-    for (int i = 0; i < N; i++) {
-      float a = TAU * i / N, b = TAU * (i + 1) / N;
-      m.quad({x + cosf(a) * 7.6f, CURB + .02f, 948 + sinf(a) * 7.6f}, {x + cosf(b) * 7.6f, CURB + .02f, 948 + sinf(b) * 7.6f},
-             {x + cosf(b) * 7, CURB + .02f, 948 + sinf(b) * 7}, {x + cosf(a) * 7, CURB + .02f, 948 + sinf(a) * 7});
-    }
-    m.st = S(0xf0ece2, M_PAINT, .7f);
-    for (float s : {-1.6f, 1.6f})
-      m.quad({x + s - .35f, CURB + .02f, 950.6f}, {x + s + .35f, CURB + .02f, 950.6f}, {x + s + .35f, CURB + .02f, 945.4f},
-             {x + s - .35f, CURB + .02f, 945.4f});
-    m.quad({x - 1.6f, CURB + .02f, 948.35f}, {x + 1.6f, CURB + .02f, 948.35f}, {x + 1.6f, CURB + .02f, 947.65f}, {x - 1.6f, CURB + .02f, 947.65f});
+    helipad({x, CURB, 948}, 7.6f, fine);
   }
-  helicopter({-525, CURB + .02f, 948}, -.6f, 0x1f4a8a, 0xf2efe8, fine);
-  helicopter({-548, CURB + .02f, 948}, 2.6f, 0xc22a2a, 0xf2efe8, fine);
   m.st = S(0xd8d4c8, M_PLAIN, .7f);
   m.bbox({-498, CURB, 928.5f}, {-482, CURB + 4, 935}, 4);
   m.st = S(0x2f5f86, M_PLAIN, .6f);
@@ -1758,7 +1733,6 @@ void Kit::piers(int n, bool fine) {
       stumps(-600, -484, -64, -50, 47, fine);
       if (fine) {
         jet({-468, CURB, -34}, .8f, 1, true);
-        helicopter({-468, CURB, -16}, 2.4f, 0x5a6a4c, 0x4c5a40, true);
         m.st = S(0x2a2c30, M_METAL);
         say(15, {-460.6f, 1, -25}, {0, 0, -5}, 1.1f);
         m.box({-460.7f, .9f, -27.5f}, {.06f, .9f, 2.6f});

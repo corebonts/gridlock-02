@@ -245,6 +245,19 @@ const KeySheet &keySheet(int g) {
        GP_GAME}};
     return gGamepadActive ? padGlide : glide;
   }
+  if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].kind == VK_HELI) {
+    static const KeySheet heli = {
+      "HELICOPTER", IC_CAR,
+      {{"W","Climb"},{"S","Sink"},{"UP DOWN","Forward, back"},{"A D","Turn"},{"SPACE","Hover"},{"F","Exit / Bail"}},
+      {{"FLIGHT", {{"W S","Climb, sink"},{"UP DOWN","Fly forward, backward"},{"A D","Turn"},{"SPACE","Stop and hover"},{"MOUSE","Look around"}}},
+       {"HELICOPTER", {{"F","Exit on ground or bail out mid-air"}}}, DIAL}};
+    static const KeySheet padHeli = {
+      "HELICOPTER", IC_CAR,
+      {{"RT","Climb"},{"LT","Sink"},{"LS","Fly, turn"},{"A","Hover"},{"Y","Exit / Bail"}},
+      {{"FLIGHT", {{"RT","Climb"},{"LT","Sink, land"},{"LS","Forward, backward, turn"},{"A","Stop and hover"},{"RS","Look around"}}},
+       {"HELICOPTER", {{"Y","Exit on ground or bail out mid-air"}}}, GP_DIAL}};
+    return gGamepadActive ? padHeli : heli;
+  }
   if (g == GU_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_AIRCRAFT) {
     static const KeySheet flight = {
       "AIRCRAFT", IC_CAR,
@@ -1214,7 +1227,7 @@ float Hud::topCentre(const Snap &s, float dt) {
     ink.plate(ink.W * .5f - 210, y, 420, 38, .78f, 7);
     ink.text(FN_CAPS, 16, ink.W * .5f - 200, y + 19, C(Ink::CAB),
              fmt("%d KM/H   ALT %d M   HDG %03d   %d%%  %s", int(len(s.vel) * 3.6f), int(o.p.y), int(s.heading * 180 / PI + 450) % 360, int(o.thr * 100),
-                 jet ? (cars.v[s.veh].cooldown > 0 ? "FIRING" : "READY") : ""));
+                 jet ? (cars.v[s.veh].cooldown > 0 ? "FIRING" : "READY") : o.kind == VK_HELI && o.rpm < 4900 ? "START-UP" : ""));
     take(X - 210, y, 420, 38);
     y += 46;
   }

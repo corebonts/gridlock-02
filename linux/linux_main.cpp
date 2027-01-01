@@ -2004,7 +2004,9 @@ static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, flo
     __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: LOD0 mesh is empty", slug);
     rc = 1;
   }
-  const int lod0Tris = isCarKind(kind) ? carArt.lod[kind][0].whole.n / 3 : 0;
+  int lod0Tris = isCarKind(kind) ? carArt.lod[kind][0].whole.n / 3 : 0;
+  if (isCarKind(kind) && VEH[kind].cls == VC_AIRCRAFT)  // drawn piece by piece
+    for (const auto &q : carArt.lod[kind][0].part) lod0Tris += q.n / 3;
   if (lod0Tris > 40000) {
     __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: LOD0 tris %d exceeds mobile budget (40000)", slug, lod0Tris);
     rc = 1;
@@ -2026,17 +2028,19 @@ static int auditVehicle(int kind, const std::string &outDir, int pw, int ph, flo
   c.driver = DR_PLAYER;
   if (vehMeta(kind).hasSiren || kind == VK_POLICE) c.siren = true;
 
+  if (kind == VK_HELI) c.rpm = 6000;  // the rotor is up
   for (int t = 0; t < 190; t++) {
     c.in = VehCtl();
     if (t >= 30 && t < 150) {
       c.in.thr = 0.90f;
       c.in.steer = 0.08f;
+      if (kind == VK_HELI) c.in.lean = -1.f;  // the stick moves it, the throttle only lifts
     } else if (t >= 150) {
       c.in.brk = 1.0f;
     }
     cars.step(DT);
     const float minY = s.cls == VC_BOAT ? WATER_Y - 1.5f : -1.0f;
-    const float maxY = s.cls == VC_BOAT ? WATER_Y + 2.5f : 10.0f;
+    const float maxY = s.cls == VC_BOAT ? WATER_Y + 2.5f : kind == VK_HELI ? 30.0f : 10.0f;
     if (!c.on || !isVecFinite(c.p) || !isVecFinite(c.v) || c.p.y < minY || c.p.y > maxY) {
       __android_log_print(ANDROID_LOG_ERROR, "Gridlock02", "EXT-VEHICLE FAIL [%s]: unstable physics at tick %d (p=%.2f,%.2f,%.2f)", slug, t, c.p.x, c.p.y, c.p.z);
       rc = 1;

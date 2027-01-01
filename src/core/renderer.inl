@@ -571,10 +571,11 @@ float hazeAmt(vec3 p){ vec3 v=p-uCam; float d=length(v),k=v.y/uFog.y,h=exp(-max(
 vec3 fogged(vec3 c,vec3 p){ float ug=smoothstep(-2.8,-6.5,uCam.y); vec3 hc=mix(hazeCol(p-uCam),vec3(.032,.028,.024),ug); return mix(c,hc,min(hazeAmt(p)*mix(1.,.55,ug),.97)); }
 // ---- lamps, headlights, sirens, neon. Each cell of a map-aligned grid lists the lights that reach it, strongest first ----
 void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3 spe){
-  if(uGridP.w<.5) return; ivec2 c=ivec2(floor((p.xz-uGridP.xy)*uGridP.z)); if(min(c.x,c.y)<0||max(c.x,c.y)>=96) return; float a=max(rough*rough,.02),a2=a*a;
+  if(uGridP.w<.5) return; ivec2 c=ivec2(floor((p.xz-uGridP.xy)*uGridP.z)); if(min(c.x,c.y)<0||max(c.x,c.y)>=96) return; if(p.y<-.05&&fract(uGridP.w)>.1) c.y+=96; float a=max(rough*rough,.02),a2=a*a;
   for(int k=0;k<16;k++){ uint q=texelFetch(uLIdx,ivec2(c.x*4+(k>>2),c.y),0)[k&3]; if(q==0u) return; int i=int(q)-1;
     vec4 A=texelFetch(uLDat,ivec2(0,i),0); vec3 L=A.xyz-p; float d2=dot(L,L),w=1.-d2*A.w; if(w<=0.) continue; vec4 B=texelFetch(uLDat,ivec2(1,i),0); L*=inversesqrt(d2+1e-4);
-    float at=w*w/(1.+d2*A.w*7.),gz=.22,hi=24.; if(B.w>0.){ vec4 D=texelFetch(uLDat,ivec2(2,i),0); float c=clamp((-dot(L,D.xyz)-B.w)/(1.-B.w),0.,1.); at*=D.w>.5?c*c*(1.8-.8*c)*mix(1.,.16,smoothstep(-.015,.07,-L.y)):smoothstep(0.,.45,c); if(D.w>.5){ gz=.12; hi=7.; at*=min(1.,.2+d2*.02)*mix(.36,1.,abs(n.y)); } } if(at<.002) continue;      // a headlight is brightest in its middle, fades out sideways and is cut off above the lamp, so that it lights the road and not the faces
+    float at=w*w/(1.+d2*A.w*7.),gz=.22,hi=24.; if(B.w<0.) at*=smoothstep(-.05,-.9,p.y);      // the metro's lamps die away towards the pavement
+    if(B.w>0.){ vec4 D=texelFetch(uLDat,ivec2(2,i),0); float c=clamp((-dot(L,D.xyz)-B.w)/(1.-B.w),0.,1.); at*=D.w>.5?c*c*(1.8-.8*c)*mix(1.,.16,smoothstep(-.015,.07,-L.y)):smoothstep(0.,.45,c); if(D.w>.5){ gz=.12; hi=7.; at*=min(1.,.2+d2*.02)*mix(.36,1.,abs(n.y)); } } if(at<.002) continue;      // a headlight is brightest in its middle, fades out sideways and is cut off above the lamp, so that it lights the road and not the faces
     float nl=dot(n,L); if(B.w>0.) nl=mix(nl,1.,gz*step(0.,nl)); dif+=B.rgb*(at*max((nl+wrap)/(1.+wrap),0.));
     if(rough<.8){ vec3 H=normalize(L+v); float nh=clamp(dot(n,H),0.,1.),dd=nh*nh*(a2-1.)+1.; spe+=B.rgb*(at*min(a2/(dd*dd),hi)*.25*clamp(nl,0.,1.)*(.04+.96*pow(1.-clamp(dot(v,H),0.,1.),5.))); } }
 }
@@ -1554,7 +1555,8 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
 // Side planes of a view volume; meshes are skipped chunk by chunk when they fall outside.
 struct Cull {
   vec4 p[5];
-  int n;
+  int n = 0;
+  Cull() {}  // leaves nothing out
   Cull(const mat4 &a, bool persp) : n(persp ? 5 : 4) {  // shadow volumes only use the four sides (casters may sit nearer the sun)
     const float *m = a.m;
     for (int i = 0; i < n; i++) {
@@ -1563,6 +1565,19 @@ struct Cull {
       vec4 q{m[3] + s * m[r], m[7] + s * m[4 + r], m[11] + s * m[8 + r], m[15] + s * m[12 + r]};
       float l = 1 / len(vec3{q.x, q.y, q.z});
       p[i] = {q.x * l, q.y * l, q.z * l, q.w * l};
+    }
+  }
+  Cull(vec3 eye, const vec3 (&q)[4]) {  // what an eye sees through a hole with these corners. A side seen edge on leaves nothing out
+    const vec3 m = (q[0] + q[1] + q[2] + q[3]) / 4;
+    for (int i = 0; i < 4; i++) {
+      vec3 u = cross(q[i] - eye, q[(i + 1) % 4] - eye);
+      const float l = len(u);
+      if (l < 1e-3f) continue;
+      u = u / l;
+      const float s = dot(u, m - eye);
+      if (fabsf(s) < .01f) continue;
+      if (s < 0) u = u * -1.f;
+      p[n++] = {u.x, u.y, u.z, -dot(u, eye)};
     }
   }
   bool out(vec3 c, vec3 h) const {
@@ -2295,7 +2310,8 @@ struct Light {
   float r;
   vec3 d;
   float cone;
-};  // point light when cone is 0, else a spot along d with cos half-angle cone
+  bool deep = false;
+};  // point light when cone is 0, else a spot along d with cos half-angle cone. deep: below a pavement that keeps its light from the street
 struct FrameU {
   static constexpr int BLAST_MAX = 24;
   mat4 sh[4];
@@ -2312,6 +2328,41 @@ struct Renderer {
   Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
+  // What lies on the other side of the pavement (the metro for an eye in the street, the street for one in the metro). It only shows through the holes of the
+  // stairs, so only the parts behind a hole that is in view are drawn. Filled by World::draw.
+  struct Hole {
+    Cull cull;
+    vec3 c, h;  // cull: what the eye sees through it. c, h: middle and half size of the hole itself
+  };
+  std::vector<Hole> holes;
+  std::vector<const GpuMesh *> beyond, beyondGlass;
+  bool beyondShades = false;           // whether the other side throws shadows on this one
+  bool (*apart)(vec3 p) = nullptr;     // whether a thing is on the other side; null: there is none
+  template <class E>
+  bool unseen(vec3 c, E h) const {
+    for (auto &q : holes)
+      if (!q.cull.out(c, h)) return false;
+    return true;
+  }
+  void dropUnseen(const Cull &view) {  // holes out of view, and then the things, lamps and bulbs that no hole shows
+    if (!apart) return;
+    const std::vector<Hole> near_ = holes;
+    holes.erase(std::remove_if(holes.begin(), holes.end(), [&](const Hole &q) { return view.out(q.c, q.h); }), holes.end());
+    auto gone = [&](vec3 p, vec3 c, float r) { return apart(p) && unseen(c, r); };
+    for (auto &q : insts) q.hid = false;
+    insts.erase(std::remove_if(insts.begin(), insts.end(),
+                               [&](Inst &q) {
+                                 const float k = len(vec3{q.x.m[0], q.x.m[1], q.x.m[2]});
+                                 const vec3 p{q.x.m[12], q.x.m[13], q.x.m[14]};
+                                 if (!gone(p, xform(q.x, q.m->c), len(q.m->h) * k + .4f)) return false;
+                                 if (beyondShades)
+                                   for (auto &o : near_) q.hid |= len(flat(p - o.c)) < 40;
+                                 return !q.hid;
+                               }),
+                insts.end());
+    lights.erase(std::remove_if(lights.begin(), lights.end(), [&](const Light &q) { return gone(q.p, q.p, q.r); }), lights.end());
+    bulbs.erase(std::remove_if(bulbs.begin(), bulbs.end(), [&](vec3 p) { return gone(p, p, 1.f); }), bulbs.end());
+  }
   struct Fade {
     const GpuMesh *m;
     float k;
@@ -2343,6 +2394,7 @@ struct Renderer {
     mat4 x;
     vec4 tint;
     int def, thin;
+    bool hid = false;  // only its shadow shows
   };
   std::vector<Inst> insts;
   int thin = 0;  // thin: how many of a pixel's four samples to leave out, for things that stand in the way of the camera
@@ -2613,7 +2665,7 @@ struct Renderer {
     defs.resize(DMAX * (LN + 1));
     defTex = makeTex(LN + 1, DMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, defs.data(), false);
     lDat = makeTex(3, LMAX, GL_RGBA32F, GL_RGBA, GL_FLOAT, nullptr, false);
-    lIdx = makeTex(GRID * 4, GRID, GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, nullptr, false);
+    lIdx = makeTex(GRID * 4, GRID * 2, GL_RGBA16UI, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, nullptr, false);
     {
       // Placeholder 1x1x2 env map until World::initGeometry bakes the real world skyline map.
       const uint8_t z0[4] = {30, 32, 0, 0}, z1[4] = {90, 90, 90, 0};
@@ -3516,7 +3568,10 @@ struct Renderer {
       std::nth_element(ord.begin(), ord.begin() + LMAX, ord.end(), [](const Q &a, const Q &b) { return a.k < b.k; });
       ord.resize(LMAX);
     }
-    fr.grid = {x0, z0, 1 / CELL, (float)ord.size()};
+    // Lamps below the pavement would otherwise be reckoned for every pixel of the street above. With any about, the grid has a second half for what lies below.
+    bool two = false;
+    for (auto &q : ord) two |= lights[q.i].deep;
+    fr.grid = {x0, z0, 1 / CELL, (float)ord.size() + (two ? .25f : 0.f)};
     if (ord.empty()) return;
     static std::vector<vec4> dat;
     dat.assign((size_t)LMAX * 3, vec4{});
@@ -3526,15 +3581,15 @@ struct Renderer {
     };
     static std::vector<Slot> cell;
     static std::vector<uint8_t> cnt;
-    cell.resize((size_t)GRID * GRID * 16);
-    cnt.assign((size_t)GRID * GRID, 0);
+    cell.resize((size_t)GRID * GRID * 32);
+    cnt.assign((size_t)GRID * GRID * 2, 0);
     for (int n = 0; n < (int)ord.size(); n++) {
       const Light &l = lights[ord[n].i];
       bool spot = l.cone > 0;
       vec3 dir = spot ? norm(l.d) : vec3{0, -1, 0};
       vec3 c = l.c * fr.envB.y;
       dat[n * 3] = {l.p.x, l.p.y, l.p.z, 1 / (l.r * l.r)};
-      dat[n * 3 + 1] = {c.x, c.y, c.z, spot ? l.cone : 0};
+      dat[n * 3 + 1] = {c.x, c.y, c.z, spot ? l.cone : l.deep ? -1.f : 0};
       dat[n * 3 + 2] = {dir.x, dir.y, dir.z, spot && fabsf(dir.y) < .3f ? 1.f : 0.f};
       float pw = c.x + c.y + c.z, sn = spot ? sqrtf(std::max(0.f, 1 - l.cone * l.cone)) : 0, fl = sqrtf(dir.x * dir.x + dir.z * dir.z);
       int a0 = std::max(0, (int)((l.p.x - l.r - x0) / CELL)), a1 = std::min(GRID - 1, (int)((l.p.x + l.r - x0) / CELL)),
@@ -3548,30 +3603,33 @@ struct Renderer {
             if (along < -m || (off - m) * l.cone > (along + m) * sn * 1.05f) continue;
           }  // cells beside a headlight's cone
           float q = std::max(0.f, d - m) / l.r, k = pw * (1 - q * q) / (1 + 7 * q * q);
-          int ci = b * GRID + a;
-          Slot *s = &cell[(size_t)ci * 16];
-          int nn = cnt[ci];
-          if (nn == 16) {
-            if (s[15].k >= k) continue;
-            nn = 15;
+          for (int half = l.deep; half < (two && l.p.y < l.r ? 2 : 1); half++) {
+            int ci = (half * GRID + b) * GRID + a;
+            Slot *s = &cell[(size_t)ci * 16];
+            int nn = cnt[ci];
+            if (nn == 16) {
+              if (s[15].k >= k) continue;
+              nn = 15;
+            }
+            int at = nn;
+            while (at > 0 && s[at - 1].k < k) {
+              s[at] = s[at - 1];
+              at--;
+            }
+            s[at] = {k, (uint16_t)(n + 1)};
+            cnt[ci] = (uint8_t)(nn + 1);
           }
-          int at = nn;
-          while (at > 0 && s[at - 1].k < k) {
-            s[at] = s[at - 1];
-            at--;
-          }
-          s[at] = {k, (uint16_t)(n + 1)};
-          cnt[ci] = (uint8_t)(nn + 1);
         }
     }
     static std::vector<uint16_t> ix;
-    ix.assign((size_t)GRID * GRID * 16, 0);
-    for (int i = 0; i < GRID * GRID; i++)
+    const int rows = two ? GRID * 2 : GRID;
+    ix.assign((size_t)GRID * rows * 16, 0);
+    for (int i = 0; i < GRID * rows; i++)
       for (int j = 0; j < cnt[i]; j++) ix[(size_t)i * 16 + j] = cell[(size_t)i * 16 + j].i;
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 3, (GLsizei)ord.size(), GL_RGBA, GL_FLOAT, dat.data());
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GRID * 4, GRID, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, ix.data());
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GRID * 4, rows, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, ix.data());
   }
 
   // Picks the twenty lights that glow most in the air in front of the camera.
@@ -3614,16 +3672,19 @@ struct Renderer {
   std::vector<Run> runs[FM_N];
   // Collects the index ranges of whatever a view can see, one list per family, neighbours joined. Detail finer than fine metres, or than small times its
   // distance from eye, is left out.
-  void see(const Cull &cu, const std::vector<const GpuMesh *> &src, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr) {
-    for (auto &r : runs) r.clear();
+  void see(const Cull &cu, const std::vector<const GpuMesh *> &src, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr,
+           bool through = false) {  // through: adds what the holes show to what is there already
+    if (!through)
+      for (auto &r : runs) r.clear();
     auto gap = [&](vec3 c, vec3 h) {
       vec3 d{std::max(0.f, fabsf(c.x - eye.x) - h.x), std::max(0.f, fabsf(c.y - eye.y) - h.y), std::max(0.f, fabsf(c.z - eye.z) - h.z)};
       return len(d);
     };
     for (const GpuMesh *m : src) {
-      if (!m->n || cu.out(m->c, m->h) || (maxD < 1e8f && gap(m->c, m->h) > maxD) || (veil && veil->hides(m->c, m->h))) continue;
+      if (!m->n || cu.out(m->c, m->h) || (maxD < 1e8f && gap(m->c, m->h) > maxD) || (veil && veil->hides(m->c, m->h)) || (through && unseen(m->c, m->h)))
+        continue;
       for (auto &q : m->ch) {
-        if (m->ch.size() > 1 && (cu.out(q.c, q.h) || (veil && veil->hides(q.c, q.h)))) continue;
+        if (m->ch.size() > 1 && (cu.out(q.c, q.h) || (veil && veil->hides(q.c, q.h)) || (through && unseen(q.c, q.h)))) continue;
         int l = level(std::max(fine, small * gap(q.c, q.h)));
         uint32_t n = q.n[l], at = q.first[l];
         if (!n) continue;
@@ -3716,6 +3777,7 @@ struct Renderer {
       const GpuMesh *m = insts[i].m;
       for (; i < insts.size() && insts[i].m == m; i++) {
         if (only >= 0 && insts[i].thin != only) continue;
+        if (insts[i].hid && cu.n == 5) continue;  // a view, not a shadow map
         const vec4 &s = sph[i];
         vec3 c{s.x, s.y, s.z};
         float d = std::max(0.f, len(c - eye) - s.w), sz = std::max(fine, small * d);
@@ -3765,11 +3827,13 @@ struct Renderer {
   }
   void cast(const mat4 &vp, bool still_, const std::vector<Batch> *moving, float fine) {
     Cull cu(vp, false);
-    static std::vector<const GpuMesh *> dy;
+    static std::vector<const GpuMesh *> dy, st;
     dy = {&dyn};
+    st = statics;
+    if (beyondShades) st.insert(st.end(), beyond.begin(), beyond.end());
     for (int k = 0; k < 2; k++) {
       if (k ? !moving : !still_) continue;
-      see(cu, k ? dy : statics, {0, 0, 0}, 0, k ? 0 : fine);
+      see(cu, k ? dy : st, {0, 0, 0}, 0, k ? 0 : fine);
       for (int cut = 0; cut < 2; cut++) {
         Prog &p = cut ? depthCut : depth;
         p.use();
@@ -3857,6 +3921,7 @@ struct Renderer {
     if (v.roll != 0) upv = qrot(qaxis(fwd, v.roll), upv);
     mat4 Vm = mLook(v.eye, v.at, upv), VP = P * Vm;
     environment();
+    dropUnseen(Cull(VP, true));
     lampLights(v.eye);
     airLights(v.eye, fwd);
     gridLights(v.eye);
@@ -4055,6 +4120,7 @@ struct Renderer {
     glClearColor(0, 0, 0, 0);
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     see(view, all, v.eye, px, 0, 1e9f, &veil);
+    see(view, beyond, v.eye, px, 0, 1e9f, &veil, true);
     opaque(scene, VPeye, v.eye, fw, fh, inMain);
     if (!fades.empty()) {
       static const GLbitfield some[] = {0, 1, 9, 11, 15};
@@ -4087,6 +4153,7 @@ struct Renderer {
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
     see(view, glassy, v.eye, px, 0, 1e9f, &veil);
+    see(view, beyondGlass, v.eye, px, 0, 1e9f, &veil, true);
     common(scene[FM_PANE], v.eye, fw, fh);
     scene[FM_PANE].m("uVP", VPeye);
     play(FM_PANE);

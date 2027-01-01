@@ -778,10 +778,21 @@ void World::draw(vec3 eye, vec3 fwd) {
   R.statics.clear();
   R.glassy.clear();
   R.fades.clear();
+  R.beyond.clear();
+  R.beyondGlass.clear();
+  R.holes.clear();
   const metro::Layers see = metro::layers(eye);
+  const bool below = metro::inside(eye);
+  if (see.under && see.street) metro::holes(eye, R.holes);
+  R.beyondShades = below;  // the houses stand between the sun and the stairs. Nothing below shades the street
+  R.apart = metro::builtDefs().empty() ? nullptr : below ? +[](vec3 p) { return p.y > -1.5f && !metro::inside(p); } : +[](vec3 p) { return metro::inside(p); };
   for (auto &t : tile) {
     if (!(t->kind == TK_METRO ? see.under : see.street)) continue;
-    if (t->state == Tile::LIVE) {
+    if ((t->kind == TK_METRO) != below) {
+      const bool live = t->state == Tile::LIVE;
+      if (live || t->far.n) R.beyond.push_back(live ? &t->mesh : &t->far);
+      if (live && t->glass.n) R.beyondGlass.push_back(&t->glass);
+    } else if (t->state == Tile::LIVE) {
       R.statics.push_back(&t->mesh);
       if (float k = (gTime - t->swap) / SWAP; k < 1 && t->far.n) {
         k = t->going ? 1 - sat(k) : sat(k);
@@ -798,7 +809,10 @@ void World::draw(vec3 eye, vec3 fwd) {
         const bool underground = alwaysLit || l.p.y < -1.5f;
         if (!underground && !gEnv.lamps()) continue;
         if (t->kind == TK_METRO && !metroLit(eye, l.p)) continue;
-        if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (underground ? .82f : gEnv.night() * .5f), l.r, l.d, l.cone);
+        if (len(l.p - eye) < l.r + 160) {
+          R.light(l.p, l.c * (underground ? .82f : gEnv.night() * .5f), l.r, l.d, l.cone);
+          R.lights.back().deep = t->kind == TK_METRO;
+        }
       }
     for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
       const Prop &q = props[i];

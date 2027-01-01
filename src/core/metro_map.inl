@@ -548,7 +548,6 @@ inline float ceiling(vec3 p) {
 struct Layers {
   bool street = true, under = true;
   int key() const { return street * 2 + under; }
-  bool shows(vec3 p) const { return p.y > -1.5f ? street : under || !inside(p); }
 };
 static const float SEE_DOWN = 90, HEAR_UP = 16;  // metres from the stairs: how far off one looks into them, and hears the street from below
 // `ears`: who listens instead of looking. Sound comes round corners; daylight is only seen by who stands at the foot of a flight and looks up.
@@ -572,6 +571,29 @@ inline Layers layers(vec3 eye, bool ears = false) {
   else
     l.under = d < SEE_DOWN;
   return l;
+}
+// The open stairs near an eye, as holes through which the renderer shows the other side of the pavement.
+inline void holes(vec3 eye, std::vector<Renderer::Hole> &out) {
+  const Map &m = map();
+  for (size_t i = 0; i < wayDefs().size(); i++) {
+    const WayDef &w = wayDefs()[i];
+    if (!m.wayBuilt[i] || w.kind == WAY_HATCH) continue;
+    const float mid = WAY_OPEN / 2, a = WAY_OPEN / 2 + .3f, b = WAY_HW + .3f;  // a little wider than it is
+    const vec3 c = m.world(w.line, w.s + w.down * mid, w.o, CURB);
+    if (len(flat(c - eye)) > SEE_DOWN) continue;
+    vec3 q[4];
+    Renderer::Hole h{{}, c, {.1f, .5f, .1f}};
+    for (int k = 0; k < 4; k++) {
+      q[k] = m.world(w.line, w.s + w.down * mid + (k == 1 || k == 2 ? a : -a), w.o + (k < 2 ? -b : b), CURB);
+      h.h.x = std::max(h.h.x, fabsf(q[k].x - c.x));
+      h.h.z = std::max(h.h.z, fabsf(q[k].z - c.z));
+    }
+    if (fabsf(eye.y - CURB) < .6f && len(flat(c - eye)) < a + 1.5f)
+      h.h = h.h + vec3{4, 4, 4};  // an eye in the hole or at its rim sees both sides
+    else
+      h.cull = Cull(eye, q);
+    out.push_back(h);
+  }
 }
 }  // namespace metro
 

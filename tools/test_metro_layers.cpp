@@ -134,6 +134,38 @@ int main() {
   W.draw(street, {0, 0, 1});
   CHECK(R.statics.size() > 50 && R.statVer != ver, "the street is not drawn");
 
+  // ---- through the holes of the stairs: whatever a straight line through one reaches is drawn, and little else
+  {
+    auto at = [&](float u, float side, float y) { return M.world(d.line, d.s + d.down * u, d.o + side, y); };
+    const vec3 eyes[] = {at(-4, 0, 1.7f), at(-9, 2, 3.2f), at(2, 5, 1.7f), at(7, -1, 3), at(-1, 0, .7f), at(1, 0, .1f), at(3, 0, -1), at(WAY_RUN, 0, MEZZ_Y + 1.7f)};
+    int lost = 0, kept = 0, all = 0;
+    for (const vec3 &e : eyes) {
+      const bool low = inside(e);
+      R.insts.clear();
+      R.lights.clear();
+      W.draw(e, {0, 0, 1});
+      int wrong = 0;
+      for (auto &t : W.tile)
+        for (const GpuMesh *m : R.statics) wrong += (t->kind == TK_METRO) != low && (m == &t->mesh || m == &t->far);
+      CHECK(!wrong && !R.statics.empty() && !R.beyond.empty() && !R.holes.empty(), "%d pieces of the other side count as this one; %zu holes", wrong, R.holes.size());
+      for (float u = .1f; u < WAY_OPEN; u += .4f)
+        for (float side = -.95f; side < 1; side += .19f)
+          for (float far : {.5f, 2.f, 8.f}) {
+            const vec3 h = at(u, side, CURB), q = h + norm(h - e) * far;
+            lost += (h.y - e.y) * (low ? 1 : -1) > 0 && R.unseen(q, .01f);
+          }
+      if (fabsf(e.y - CURB) > .6f)
+        for (float x = -40; x < 40; x += 4)
+          for (float z = -40; z < 40; z += 4, all++) kept += !R.unseen(vec3{e.x + x, low ? 4.f : -5.f, e.z + z}, .5f);
+    }
+    CHECK(!lost, "%d points that show through the stairs are not drawn", lost);
+    CHECK(kept * 5 < all, "%d of %d points behind the pavement are drawn", kept, all);
+    W.draw(eyes[0], {0, 0, 1});
+    int deep_ = 0, high = 0;
+    for (const Light &l : R.lights) (inside(l.p) ? deep_ : high) += inside(l.p) != l.deep ? 1000 : 1;
+    CHECK(deep_ > 0 && deep_ < 1000 && high < 1000, "lamps of the metro are not told from those of the street: %d, %d", deep_, high);
+  }
+
   // ---- the street grows quiet, and comes back
   W.stream(deep, {}, true);
   auto run = [&](vec3 p, int n) {

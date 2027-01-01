@@ -54,7 +54,9 @@ Let a stretch end about 60 m beyond its last platform. A wall closes the tunnel 
 | In a metro room? Which? | `metro::inside(p)`, `metro::room(p)` |
 | Which layers can this eye see? | `metro::layers(eye)`: `.street`, `.under` |
 
-What the layers do: `World::draw` leaves out the tiles of a hidden layer, `Game::renderWorld` its people, cars and lamps, the sound muffles it, and the crowd and the traffic above grow thin while the player is below (`life.below`). `SEE_DOWN` says from how far the stairs are looked into. From below the street is only drawn for who can look up a flight; `HEAR_UP` says how far it is heard.
+What the layers do: `World::draw` leaves out the tiles of a hidden layer, `R.dropUnseen` its people, cars and lamps, the sound muffles it, and the crowd and the traffic above grow thin while the player is below (`life.below`). `SEE_DOWN` says from how far the stairs are looked into. From below the street is only drawn for who can look up a flight; `HEAR_UP` says how far it is heard.
+
+**Both layers at once** never cost double: one shows the other only through the opening of a flight (`metro::holes`, 2 x 4.4 m), and the renderer draws of the other layer (`R.beyond`) what lies behind such a hole. The metro throws no shadows on the street; the street does on the stairs (`R.beyondShades`). Lamps of the metro (`Light::deep`) light nothing above the pavement: the grid of lamps has a second half for what lies below. So stairs may face any way, and a new station needs nothing of its own for this.
 
 `tools/test_metro_layers.cpp` checks all this with the stretch from 59 St to 50 St taken as built.
 

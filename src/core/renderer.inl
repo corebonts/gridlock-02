@@ -1677,13 +1677,16 @@ struct Veil {
     }
   }
   void finish() {
-    for (int b = 0; b < VH / BK; b++)
-      for (int a = 0; a < VW / BK; a++) {
-        float m = 1e9f;
-        for (int y = 0; y < BK; y++)
-          for (int x = 0; x < BK; x++) m = std::min(m, z[(b * BK + y) * VW + a * BK + x]);
-        lo[b * (VW / BK) + a] = m;
+    for (int b = 0; b < VH / BK; b++) {
+      float row[VW];  // smallest of eight lines, which the compiler does several pixels at a time
+      const float *from = &z[b * BK * VW];
+      for (int x = 0; x < VW; x++) row[x] = from[x];
+      for (int y = 1; y < BK; y++) {
+        from += VW;
+        for (int x = 0; x < VW; x++) row[x] = from[x] < row[x] ? from[x] : row[x];
       }
+      for (int a = 0; a < VW / BK; a++) lo[b * (VW / BK) + a] = *std::min_element(row + a * BK, row + (a + 1) * BK);
+    }
   }
   bool hides(vec3 c, vec3 h) const {
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, zn = 0;
@@ -1758,13 +1761,17 @@ struct Chunk {
   uint32_t first[LODS], n[LODS];
   Fam fam;
 };  // centre, half size, index range of each level
+struct Wall {
+  vec3 p[3], n;
+  float area;
+};  // a big wall triangle that can hide things: corners, normal (not of length 1), twice its area
 struct Cooked {
   std::vector<GVtx> v;
   std::vector<uint32_t> i;
   std::vector<Chunk> ch;
-  std::vector<vec3> wall;
+  std::vector<Wall> wall;
   vec3 lo, hi;
-};  // a mesh sorted for the GPU, and the corners of its biggest walls; made on any thread
+};  // a mesh sorted for the GPU, and its big walls, biggest first; made on any thread
 // Finds equal keys: same(i, j) compares two items, hash(i) mixes one; returns for each item the first one equal to it.
 template <class H, class E>
 static std::vector<uint32_t> firstOf(uint32_t n, H &&hash, E &&same) {
@@ -1899,9 +1906,10 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
   }
   for (size_t t = 0; t < nt && lod; t++) {
     const Vtx &a = m.v[o.i[t * 3]], &b = m.v[o.i[t * 3 + 1]], &c = m.v[o.i[t * 3 + 2]];
-    if ((famOf(a.m[0]) == FM_WALL || a.m[0] == M_ROOF) && len(cross(b.p - a.p, c.p - a.p)) > 20)
-      for (vec3 p : {a.p, b.p, c.p}) o.wall.push_back(p);
+    const vec3 n = cross(b.p - a.p, c.p - a.p);
+    if ((famOf(a.m[0]) == FM_WALL || a.m[0] == M_ROOF) && len(n) > 20) o.wall.push_back({{a.p, b.p, c.p}, n, len(n)});
   }
+  std::stable_sort(o.wall.begin(), o.wall.end(), [](const Wall &a, const Wall &b) { return a.area > b.area; });
   if (!lod || nt < 60) return o;
   auto lev = partLevels(m);
   const std::vector<uint32_t> full = o.i;
@@ -2022,8 +2030,8 @@ struct GpuMesh {
   mutable GLuint vaoI = 0;
   GLsizei n = 0;
   std::vector<Chunk> ch;
-  std::vector<vec3> wall;
-  vec3 c, h;  // vaoI: the same buffers with per-instance attributes; wall: big walls, three corners each; c, h: bounds
+  std::vector<Wall> wall;
+  vec3 c, h;  // vaoI: the same buffers with per-instance attributes; wall: big walls, biggest first; c, h: bounds
   void layout(GLuint &a) const {
     glGenVertexArrays(1, &a);
     glBindVertexArray(a);
@@ -3789,30 +3797,35 @@ struct Renderer {
   Veil veil;
   std::vector<vec4> air_;                                // what FS_AIR needs: the lights in view that show in the air
   void hang(const Cull &cu, const mat4 &vp, vec3 eye) {  // draws the veil from the walls that fill most of the view
+    PROFILE("render.veil");
     struct Q {
       float k;
-      const vec3 *p;
+      const Wall *w;
     };
     static std::vector<Q> w;
     w.clear();
     veil.begin(vp);
+    const float LEAST = .003f;  // a wall counts from this share of the view on
+    auto share = [](float area, float dist) {
+      const float d = std::max(4.f, dist - .5f * sqrtf(area));
+      return area / (d * d);
+    };
     for (const GpuMesh *m : statics) {
       if (m->wall.empty() || cu.out(m->c, m->h)) continue;
-      for (size_t i = 0; i < m->wall.size(); i += 3) {
-        const vec3 *p = &m->wall[i];
-        vec3 n = cross(p[1] - p[0], p[2] - p[0]), e = eye - p[0];
-        float f = dot(n, e);
-        if (f <= 0) continue;
-        vec3 c = (p[0] + p[1] + p[2]) / 3;
-        float d = std::max(4.f, len(c - eye) - .5f * sqrtf(len(n))), k = len(n) / (d * d);
-        if (k > .003f) w.push_back({k, p});
+      const float near_ = len(vec3{std::max(0.f, fabsf(eye.x - m->c.x) - m->h.x), std::max(0.f, fabsf(eye.y - m->c.y) - m->h.y), std::max(0.f, fabsf(eye.z - m->c.z) - m->h.z)});
+      for (const Wall &q : m->wall) {
+        if (share(q.area, near_) <= LEAST) break;  // too small even at the nearest point of the mesh, and so are all after it
+        if (dot(q.n, eye - q.p[0]) <= 0) continue;
+        const float k = share(q.area, len((q.p[0] + q.p[1] + q.p[2]) / 3 - eye));
+        if (k > LEAST) w.push_back({k, &q});
       }
     }
     if (w.size() > 400) {
       std::nth_element(w.begin(), w.begin() + 400, w.end(), [](const Q &a, const Q &b) { return a.k > b.k; });
       w.resize(400);
     }
-    for (auto &q : w) veil.wall(q.p);
+    PROFILE_NEXT("render.veil.draw");
+    for (auto &q : w) veil.wall(q.w->p);
     veil.finish();
   }
   // Instances inside a view, grouped by mesh and detail. small and fine as in see(); whole things below these sizes go as well.

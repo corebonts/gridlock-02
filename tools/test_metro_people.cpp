@@ -38,11 +38,14 @@ static void head(vec3 to) {
   game.in.down[K_UP] = true;
 }
 static vec3 spot(float s, float o, float y) { return metro::map().world(0, s, o, y); }
-static void wind(int i, float t) {  // a train's clock
-  Metro::Train &q = metroTrains.train[i];
-  const Metro::Run &r = metroTrains.run[q.run];
-  q.t = t, q.now = r.at(t), q.door[0] = q.door[1] = 0;
-  for (int c = 0; c < TP::CARS; c++) q.car[c] = Metro::pose(r.line, r.side, q.now.s, c);
+static void wind(float t) {  // the clock of the first train; the others follow in their places
+  const int n = (int)metroTrains.train.size();
+  for (int i = 0; i < n; i++) {
+    Metro::Train &q = metroTrains.train[i];
+    const Metro::Run &r = metroTrains.run[q.run];
+    q.t = fmodf(t + r.round * i / n, r.round), q.now = r.at(q.t), q.door[0] = q.door[1] = 0;
+    for (int c = 0; c < TP::CARS; c++) q.car[c] = Metro::pose(r.line, q.now.side, q.now.s, c);
+  }
 }
 
 static void fare() {
@@ -100,7 +103,7 @@ static void fare() {
   hero.heat = 0;
 }
 static void sit() {
-  wind(0, 0);
+  wind(0);
   const int c = 1;
   metroTrains.step(DT);
   int k = -1;
@@ -132,7 +135,8 @@ static void sit() {
   CHECK(player.act == Player::A_MOVE && fabsf(t.car[c].local(hero.p).y - TP::FLOOR) < .05f, "does not get up: act %d, %.2f above the floor", player.act, t.car[c].local(hero.p).y - TP::FLOOR);
   // on a platform
   int found = 0;
-  for (const Rail &q : W.rails)
+  const auto rails = W.rails;  // a copy: the city goes on loading meanwhile
+  for (const Rail &q : rails)
     if (q.name && !strcmp(q.name, "Platform Bench") && !found) {
       const vec3 u = norm(flat(q.p[1] - q.p[0])), n{-u.z, 0, u.x}, mid = (q.p[0] + q.p[1]) * .5f;
       for (float e : {-1.f, 1.f}) {
@@ -150,7 +154,7 @@ static void sit() {
   printf("  sat in a moving car, %.4f m off the seat; platform bench %s\n", worst, found ? "ok" : "no");
 }
 static void skip() {
-  wind(0, 0);
+  wind(0);
   Metro::Train &t = metroTrains.train[0];
   stand(t.car[1].world({0, TP::FLOOR + .02f, .6f}), 0);
   ticks(40, [&] { return t.now.stands || t.now.v < 6; });
@@ -175,9 +179,9 @@ static void skip() {
 static void crowd(bool up) {
   const metro::Map &m = metro::map();
   const Metro::Run &r = metroTrains.run[0];
-  const metro::Stop &st = m.stop[r.stop[0]];
+  const metro::Stop &st = m.stop[r.stop[std::min<size_t>(2, r.stop.size() - 1)]];
   const float y = -10.4f;
-  wind(0, 0), wind(1, metroTrains.run[1].round / 2);
+  wind(0);
   stand(spot(st.s + 3, up ? 1.8f : 6, up ? -6.38f : y + .02f), 0);
   std::vector<vec3> was;
   std::map<int, int> into, off;
@@ -240,7 +244,7 @@ static void crowd(bool up) {
 static void hurt() {  // knocked over, and up again
   const float y = -10.4f;
   const metro::Stop &st = metro::map().stop[metroTrains.run[0].stop[0]];
-  wind(0, 0), wind(1, metroTrains.run[1].round / 2 + 40);
+  wind(40);
   stand(spot(st.s + 3, -6, y + .02f), 0);
   ticks(1);
   int k = -1;

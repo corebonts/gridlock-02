@@ -237,7 +237,7 @@ static void findMarks() {
 static std::string trouble(const WayDef &w) {
   const Map &M = metro::map();
   const bool lid = w.kind == WAY_HATCH, house = w.kind == WAY_HOUSE;
-  const float hw = lid ? HATCH_HW : house ? WAY_HW + .8f : WAY_HW + .22f, a = lid ? 0 : -1.4f, b = lid ? HATCH_L : WAY_OPEN + .25f, side = w.o < 0 ? -1.f : 1.f, past = lid ? 0 : 1.5f;
+  const float hw = lid ? HATCH_HW : house ? HOUSE_HW : WAY_HW + .22f, a = lid ? 0 : house ? HOUSE_0 - .5f : -1.4f, b = lid ? HATCH_L : house ? HOUSE_1 : WAY_OPEN + .25f, side = w.o < 0 ? -1.f : 1.f, past = lid ? 0 : 1.5f;
   const int n = (int)ceilf((b - a) / .35f), m = (int)ceilf((hw * 2 + past) / .35f);
   for (auto &k : marks)
     if (float s, o; M.locate(w.line, k.first.x, k.first.z, s, o, 20)) {
@@ -291,7 +291,7 @@ static void checkWays() {
     const WayDef &w = wayDefs()[i];
     const vec3 p = metro::map().world(w.line, w.s, w.o, 0);
     for (const Space &h : metro::map().space)  // whoever comes down needs room in front of the last step
-      if (const float foot = w.s + w.down * WAY_RUN; w.kind == WAY_STAIRS && h.kind == SP_MEZZ && h.line == w.line && foot > h.s0 - 2 && foot < h.s1 + 2)
+      if (const float foot = w.s + w.down * WAY_RUN; w.kind != WAY_HATCH && h.kind == SP_MEZZ && h.line == w.line && foot > h.s0 - 2 && foot < h.s1 + 2)
         if (const float left = w.down > 0 ? h.s1 - foot : foot - h.s0; left < 1.5f) fail(fmt("way %zu (line %s) ends %.1f m before the wall of the hall", i, lineDefs()[w.line].letter, left));
     if (!out[i].empty()) fail(fmt("way %zu (line %s, %.1f %.1f): %s", i, lineDefs()[w.line].letter, p.x, p.z, out[i].c_str()));
     if (w.kind != WAY_HATCH) {
@@ -336,7 +336,7 @@ static void suggest() {
       for (WayKind kind : {q.kind, q.kind == WAY_STAIRS ? WAY_HOUSE : q.kind})
         for (float s : at)
           for (int down : {1, -1})
-            for (float o = q.kind == WAY_HATCH ? GAL_0 + HATCH_HW : kind == WAY_HOUSE ? 5.f : 8.3f; o <= (q.kind == WAY_HATCH ? GAL_1 - HATCH_HW : MEZZ_HW - WAY_HW) + .01f && !got; o += .1f) {
+            for (float o = q.kind == WAY_HATCH ? GAL_0 + HATCH_HW : 8.3f; o <= (q.kind == WAY_HATCH ? GAL_1 - HATCH_HW : MEZZ_HW - WAY_HW) + .01f && !got; o += .1f) {
               const WayDef w{q.line, q.hub, s, roundf(o * side * 100) / 100, down, kind};
               const float end = s + down * (q.kind == WAY_HATCH ? HATCH_L : WAY_RUN), a = std::min(s, end), b = std::max(s, end);
               bool in = false, cut = false;  // stairs come down inside of a hall, a hatch beside everything that lies above the gallery

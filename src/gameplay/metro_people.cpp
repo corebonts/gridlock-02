@@ -27,7 +27,7 @@ int entry(int stop, int side, Rng &r, vec3 *way) {
   if (!hall) return 0;
   std::vector<const metro::WayDef *> ways;
   for (size_t i = 0; i < metro::wayDefs().size(); i++)
-    if (const metro::WayDef &w = metro::wayDefs()[i]; m.wayBuilt[i] && w.kind == metro::WAY_STAIRS && w.line == hall->line && (w.o > 0) == (side > 0) && w.s > hall->s0 - 15 && w.s < hall->s1 + 15) ways.push_back(&w);
+    if (const metro::WayDef &w = metro::wayDefs()[i]; m.wayBuilt[i] && w.kind != metro::WAY_HATCH && w.line == hall->line && (w.o > 0) == (side > 0) && w.s > hall->s0 - 15 && w.s < hall->s1 + 15) ways.push_back(&w);
   if (ways.empty()) return 0;
   const metro::WayDef &w = *ways[r.i((int)ways.size())];
   const float foot = w.s + w.down * metro::FOOT, flight = metro::FLIGHT, e = (float)side, o = w.o + r.r(-.5f, .5f), y = hall->ya;
@@ -55,18 +55,17 @@ int entry(int stop, int side, Rng &r, vec3 *way) {
   return n;
 }
 float yawOf(vec3 d) { return atan2f(d.z, d.x); }
-int serves(int line, int side) {  // the train that stops at this platform
+int serves(int stop, int side) {  // the train that stands at this platform
   for (size_t i = 0; i < metroTrains.train.size(); i++)
-    if (const Metro::Run &r = metroTrains.run[metroTrains.train[i].run]; r.line == line && r.side == side) return (int)i;
+    if (const Metro::Train &t = metroTrains.train[i]; t.now.stands && t.now.here == stop && Metro::track(metroTrains.run[t.run].line, t.now) == side) return (int)i;
   return -1;
 }
-bool opened(const Metro::Train &t) {
-  const Metro::Run &r = metroTrains.run[t.run];
-  return t.now.stands && t.door[Metro::platformSide(r.line, r.side)] >= 1;
-}
-float doorZ(const Metro::Train &t, int car) {  // the side of a car's own z on which the platform lies
-  const Metro::Run &r = metroTrains.run[t.run];
-  return (Metro::platformSide(r.line, r.side) ? 1.f : -1.f) * (car & 1 ? -1.f : 1.f);
+bool opened(const Metro::Train &t) { return t.now.stands && t.door[metroTrains.platform(t)] >= 1; }
+float doorZ(const Metro::Train &t, int car) { return (metroTrains.platform(t) ? 1.f : -1.f) * (car & 1 ? -1.f : 1.f); }  // the side of a car's own z on which the platform lies
+int further(const Metro::Train &t, Rng &r) {  // a stop ahead of it, sooner the closer
+  const auto &S = metroTrains.run[t.run].stop;
+  const int a = (int)(std::find(S.begin(), S.end(), t.now.next) - S.begin()), d = metro::map().stop[t.now.next].s > t.now.s ? 1 : -1, n = d > 0 ? (int)S.size() - a : a + 1;
+  return S[a + d * std::min(r.i(n), r.i(n))];
 }
 }  // namespace
 
@@ -219,7 +218,7 @@ void MetroPeople::toPlatform(Rider &q) {
 }
 // To a door of the train that stands there. False: none he would reach in time.
 bool MetroPeople::board(Rider &q) {
-  const int k = serves(q.line, q.side);
+  const int k = serves(q.stop, q.side);
   if (k < 0) return false;
   const Metro::Train &t = metroTrains.train[k];
   if (!opened(t) || t.now.here != q.stop || t.now.since < 3.2f + q.t || t.now.left < Metro::CLOSE + 6) return false;
@@ -284,9 +283,7 @@ void MetroPeople::enter(Rider &q) {
   q.way[q.wayN++] = {x, TrainPlan::FLOOR, aisle};
   q.way[q.wayN++] = {p.p.x, TrainPlan::FLOOR, aisle};
   q.way[q.wayN++] = {p.p.x, TrainPlan::FLOOR, p.seat ? p.p.z - sgn(p.p.z) * .55f : p.p.z};
-  const auto &S = metroTrains.run[t.run].stop;
-  do q.off = S[r.i((int)S.size())];
-  while (q.off == q.stop);
+  q.off = further(t, r);
   go(q, ENTER, RIDE);
 }
 void MetroPeople::aboard(Rider &q, float dt) {
@@ -382,6 +379,7 @@ void MetroPeople::think(Rider &q, float dt) {
         const int spot = freeSpot(q.train, q.car);
         if (spot < 0) return;  // he stays by the door
         q.spot = spot;
+        q.off = t.now.next;
         q.wayN = 2;
         q.wayAt = 0;
         const TrainPlan::Spot &p = TrainPlan::spots()[spot];
@@ -391,8 +389,9 @@ void MetroPeople::think(Rider &q, float dt) {
         return;
       }
       if (!walk(q, dt)) return;
-      q.stop = t.now.here;
+      const int stop = t.now.here, side = Metro::track(q.line, t.now);
       if (!ashore(q)) return;
+      q.stop = stop, q.side = side;
       const float s = q.at.x;
       const float pillar = roundf(s / COLUMN_STEP) * COLUMN_STEP;
       q.out = r.chance(.8f);
@@ -479,45 +478,45 @@ void MetroPeople::wear(Rider &q, float dt) {
 }
 void MetroPeople::init() {
   if (!who.empty() || metroTrains.train.empty()) return;
-  for (size_t k = 0; k < metroTrains.train.size(); k++) {
-    const Metro::Run &run = metroTrains.run[metroTrains.train[k].run];
+  for (const Metro::Run &run : metroTrains.run) {
     if (metro::lineDefs()[run.line].form != metro::BOX) continue;  // the platforms of the tubes come with line C
-    auto one = [&](int stop) -> Rider & {
+    for (int stop : run.stop)
+      for (int side : {1, -1}) {
+        const auto v = flightsOf(stop, side);
+        // Where the line ends only one platform has trains.
+        if (v.empty() || (stop == run.stop.front() && side > 0) || (stop == run.stop.back() && side < 0)) continue;
+        for (int i = 0; i < PER_STOP; i++) {
+          Rider q;
+          q.look = citizenLook(r);
+          q.pace = r.r(1.15f, 1.5f);
+          q.line = run.line, q.side = side, q.stop = stop;
+          const Flight &f = v[i / 3 % v.size()];
+          q.at = {f.top - f.out * r.r(1.5f, 9), f.yTop, side * r.r(5.1f, 6.4f)};
+          q.yaw = r.r(-PI, PI);
+          q.t = r.r(2, 90);
+          if (i % 3) toPlatform(q), q.at = q.wait, q.wayAt = q.wayN, q.st = WAIT, q.t = r.r(0, 5);
+          who.push_back(q);
+        }
+      }
+  }
+  for (size_t k = 0; k < metroTrains.train.size(); k++) {
+    const Metro::Train &t = metroTrains.train[k];
+    const Metro::Run &run = metroTrains.run[t.run];
+    if (metro::lineDefs()[run.line].form != metro::BOX) continue;
+    for (int i = 0; i < PER_TRAIN; i++) {
       Rider q;
+      q.car = i % Metro::CARS;
+      if ((q.spot = freeSpot((int)k, q.car)) < 0) continue;
       q.look = citizenLook(r);
       q.pace = r.r(1.15f, 1.5f);
-      q.line = run.line, q.side = run.side, q.stop = stop;
-      who.push_back(q);
-      return who.back();
-    };
-    for (int stop : run.stop) {
-      const auto v = flightsOf(stop, run.side);
-      if (v.empty()) continue;
-      for (int i = 0; i < PER_STOP; i++) {
-        Rider &q = one(stop);
-        const Flight &f = v[i / 3 % v.size()];
-        q.at = {f.top - f.out * r.r(1.5f, 9), f.yTop, run.side * r.r(5.1f, 6.4f)};
-        q.yaw = r.r(-PI, PI);
-        q.t = r.r(2, 90);
-        if (i % 3) toPlatform(q), q.at = q.wait, q.wayAt = q.wayN, q.st = WAIT, q.t = r.r(0, 5);
-      }
-    }
-    for (int i = 0; i < PER_TRAIN; i++) {
-      Rider &q = one(run.stop[0]);
-      q.train = (int)k;
-      q.car = i % Metro::CARS;
-      q.spot = -1;
-      q.spot = freeSpot(q.train, q.car);
-      if (q.spot < 0) {
-        who.pop_back();
-        continue;
-      }
+      q.line = run.line, q.stop = run.stop[0], q.train = (int)k;
       const TrainPlan::Spot &p = TrainPlan::spots()[q.spot];
       q.st = RIDE;
       q.at = p.p;
       q.yaw = p.yaw;
       q.sit = p.seat;
-      q.off = metroTrains.train[k].now.next;
+      q.off = further(t, r);
+      who.push_back(q);
     }
   }
 }

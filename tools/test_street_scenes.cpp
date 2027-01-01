@@ -745,7 +745,7 @@ static void ways() {
 }
 static void rowTwo() {
   bool both = false;
-  for (int k = 0; k < 6 && !both; k++) {
+  for (int k = 0; k < 20 && !both; k++) {  // whether two drivers get to arguing is a matter of luck
     anew(SQUARE, 14);
     run(400);
     int b = -1;

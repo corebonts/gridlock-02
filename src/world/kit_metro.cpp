@@ -585,7 +585,7 @@ struct MetroDig {
     for (const Rect &r : carve({s0, q.o0, s1, q.o1}, above)) {
       m.st = roofOf(q);
       level(-1, r.u0, r.u1, r.v0, r.v1, q.floor(r.u0) + q.h, q.floor(r.u1) + q.h);
-      block(r.u0, r.u1, r.v0, r.v1, std::min(q.ya, q.yb) + q.h, std::max(q.ya, q.yb) + q.h + .2f);
+      block(r.u0, r.u1, r.v0, r.v1, std::max(q.ya, q.yb) + q.h, std::max(q.ya, q.yb) + q.h + .2f);  // over a slope: high enough for who stands at its top
       if (fine && y && isPublic(q.kind)) ceiling(q, *y, r);
     }
     if (vault) barrel(q, *y, s0, s1);
@@ -798,7 +798,7 @@ struct MetroDig {
     if (L < .05f) return;
     m.st = S(y.steel, M_METAL, .45f);
     m.cyl(p + up * h, q + up * h, .028f, .028f, 7);
-    m.cyl(p + up * .12f, q + up * .12f, .016f, .016f, 5, false);
+    m.cyl(p + up * .12f, q + up * .12f, .017f, .017f, 5, false);
     const int posts = std::max(1, (int)ceilf(L / 1.6f)), bars = std::max(1, (int)(L / .16f));
     for (int i = 0; i <= posts; i++) m.cyl(lerp(p, q, (float)i / posts), lerp(p, q, (float)i / posts) + up * h, .024f, .024f, 6, false);
     for (int i = 1; i < bars; i++) m.cyl(lerp(p, q, (float)i / bars) + up * .12f, lerp(p, q, (float)i / bars) + up * h, .009f, .009f, 4, false);
@@ -839,8 +839,8 @@ struct MetroDig {
       for (int i = 0; i < n; i++) {
         const int bars = std::max(2, (int)(L / n / .14f));
         for (int j = 1; j < bars; j++) {
-          const vec3 p = at(lerp(s0 + .03f, s1 - .03f, (i + (float)j / bars) / n), o, y + .13f);
-          m.cyl(p, p + vec3{0, h - .17f, 0}, .01f, .01f, 4, false);
+          const float s = lerp(s0 + .03f, s1 - .03f, (i + (float)j / bars) / n);
+          bar(s - .009f, s + .009f, o - .009f, o + .009f, y + .15f, y + h - .12f, BELOW | ABOVE);
         }
       }
     block(s0, s1, o - .04f, o + .04f, y, y + h, SF_METAL, true);
@@ -983,7 +983,7 @@ struct MetroDig {
       if (s < s0 + 1.8f || s > s1 - 1.8f || !mine(s)) continue;
       const char c = mix[((i + (to > 0 ? n / 2 : 0)) % n + n) % n];
       Rng r((uint32_t)(s * 7 + o * 31));
-      if (free(s, c == 'O' || c == 'D' || c == 'C' || c == 'M' ? .9f : 1.75f)) bay(c, s, o, to, y, 0, st, Kit::tMtStop[stop], r);
+      if (free(s, c == 'O' || c == 'D' || c == 'C' || c == 'M' ? .9f : c == 'S' ? 2.05f : 1.75f)) bay(c, s, o, to, y, 0, st, Kit::tMtStop[stop], r);
     }
   }
 
@@ -1001,13 +1001,44 @@ struct MetroDig {
     if (!fine) return;
     m.st = S(0x5b4a40, M_METAL, .6f);
     const float t = o + inner * 1.28f;  // the third rail under its board
-    bar(s0, s1, t - .035f, t + .035f, y - .02f, y + .09f, BELOW | BACK | AHEAD);
+    std::vector<Rect> gap;  // where trains cross over it ends
+    if (metro::loops(line))
+      for (const vec2 e = metro::turns(line); float w : {e.x + (metro::SWITCH_0 + metro::SWITCH_1) / 2, e.y - (metro::SWITCH_0 + metro::SWITCH_1) / 2})
+        if (const float h = (metro::SWITCH_1 - metro::SWITCH_0) / 2 - 3; e.x < e.y) gap.push_back({w - h, 0, w + h, 1});
+    const auto pieces = carve({s0, 0, s1, 1}, gap);
+    for (const Rect &r : pieces) bar(r.u0, r.u1, t - .035f, t + .035f, y - .02f, y + .09f, BELOW);
     m.st = S(0x8f8570, M_WOOD, .9f);
-    bar(s0, s1, t - .12f, t + .12f, y + .15f, y + .19f, BACK | AHEAD);
+    for (const Rect &r : pieces) bar(r.u0, r.u1, t - .12f, t + .12f, y + .15f, y + .19f, 0);
     m.st = S(0x2f2923, M_WOOD, .95f);
     for (float s = from(s0, .66f); s < s1; s += .66f) bar(s - .11f, s + .11f, o - 1.3f, o + 1.3f, y - BALLAST - .02f, y - .17f, BELOW);
     m.st = S(0x6c6250, M_METAL, .8f);
-    for (float s = from(s0, 2.64f); s < s1; s += 2.64f) bar(s - .04f, s + .04f, t - .1f, t - .07f, y - .17f, y + .16f, BELOW);
+    for (float s = from(s0, 2.64f); s < s1; s += 2.64f)
+      if (!hits(gap, s, .05f)) bar(s - .04f, s + .04f, t - .1f, t - .07f, y - .17f, y + .16f, BELOW);
+  }
+  // The rails of the switches, a hair lower and narrower than the others, in which they begin and end.
+  void crossing(float s0, float s1, float y) {
+    if (!metro::loops(line)) return;
+    const vec2 e = metro::turns(line);
+    if (e.x >= e.y) return;
+    m.st = S(0xa4a6a6, M_METAL, .35f, 0, .45f);
+    for (int dir : {1, -1}) {
+      const float c0 = dir > 0 ? e.x + metro::SWITCH_0 : e.y - metro::SWITCH_1, L = metro::SWITCH_1 - metro::SWITCH_0;
+      const int n = 28;
+      for (int i = 0; i < n; i++) {
+        const float a0 = c0 + L * i / n, a1 = c0 + L * (i + 1) / n;
+        if (!mine((a0 + a1) / 2) || a1 < s0 || (a0 + a1) / 2 < s0 || (a0 + a1) / 2 >= s1) continue;
+        const float o0 = metro::trackAt(line, dir, a0), o1 = metro::trackAt(line, dir, a1);
+        for (float g : {-.7525f, .7525f}) {
+          const float v = y - .006f;
+          const vec3 up{0, 1, 0}, A = at(a0, o0 + g - .030f, v), B = at(a1, o1 + g - .030f, v), C = at(a1, o1 + g + .030f, v), D = at(a0, o0 + g + .030f, v), d{0, .13f, 0};
+          m.quadFacing(A, B, C, D, up);
+          if (!fine) continue;
+          const vec3 side = norm(D - A), in = side * .012f;  // leaning in, so that they share no plane with a rail they run along
+          m.quadFacing(D, C, C - d - in, D - d - in, side);
+          m.quadFacing(A, B, B - d + in, A - d + in, -side);
+        }
+      }
+    }
   }
   void tunnel(const Space &q) {
     const float s0 = std::max(q.s0, a), s1 = std::min(q.s1, b), y = q.ya;
@@ -1016,11 +1047,17 @@ struct MetroDig {
     if (box)
       for (float e : {-1.f, 1.f}) track(s0, s1, e * metro::BOX_TRACK, y, -e);
     else track(s0, s1, (q.o0 + q.o1) / 2, y, q.o0 > 0 ? -1.f : 1.f);
+    if (box) crossing(s0, s1, y);
     if (!fine) return;
     const MetroStyle *st = styleOf(q);
     const unsigned paint = station && st ? st->steel : 0x4e4a42;
     if (box)
-      for (float s = from(s0, BAY); s < s1; s += BAY) {  // steel between the tracks carries the roof
+      for (float s = from(s0, BAY); s < s1; s += BAY) {  // steel between the tracks carries the roof, but where trains cross over only the beams do
+        if (metro::switches(line, s)) {
+          m.st = S(paint, M_METAL, .65f);
+          bar(s - .1f, s + .1f, q.o0, q.o1, y + q.h - .3f, y + q.h, ABOVE);
+          continue;
+        }
         m.st = S(paint, M_METAL, .65f);
         bar(s - .13f, s + .13f, -.15f, -.125f, y - BALLAST, y + q.h - .3f, BELOW | ABOVE);
         bar(s - .13f, s + .13f, .125f, .15f, y - BALLAST, y + q.h - .3f, BELOW | ABOVE);
@@ -1284,6 +1321,90 @@ struct MetroDig {
       Kit::decal(t, {-1.01f, 0, .048f}, {2.02f, 0, 0}, {0, .35f, 0}, e > 0 ? Kit::tMtExit[q.way] : Kit::tMtStop[stop].head, .18f);
     }
   }
+  // A small house of brick over the stairs, on a pad of its own, for parks without a pavement.
+  void headhouse(const metro::WayDef &w, const MetroStyle &y, const MetroArt &art) {
+    // A box from u0 to u1 along the stairs, v0 to v1 across them, and the same to bump into.
+    auto box = [&](float u0, float u1, float v0, float v1, float y0, float y1, bool solid, int skip = 0) {
+      const float p = w.s + w.down * u0, q = w.s + w.down * u1;
+      if (w.down < 0) skip = (skip & ~(BACK | AHEAD)) | (skip & BACK ? AHEAD : 0) | (skip & AHEAD ? BACK : 0);
+      bar(std::min(p, q), std::max(p, q), w.o + v0, w.o + v1, y0, y1, skip);
+      if (solid) block(std::min(p, q), std::max(p, q), w.o + v0, w.o + v1, y0, y1);
+    };
+    const float U0 = -1.35f, U1 = metro::WAY_OPEN + .62f, V = 1.66f, T = .26f, IN = V - T, H = CURB + 2.95f;
+    const float SILL = CURB + 1.05f, HEAD = CURB + 2.35f, W0 = .35f, W1 = metro::WAY_OPEN - .55f, DOOR = 1.02f, LINTEL = CURB + 2.3f;
+    const Finish brick = S(0x8a4a34, M_BRICK, .9f), stone = S(0xc2b79c, M_STONE, .8f, 0, .8f), slab = S(0x8f8a7e, M_STONE, .95f, 0, .6f), copper = S(0x5f9a84, M_METAL, .75f, 0, .15f);
+    m.st = slab;
+    const float open = metro::WAY_OPEN, hw = metro::WAY_HW, P = metro::HOUSE_HW;
+    box(metro::HOUSE_0, 0, -P, P, 0, CURB, true, BELOW | AHEAD);
+    box(open, metro::HOUSE_1, -P, P, 0, CURB, true, BELOW | BACK);
+    for (float e : {-1.f, 1.f}) box(0, open, e < 0 ? -P : hw, e < 0 ? -hw : P, 0, CURB, true, BELOW | BACK | AHEAD | (e < 0 ? RIGHT : LEFT));
+    // the walls: a plinth of stone, brick, and a window in each side
+    for (float e : {-1.f, 1.f}) {
+      auto wall = [&](float u0, float u1, float y0, float y1, bool solid, int skip) { box(u0, u1, e < 0 ? -V : IN, e < 0 ? -IN : V, y0, y1, solid, skip); };
+      const float F = .06f;
+      m.st = stone;
+      box(U0 - F, U1 + F, e < 0 ? -V - F : V, e < 0 ? -V : V + F, CURB, CURB + .5f, false, BELOW | (e < 0 ? RIGHT : LEFT));
+      m.st = brick;
+      wall(U0, U1, CURB, SILL, true, BELOW | ABOVE);
+      wall(U0, W0, SILL, HEAD, true, BELOW | ABOVE);
+      wall(W1, U1, SILL, HEAD, true, BELOW | ABOVE);
+      wall(U0, U1, HEAD, H, true, BELOW | ABOVE);
+      m.st = stone;
+      box(W0, W1, e < 0 ? -V - F : IN - F, e < 0 ? -IN + F : V + F, SILL - .0f, SILL + .09f, false);
+      box(W0 - .12f, W1 + .12f, e < 0 ? -V - .03f : V, e < 0 ? -V : V + .03f, HEAD, HEAD + .2f, false, e < 0 ? RIGHT : LEFT);
+      level(-1, std::min(w.s + w.down * W0, w.s + w.down * W1), std::max(w.s + w.down * W0, w.s + w.down * W1), w.o + (e < 0 ? -V : IN), w.o + (e < 0 ? -IN : V), HEAD, HEAD);
+      m.st = S(y.steel, M_METAL, .5f);
+      const float mid = e * (V + IN) / 2;
+      for (int i = 0; i <= 4; i++) {
+        const float u = lerp(W0 + .03f, W1 - .03f, i / 4.f);
+        box(u - .025f, u + .025f, mid - .025f, mid + .025f, SILL + .09f, HEAD, false, BELOW | ABOVE);
+      }
+      for (float v : {SILL + .5f, SILL + .92f}) box(W0, W1, mid - .018f, mid + .018f, v, v + .03f, false, BACK | AHEAD);
+      block(std::min(w.s + w.down * W0, w.s + w.down * W1), std::max(w.s + w.down * W0, w.s + w.down * W1), w.o + mid - .03f, w.o + mid + .03f, SILL, HEAD, SF_METAL, true);
+    }
+    m.st = brick;
+    box(U1 - T, U1, -IN, IN, CURB, H, true, BELOW | ABOVE | LEFT | RIGHT);
+    for (float e : {-1.f, 1.f}) box(U0, U0 + T, e < 0 ? -IN : DOOR, e < 0 ? -DOOR : IN, CURB, H, true, BELOW | ABOVE | (e < 0 ? LEFT : RIGHT));
+    m.st = stone;
+    box(U0 - .04f, U0 + T + .01f, -DOOR, DOOR, LINTEL, H, true, ABOVE | LEFT | RIGHT);
+    for (float e : {-1.f, 1.f}) box(U0 - .04f, U0, e < 0 ? -DOOR - .2f : DOOR, e < 0 ? -DOOR : DOOR + .2f, CURB, H, false, BELOW | ABOVE);
+    // the roof: a cornice, and four slopes of green copper up to a lantern
+    const float E = .32f, top = H + .16f;
+    m.st = stone;
+    box(U0 - E, U1 + E, -V - E, V + E, H, top, true, ABOVE);
+    m.st = copper;
+    const float c0 = U0 - E - .04f, c1 = U1 + E + .04f, c = V + E + .04f, R = top + 1.15f, r0 = c0 + 1.9f, r1 = c1 - 1.9f, rv = .28f;
+    auto p = [&](float u, float v, float h) { return at(w.s + w.down * u, w.o + v, h); };
+    box(c0, c1, -c, c, top, top + .07f, false, ABOVE);
+    const float t = top + .07f;
+    const vec3 ahead = norm(p(1, 0, 0) - p(0, 0, 0)), right = norm(p(0, 1, 0) - p(0, 0, 0)), up{0, 1, 0};
+    for (float e : {-1.f, 1.f}) m.quadFacing(p(c0, e * c, t), p(c1, e * c, t), p(r1, e * rv, R), p(r0, e * rv, R), up + right * e);
+    m.quadFacing(p(c0, -c, t), p(c0, c, t), p(r0, rv, R), p(r0, -rv, R), up - ahead);
+    m.quadFacing(p(c1, -c, t), p(c1, c, t), p(r1, rv, R), p(r1, -rv, R), up + ahead);
+    box(r0 - .06f, r1 + .06f, -rv - .06f, rv + .06f, R - .04f, R + .1f, false);
+    // globes beside the door, the name over it, and light on the steps
+    for (float e : {-1.f, 1.f}) {
+      const vec3 g = p(U0 - .24f, e * (DOOR + .36f), CURB + 2.25f), back = p(U0, e * (DOOR + .36f), CURB + 2.02f);
+      m.st = S(y.steel, M_METAL, .42f);
+      m.cyl(back, {g.x, back.y, g.z}, .03f, .03f, 7);
+      m.cyl({g.x, back.y - .04f, g.z}, {g.x, g.y - .13f, g.z}, .05f, .09f, 10);
+      m.st = S(0x5cff9a, M_GLOW, .4f, .10f);
+      m.ball(g, {.15f, .15f, .15f}, 14, 9);
+    }
+    for (float e : {-1.f, 1.f}) {
+      const bool out = e > 0;
+      MB n = spot(w.s + w.down * (out ? U0 - .04f : U0 + T + .01f), w.o, LINTEL + .1f, false, e * w.down > 0 ? PI / 2 : -PI / 2);
+      n.st = S(0x141414, M_METAL, .5f);
+      n.bbox({-DOOR + .02f, 0, 0}, {DOOR - .02f, .42f, .03f}, 16);
+      Kit::decal(n, {-DOOR + .05f, .01f, .036f}, {2 * DOOR - .1f, 0, 0}, {0, .4f, 0}, art.head, .12f);
+    }
+    MB q = spot(w.s + w.down * 1.6f, w.o, H);
+    q.st = S(0x6a5a34, M_METAL, .4f, 0, .7f);
+    q.cyl({0, -.3f, 0}, {0, 0, 0}, .014f, .014f, 6, false);
+    q.st = S(y.light, M_GLOW, .4f, .32f);
+    q.ball({0, -.42f, 0}, {.15f, .15f, .15f}, 14, 9);
+    light(w.s + w.down * 1.6f, w.o, H - .65f, y.light * 1.3f, 8.f);
+  }
   // ---- the hall: a free aisle on each side where the stairs from the street end, a fence with turnstiles, and the paid part in the middle
   void hall(const Space &q) {
     if (!fine || q.stop < 0 || metro::lineDefs()[line].form != metro::BOX) return;
@@ -1305,7 +1426,7 @@ struct MetroDig {
         if (g.side == (int)e) gates.push_back({g.s, 0, g.s + metro::GATE_N * metro::GATE_W, 1});
       for (const Rect &g : gates)
         if (mine((g.u0 + g.u1) / 2)) turnstiles(g.u0, metro::GATE_N, e * metro::FARE_O, f, -e, y);
-      for (const Rect &r : carve({std::max(q.s0, a), 0, std::min(q.s1, b), 1}, gates)) fence(r.u0 + (r.u0 > q.s0 + .01f && r.u0 > a + .01f ? .1f : 0), r.u1 - (r.u1 < q.s1 - .01f && r.u1 < b - .01f ? .1f : 0), e * metro::FARE_O, f, y);
+      for (const Rect &r : carve({std::max(q.s0, a), 0, std::min(q.s1, b), 1}, gates)) fence(r.u0 + (r.u0 < q.s0 + .01f ? .026f : r.u0 > a + .01f ? .1f : 0), r.u1 - (r.u1 > q.s1 - .01f ? .026f : r.u1 < b - .01f ? .1f : 0), e * metro::FARE_O, f, y);
       // The clerk sits near the first gate, where people can still walk by.
       std::vector<Rect> full = busy;
       if (!gates.empty()) {
@@ -1736,6 +1857,8 @@ void Kit::metroHead(int way) {
   const MetroStyle &y = metroStyle(metro::stopDefs()[MetroDig::stopOf(w)].look);
   const MetroArt &art = tMtStop[MetroDig::stopOf(w)];
   const float hw = metro::WAY_HW + .09f, s0 = w.s, s1 = w.s + w.down * (metro::WAY_OPEN + .09f);
+  const bool house = w.kind == metro::WAY_HOUSE;
+  if (house) d.headhouse(w, y, art);
   for (float e : {-1.f, 1.f}) {  // a kerb of stone that keeps the rain out, the railing on it
     const float o = w.o + e * hw;
     d.m.st = S(0x9a9488, M_STONE, .8f, 0, .8f);
@@ -1745,6 +1868,7 @@ void Kit::metroHead(int way) {
   d.m.st = S(0x9a9488, M_STONE, .8f, 0, .8f);
   d.bar(std::min(s1 - .08f, s1 + .08f), std::max(s1 - .08f, s1 + .08f), w.o - hw + .08f, w.o + hw - .08f, CURB, CURB + .16f, MetroDig::BELOW | MetroDig::LEFT | MetroDig::RIGHT);
   d.railing(s1, w.o - hw, CURB + .16f, s1, w.o + hw, CURB + .16f, y, .95f);
+  if (house) return;
   for (float e : {-1.f, 1.f}) {  // green globes: this way is always open
     MB m = d.spot(w.s + w.down * .06f, w.o + e * hw, CURB);
     m.st = S(y.steel, M_METAL, .42f);

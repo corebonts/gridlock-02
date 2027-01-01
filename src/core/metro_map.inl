@@ -111,6 +111,7 @@ static const float MEZZ_HW = 11.6f;                                // as wide as
 static const float BED = .45f;                                    // sleepers and ballast below the rails
 static const float STEP = .17f, TREAD = .28f, LANDING = 1.4f;     // stairs
 static const float WAY_HW = 1.f, WAY_OPEN = 4.4f, WAY_RUN = 12.3f, HATCH_L = 2.4f, HATCH_HW = .8f;  // WAY_OPEN: how much of the stairs lies open to the sky
+static const float HOUSE_0 = -2.2f, HOUSE_1 = WAY_OPEN + 1.f, HOUSE_HW = 2.05f;  // the pad of a headhouse, along the stairs from the top step and to both sides
 static const int RISERS = 38;  // from the street to a hall: two flights with a landing between them
 static const float FLIGHT = RISERS / 2 * TREAD, FOOT = 2 * FLIGHT + LANDING;  // FOOT: how far along the line it is to the lowest step
 static inline float trackO(Form f, int dir) { return (f == TUBES ? TUBE_TRACK : BOX_TRACK) * (dir > 0 ? 1.f : -1.f); }  // trains keep to the right
@@ -149,7 +150,7 @@ struct BuiltDef {
 };
 inline std::vector<BuiltDef> &builtDefs() {  // a test may fill it before it first asks for map()
   static std::vector<BuiltDef> v = {
-      {LN_A, 1290, 2110},  // 59 St to 50 St, with a stub of tunnel at both ends
+      {LN_A, 0, 1e4f},  // the whole of line A, from the yard at its north end to Battery Point
   };
   return v;
 }
@@ -310,6 +311,7 @@ struct Map {
     float s, o;
     if (!locate(d.line, x, z, s, o)) return false;
     const float u = (s - d.s) * d.down;
+    if (d.kind == WAY_HOUSE) return u > HOUSE_0 - .6f && u < HOUSE_1 + .4f && fabsf(o - d.o) < HOUSE_HW + .4f;
     return u > -1.4f && u < WAY_OPEN + .8f && fabsf(o - d.o) < WAY_HW + .8f;
   }
   // The corners of the hole that a flight of stairs leaves in the pavement.
@@ -522,6 +524,36 @@ struct Map {
 inline const Map &map() {
   static const Map m;
   return m;
+}
+
+// Trains run down on the right track and back on the other. Behind the first and the last open stop of what is built they change over: from the side where
+// they came in to their own. In a box only: between tubes there is no way across.
+static const float SWITCH_0 = 46, SWITCH_1 = 88;  // from the middle of that stop
+inline vec2 turns(int line) {                     // s of the two
+  static const std::vector<vec2> v = [] {
+    std::vector<vec2> r(lineDefs().size(), {1e9f, -1e9f});
+    for (const BuiltDef &b : builtDefs())
+      for (const Stop &q : map().stop)
+        if (q.def->line == b.line && !(q.def->flags & ST_CLOSED) && q.s - PLAT > b.s0 && q.s + PLAT < b.s1) r[b.line] = {std::min(r[b.line].x, q.s), std::max(r[b.line].y, q.s)};
+    return r;
+  }();
+  return v[line];
+}
+inline bool loops(int line) { return lineDefs()[line].form == BOX; }
+// Where a train bound for `dir` (+1: s grows) runs, as o.
+inline float trackAt(int line, int dir, float s) {
+  const float t = trackO(lineDefs()[line].form, dir);
+  if (!loops(line)) return t;
+  const vec2 e = turns(line);
+  const float u = ((dir > 0 ? s - e.x : e.y - s) - SWITCH_0) / (SWITCH_1 - SWITCH_0), w = sat(u);
+  return t * (2 * w * w * (3 - 2 * w) - 1);
+}
+// Where a switch is: nothing may stand between the tracks there.
+inline bool switches(int line, float s) {
+  if (!loops(line)) return false;
+  const vec2 e = turns(line);
+  const float d = std::min(fabsf(s - e.x - (SWITCH_0 + SWITCH_1) / 2), fabsf(e.y - s - (SWITCH_0 + SWITCH_1) / 2));
+  return e.x < e.y && d < (SWITCH_1 - SWITCH_0) / 2 - 3;
 }
 
 // Where the fence of a hall has its turnstiles: for each flight to the street the free place closest to its foot, clear of all stairs.

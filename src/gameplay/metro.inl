@@ -1,7 +1,7 @@
 // ============================================================================
 //  THE TRAINS
 //     They run by a timetable on the lines of metro::map(), which is the only place with coordinates. A stretch of builtDefs() with two open stations or
-//     more gets a shuttle on each of its tracks by itself.
+//     more gets its trains by itself: in a box they go round, down one track and back on the other, in tubes each track has its shuttle.
 //     Nobody steers a train, so it is not a Vehicle: its place follows from its own clock, which stands still while somebody blocks a door.
 //     Whoever is inside is moved along with the car before anything else happens in a tick. Walking, skating and falling then work as on solid ground, and all
 //     speeds are measured against the floor of the car.
@@ -60,9 +60,10 @@ struct Metro {
   static constexpr float VMAX = 15.5f, ACC = 1.1f, DEC = 1.2f;      // metres and seconds
   static constexpr float DWELL = 17, DWELL_END = 24, CLOSE = 3.4f;  // at a station and where the train turns back; CLOSE: seconds before it leaves the doors begin to shut
   static constexpr float DOOR_T = 1.25f;                            // how long a door takes
-  // One train going back and forth on one track, or later round a whole line.
+  static constexpr float HEADWAY = 150;                             // at least this between two trains of a loop
+  // There and back, on a track each or on the same one.
   struct Run {
-    int line = 0, side = 1;        // side: +1 on the right of the line, -1 on the left
+    int line = 0, side = 0;        // side: of a shuttle, +1 on the right of the line, -1 on the left. 0: a loop
     std::vector<int> stop;         // in the order of s
     std::vector<float> leg;        // seconds from each stop to the next
     float round = 0;               // seconds for there and back
@@ -73,6 +74,8 @@ struct Metro {
       bool stands = false;
       float since = 0, left = 0;   // seconds since it came in, and until it leaves
       int here = -1, next = -1;    // stops
+      int side = 1;                // as for pose(): the track it is bound to run on
+      int leg = 0;                 // the how manieth stop of the round it stands at or has left last
       float togo = 0;              // on the way: seconds until it stands
     };
     At at(float t) const;
@@ -92,7 +95,10 @@ struct Metro {
   int aboard = -1, aboardCar = -1;  // where the player is
   float struck = 0;
 
+  // side: +1 on the track where s grows, -1 on the other. Close to where the line ends a train may still be on the one it came by: metro::trackAt
   static CarPose pose(int line, int side, float s, int car);
+  static int track(int line, const Run::At &a) { return metro::trackAt(line, a.side, a.s) > 0 ? 1 : -1; }
+  int platform(const Train &t) const { return platformSide(run[t.run].line, track(run[t.run].line, t.now)); }  // index into door[]
   static CarPose pose(const TrainS &t, int car) { return pose(t.line, t.side, t.s, car); }
   // The side of the line on which the platform lies, as an index into door[].
   static int platformSide(int line, int side) { return (metro::lineDefs()[line].form == metro::TUBES ? -side : side) > 0; }
@@ -132,6 +138,7 @@ struct Metro {
   static void parts(std::vector<Solid> &out, const float door[2]);
   void set(Hull &h, const Want *w, bool whole);
   bool blocked(const Train &t) const;
+  bool clear(const Train &t) const;  // nobody between it and the next stop, or standing there
   void carry(const Train &t, const CarPose *old);
   void strike(Train &t);
   vec3 doorNear(const Train &t, int side) const;

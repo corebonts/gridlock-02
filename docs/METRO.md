@@ -78,7 +78,9 @@ Cost: a tile with half a station has about 60,000 triangles and 25 to 35 lamps, 
 
 `Metro` (`src/gameplay/metro.inl`, `metro.cpp`) runs them, `train_art.cpp` draws them. Nobody steers a train, so it is not a `Vehicle`.
 
-- **A built stretch with two open stops gets its trains by itself**: one for each track, going back and forth like the real shuttle under 42 St. Nothing has to be entered for a new station.
+- **A built stretch with two open stops gets its trains by itself.** In a box (lines A, C) they run a loop: down one track, over the switches behind the last stop, back on the other, one every `HEADWAY` seconds. In tubes (line B) each track has a shuttle that goes back and forth. Nothing has to be entered for a new station.
+- **Switches** lie `SWITCH_0` to `SWITCH_1` metres inside of the first and last open stop (`metro::switches(line, s)`): no columns and no third rail there. `metro::trackAt(line, side, s)` says where a train runs, also while it changes over; never use `trackO()` for a train.
+- **Trains keep apart**: one waits with open doors until the next stretch is free (`Metro::clear`), so holding a door holds up the trains behind, and nothing collides.
 - **The place of a train follows from its own clock** (`Metro::Run::at(t)`). Speeds, stops and waiting times are the constants at the top of `Metro`. The clock stands still while somebody blocks a door.
 - **The measures of a car are in `TrainPlan`**: what is drawn and what is solid both come from it. Change a bench or a pole there and nowhere else.
 - **Whoever is aboard is moved along first in every tick** (`Metro::carry`), then physics runs as on solid ground. Anything new that can be inside a car and keeps a place in the world from one tick to the next must be moved in `carry()`; a camera does it with a `RideAlong`.
@@ -119,7 +121,7 @@ It searches the real pavement and prints rows for `src/core/metro_ways.inc`, or 
 | Kind | What | Where |
 | --- | --- | --- |
 | `WAY_STAIRS` | open stairs with a railing | pavement over a mezzanine |
-| `WAY_HOUSE` | the same stairs inside a small headhouse | level park ground off the paths, where there is no pavement (Battery Point) |
+| `WAY_HOUSE` | the same stairs inside a small headhouse (`MetroDig::headhouse`, its pad: `HOUSE_0`, `HOUSE_1`, `HOUSE_HW`) | level park ground off the paths, where there is no pavement (Battery Point) |
 | `WAY_HATCH` | emergency exit, a lid in the pavement | over the service gallery, about every 280 m |
 
 Stairs need pavement under them, no kerb cut, shop stall, job marker or wall in the way, and 1.5 m to walk past.
@@ -137,7 +139,7 @@ It reports rooms that cut into each other, rooms nobody can reach, platforms wit
 
 **Walk through it**: `tools/test_metro_walk.cpp` floods everything that is built from one flight of stairs and names rooms nobody gets into, sends the player to all the other stairs, looks for people on the openings and prints what each tile costs.
 ```sh
-./tools/run_game_test.sh tools/test_metro_walk.cpp --dev -- rooms      # or people, or cost
+./tools/run_game_test.sh tools/test_metro_walk.cpp --dev -- south      # or north, people, cost
 python3 tools/gridlock_kit.py geometry --at X Z R
 ```
 

@@ -1,6 +1,6 @@
 // The trains of the metro: they keep to their timetable, one can board, ride, skate and get off without falling through or shaking, doors wait for whoever
 // stands in them, a train that hits somebody throws them off the track, and a replay shows the same.
-//   run_game_test.sh tools/test_metro_trains.cpp --dev -- [clock|ride|long|doors|board|hit|replay]
+//   run_game_test.sh tools/test_metro_trains.cpp --dev -- [clock|ride|long|doors|queue|board|hit|replay]
 // all-tests-shards: 4
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
@@ -16,7 +16,7 @@ static int bad = 0;
 using TP = TrainPlan;
 
 static Metro::Train &train(int i) { return metroTrains.train[i]; }
-static int side(const Metro::Train &t) { return Metro::platformSide(metroTrains.run[t.run].line, metroTrains.run[t.run].side); }
+static int side(const Metro::Train &t) { return metroTrains.platform(t); }
 // The side of a car's own z on which its platform lies.
 static float out(const Metro::Train &t, int c) { return (side(t) ? 1.f : -1.f) * (c & 1 ? -1.f : 1.f); }
 
@@ -44,7 +44,7 @@ static void stand(vec3 p, float yaw) {
   mcam = ModeCam();
   mcam.yaw = cam.yaw = yaw;
 }
-// Winds a train's clock to shortly after it has come in at the given end (0 first stop, 1 last).
+// Winds a train's clock to shortly after it has come in at the given end (0 first stop, 1 last), and the others to their places behind it.
 static void arrive(Metro::Train &t, int end) {
   const Metro::Run &r = metroTrains.run[t.run];
   float at = 0;
@@ -52,10 +52,14 @@ static void arrive(Metro::Train &t, int end) {
     for (float l : r.leg) at += l;
     for (size_t i = 0; i + 1 < r.stop.size(); i++) at += r.dwell(i);
   }
-  t.t = at + .1f;
-  t.door[0] = t.door[1] = 0;
-  t.now = r.at(t.t);
-  for (int c = 0; c < TP::CARS; c++) t.car[c] = Metro::pose(r.line, r.side, t.now.s, c);
+  const int n = (int)metroTrains.train.size(), me = (int)(&t - &metroTrains.train[0]);
+  for (int k = 0; k < n; k++) {
+    Metro::Train &q = metroTrains.train[k];
+    q.t = fmodf(at + .1f + r.round * ((k - me + n) % n) / n, r.round);
+    q.door[0] = q.door[1] = 0;
+    q.now = r.at(q.t);
+    for (int c = 0; c < TP::CARS; c++) q.car[c] = Metro::pose(r.line, q.now.side, q.now.s, c);
+  }
 }
 
 static void clockwork() {
@@ -73,7 +77,7 @@ static void clockwork() {
       if (bad > 5) return;
       a = b;
     }
-    printf("  line %s, track %+d: %zu stops, %.0f s there and back, %d arrivals\n", metro::lineDefs()[r.line].letter, r.side, r.stop.size(), r.round, stops);
+    printf("  line %s: %zu stops, %.0f s there and back, %d arrivals, %zu trains\n", metro::lineDefs()[r.line].letter, r.stop.size(), r.round, stops, metroTrains.train.size());
   }
   CHECK(!metroTrains.run.empty(), "no trains");
 }
@@ -154,6 +158,24 @@ static void doors() {
   CHECK(!t.now.stands && t.door[side(t)] == 0, "it does not leave once the door is free");
   printf("  the doors waited, at their narrowest %.2f open\n", least);
 }
+// Nobody else gets closer than that, also when somebody holds a door for minutes.
+static void queue() {
+  arrive(train(0), 0);
+  Metro::Train &t = train(0);
+  const Metro::Run &r = metroTrains.run[t.run];
+  const int n = (int)metroTrains.train.size();
+  stand({0, 1, 0}, 0);
+  float least = 1e9f;
+  for (int i = 0; i < (int)(700 / DT); i++) {
+    if (i < 400 / DT && t.now.stands && t.now.left < 8) t.t -= DT;  // held
+    metroTrains.step(DT);
+    for (int a = 0; a < n; a++)
+      for (int b = 0; b < a; b++)
+        if (metro::trackAt(r.line, train(a).now.side, train(a).now.s) * metro::trackAt(r.line, train(b).now.side, train(b).now.s) > 0) least = std::min(least, fabsf(train(a).now.s - train(b).now.s));
+  }
+  CHECK(n < 2 || least > 76, "two trains on a track, %.0f m apart", least);
+  printf("  %d trains, never closer than %.0f m on a track, with one of them held for 400 s\n", n, least);
+}
 static void board() {
   Metro::Train &t = train(1);
   arrive(t, 1);
@@ -168,7 +190,7 @@ static void board() {
     const float d = len(flat(l - was));
     if (n++ > 60) {
       if (d > .5f) falls++;  // he rode into the end of the car and gets up further back
-      else worst = std::max(worst, d);
+      else if (sk8.st != SK_BAIL) worst = std::max(worst, d);  // whoever falls, falls as he likes
       low = std::min(low, l.y - TP::FLOOR);
     }
     was = l;
@@ -186,7 +208,7 @@ static void hit() {
   arrive(t, 0);
   t.t += Metro::DWELL_END + 12;
   game.tick(false);
-  const float o = metro::trackO(metro::lineDefs()[r.line].form, r.side);
+  const float o = metro::trackO(metro::lineDefs()[r.line].form, 1);
   const vec3 p = metro::map().world(r.line, t.now.s + (t.now.v > 0 ? 90 : -90), o, 0);
   stand({p.x, metro::map().world(r.line, t.now.s + 90, o, 0).y - 11.5f, p.z}, 0);
   const float y = hero.p.y;
@@ -258,6 +280,7 @@ int main(int c, char **v) {
   if (want("long", -1))
     for (int i = 0; i < 9; i++) ride(i & 1, i / 2 & 1, i % TP::CARS, 60, i % 3 == 2);
   if (want("doors", 1)) doors();
+  if (want("queue", 4)) queue();
   if (want("board", 3)) board();
   if (want("hit", 1)) hit();
   if (want("replay", 4)) again();

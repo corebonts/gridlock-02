@@ -42,11 +42,11 @@ struct MetroRider : Feature, MetroRiderSaved {
   // ---- the turnstiles
   void fare(const metro::Space &q) {
     float s, o;
-    if (q.kind != metro::SP_MEZZ || metro::lineDefs()[q.line].form != metro::BOX || !metro::map().locate(q.line, hero.p.x, hero.p.z, s, o)) {
+    if (fabsf(hero.p.y - metro::MEZZ_Y) > 1.6f || metro::lineDefs()[q.line].form != metro::BOX || !metro::map().locate(q.line, hero.p.x, hero.p.z, s, o)) {
       was = 1e9f;
       return;
     }
-    const float now = fabsf(o), before = was, high = hero.p.y - q.floor(s);
+    const float now = fabsf(o), before = was, high = hero.p.y - metro::MEZZ_Y;  // all halls of the boxes are at one height
     was = now;
     if (now > metro::FARE_O && now < metro::FARE_O + 1.6f && rides == 0)
       hint(hero.cash >= CARD_PRICE ? fmt("Card for %d rides: $%d, at the turnstile", CARD_RIDES, CARD_PRICE) : std::string("No money for the fare. You could jump it"));

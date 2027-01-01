@@ -58,6 +58,8 @@ Metro::Run::At Metro::Run::at(float t) const {
     const int from = i < n ? i : all - i, to = i + 1 < n ? i + 1 : all - i - 1;
     const float w = dwell(from), r = leg[std::min(from, to)], a = S[stop[from]].s, b = S[stop[to]].s;
     q.next = stop[to];
+    q.leg = i;
+    q.side = side ? side : i < n - 1 ? 1 : -1;
     if (t < w) {
       q.s = a;
       q.stands = true;
@@ -83,9 +85,9 @@ Metro::Run::At Metro::Run::at(float t) const {
 }
 CarPose Metro::pose(int line, int side, float s, int car) {
   const metro::Map &m = metro::map();
-  const float o = metro::trackO(metro::lineDefs()[line].form, side), mid = s + ((CARS - 1) * .5f - car) * metro::CAR_L;
+  const float mid = s + ((CARS - 1) * .5f - car) * metro::CAR_L;
   const metro::Frame a = m.frame(line, mid + TrainPlan::BOGIE), b = m.frame(line, mid - TrainPlan::BOGIE);
-  const vec3 p = a.p + a.r * o, q = b.p + b.r * o, d = p - q;
+  const vec3 p = a.p + a.r * metro::trackAt(line, side, mid + TrainPlan::BOGIE), q = b.p + b.r * metro::trackAt(line, side, mid - TrainPlan::BOGIE), d = p - q;
   CarPose c;
   c.p = (p + q) * .5f;
   c.yaw = atan2f(d.z, d.x) + (car & 1 ? PI : 0);  // in pairs, cab to cab, and so a cab at both ends of the train
@@ -123,20 +125,25 @@ void Metro::init() {
       r.leg.push_back(Run::ride(m.stop[r.stop[i]].s - m.stop[r.stop[i - 1]].s));
       r.round += 2 * r.leg.back();
     }
+    const bool loop = metro::loops(b.line);
     for (int side : {1, -1}) {
-      r.side = side;
-      Train t;
-      t.run = (int)run.size();
-      t.paint = (int)run.size() & 1;
-      t.t = side > 0 ? 0 : r.round * .5f;  // one at each end
+      if (loop && side < 0) continue;
+      r.side = loop ? 0 : side;
+      const int n = loop ? std::max(1, (int)(r.round / HEADWAY)) : 1;
+      for (int i = 0; i < n; i++) {
+        Train t;
+        t.run = (int)run.size();
+        t.paint = (i + (side < 0)) & 1;
+        t.t = loop ? r.round * i / n : side > 0 ? 0 : r.round * .5f;
+        train.push_back(t);
+      }
       run.push_back(r);
-      train.push_back(t);
     }
   }
   for (Train &t : train) {
     const Run &r = run[t.run];
     t.now = r.at(t.t);
-    for (int c = 0; c < CARS; c++) t.car[c] = pose(r.line, r.side, t.now.s, c);
+    for (int c = 0; c < CARS; c++) t.car[c] = pose(r.line, t.now.side, t.now.s, c);
   }
 }
 
@@ -151,6 +158,12 @@ bool Metro::blocked(const Train &t) const {
       if (fabsf(l.x - x) < TrainPlan::DOOR_HW + .1f) return true;
   }
   return false;
+}
+bool Metro::clear(const Train &t) const {
+  const int legs = 2 * ((int)run[t.run].stop.size() - 1);
+  for (const Train &q : train)
+    if (&q != &t && q.run == t.run && ((!q.now.stands && q.now.leg == t.now.leg) || (q.now.stands && q.now.leg == (t.now.leg + 1) % legs))) return false;
+  return true;
 }
 static void carryBody(Ragdoll &r, const Carry &k) {
   for (int i = 0; i < J_N; i++) {
@@ -250,7 +263,7 @@ void Metro::step(float dt) {
   for (size_t i = 0; i < train.size(); i++) {
     Train &t = train[i];
     const Run &r = run[t.run];
-    const int d = platformSide(r.line, r.side);
+    const int d = platform(t);
     CarPose old[CARS];
     std::copy(t.car, t.car + CARS, old);
     const bool stood = t.now.stands;
@@ -263,7 +276,7 @@ void Metro::step(float dt) {
     if (open && t.door[d] < .01f) snd.at(SX_TRAIN_DOOR, doorNear(t, d), .55f);
     if (!open && t.now.stands && t.door[d] >= 1) snd.at(SX_TRAIN_CHIME, doorNear(t, d), .5f);
     t.door[d] = clampf(t.door[d] + (open ? dt : -dt) / DOOR_T, 0, 1);
-    t.t += dt;
+    if (!(t.now.stands && t.now.left > CLOSE && t.now.left < CLOSE + .1f && !clear(t))) t.t += dt;  // otherwise it waits with open doors
     if (t.t > r.round) t.t -= r.round;
     Run::At now = r.at(t.t);
     if (stood && !now.stands && t.door[d] > 0) {  // not before they are shut
@@ -272,7 +285,7 @@ void Metro::step(float dt) {
     }
     t.now = now;
     if (!stood || !now.stands) {
-      for (int c = 0; c < CARS; c++) t.car[c] = pose(r.line, r.side, now.s, c);
+      for (int c = 0; c < CARS; c++) t.car[c] = pose(r.line, now.side, now.s, c);
       carry(t, old);
     }
     for (int c = 0; c < CARS; c++)
@@ -296,7 +309,7 @@ bool Metro::skip() {
   gEnv.hour = fmodf(gEnv.hour + gEnv.rate * (t.now.togo - BEFORE) / 60, 24.f);
   t.t += t.now.togo - BEFORE;
   t.now = r.at(t.t);
-  for (int c = 0; c < CARS; c++) t.car[c] = pose(r.line, r.side, t.now.s, c);
+  for (int c = 0; c < CARS; c++) t.car[c] = pose(r.line, t.now.side, t.now.s, c);
   carry(t, old);
   W.stream(hero.p, {}, true);
   place();
@@ -443,7 +456,7 @@ void Metro::write(Snap &s) const {
     if (slot[i] < 0) continue;
     const Train &t = train[slot[i]];
     const Run &r = run[t.run];
-    o = {t.now.s, t.now.v, t.now.a, {t.door[0], t.door[1]}, (int16_t)slot[i], (int8_t)r.line, (int8_t)r.side, (int8_t)t.paint, 1};
+    o = {t.now.s, t.now.v, t.now.a, {t.door[0], t.door[1]}, (int16_t)slot[i], (int8_t)r.line, (int8_t)t.now.side, (int8_t)t.paint, 1};
     if (t.now.next >= 0 && metro::map().stop[t.now.next].s < t.now.s) o.ahead = -1;
   }
 }

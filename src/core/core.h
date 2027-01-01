@@ -47,3 +47,4 @@ extern std::string gAndroidSaveDir;
 #include "core/renderer.inl"
 #include "core/signage.inl"
 #include "core/roadmap.inl"
+#include "core/metro_map.inl"

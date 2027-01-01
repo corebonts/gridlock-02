@@ -1,6 +1,7 @@
 // Walks through all of the metro that is built: every room, platform and flight of stairs can be reached on foot from the street, nobody falls out of
-// it, and the player gets from the street at one station to the street at the next. Also counts what each piece costs, and keeps people out of the openings.
-//   run_game_test.sh tools/test_metro_walk.cpp --dev -- [north|south|people|cost]
+// it, and the player gets from the street at one station to the street at the next. Also counts what each piece costs, keeps people out of the openings,
+// and finds things without a solid and ground or water over the stairs.
+//   run_game_test.sh tools/test_metro_walk.cpp --dev -- [north|south|people|cost|open]
 // all-tests-shards: 4
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
@@ -66,6 +67,7 @@ static int nearest(vec3 p, float up) {
   return best < 1.5f ? b : -1;
 }
 
+static void bodies(int line, float from, float to);
 // The places between s `from` and `to` of each line, starting with the first stairs there and nothing else. Two pieces that share the stairs of a
 // station show together that the whole line hangs together.
 static void rooms(float from, float to) {
@@ -108,6 +110,7 @@ static void rooms(float from, float to) {
     for (const Node &n : node)
       if (n.p.y < -1 && !inside(n.p + vec3{0, .5f, 0}) && !lost++) printf("FAIL one can stand in the rock at %.1f %.1f %.1f\n", n.p.x, n.p.y, n.p.z);
     bad += lost > 0;
+    bodies(b.line, lo, hi);
     // The player himself, down each flight of stairs and up the next.
     auto back = [&](int i) {
       std::vector<int> v;
@@ -150,6 +153,84 @@ static void rooms(float from, float to) {
       CHECK(i == path.size(), "to stairs %d: stuck or fallen after %zu of %zu steps at %.2f %.2f %.2f, %.2f m off in height", w, i, path.size(), hero.p.x, hero.p.y, hero.p.z, off);
       if (i == path.size()) printf("  walked on to stairs %d: %.0f m in %.0f s\n", w, path.size() * GRID, t * DT);
       at_ = e;
+    }
+  }
+}
+// Wherever one can stand, nothing that is drawn may run through the body: that would be a thing without a solid.
+static void bodies(int line, float from, float to) {
+  static const float C = .1f, LOW = .6f, HIGH = 1.5f;
+  auto cell = [](float x, float z) { return (int64_t)floorf(x / C) << 32 ^ (int64_t)(uint32_t)(int)floorf(z / C); };
+  std::unordered_map<int64_t, std::vector<float>> feet;
+  for (const Node &n : node)
+    if (n.p.y < -4) feet[cell(n.p.x, n.p.z)].push_back(n.p.y);  // the stairs to the street have their own walls and rails close by
+  std::map<std::tuple<int, int, int>, int> hit;
+  for (auto &t : W.tile) {
+    if (t->kind != TK_METRO || t->a != line || t->s1 < from || t->s0 > to) continue;
+    Kit k;
+    W.buildNear(*t, k);
+    for (size_t i = 0; i + 2 < k.mesh.i.size(); i += 3) {
+      const vec3 a = k.mesh.v[k.mesh.i[i]].p, u = k.mesh.v[k.mesh.i[i + 1]].p - a, v = k.mesh.v[k.mesh.i[i + 2]].p - a;
+      if (a.y + std::max({0.f, u.y, v.y}) < -11.8f + LOW || a.y + std::min({0.f, u.y, v.y}) > MEZZ_Y + HIGH) continue;  // rails and sleepers are most of it
+      const int n = std::max(1, (int)ceilf(std::max({len(u), len(v), len(u - v)}) / .09f));
+      for (int p = 0; p <= n; p++)
+        for (int q = 0; q + p <= n; q++) {
+          const vec3 x = a + u * ((float)p / n) + v * ((float)q / n);
+          const auto e = feet.find(cell(x.x, x.z));
+          if (e == feet.end()) continue;
+          for (float y : e->second)
+            if (x.y > y + LOW && x.y < y + HIGH) {
+              float s, o;
+              if (map().locate(line, x.x, x.z, s, o)) hit[{(int)floorf(s), (int)floorf(o), (int)roundf(y)}]++;
+              break;
+            }
+        }
+    }
+  }
+  // The arms of a turnstile give way, one climbs through a ladder's shaft, and a lamp or a handle may brush a shoulder.
+  for (auto i = hit.begin(); i != hit.end();) {
+    const float s = std::get<0>(i->first) + .5f, o = std::get<1>(i->first) + .5f;
+    bool fine = i->second < 110;
+    for (const Space &q : map().space) {
+      if (!q.built || q.line != line) continue;
+      fine |= q.kind == SP_HATCH && q.holds(s, o, 1.2f);
+      if (q.kind == SP_MEZZ && std::get<2>(i->first) == (int)roundf(q.ya))
+        for (const Gate &g : gates(q)) fine |= fabsf(o - g.side * FARE_O) < 1.2f && s > g.s - 1 && s < g.s + GATE_N * GATE_W + 1;
+    }
+    i = fine ? hit.erase(i) : std::next(i);
+  }
+  for (auto &[w, n] : hit) printf("  through the body at s %d, o %d, floor %d: %d points\n", std::get<0>(w), std::get<1>(w), std::get<2>(w), n);
+  CHECK(hit.empty(), "one can walk through things at %zu places", hit.size());
+}
+// Nothing may lie over the stairs: no lawn, no street, and not the sheet of water that runs on below the land.
+static void open() {
+  const Map &M = map();
+  for (auto &t : W.tile) {
+    if (t->kind == TK_METRO) continue;
+    std::vector<size_t> ways;
+    for (size_t w = 0; w < wayDefs().size(); w++) {
+      const vec3 p = M.world(wayDefs()[w].line, wayDefs()[w].s, wayDefs()[w].o, 0);
+      if (M.wayBuilt[w] && wayDefs()[w].kind != WAY_HATCH && p.x > t->x0 - 8 && p.x < t->x1 + 8 && p.z > t->z0 - 8 && p.z < t->z1 + 8) ways.push_back(w);
+    }
+    if (ways.empty()) continue;
+    Kit k;
+    if (t->kind == TK_WATER) W.buildFar(*t, k);
+    else W.buildNear(*t, k);
+    for (size_t w : ways) {
+      const WayDef &d = wayDefs()[w];
+      int over = 0;
+      for (float u = .3f; u < (t->kind == TK_WATER ? WAY_RUN : WAY_OPEN - .1f); u += .5f)
+        for (float e : {-.8f, 0.f, .8f}) {
+          const vec3 p = M.world(d.line, d.s + d.down * u, d.o + e, 0);
+          for (size_t i = 0; i + 2 < k.mesh.i.size(); i += 3) {
+            const vec3 a = k.mesh.v[k.mesh.i[i]].p, b = k.mesh.v[k.mesh.i[i + 1]].p, c = k.mesh.v[k.mesh.i[i + 2]].p;
+            if (std::min({a.y, b.y, c.y}) > CURB + .1f || std::max({a.y, b.y, c.y}) < MEZZ_Y) continue;
+            if (std::min({a.x, b.x, c.x}) > p.x || std::max({a.x, b.x, c.x}) < p.x || std::min({a.z, b.z, c.z}) > p.z || std::max({a.z, b.z, c.z}) < p.z) continue;
+            auto turn = [&](vec3 q, vec3 r) { return (r.x - q.x) * (p.z - q.z) - (r.z - q.z) * (p.x - q.x); };
+            const float x = turn(a, b), y = turn(b, c), z = turn(c, a);
+            over += (x > 0 && y > 0 && z > 0) || (x < 0 && y < 0 && z < 0);
+          }
+        }
+      CHECK(!over, "way %zu: something of tile kind %d lies over the stairs at %d points", w, (int)t->kind, over);
     }
   }
 }
@@ -225,6 +306,7 @@ int main(int c, char **v) {
   gGlesCaps.init();
   game.init();
   if (want("cost", 1)) cost();
+  if (want("open", 1)) open();
   if (want("north", 2)) rooms(-1, 2030);
   if (want("south", 3)) rooms(1990, 1e9f);
   if (want("people", 4)) people();

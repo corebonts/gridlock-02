@@ -316,6 +316,12 @@ void Kit::paintMetro() {
   old(1, 0x24463a, 0xf0e2b4, 0xd8a63c, F_ROCK, "HAT WEEK", "MCMXLVIII", "A GENTLEMAN IS KNOWN BY HIS BRIM");
   old(2, 0xd8c08a, 0x23344e, 0xa8481c, F_COPPER, "DR. PELL'S", "LIVER SALTS", "FOR THE MORNING AFTER THE NIGHT TRAIN");
   old(3, 0x23344e, 0xf0e2b4, 0xc8502c, F_FUTURA, "BEACON RADIO", "HEAR THE SERIES AT HOME", "$19.95 - EASY TERMS - 34 ST");
+  tMtSoon = plate(320, 128, 0x1f5a3c, 0xffffff, "OPENING SOON", "PARDON OUR APPEARANCE");
+  tMtPassage.assign(metro::roomDefs().size(), {});
+  for (size_t i = 0; i < metro::roomDefs().size(); i++)
+    if (const metro::RoomDef &d = metro::roomDefs()[i]; d.kind == metro::SP_PASSAGE)
+      for (const metro::Space &q : metro::map().space)
+        if (q.built && q.kind == metro::SP_PASSAGE && q.name == d.name && q.stop == d.stop) tMtPassage[i] = plate(512, 80, 0x141414, 0xffffff, d.name, "");
   tMtClosed = plate(256, 72, 0xe08a20, 0x141414, "CLOSED", "FOR REPAIRS");
   for (int i = 0; i < metro::SPACE_N; i++) tMtRoom[i] = plate(256, 64, 0xf4f0e2, 0x1c1c1e, metroCaps(metro::SP_NAME[i]).c_str(), "");
 }
@@ -1209,10 +1215,11 @@ struct MetroDig {
     }
     for (float s = from(s0, BAY * 24); s < s1; s += BAY * 24)  // a signal for each track, on the right as its trains see it
       for (float e : {-1.f, 1.f}) {
-        MB q2 = spot(s + 1.2f, e * (metro::BOX_HW - .32f), y + 1.9f, e < 0);
+        MB q2 = spot(s + 1.2f, e * (metro::BOX_HW - .26f), y + 1.6f, e < 0);
         q2.st = S(0x1a1b1c, M_METAL, .6f);
         q2.bbox({-.1f, 0, -.14f}, {.12f, .95f, .14f});
-        q2.cyl({0, -.8f, 0}, {0, 0, 0}, .035f, .035f, 8, false);
+        q2.cyl({0, -.5f, 0}, {0, 0, 0}, .035f, .035f, 8, false);
+        lump(q2, {-.13f, -.5f, -.14f}, {.12f, .95f, .14f});
         static const unsigned col[] = {0x40ff80, 0xffb020, 0xff3020};
         for (int j = 0; j < 3; j++) {
           q2.st = S(rgb(col[j]) * (j ? .18f : 1.f), M_GLOW, .4f, j ? .0f : .9f);
@@ -1281,11 +1288,13 @@ struct MetroDig {
         }
     for (float t : {-1.f, 1.f})  // where the public part ends
       if (const float s = t > 0 ? q.s1 - .25f : q.s0 + .25f; mine(s)) {
-        MB n = spot(s, (edge + e * metro::BOX_HW) / 2 + e * .1f, f, false, t > 0 ? -PI / 2 : PI / 2);
+        // A gate on the way into the tunnel, hinged at the wall and left ajar: the gang has to get by, and so may others.
+        MB n = spot(s, e * (metro::BOX_HW + .02f), f, false, atan2f(-e * .42f, -t * .907f));
         n.st = S(0xd8a61c, M_METAL, .5f);
-        for (float v : {.5f, .95f}) n.bbox({-.42f, v, -.02f}, {.42f, v + .05f, .02f});
-        for (float x : {-.42f, .38f}) n.bbox({x, 0, -.02f}, {x + .04f, 1.0f, .02f}, 4);
-        Kit::decal(n, {-.3f, .56f, .026f}, {.6f, 0, 0}, {0, .3f, 0}, Kit::tMtDoNot);
+        for (float v : {.5f, .95f}) n.bbox({.04f, v, -.018f}, {.80f, v + .05f, .018f}, 1 | 2);
+        for (float x : {0.f, .80f}) n.bbox({x, 0, -.02f}, {x + .04f, 1.0f, .02f}, 4);
+        for (float z : {-1.f, 1.f}) Kit::decal(n, {.42f - z * .3f, .56f, z * .026f}, {z * .6f, 0, 0}, {0, .3f, 0}, Kit::tMtDoNot);
+        lump(n, {0, 0, -.03f}, {.84f, 1.f, .03f});
       }
   }
   // Iron round a door from a wall at o, seen from the side `to`, with its leaf folded back.
@@ -1528,6 +1537,46 @@ struct MetroDig {
       if (mine(s)) piece(y.hall[i], s, f, q, y);
     }
   }
+  // From one station to the next: lit all the way, with the walls of the station it belongs to, and a sign where it leaves the hall.
+  void passage(const Space &q) {
+    if (!fine || q.stop < 0) return;
+    const MetroStyle &y = *styleOf(q);
+    const float f = q.ya, top = f + q.h, mid = (q.s0 + q.s1) / 2, lid = top - (y.roof == MR_JACK ? .17f : .01f);
+    for (float s = from(std::max(q.s0, a), BAY) + BAY / 2; s < q.s1 - .6f; s += BAY)
+      if (s > q.s0 + .6f) lamp(s, 0, lid, y, (int)floorf(s / BAY) % 2 == 0, 1.3f);
+    for (float e : {-1.f, 1.f}) along(y.side, q.s0, q.s1, mid, e > 0 ? q.o1 : q.o0, -e, f, y, q.stop, [](float, float) { return true; });
+    const bool first = fabsf(q.s0 - M.stop[q.stop].s) < fabsf(q.s1 - M.stop[q.stop].s);  // which end is that of its own station
+    const float in = first ? q.s0 + .9f : q.s1 - .9f, end = first ? q.s1 : q.s0, d = first ? 1.f : -1.f;
+    if (mine(in)) {
+      vec4 name{};
+      for (size_t i = 0; i < metro::roomDefs().size(); i++)
+        if (metro::roomDefs()[i].name == q.name && metro::roomDefs()[i].stop == q.stop) name = Kit::tMtPassage[i];
+      for (float to : {-1.f, 1.f}) {  // -1: read by who comes out of the hall
+        MB n = spot(in, (q.o0 + q.o1) / 2, top - .64f, false, to * d > 0 ? -PI / 2 : PI / 2);
+        n.st = S(0x141414, M_METAL, .5f);
+        if (to < 0) {
+          n.bbox({-1.35f, -.02f, -.05f}, {1.35f, .42f, .05f});
+          for (float x : {-1.1f, 1.1f}) n.bbox({x - .015f, .42f, -.015f}, {x + .015f, .64f, .015f}, 12);
+          Kit::decal(n, {-1.28f, 0, .058f}, {2.56f, 0, 0}, {0, .4f, 0}, name, .18f);
+        } else Kit::decal(n, {-1.f, 0, .058f}, {2.f, 0, 0}, {0, .4f, 0}, Kit::tMtWayOut, .18f);
+      }
+    }
+    // The line at the other end may not be there yet: a hoarding of plywood, until it is.
+    for (const Space *p : all)
+      if (p != &q && fabsf(p->ya - q.ya) < .1f && p->holds(end + d * .6f, (q.o0 + q.o1) / 2)) return;
+    if (M.find(M.world(line, end + d * .6f, (q.o0 + q.o1) / 2, f + 1), 0, .1f, .1f, true) || !mine(end - d * .2f)) return;
+    MB n = spot(end - d * .2f, (q.o0 + q.o1) / 2, f, false, d > 0 ? PI / 2 : -PI / 2);
+    const float w = (q.o1 - q.o0) / 2;
+    for (int i = 0; i < 4; i++) {
+      n.st = S(i & 1 ? 0x3c6a4c : 0x35614a, M_WOOD, .85f);
+      n.bbox({-w + .02f + i * w / 2, 0, -.02f}, {-w + (i + 1) * w / 2 - .01f, 2.44f, .02f}, 4);
+    }
+    n.st = S(0x8a6a44, M_WOOD, .9f);
+    for (float v : {.25f, 2.2f}) n.bbox({-w + .02f, v, .02f}, {w - .02f, v + .09f, .06f}, 16);
+    Kit::decal(n, {-.8f, 1.2f, .026f}, {1.6f, 0, 0}, {0, .64f, 0}, Kit::tMtSoon);
+    for (float e : {-1.f, 1.f}) Kit::decal(n, {e * 1.75f - .3f, 1.05f, .026f}, {.6f, 0, 0}, {0, .83f, 0}, Kit::tPosters[e > 0 ? 3 : 8]);
+    lump(n, {-w, 0, -.15f}, {w, 2.44f, .06f}, SF_WOOD, false);
+  }
   // ---- the things worth a look in the middle of a hall: see MetroStyle::hall
   void piece(char c, float s, float f, const Space &q, const MetroStyle &y) {
     const MetroArt &art = Kit::tMtStop[q.stop];
@@ -1744,6 +1793,7 @@ struct MetroDig {
           p.st = S(0x6a7278, M_METAL, .5f);
           p.bbox({-.4f, .9f, 0}, {.4f, 1.8f, .22f}, 16);
           Kit::decal(p, {-.2f, 1.15f, .226f}, {.4f, 0, 0}, {0, .4f, 0}, Kit::tMtVolt);
+          lump(p, {-.4f, .9f, 0}, {.4f, 1.8f, .22f});
           break;
         case 3: k.prop(PR_CRATES, xform(p.X, {0, 0, .4f}), yaw(s)); break;
         default: Kit::decal(p, {-.9f, .9f, .012f}, {1.8f, 0, 0}, {0, .75f, 0}, Kit::tTags[r.i(8)]); break;
@@ -1803,6 +1853,7 @@ struct MetroDig {
         p.st = S(0x6a7278, M_METAL, .5f);
         p.bbox({-.4f, .6f, 0}, {.4f, 1.9f, .25f}, 16);
         Kit::decal(p, {-.2f, 1.2f, .256f}, {.4f, 0, 0}, {0, .4f, 0}, Kit::tMtVolt);
+        lump(p, {-.4f, .6f, 0}, {.4f, 1.9f, .25f});
         p.st = S(0x2c3030, M_METAL, .7f);
         for (float x = -hl + .3f; x < hl - .2f; x += .3f) p.bbox({x - .02f, q.h - .1f, 1.6f}, {x + .02f, q.h - .02f, D - .5f}, 8);
         break;
@@ -1824,6 +1875,7 @@ struct MetroDig {
           Kit::lathe(p, {x, 1.75f, .52f}, {0, 0, 1}, {{.18f, 0}, {.21f, .02f}, {.18f, .04f}, {.15f, .02f}, {.18f, 0}}, 16);
           p.cyl({x, 1.75f, .4f}, {x, 1.75f, .54f}, .02f, .02f, 6);
           lump(p, {x - .36f, 0, .2f}, {x + .36f, 1.3f, 1.66f});
+          lump(p, {x - .2f, 1.3f, .1f}, {x + .2f, q.h, .56f});
         }
         break;
       }
@@ -2300,6 +2352,7 @@ struct MetroDig {
         case metro::SP_TUNNEL: tunnel(*q); break;
         case metro::SP_PLATFORM: platform(*q); break;
         case metro::SP_MEZZ: hall(*q); break;
+        case metro::SP_PASSAGE: passage(*q); break;
         case metro::SP_STAIR: stair(*q); break;
         case metro::SP_ENTRANCE: entrance(*q); break;
         case metro::SP_GALLERY: gallery(*q); break;

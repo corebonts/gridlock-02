@@ -3,7 +3,7 @@
 static bool fixedPost(int kind) { return kind == PR_LAMP || kind == PR_SIGNAL || kind == PR_SIGNAL_B || kind == PR_SIGPOLE; }  // the traffic and the lighting count on these
 static void openPavement(const Tile &t, Kit &k) {
   if (metro::builtDefs().empty() || t.kind == TK_METRO) return;
-  static const float TOP = CURB + .06f, LOW = -.02f;
+  static const float TOP = CURB + .06f, LOW = -.06f;  // lawns lie 45 mm below the street
   const metro::Map &m = metro::map();
   for (size_t w = 0; w < m.wayBuilt.size(); w++) {
     if (!m.wayBuilt[w] || metro::wayDefs()[w].kind == metro::WAY_HATCH) continue;

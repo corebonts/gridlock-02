@@ -6431,6 +6431,18 @@ void Kit::stopSignProp() {
 void Kit::waterFar() {
   MB m = mb();
   m.st = S(0x2a4a50, M_RIVER, .05f, 0, .3f);
+  // The sheet runs on below the land at both ends of the island: there it leaves out what the shafts of the metro's stairs go through.
+  std::vector<vec4> shaft;
+  for (const metro::Space &q : metro::map().space)
+    if (q.built && q.way >= 0) {
+      vec4 b{1e9f, 1e9f, -1e9f, -1e9f};
+      for (float s : {q.s0, q.s1})
+        for (float o : {q.o0, q.o1}) {
+          const vec3 p = metro::map().world(q.line, s, o, 0);
+          b = {std::min(b.x, p.x - .5f), std::min(b.y, p.z - .5f), std::max(b.z, p.x + .5f), std::max(b.w, p.z + .5f)};
+        }
+      if (!inRiver(b.x, b.y) && !inRiver(b.z, b.y) && !inRiver(b.x, b.w) && !inRiver(b.z, b.w)) shaft.push_back(b);
+    }
   for (float x = -3400; x < 3400; x += 200)
     for (float z = -3600; z < 3000; z += 200) {
       // Only skip squares completely inland. Keep a single 10 m wave grid
@@ -6442,6 +6454,7 @@ void Kit::waterFar() {
         for (float iz = z; iz < z + 200; iz += step) {
           // Never emit river surface quads inland of Manhattan's Hudson shore (prevents water slicing into the Manhattan tunnel bore).
           if (iz >= stZ(ST_FULL) && iz + step <= stZ(32) && ix >= SHORE_W && ix + step <= SHORE_E) continue;
+          if (std::any_of(shaft.begin(), shaft.end(), [&](const vec4 &b) { return ix < b.z && ix + step > b.x && iz < b.w && iz + step > b.y; })) continue;
           float qx1 = ix + step;
           if (iz >= stZ(ST_FULL) && iz + step <= stZ(32) && ix < SHORE_W && qx1 > SHORE_W) qx1 = SHORE_W;
           // Cut river surface out of the NJ Tunnel Quay & open-cut portal ramp so water never pokes through the descending road.

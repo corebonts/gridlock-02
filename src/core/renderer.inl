@@ -3841,7 +3841,8 @@ struct Renderer {
         p.f("uGust", gTime);
         for (int f : {(int)FM_BASE, (int)FM_WORN, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
           if ((f == FM_CUT) == (cut == 1)) {
-            solidSides(f, false);
+            if (beyondShades) glDisable(GL_CULL_FACE);  // rooms below ground are all inside: their ceilings stop the sun from behind
+            else solidSides(f, false);
             play(f);
             if (k) play(*moving, f);
           }

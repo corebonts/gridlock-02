@@ -142,7 +142,7 @@ It searches the real pavement and prints rows for `src/core/metro_ways.inc`, or 
 
 Stairs need pavement under them, no kerb cut, shop stall, job marker or wall in the way, and 1.5 m to walk past.
 
-**A room or a passage**: one row in `roomDefs()`, placed from the middle of a stop. Rooms beside a box line lie at `o` -11.3..-5.6; the gallery has 8.9..11.3. A new kind goes at the end of `SpaceKind`, before `SPACE_N`, with its name in `SP_NAME`.
+**A room or a passage**: one row in `roomDefs()`, placed from the middle of a stop. Rooms beside a box line lie at `o` -11.3..-5.6; the gallery has 8.9..11.3. A new kind goes at the end of `SpaceKind`, before `SPACE_N`, with its name in `SP_NAME`. A passage is lit and hung with pictures by itself (`MetroDig::passage`, the style's `side` row), with its name over the way in. As long as nothing is built at its other end, a plywood hoarding closes it there.
 
 **A line**: an id before `LN_N` and a row in `lineDefs()`, both at the **end**. Corners take a radius of 120 m or more, slopes 4 % or less. Each corner has its own rail height, so a line can climb.
 
@@ -153,7 +153,7 @@ Stairs need pavement under them, no kerb cut, shop stall, job marker or wall in 
 ```
 It reports rooms that cut into each other, rooms nobody can reach, platforms without a way from the street, anything above ground, in the river or in the Palisade Tunnel, and blocked stairs.
 
-**Walk through it**: `tools/test_metro_walk.cpp` floods everything that is built from one flight of stairs and names rooms nobody gets into, sends the player to all the other stairs, looks for people on the openings and prints what each tile costs.
+**Walk through it**: `tools/test_metro_walk.cpp` floods everything that is built from one flight of stairs and names rooms nobody gets into, sends the player to all the other stairs, looks for people on the openings and prints what each tile costs. It also fails when something drawn runs through a body at a place one can stand: that piece needs a `lump()`. Leave 0.6 m beside anything solid on the narrow walks of the tunnels. `-- open` fails when a lawn, a street or the sheet of river water lies over stairs.
 ```sh
 ./tools/run_game_test.sh tools/test_metro_walk.cpp --dev -- south      # or north, people, cost
 python3 tools/gridlock_kit.py geometry --at X Z R

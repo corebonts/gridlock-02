@@ -6,8 +6,9 @@ struct MetroArt {
   vec4 tablet, frieze, badge, number, head, hang[2];  // the name in mosaic, one length of the frieze, the motif, the sign on the columns, over the stairs, over the platforms
 };
 inline static std::vector<MetroArt> tMtStop;  // by stop; empty ones for those that are not built
+inline static std::vector<vec4> tMtPassage;   // by roomDefs(), only the passages
 inline static std::vector<vec4> tMtExit;      // by way in
-inline static vec4 tMtMap, tMtToken, tMtFare, tMtDanger, tMtStaff, tMtPhone, tMtExitUp, tMtWayOut, tMtDoNot, tMtNews, tMtShine, tMtPhoto, tMtFlower, tMtVolt, tMtClosed, tMtYard, tMtSlow, tMtTrackNo[4], tMtGang, tMtOld[4], tMtSleep, tMtRoom[metro::SPACE_N];
+inline static vec4 tMtMap, tMtToken, tMtFare, tMtDanger, tMtStaff, tMtPhone, tMtExitUp, tMtWayOut, tMtDoNot, tMtNews, tMtShine, tMtPhoto, tMtFlower, tMtVolt, tMtClosed, tMtYard, tMtSlow, tMtTrackNo[4], tMtGang, tMtOld[4], tMtSleep, tMtSoon, tMtRoom[metro::SPACE_N];
 
 void paintMetro();
 void metroNear(int line, float s0, float s1);  // all that lies below the street between two places on a line

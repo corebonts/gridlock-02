@@ -73,13 +73,7 @@ void Places::solid(vec3 c, vec3 h, float yaw, bool ramp) {
     k.solid(SOL_WEDGE, c, h, yaw, c.y - 1.5f, c.y, c.y + h.y, SF_WOOD);
   else
     k.solid(SOL_BOX, c, h, yaw, c.y - h.y, c.y + h.y, c.y + h.y, SF_CONCRETE);
-  int i = W.sSol.take(1);
-  if (W.sSol.top > (int)W.sol.size()) W.sol.resize(W.sSol.top);
-  W.mark.resize(W.sol.size(), 0);
-  W.sol[i] = k.sol[0];
-  vec2 q = k.sol[0].reach();
-  for (int b = World::cz(c.z - q.y - 1.3f); b <= World::cz(c.z + q.y + 1.3f); b++)
-    for (int a = World::cx(c.x - q.x - 1.3f); a <= World::cx(c.x + q.x + 1.3f); a++) W.cell[b * World::GX + a].push_back(i);
+  W.addDynSolid(k.sol[0]);
 }
 void Places::init() {
   for (auto &s : SPRAY) {

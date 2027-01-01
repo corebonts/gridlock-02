@@ -54,15 +54,15 @@ bool World::collide(vec3 &p, float r, float step, float height, vec3 &nOut, int 
 float World::ray(vec3 o, vec3 d, float maxT, bool all,
           int *who) const {  // distance to the first solid along a ray; thin things only when all is set. The land is not included
   float best = maxT;
-  stamp++;
+  const uint32_t now = ++stamp;
   float hx = fabsf(d.x) > 1e-6f ? GC / fabsf(d.x) : 1e9f, hz = fabsf(d.z) > 1e-6f ? GC / fabsf(d.z) : 1e9f;
   int a = cx(o.x), b = cz(o.z);
   float gx = (o.x + 2060 + NJ_EXTENSION) / GC, gz = (o.z + 1520 + NORTH_EXTENSION) / GC, tx = d.x > 0 ? (floorf(gx) + 1 - gx) * hx : (gx - floorf(gx)) * hx,
         tz = d.z > 0 ? (floorf(gz) + 1 - gz) * hz : (gz - floorf(gz)) * hz, t = 0;
   for (int guard = 0; guard < 1200; guard++) {
     for (int i : cell[b * GX + a])
-      if (mark[i] != stamp) {
-        mark[i] = stamp;
+      if (mark[i] != now) {
+        mark[i] = now;
         const Solid &s = sol[i];
         if ((s.thin && !all) || s.yb < s.y0) continue;
         float h = s.hit(o, d, best);
@@ -442,8 +442,15 @@ void World::prepare(Tile &t, const DamageSnapshot *mask) const {
   t.kit = k;
   t.state = Tile::BUILT;
 }
-void World::commit(Tile &t) {
-  Kit &k = *t.kit;
+// ---- the grid. These four are the only way in and out of it ----
+void World::link(int id, const Solid &s) {
+  sol[id] = s;
+  eachCell(sol[id], [&](std::vector<int> &c) { c.push_back(id); });
+}
+void World::unlink(int id) {  // finds the cells by the footprint, so that must not have changed since link()
+  eachCell(sol[id], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), id), c.end()); });
+}
+void World::settle(Tile &t, const Kit &k) {  // what a tile brings along gets its places in the shared arrays and the grid
   t.nsol = (int)k.sol.size();
   t.sol0 = sSol.take(t.nsol);
   if (sSol.top > (int)sol.size()) sol.resize(sSol.top);
@@ -451,19 +458,17 @@ void World::commit(Tile &t) {
   t.nrail = (int)k.rails.size();
   t.rail0 = sRail.take(t.nrail);
   if (sRail.top > (int)rails.size()) rails.resize(sRail.top);
+  rmark.resize(rails.size(), 0);
   t.nprop = (int)k.props.size();
   t.prop0 = sProp.take(t.nprop);
   if (sProp.top > (int)props.size()) props.resize(sProp.top);
   for (int i = 0; i < t.nsol; i++) {
-    Solid &s = sol[t.sol0 + i] = k.sol[i];
+    Solid s = k.sol[i];
     if (s.prop >= 0) s.prop += t.prop0;
-    vec2 r = s.reach();
-    int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
-    for (int b = b0; b <= b1; b++)
-      for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(t.sol0 + i);
+    link(t.sol0 + i, s);
   }
   for (int i = 0; i < t.nrail; i++) {
-    Rail &r = rails[t.rail0 + i] = k.rails[i];
+    const Rail &r = rails[t.rail0 + i] = k.rails[i];
     eachCell(r, [&](std::vector<int> &c) {
       if (c.empty() || c.back() != t.rail0 + i) c.push_back(t.rail0 + i);
     });
@@ -473,11 +478,25 @@ void World::commit(Tile &t) {
     q.sol0 += t.sol0;
     q.rail0 += t.rail0;
   }
+}
+void World::vacate(Tile &t) {
+  for (int i = t.sol0; i < t.sol0 + t.nsol; i++)  // all of the tile at once: a cell holds many of them
+    eachCell(sol[i], [&](std::vector<int> &c) { c.erase(std::remove_if(c.begin(), c.end(), [&](int q) { return q >= t.sol0 && q < t.sol0 + t.nsol; }), c.end()); });
+  for (int i = t.rail0; i < t.rail0 + t.nrail; i++) {
+    eachCell(rails[i], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), i), c.end()); });
+    rails[i] = Rail();
+  }
+  sSol.give(t.sol0, t.nsol);
+  sRail.give(t.rail0, t.nrail);
+  sProp.give(t.prop0, t.nprop);
+  t.nsol = t.nrail = t.nprop = 0;
+}
+void World::commit(Tile &t) {
+  Kit &k = *t.kit;
+  settle(t, k);
   t.emit = k.emit;
   t.lights = k.lights;
   t.fits = std::move(k.fits);
-  if (len(vec3{k.fountain.x, 0, k.fountain.z}) > 0) {
-  }
   t.mesh.commit(t.cm);
   t.glass.commit(t.cg);
   t.cm = Cooked();
@@ -497,24 +516,7 @@ void World::commit(Tile &t) {
   version++;
 }
 void World::drop(Tile &t) {
-  for (int i = t.sol0; i < t.sol0 + t.nsol; i++) {
-    Solid &s = sol[i];
-    vec2 r = s.reach();
-    int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
-    for (int b = b0; b <= b1; b++)
-      for (int a = a0; a <= a1; a++) {
-        auto &c = cell[b * GX + a];
-        c.erase(std::remove_if(c.begin(), c.end(), [&](int q) { return q >= t.sol0 && q < t.sol0 + t.nsol; }), c.end());
-      }
-  }
-  for (int i = t.rail0; i < t.rail0 + t.nrail; i++) {
-    eachCell(rails[i], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), i), c.end()); });
-    rails[i] = Rail();
-  }
-  sSol.give(t.sol0, t.nsol);
-  sRail.give(t.rail0, t.nrail);
-  sProp.give(t.prop0, t.nprop);
-  t.nsol = t.nrail = t.nprop = 0;
+  vacate(t);
   t.mesh.free();
   t.glass.free();
   t.emit.clear();
@@ -529,27 +531,12 @@ int World::addDynSolid(const Solid &s) {
   int id = sSol.take(1);
   if (sSol.top > (int)sol.size()) sol.resize(sSol.top);
   mark.resize(sol.size(), 0);
-  sol[id] = s;
-  vec2 r = s.reach();
-  int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
-  for (int b = b0; b <= b1; b++)
-    for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(id);
+  link(id, s);
   return id;
 }
 void World::updateDynSolid(int id, const Solid &s) {
-  const Solid &old = sol[id];
-  vec2 ro = old.reach();
-  int oa0 = cx(old.cx - ro.x - PAD), oa1 = cx(old.cx + ro.x + PAD), ob0 = cz(old.cz - ro.y - PAD), ob1 = cz(old.cz + ro.y + PAD);
-  for (int b = ob0; b <= ob1; b++)
-    for (int a = oa0; a <= oa1; a++) {
-      auto &c = cell[b * GX + a];
-      c.erase(std::remove(c.begin(), c.end(), id), c.end());
-    }
-  sol[id] = s;
-  vec2 r = s.reach();
-  int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
-  for (int b = b0; b <= b1; b++)
-    for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(id);
+  unlink(id);
+  link(id, s);
 }
 void World::relist() {
   emit.clear();
@@ -616,53 +603,12 @@ void World::applyTileRebuild(RebuildResult &res) {
   for (int i = t.prop0; i < t.prop0 + t.nprop; i++)
     if (props[i].broken) wasBroken.push_back({props[i].kind, props[i].p});
   // Unregister old solids and rails
-  for (int i = t.sol0; i < t.sol0 + t.nsol; i++) {
-    Solid &s = sol[i];
-    vec2 r = s.reach();
-    int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
-    for (int b = b0; b <= b1; b++)
-      for (int a = a0; a <= a1; a++) {
-        auto &c = cell[b * GX + a];
-        c.erase(std::remove_if(c.begin(), c.end(), [&](int q) { return q >= t.sol0 && q < t.sol0 + t.nsol; }), c.end());
-      }
-  }
-  for (int i = t.rail0; i < t.rail0 + t.nrail; i++) {
-    eachCell(rails[i], [&](std::vector<int> &c) { c.erase(std::remove(c.begin(), c.end(), i), c.end()); });
-    rails[i] = Rail();
-  }
-  sSol.give(t.sol0, t.nsol);
-  sRail.give(t.rail0, t.nrail);
-  sProp.give(t.prop0, t.nprop);
+  vacate(t);
   // Commit new kit + meshes in-place
   Kit &k = *res.kit;
-  t.nsol = (int)k.sol.size();
-  t.sol0 = sSol.take(t.nsol);
-  if (sSol.top > (int)sol.size()) sol.resize(sSol.top);
-  mark.resize(sol.size(), 0);
-  t.nrail = (int)k.rails.size();
-  t.rail0 = sRail.take(t.nrail);
-  if (sRail.top > (int)rails.size()) rails.resize(sRail.top);
-  t.nprop = (int)k.props.size();
-  t.prop0 = sProp.take(t.nprop);
-  if (sProp.top > (int)props.size()) props.resize(sProp.top);
-  for (int i = 0; i < t.nsol; i++) {
-    Solid &s = sol[t.sol0 + i] = k.sol[i];
-    if (s.prop >= 0) s.prop += t.prop0;
-    vec2 r = s.reach();
-    int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
-    for (int b = b0; b <= b1; b++)
-      for (int a = a0; a <= a1; a++) cell[b * GX + a].push_back(t.sol0 + i);
-  }
-  for (int i = 0; i < t.nrail; i++) {
-    Rail &r = rails[t.rail0 + i] = k.rails[i];
-    eachCell(r, [&](std::vector<int> &c) {
-      if (c.empty() || c.back() != t.rail0 + i) c.push_back(t.rail0 + i);
-    });
-  }
+  settle(t, k);
   for (int i = 0; i < t.nprop; i++) {
-    Prop &q = props[t.prop0 + i] = k.props[i];
-    q.sol0 += t.sol0;
-    q.rail0 += t.rail0;
+    const Prop &q = props[t.prop0 + i];
     for (const auto &br : wasBroken) {
       if (br.kind == q.kind && len(q.p - br.p) < .35f) {
         breakProp(t.prop0 + i);

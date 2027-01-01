@@ -55,7 +55,7 @@ struct World {
   std::vector<Emitter> emit;
   Slots sSol, sRail, sProp;
   std::vector<std::vector<int>> cell, rcell;
-  mutable std::vector<uint32_t> mark;
+  mutable std::vector<uint32_t> mark, rmark;  // the last query that saw a solid or rail
   mutable uint32_t stamp = 0;
   std::vector<std::unique_ptr<Tile>> tile;
   vec3 fountain{-17, 0, 18.5f};
@@ -76,25 +76,25 @@ struct World {
         if (fn(i, sol[i])) return;
       return;
     }
-    stamp++;
+    const uint32_t now = ++stamp;  // fn may ask the world something itself, which moves the stamp on
     int a0 = cx(x - r), a1 = cx(x + r), b0 = cz(z - r), b1 = cz(z + r);
     for (int b = b0; b <= b1; b++)
       for (int a = a0; a <= a1; a++)
         for (int i : cell[b * GX + a])
-          if (mark[i] != stamp) {
-            mark[i] = stamp;
+          if (mark[i] != now) {
+            mark[i] = now;
             if (fn(i, sol[i])) return;
           }
   }
   template <class F>
   void railsNear(float x, float z, float r, F &&fn) const {  // fn(index, rail)
-    std::vector<int> seen;
+    const uint32_t now = ++stamp;
     int a0 = cx(x - r), a1 = cx(x + r), b0 = cz(z - r), b1 = cz(z + r);
     for (int b = b0; b <= b1; b++)
       for (int a = a0; a <= a1; a++)
         for (int i : rcell[b * GX + a])
-          if (std::find(seen.begin(), seen.end(), i) == seen.end()) {
-            seen.push_back(i);
+          if (rmark[i] != now) {
+            rmark[i] = now;
             fn(i, rails[i]);
           }
   }
@@ -139,6 +139,17 @@ struct World {
   void eachCell(const Rail &r, F &&f) {
     eachCellOf(r, rcell, f);
   }
+  template <class F>
+  void eachCell(const Solid &s, F &&f) {  // all cells that it reaches, with PAD around it
+    const vec2 r = s.reach();
+    const int a0 = cx(s.cx - r.x - PAD), a1 = cx(s.cx + r.x + PAD), b0 = cz(s.cz - r.y - PAD), b1 = cz(s.cz + r.y + PAD);
+    for (int b = b0; b <= b1; b++)
+      for (int a = a0; a <= a1; a++) f(cell[b * GX + a]);
+  }
+  void link(int id, const Solid &s);
+  void unlink(int id);
+  void settle(Tile &t, const Kit &k);
+  void vacate(Tile &t);
   void drop(Tile &t);
   int addDynSolid(const Solid &s);
   void updateDynSolid(int id, const Solid &s);

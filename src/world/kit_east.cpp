@@ -568,15 +568,7 @@ void Kit::East::hip(float x0, float x1, float z0, float z1, float y0, float y1, 
     m.quad(a[i], a[j], b[j], b[i]);
   }
   if (x1 - x0 > 2 * in + .1f && z1 - z0 > 2 * inz + .1f) m.quad(b[0], b[1], b[2], b[3]);
-  if (!nr) return;
-  // Stairs of boxes under the slopes hold whoever lands on them. A shallow roof gets steps low enough to walk up.
-  float h = y1 - y0;
-  int n = std::max(1, (int)ceilf(h / (h < std::max(in, inz) ? .4f : 1.5f)));
-  for (int i = 0; i <= n; i++) {
-    float u = (float)i / n, ax = in * u, az = inz * u, top = y0 + h * std::min(i + .5f, (float)n) / n;
-    if (x1 - x0 <= 2 * ax || z1 - z0 <= 2 * az || top < C + 4.5f) continue;
-    k.sol[k.solidBox({x0 + ax, y0, z0 + az}, {x1 - ax, top, z1 - az}, SF_METAL)].bldFlags = SOL_TRIM;
-  }
+  if (nr) k.slopeSolid(x0, x1, z0, z1, y0, y1, in, inz);
 }
 void Kit::East::cone(const Poly &p, float y0, vec3 top, Finish f) {
   m.st = f;
@@ -1563,6 +1555,7 @@ void Kit::East::patrick(const Block &b) {
   m.st = slate;
   m.quad({xa, 27, -256.4f}, {xb, 27, -256.4f}, {xb, 37, zc}, {xa, 37, zc});
   m.quad({xb, 27, -275.6f}, {xa, 27, -275.6f}, {xa, 37, zc}, {xb, 37, zc});
+  if (nr) k.slopeSolid(xa, xb, -275.6f, -256.4f, 27, 37, 0, 9.6f);
   if (nr) {
     m.st = S(0x8fa89a, M_METAL, .5f, 0, .2f);
     for (float x = xa + 2; x < xb; x += 1.6f) m.bbox({x, 37, zc - .06f}, {x + .5f, 37.9f, zc + .06f});
@@ -1575,6 +1568,8 @@ void Kit::East::patrick(const Block &b) {
     m.st = slate;
     vec3 v[4] = {{xa, 14, zo + s * .5f}, {xb, 14, zo + s * .5f}, {xb, 18.5f, zi}, {xa, 18.5f, zi}};
     m.quad(v[0], v[1], v[2], v[3]);
+    // a lean-to against the nave: the other half of this gable is inside it
+    if (nr) k.slopeSolid(xa, xb, std::min(zo + s * .5f, 2 * zi - zo - s * .5f), std::max(zo + s * .5f, 2 * zi - zo - s * .5f), 14, 18.5f, 0, fabsf(zo + s * .5f - zi));
     if (nr) k.solidBox({xa, 0, std::min(zo, zi)}, {xb, 15, std::max(zo, zi)}, SF_CONCRETE);
     MB g = fr(a, e, T), h = fr({a.x, zi}, {e.x, zi}, 0);
     for (int i = 0; i < 14; i++) {
@@ -1599,11 +1594,12 @@ void Kit::East::patrick(const Block &b) {
       }
     }
   }
-  if (nr) k.solidBox({xa, 0, -275}, {xb, 30, -257}, SF_CONCRETE);
+  if (nr) k.solidBox({xa, 0, -275}, {xb, 27, -257}, SF_CONCRETE);
   // transept
   Poly tr = rc(880, 896, -291, -241);
   walls(tr, C, 27, st);
-  solidP(tr, 0, 28);
+  solidP(tr, 0, 27);
+  if (nr) k.slopeSolid(879.6f, 896.4f, -291, -241, 27, 37, 8.4f, 0);
   m.st = slate;
   m.quad({896.4f, 27, -241}, {896.4f, 27, -291}, {888, 37, -291}, {888, 37, -241});
   m.quad({879.6f, 27, -291}, {879.6f, 27, -241}, {888, 37, -241}, {888, 37, -291});
@@ -1628,7 +1624,9 @@ void Kit::East::patrick(const Block &b) {
   walls(ao, C, 14, st);
   solidP(ao, 0, 16);
   walls(ap, 14, 27, st);
+  solidP(ap, 14, 27);
   cone(ap, 27, {928, 37, zc}, slate);
+  if (nr) k.slopeSolid(919, 937, -275, -257, 27, 37, 9, 9);  // its western half is under the nave roof
   m.st = slate;
   for (int i = 0; i < 4; i++) m.quad({ao[i].x, 14, ao[i].y}, {ao[i + 1].x, 14, ao[i + 1].y}, {ap[i + 1].x, 18.5f, ap[i + 1].y}, {ap[i].x, 18.5f, ap[i].y});
   for (int i = 0; i < 4; i++) {
@@ -1638,7 +1636,8 @@ void Kit::East::patrick(const Block &b) {
   }
   Poly lc = rc(938, 950, -271, -261);
   walls(lc, C, 13, st);
-  solidP(lc, 0, 14);
+  solidP(lc, 0, 13);
+  if (nr) k.slopeSolid(938, 950, -271.4f, -260.6f, 13, 19, 0, 5.4f);
   m.st = slate;
   m.quad({938, 13, -260.6f}, {950, 13, -260.6f}, {950, 19, zc}, {938, 19, zc});
   m.quad({950, 13, -271.4f}, {938, 13, -271.4f}, {938, 19, zc}, {950, 19, zc});
@@ -2023,8 +2022,8 @@ void Kit::East::terminal(const Block &b) {
   }
   for (float e : {-1.f, 1.f}) hip(e < 0 ? 1174 : 1276, e < 0 ? 1192 : 1293, 320, 346, H, H + 6, 6, cu);
   {  // clock and the messenger with his two companions, facing down Park Avenue
-    box({cx - 8.4f, H, 348.5f}, {cx + 8.4f, H + 2.2f, 354.6f}, st);
-    box({cx - 3, H + 2.2f, 349}, {cx + 3, H + 5.4f, 353.2f}, st);
+    box({cx - 8.4f, H, 348.5f}, {cx + 8.4f, H + 2.2f, 354.6f}, st, SF_CONCRETE);
+    box({cx - 3, H + 2.2f, 349}, {cx + 3, H + 5.4f, 353.2f}, st, SF_CONCRETE);
     MB q = fr({cx - 3, 353.25f}, {cx + 3, 353.25f}, H);
     q.st = gold();
     q.cyl({3, 4.4f, -.4f}, {3, 4.4f, .25f}, 2.15f, 2.15f, nr ? 28 : 10);
@@ -2086,6 +2085,11 @@ void Kit::East::overpass(float z0, float z1) {  // building across the street, s
   m.st = verdigris();
   float zr = z0 > 300 ? 316 : 292;
   m.quad({x0, y1, zr}, {x1, y1, zr}, {x1, y1 + 6, 304}, {x0, y1 + 6, 304});
+  // Only this half's side of the ridge, so that it goes with its own building. Low steps, to walk up.
+  for (int i = 0; nr && i < 15; i++) {
+    float z = lerp(zr, 304.f, i / 15.f);
+    k.sol[k.solidBox({x0, y1, std::min(z, 304.f)}, {x1, y1 + 6 * (i + .5f) / 15, std::max(z, 304.f)}, SF_METAL)].bldFlags = SOL_TRIM;
+  }
   for (float x = x0 + 5; x < x1; x += 11) {
     box({x - .5f, 0, zk - .4f}, {x + .5f, y0, zk + .4f}, S(0xa89c84, M_STONE, .8f, 0, 1), SF_CONCRETE, false, 12);
     if (nr) {

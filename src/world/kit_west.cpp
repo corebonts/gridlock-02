@@ -3320,7 +3320,10 @@ void Kit::convention(const Block &b, bool nr) {
   if (b.n == 36) {  // the crystal: a cube of glass with cut corners over the lobby
     Poly c = wRect(-347, -286, 806, 867);
     shell(c, H2, 40, gl2, 806, 867);
-    if (nr) solidPoly(c, CURB + H1, CURB + 44, SF_CONCRETE);
+    if (nr) {
+      solidPoly(c, CURB + H1, CURB + 40, SF_CONCRETE);
+      slopeSolid(-347, -286, 806, 867, CURB + 40, CURB + 48, 8, 8);
+    }
     auto ws = wWalls(c, CURB + 40);
     auto wt = wWalls(wIn(c, 8), CURB + 48);
     for (size_t i = 0; i < 4; i++) {

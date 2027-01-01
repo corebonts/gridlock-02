@@ -45,6 +45,19 @@ void Kit::trimSolid(vec2 a, vec2 b, float in, float out, float ext, float y0, fl
   int i = solid(SOL_BOX, {c.x, 0, c.y}, {L * .5f + ext, 0, (in + out) * .5f}, atan2f(d.y, d.x), y0, y1, y1, SF_CONCRETE, true);
   sol[i].bldFlags = SOL_TRIM;
 }
+// Stairs of boxes under a roof that rises from y0 at the edge of the rectangle to y1, `in` further in along x and `inz` along z (0: a gable on that
+// side), hold whoever lands on it. A shallow roof gets steps low enough to walk up.
+void Kit::slopeSolid(float x0, float x1, float z0, float z1, float y0, float y1, float in, float inz) {
+  if (farView) return;
+  float h = y1 - y0;
+  int n = std::max(1, (int)ceilf(h / (h < std::max(in, inz) ? .4f : 1.5f)));
+  for (int i = 0; i <= n; i++) {
+    float u = (float)i / n, ax = std::min(in * u, (x1 - x0) * .5f - .3f), az = std::min(inz * u, (z1 - z0) * .5f - .3f);  // a ridge keeps a strip
+    float top = y0 + h * std::min(i + .5f, (float)n) / n;
+    if (top < CURB + 4.5f) continue;
+    sol[solidBox({x0 + ax, y0, z0 + az}, {x1 - ax, top, z1 - az}, SF_METAL)].bldFlags = SOL_TRIM;
+  }
+}
 // While a tile is being built only its own solids and the land exist.
 Ground Kit::ground(float x, float z, float yMax) const {
   float ty = terrainY(x, z);

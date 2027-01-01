@@ -86,8 +86,14 @@ int main() {
   lands("the crown of the Empire State holds him", EX, CURB + 303, EZ + 16.5f);
   lands("and so does the slab above it", EX - 19, CURB + 318.6f, EZ + 12);
 
+  // The slopes of three low landmarks: Javits' glass crystal, the cathedral's slates and the roof over 43rd Street.
+  lands("Javits holds him on its glass slope", -343, CURB + 44.5f, 836);
+  lands("and on top of it", -316, CURB + 48, 836);
+  lands("the cathedral's roof holds him at the ridge", 860, 37, -266);
+  lands("the station's overpass holds him", 1230, 31.8f, 304.3f);
+
   // Every ledge and parapet belongs to a building, so none is left in the air when that comes down.
-  for (const vec3 p : {edge, vec3{714, 0, -872}, vec3{EX, 0, EZ}}) {
+  for (const vec3 p : {edge, vec3{714, 0, -872}, vec3{EX, 0, EZ}, vec3{-316, 0, 836}, vec3{860, 0, -266}, vec3{1230, 0, 320}}) {
     W.stream(p, {}, true);
     int n = 0, loose = 0;
     for (auto &t : W.tile)

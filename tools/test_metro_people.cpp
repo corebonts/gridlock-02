@@ -1,7 +1,7 @@
 // Taking the metro: the turnstile takes the fare once and only on the way in, one can sit in a car and on a platform and is carried along, the skip comes out
 // shortly before the next stop with everybody aboard, and the passengers wait, board, sit and get off without passing through walls or being left in a door.
-//   run_game_test.sh tools/test_metro_people.cpp --dev -- [fare|sit|skip|crowd|hurt]
-// all-tests-shards: 3
+//   run_game_test.sh tools/test_metro_people.cpp --dev -- [fare|sit|skip|crowd|hall|hurt]
+// all-tests-shards: 4
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
 #include "linux/linux_main.cpp"
@@ -171,23 +171,26 @@ static void skip() {
   game.in = Input();
   printf("  skipped %.0f s with %d others aboard\n", togo - 6, with);
 }
-// Two round trips of everybody, watched from a platform.
-static void crowd() {
+// Two round trips of everybody, watched from a platform or from a hall.
+static void crowd(bool up) {
   const metro::Map &m = metro::map();
   const Metro::Run &r = metroTrains.run[0];
   const metro::Stop &st = m.stop[r.stop[0]];
   const float y = -10.4f;
   wind(0, 0), wind(1, metroTrains.run[1].round / 2);
-  stand(spot(st.s + 3, 6, y + .02f), 0);
+  stand(spot(st.s + 3, up ? 1.8f : 6, up ? -6.38f : y + .02f), 0);
   std::vector<vec3> was;
   std::map<int, int> into, off;
   std::vector<int> state;
   float fast = 0, deep = 0;
-  int most = 0, n = 0, inWall = 0, looked = 0, doorway = 0;
+  int hallMost = 0, most = 0, n = 0, inWall = 0, looked = 0, doorway = 0;
   ticks(200, [&] {
     auto &who = metroPeople.who;
     if (was.empty()) was.resize(who.size()), state.assign(who.size(), -1);
     most = std::max(most, metroPeople.bodies());
+    int hall = 0;
+    for (const auto &q : who) hall += !q.inCar() && q.st != MP::GONE && fabsf(q.at.y + 6.4f) < .1f;
+    hallMost = std::max(hallMost, hall);
     for (size_t i = 0; i < who.size(); i++) {
       const auto &q = who[i];
       if (state[i] >= 0 && state[i] != q.st) into[q.st]++;
@@ -212,7 +215,7 @@ static void crowd() {
         if (inWall < 9) printf("  in a wall: state %d at s %.1f o %.1f y %.1f, %.2f m deep, way %d/%d\n", q.st, q.at.x, q.at.z, q.at.y, len(p - b.p), q.wayAt, q.wayN);
       }
       if (q.sit > 0) continue;
-      const float h = b.p.y - W.ground(b.p.x, b.p.z, b.p.y + .35f).y;
+      const float h = b.p.y - std::max(W.ground(b.p.x + .1f, b.p.z + .1f, b.p.y + .35f).y, W.ground(b.p.x - .1f, b.p.z - .1f, b.p.y + .35f).y);  // not in the seam of two floors
       if (fabsf(h) > .3f && fabsf(h) > deep) printf("  off the floor: state %d at s %.1f o %.1f y %.1f, %.2f m, way %d/%d\n", q.st, q.at.x, q.at.z, q.at.y, h, q.wayAt, q.wayN);
       deep = std::max(deep, fabsf(h));
     }
@@ -221,6 +224,8 @@ static void crowd() {
   });
   printf("  %zu people, at most %d with a body; walked up %d, to the platform %d, boarded %d, rode %d, got off %d\n", metroPeople.who.size(), most, into[MP::HALL], into[MP::WAIT], into[MP::ENTER], into[MP::RIDE], into[MP::LEAVE]);
   printf("  in walls %d of %d looks, at most %.3f m in a tick, at most %.2f m off the floor, in a door of a moving train %d\n", inWall, looked, fast, deep, doorway);
+  printf("  out to the street %d, in the hall at most %d\n", into[MP::GONE], hallMost);
+  CHECK(into[MP::GONE] > 20, "only %d reach the street", into[MP::GONE]);
   CHECK(into[MP::ENTER] > 15 && into[MP::LEAVE] > 15 && into[MP::HALL] > 10, "nobody travels");
   CHECK(most > 8 && most <= MP::SHOW, "%d bodies", most);
   CHECK(fast < .04f, "somebody jumps by %.2f m", fast);
@@ -259,7 +264,7 @@ int main(int c, char **v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const std::string part = c > 1 ? v[1] : "";
   int shard = 0;
-  sscanf(part.c_str(), "%d/3", &shard);
+  sscanf(part.c_str(), "%d/4", &shard);
   auto want = [&](const char *n, int k) { return part == n || k == shard || part.empty(); };
   gStory = false;
   gLinuxNoAudio = true;
@@ -274,7 +279,8 @@ int main(int c, char **v) {
   if (want("fare", 1)) fare();
   if (want("sit", 2)) sit();
   if (want("skip", 2)) skip();
-  if (want("crowd", 3)) crowd();
+  if (want("crowd", 3)) crowd(false);
+  if (want("hall", 4)) crowd(true);
   if (want("hurt", 1)) hurt();
   printf(bad ? "metro people: %d problems\n" : "metro people: all good\n", bad);
   fflush(stdout);

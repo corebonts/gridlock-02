@@ -510,8 +510,8 @@ struct MetroDig {
   float ground(const Space &q) const { return q.kind == metro::SP_TUNNEL || q.kind == metro::SP_YARD ? -BALLAST : 0; }
 
   // ---- stairs from the street: u metres down from the top step
-  static constexpr int RISERS = 38;
-  static inline const float FLIGHT = RISERS / 2 * metro::TREAD, LAND_0 = FLIGHT, LAND_1 = FLIGHT + metro::LANDING, FOOT = LAND_1 + FLIGHT, SLAB = -.35f;
+  static constexpr int RISERS = metro::RISERS;
+  static inline const float FLIGHT = metro::FLIGHT, LAND_0 = FLIGHT, LAND_1 = FLIGHT + metro::LANDING, FOOT = LAND_1 + FLIGHT, SLAB = -.35f;
   static float stairY(float u) {
     const float rise = CURB - metro::MEZZ_Y, mid = CURB - rise / 2;
     return u <= 0 ? CURB : u < LAND_0 ? lerp(CURB, mid, u / FLIGHT) : u < LAND_1 ? mid : u < FOOT ? lerp(mid, metro::MEZZ_Y, (u - LAND_1) / FLIGHT) : metro::MEZZ_Y;
@@ -846,10 +846,9 @@ struct MetroDig {
     block(s0, s1, o - .04f, o + .04f, y, y + h, SF_METAL, true);
   }
   // Four turnstiles and a gate for prams in a gap of the fence. They turn for everybody: who has not paid is the business of ft_metro.inl.
-  static constexpr float GATE_W = .86f;
   void turnstiles(float s0, int n, float o, float y, float in, const MetroStyle &st) {  // in: the side (sign of o) where the paid part lies
     for (int i = 0; i <= n; i++) {
-      MB q = spot(s0 + i * GATE_W, o, y, in < 0);
+      MB q = spot(s0 + i * metro::GATE_W, o, y, in < 0);
       q.st = S(0xa2a7a6, M_PLAIN, .32f);
       q.bbox({-.1f, 0, -.55f}, {.1f, .98f, .55f}, 4);
       q.st = S(0x2a2c2e, M_METAL, .4f);
@@ -866,7 +865,7 @@ struct MetroDig {
       }
     }
     if (!fine) return;
-    const float mid = s0 + n * GATE_W / 2;
+    const float mid = s0 + n * metro::GATE_W / 2;
     for (float e : {-1.f, 1.f}) {
       MB q = spot(mid, o, y + 2.22f, e < 0);
       q.st = S(0x141414, M_METAL, .5f);
@@ -1293,29 +1292,19 @@ struct MetroDig {
     for (float e : {-1.f, 1.f}) {
       const float lo = e > 0 ? metro::FARE_O : q.o0, hi = e > 0 ? q.o1 : -metro::FARE_O, wall = e > 0 ? q.o1 : q.o0;
       // What the gates have to stay clear of: the closed part of stairs on this side and the wells of those to the platform.
-      std::vector<Rect> busy, feet;
+      std::vector<Rect> busy, gates;
       for (const Space *p : all) {
         if (p->kind == metro::SP_ENTRANCE && p->o1 > lo && p->o0 < hi) {
           const metro::WayDef &w = metro::wayDefs()[p->way];
           const float u0 = w.s + w.down * (LAND_1 - .3f), u1 = w.s + w.down * (FOOT + .1f);
           busy.push_back({std::min(u0, u1), 0, std::max(u0, u1), 1});
-          feet.push_back({w.s + w.down * (FOOT + .9f), (float)w.down, 0, 0});
         }
         if (p->kind == metro::SP_STAIR && (p->o0 > 0) == (e > 0)) busy.push_back({p->s0 - .5f, 0, p->s1 + .5f, 1});
       }
-      const int n = 4;
-      const float width = n * GATE_W;
-      std::vector<Rect> gates;
-      const auto room = carve({q.s0 + .6f, 0, q.s1 - .6f, 1}, busy);
-      for (const Rect &t : feet) {
-        float best = 1e9f, where = 0;
-        for (const Rect &r : room)
-          if (r.u1 - r.u0 > width + .3f)
-            if (const float c = clampf(t.u0, r.u0 + width / 2 + .12f, r.u1 - width / 2 - .12f); fabsf(c - t.u0) < best) best = fabsf(c - t.u0), where = c;
-        if (best < 1e8f && !hits(gates, where, width / 2 + .5f)) gates.push_back({where - width / 2, 0, where + width / 2, 1});
-      }
+      for (const metro::Gate &g : metro::gates(q))
+        if (g.side == (int)e) gates.push_back({g.s, 0, g.s + metro::GATE_N * metro::GATE_W, 1});
       for (const Rect &g : gates)
-        if (mine((g.u0 + g.u1) / 2)) turnstiles(g.u0, n, e * metro::FARE_O, f, -e, y);
+        if (mine((g.u0 + g.u1) / 2)) turnstiles(g.u0, metro::GATE_N, e * metro::FARE_O, f, -e, y);
       for (const Rect &r : carve({std::max(q.s0, a), 0, std::min(q.s1, b), 1}, gates)) fence(r.u0 + (r.u0 > q.s0 + .01f && r.u0 > a + .01f ? .1f : 0), r.u1 - (r.u1 < q.s1 - .01f && r.u1 < b - .01f ? .1f : 0), e * metro::FARE_O, f, y);
       // The clerk sits near the first gate, where people can still walk by.
       std::vector<Rect> full = busy;

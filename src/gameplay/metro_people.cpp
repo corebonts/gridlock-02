@@ -18,6 +18,42 @@ std::vector<Flight> flightsOf(int stop, int side) {
     }
   return v;
 }
+// A way between the street and the paid part of the hall, from up there down to just behind the turnstile.
+int entry(int stop, int side, Rng &r, vec3 *way) {
+  const metro::Map &m = metro::map();
+  const metro::Space *hall = nullptr;
+  for (const metro::Space &q : m.space)
+    if (q.kind == metro::SP_MEZZ && q.stop == stop && q.built) hall = &q;
+  if (!hall) return 0;
+  std::vector<const metro::WayDef *> ways;
+  for (size_t i = 0; i < metro::wayDefs().size(); i++)
+    if (const metro::WayDef &w = metro::wayDefs()[i]; m.wayBuilt[i] && w.kind == metro::WAY_STAIRS && w.line == hall->line && (w.o > 0) == (side > 0) && w.s > hall->s0 - 15 && w.s < hall->s1 + 15) ways.push_back(&w);
+  if (ways.empty()) return 0;
+  const metro::WayDef &w = *ways[r.i((int)ways.size())];
+  const float foot = w.s + w.down * metro::FOOT, flight = metro::FLIGHT, e = (float)side, o = w.o + r.r(-.5f, .5f), y = hall->ya;
+  const metro::Gate *g = nullptr;
+  const auto gates = metro::gates(*hall);
+  for (const metro::Gate &q : gates)
+    if (q.side == side && (!g || fabsf(q.mid() - foot) < fabsf(g->mid() - foot))) g = &q;
+  if (!g) return 0;
+  const float lane = g->lane(r.i(metro::GATE_N));
+  int n = 0;
+  auto add = [&](float s, float o_, float y_) { way[n++] = {s, y_, o_}; };
+  add(w.s - w.down * 3.6f, o, CURB);  // out of sight from below
+  add(w.s, o, CURB);
+  add(w.s + w.down * flight, o, (CURB + y) / 2);
+  add(w.s + w.down * (flight + metro::LANDING), o, (CURB + y) / 2);
+  add(foot, o, y);
+  add(foot + w.down * .8f, o, y);
+  if ((g->mid() - foot) * w.down < 0) {  // the turnstiles are behind the stairs: round them, along the wall
+    const float aside = w.o + e * (metro::WAY_HW + .75f);
+    add(foot + w.down * .8f, aside, y);
+    add(w.s - w.down * .7f, aside, y);
+  }
+  add(lane, e * (metro::FARE_O + 1.f), y);
+  add(lane, e * (metro::FARE_O - .9f), y);
+  return n;
+}
 float yawOf(vec3 d) { return atan2f(d.z, d.x); }
 int serves(int line, int side) {  // the train that stops at this platform
   for (size_t i = 0; i < metroTrains.train.size(); i++)
@@ -100,6 +136,59 @@ void MetroPeople::toHall(Rider &q) {
   add(f->top, lane, y1);
   add(f->top - f->out * r.r(1.2f, 9.f), e * r.r(5.1f, 6.4f), y1);
   go(q, WALK, HALL);
+}
+// Out of the hall, and in again.
+bool MetroPeople::toStreet(Rider &q) {
+  vec3 w[10];
+  const int n = entry(q.stop, q.side, r, w);
+  if (!n) return false;
+  q.wayN = 0;
+  between(q, q.at, w[n - 1]);
+  for (int i = n; i--;) q.way[q.wayN++] = w[i];
+  go(q, WALK, GONE);
+  return true;
+}
+void MetroPeople::fromStreet(Rider &q) {
+  vec3 w[10];
+  const int n = entry(q.stop, q.side, r, w);
+  const auto v = flightsOf(q.stop, q.side);
+  if (!n || v.empty()) return;
+  const Flight *f = &v[0];
+  for (const Flight &g : v)
+    if (fabsf(g.top - w[n - 1].x) < fabsf(f->top - w[n - 1].x)) f = &g;
+  q.at = w[0];
+  q.wayN = 0;
+  for (int i = 1; i < n; i++) q.way[q.wayN++] = w[i];
+  const vec3 to{f->top - f->out * r.r(1.2f, 9.f), f->yTop, q.side * r.r(5.1f, 6.4f)};
+  between(q, w[n - 1], to);
+  q.way[q.wayN++] = to;
+  q.out = false;
+  go(q, WALK, HALL);
+}
+// Round the wells of the stairs when one of them lies between two places in the paid part.
+void MetroPeople::between(Rider &q, vec3 a, vec3 b) {
+  const float d = b.x > a.x ? 1.f : -1.f;
+  auto v = flightsOf(q.stop, q.side);
+  std::sort(v.begin(), v.end(), [&](const Flight &f, const Flight &g) { return (f.top - g.top) * d < 0; });
+  for (const Flight &f : v) {
+    const float s0 = std::min(f.foot, f.top) - .6f, s1 = std::max(f.foot, f.top) + .6f;
+    if (std::max(a.x, b.x) < s0 || std::min(a.x, b.x) > s1) continue;
+    q.way[q.wayN++] = {d > 0 ? s0 : s1, a.y, q.side * 3.3f};
+    q.way[q.wayN++] = {d > 0 ? s1 : s0, a.y, q.side * 3.3f};
+  }
+}
+// Up in the street: one of the crowd now. Somebody else will come down for him.
+void MetroPeople::gone(Rider &q) {
+  if (q.npc >= 0) {
+    if (hero.p.y > -3) life.release(q.npc);
+    else life.drop(q.npc);
+  }
+  q.npc = -1;
+  q.look = citizenLook(r), q.pace = r.r(1.15f, 1.5f);
+  q.st = GONE;
+  q.train = q.spot = -1;
+  q.sit = q.sp = 0;
+  q.t = r.r(3, 50);
 }
 void MetroPeople::toPlatform(Rider &q) {
   const auto v = flightsOf(q.stop, q.side);
@@ -252,6 +341,7 @@ void MetroPeople::think(Rider &q, float dt) {
     case HALL:
       q.sp = 0;
       if ((q.t -= dt) > 0) return;
+      if (q.out && toStreet(q)) return;
       if (q.npc < 0) q.look = citizenLook(r), q.pace = r.r(1.15f, 1.5f);  // somebody else
       return toPlatform(q);
     case WAIT:
@@ -261,8 +351,16 @@ void MetroPeople::think(Rider &q, float dt) {
       return;
     case WALK:
       if (!walk(q, dt)) return;
+      if (q.then == GONE) return gone(q);
       q.st = q.then;
-      q.t = q.st == HALL ? r.r(12, 70) : r.r(0, 5);
+      q.t = q.st == HALL ? (q.out ? r.r(0, 1.5f) : r.r(5, 45)) : r.r(0, 5);
+      return;
+    case GONE:
+      if ((q.t -= dt) <= 0) {
+        fromStreet(q);
+        if (q.st == GONE) q.t = 60;
+        else if (hero.p.y > -3 && life.seen(place(q))) q.st = GONE, q.t = 5;  // not before his eyes
+      }
       return;
     case TO_DOOR:
       if (walk(q, dt)) enter(q);
@@ -297,6 +395,7 @@ void MetroPeople::think(Rider &q, float dt) {
       if (!ashore(q)) return;
       const float s = q.at.x;
       const float pillar = roundf(s / COLUMN_STEP) * COLUMN_STEP;
+      q.out = r.chance(.8f);
       toHall(q);
       const float clear = fabsf(s - pillar) < .72f ? pillar + (s < pillar ? -.72f : .72f) : s;  // round the column in front of the door, then across
       std::copy_backward(q.way, q.way + q.wayN, q.way + q.wayN + 2);
@@ -312,9 +411,11 @@ void MetroPeople::think(Rider &q, float dt) {
 void MetroPeople::bodiesNear() {
   static std::vector<std::pair<float, int>> v;
   v.clear();
+  const bool street = hero.p.y > -3;  // from there only who comes up or goes down a flight close by
   for (int i = 0; i < (int)who.size(); i++) {
     const vec3 d = place(who[i]) - hero.p;
     const float L = len(flat(d)) + 3 * fabsf(d.y);
+    if (who[i].st == GONE || (street && (who[i].at.y < metro::MEZZ_Y - .5f || L > 45))) continue;
     if (L < (who[i].npc >= 0 ? 85 : 72)) v.push_back({L - (who[i].npc >= 0 ? 6 : 0), i});
   }
   std::sort(v.begin(), v.end());
@@ -338,15 +439,7 @@ void MetroPeople::wear(Rider &q, float dt) {
   if (n.hp <= 0) {  // he stays where he lies; somebody else takes his place
     life.release(q.npc);
     q.npc = -1;
-    q.look = citizenLook(r);
-    const auto v = flightsOf(q.stop, q.side);
-    if (v.empty()) return;
-    q.st = HALL;
-    q.train = q.spot = -1;
-    q.sit = 0;
-    q.t = 40;
-    q.at = {v[0].top - v[0].out * r.r(1.5f, 8.f), v[0].yTop, q.side * r.r(5.1f, 6.4f)};
-    return;
+    return gone(q);
   }
   if (n.rag >= 0 || n.mode != Life::M_PUPPET) {
     q.fear = 4;
@@ -434,7 +527,7 @@ void MetroPeople::step(float dt) {
     if (q.npc >= 0 && !(life.npc[q.npc].on && life.npc[q.npc].id == q.npcId && life.npc[q.npc].puppet)) q.npc = -1, q.astray = false;
   if ((lookT -= dt) <= 0) {
     lookT = .2f;
-    if (hero.p.y < -3 && metro::inside(hero.p)) bodiesNear();
+    if (metro::inside(hero.p) || (hero.p.y > -7 && hero.p.y < 12 && metro::layers(hero.p + vec3{0, 1.6f, 0}).under)) bodiesNear();
     else if (bodies()) forget();
   }
   for (Rider &q : who) {

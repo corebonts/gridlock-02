@@ -111,6 +111,8 @@ static const float MEZZ_HW = 11.6f;                                // as wide as
 static const float BED = .45f;                                    // sleepers and ballast below the rails
 static const float STEP = .17f, TREAD = .28f, LANDING = 1.4f;     // stairs
 static const float WAY_HW = 1.f, WAY_OPEN = 4.4f, WAY_RUN = 12.3f, HATCH_L = 2.4f, HATCH_HW = .8f;  // WAY_OPEN: how much of the stairs lies open to the sky
+static const int RISERS = 38;  // from the street to a hall: two flights with a landing between them
+static const float FLIGHT = RISERS / 2 * TREAD, FOOT = 2 * FLIGHT + LANDING;  // FOOT: how far along the line it is to the lowest step
 static inline float trackO(Form f, int dir) { return (f == TUBES ? TUBE_TRACK : BOX_TRACK) * (dir > 0 ? 1.f : -1.f); }  // trains keep to the right
 
 // What there is once, or only here: passages that lead on, special rooms. s from a to b in metres from the middle of stop `stop` (an index into stopDefs).
@@ -520,6 +522,53 @@ struct Map {
 inline const Map &map() {
   static const Map m;
   return m;
+}
+
+// Where the fence of a hall has its turnstiles: for each flight to the street the free place closest to its foot, clear of all stairs.
+static const float GATE_W = .86f;
+static const int GATE_N = 4;
+struct Gate {
+  int side;    // the sign of o
+  float s;     // where the first of its GATE_N lanes begins
+  float mid() const { return s + GATE_N * GATE_W / 2; }
+  float lane(int i) const { return s + (i + .5f) * GATE_W; }
+};
+inline std::vector<Gate> gates(const Space &q) {
+  static const float width = GATE_N * GATE_W;
+  std::vector<Gate> v;
+  for (int e : {-1, 1}) {
+    const float lo = e > 0 ? FARE_O : q.o0, hi = e > 0 ? q.o1 : -FARE_O;
+    std::vector<vec2> busy;
+    std::vector<float> feet;
+    for (const Space &p : map().space) {
+      if (p.line != q.line || p.s1 < q.s0 || p.s0 > q.s1) continue;
+      if (p.kind == SP_ENTRANCE && p.o1 > lo && p.o0 < hi) {
+        const WayDef &w = wayDefs()[p.way];
+        const float u0 = w.s + w.down * (FLIGHT + LANDING - .3f), u1 = w.s + w.down * (FOOT + .1f);
+        busy.push_back({std::min(u0, u1), std::max(u0, u1)});
+        feet.push_back(w.s + w.down * (FOOT + .9f));
+      }
+      if (p.kind == SP_STAIR && (p.o0 > 0) == (e > 0)) busy.push_back({p.s0 - .5f, p.s1 + .5f});
+    }
+    std::sort(busy.begin(), busy.end(), [](vec2 a, vec2 b) { return a.x < b.x; });
+    std::vector<vec2> room;
+    float at = q.s0 + .6f;
+    for (vec2 b : busy) {
+      if (b.x > at) room.push_back({at, std::min(b.x, q.s1 - .6f)});
+      at = std::max(at, b.y);
+    }
+    if (at < q.s1 - .6f) room.push_back({at, q.s1 - .6f});
+    for (float f : feet) {
+      float best = 1e9f, where = 0;
+      for (vec2 r : room)
+        if (r.y - r.x > width + .3f)
+          if (const float c = clampf(f, r.x + width / 2 + .12f, r.y - width / 2 - .12f); fabsf(c - f) < best) best = fabsf(c - f), where = c;
+      bool twice = false;
+      for (const Gate &g : v) twice |= g.side == e && fabsf(g.mid() - where) < width + .5f;
+      if (best < 1e8f && !twice) v.push_back({e, where - width / 2});
+    }
+  }
+  return v;
 }
 
 // ---- what the engine asks ------------------------------------------------------

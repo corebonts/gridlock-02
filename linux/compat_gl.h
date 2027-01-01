@@ -238,6 +238,7 @@ struct GridlockGlesProcs {
   void (*DeleteVertexArrays)(GLsizei n, const GLuint *arrays) = nullptr;
   void (*DepthFunc)(GLenum func) = nullptr;
   void (*DepthMask)(GLboolean flag) = nullptr;
+  void (*ColorMask)(GLboolean r, GLboolean g, GLboolean b, GLboolean a) = nullptr;
   void (*Disable)(GLenum cap) = nullptr;
   void (*DrawArrays)(GLenum mode, GLint first, GLsizei count) = nullptr;
   void (*DrawBuffers)(GLsizei n, const GLenum *bufs) = nullptr;
@@ -377,6 +378,7 @@ bool gridlockLoadGles3(void *(*getProc)(const char *)) {
   loadReq(gGles.DeleteVertexArrays, "glDeleteVertexArrays");
   loadReq(gGles.DepthFunc, "glDepthFunc");
   loadReq(gGles.DepthMask, "glDepthMask");
+  loadReq(gGles.ColorMask, "glColorMask");
   loadReq(gGles.Disable, "glDisable");
   loadReq(gGles.DrawArrays, "glDrawArrays");
   loadReq(gGles.DrawBuffers, "glDrawBuffers");
@@ -488,6 +490,7 @@ static inline void glDeleteTextures(GLsizei n, const GLuint *textures) { gGles.D
 static inline void glDeleteVertexArrays(GLsizei n, const GLuint *arrays) { gGles.DeleteVertexArrays(n, arrays); }
 static inline void glDepthFunc(GLenum func) { gGles.DepthFunc(func); }
 static inline void glDepthMask(GLboolean flag) { gGles.DepthMask(flag); }
+static inline void glColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) { gGles.ColorMask(r, g, b, a); }
 static inline void glDisable(GLenum cap) { gGles.Disable(cap); }
 static inline void glDrawArrays(GLenum mode, GLint first, GLsizei count) { gGles.DrawArrays(mode, first, count); }
 static inline void glDrawBuffers(GLsizei n, const GLenum *bufs) { gGles.DrawBuffers(n, bufs); }

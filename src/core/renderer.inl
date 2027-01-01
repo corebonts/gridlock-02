@@ -599,6 +599,7 @@ static const char *GLSL_COMMON = GLSL_COMMON_TEXT.c_str();
 // Attributes 5..9 place an instance: rows of its matrix, paint colour (w: use it) and 1 + its row in the deformation texture. Static tiles leave them at their
 // constant defaults.
 static const std::string VS_SCENE_TEXT = R"GLSL(
+invariant gl_Position;                             // the depth pass and the picture have to agree to the last bit
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM;
 layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint; layout(location=9) in float aDef;
 uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
@@ -2353,7 +2354,7 @@ struct FrameU {
 struct Renderer {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
-  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], solid, depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   // What lies on the other side of the pavement (the metro for an eye in the street, the street for one in the metro). It only shows through the holes of the
@@ -2493,6 +2494,7 @@ struct Renderer {
       specs.push_back({&scene[f], fam[f], VS_SCENE, FS_SCENE, d, false, true});
       if (f != FM_PANE) specs.push_back({&low[f], fam[f], VS_SCENE, FS_SCENE, d + "#define LOW\n#define MIRROR\n", false, true});
     }
+    specs.push_back({&solid, "solid depth", VS_SCENE, "void main(){}", "#define COLOUR\n", false, false});
     specs.push_back({&depth, "depth", VS_SCENE, "void main(){}", "", false, false});
     specs.push_back({&depthCut, "depth cut-out", VS_SCENE, FS_DEPTH, std::string("#define CUTDEPTH\n") + LEAF_GLSL, false, false});
     specs.push_back({&sky, "sky", VS_FULL, FS_SKY, "", false, true});
@@ -4182,6 +4184,20 @@ struct Renderer {
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     see(view, all, v.eye, px, 0, 1e9f, &veil);
     see(view, beyond, v.eye, px, 0, 1e9f, &veil, true);
+    // First only the depth of everything solid, then the picture: each pixel is then shaded about once, however many buildings stand behind each other. Shading is
+    // most of the GPU's work and triangles cost next to nothing, so this saves a sixth of the frame. Cut-outs, and whatever fades in or out, have to stay out of it:
+    // their depth would leave holes.
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    common(solid, v.eye, fw, fh);
+    solid.m("uVP", VPeye);
+    solid.f("uGust", gTime);
+    for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_BASE, (int)FM_WORN, (int)FM_RICH}) {
+      solidSides(f, false);
+      play(f);
+      play(inMain, f);
+    }
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     opaque(scene, VPeye, v.eye, fw, fh, inMain);
     if (!fades.empty()) {
       static const GLbitfield some[] = {0, 1, 9, 11, 15};

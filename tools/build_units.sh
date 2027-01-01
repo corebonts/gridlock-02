@@ -20,6 +20,8 @@ GAME_UNITS=(
   "vehicles:$ROOT_DIR/src/entities/vehicles.cpp"
   "police:$ROOT_DIR/src/gameplay/police.cpp"
   "occupants:$ROOT_DIR/src/gameplay/occupants.cpp"
+  "metro:$ROOT_DIR/src/gameplay/metro.cpp"
+  "train_art:$ROOT_DIR/src/gameplay/train_art.cpp"
   "traffic:$ROOT_DIR/src/gameplay/traffic.cpp"
   "player:$ROOT_DIR/src/gameplay/player.cpp"
   "skating:$ROOT_DIR/src/gameplay/skating.cpp"

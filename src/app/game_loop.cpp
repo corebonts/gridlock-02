@@ -231,6 +231,7 @@ void Game::tick(bool control) {
             : hero.mode == PM_FOOT && player.gunOut() ? mcam.forward()
             : norm(yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
   stuntStep(DT);
+  metroTrains.step(DT);  // first of all: whoever is aboard goes where the train goes
   player.step(k, DT);
   if (hero.mode == PM_BOARD) {
     sk8.step(k, active);
@@ -304,6 +305,7 @@ void Game::tick(bool control) {
   cars.write(cur);
   life.write(cur);
   police.write(cur);
+  metroTrains.write(cur);
   recd.push(cur);
   fx.step(cur, DT);
 }
@@ -532,6 +534,7 @@ View Game::advance(float dt, bool fixed) {
       gEnv.rain = x.rain;
       gEnv.wet = x.wet;
       gEnv.fog = x.fog;
+      metroTrains.show(shown);
       v = replay.view();
       W.projectileFocus.clear();
       W.projectileFocus.push_back(v.eye);
@@ -613,7 +616,7 @@ View Game::advance(float dt, bool fixed) {
         W.projectileFocus.push_back(c.p + c.fwd() * 75.f);
       }
   }
-  if (mode == PLAY || (mode == TITLE && front.page != Front::CHART)) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
+  if (mode == PLAY || (mode == TITLE && front.page != Front::CHART)) W.stream(mode == TITLE ? front.focus : hero.p, hero.v + metroTrains.speed());
   return v;
 }
 #ifdef GRIDLOCK_TUNE
@@ -688,6 +691,7 @@ void Game::renderWorld(const View &v, GLuint fb, int pw, int ph, float scale) {
   police.draw(b, s, v);
   drawRiders(b, s, v);
   cars.draw(s, v);
+  metroTrains.draw(s, v);
   traffic.drawSignals(b, v.eye);
   harbor.draw(b, v);
   missions.draw(b, s, v);

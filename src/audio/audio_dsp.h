@@ -103,6 +103,9 @@ enum Sfx {
   SX_CANOPY,
   SX_OW,
   SX_RIFLE,
+  SX_TRAIN_DOOR,
+  SX_TRAIN_CHIME,
+  SX_TRAIN_HORN,
   SX_N
 };
 
@@ -267,6 +270,24 @@ struct Siren {
   bool run(float *o, int n);
 };
 
+// ---- trains ------------------------------------------------------------------
+struct TrainIn {
+  uint32_t key = 0;
+  float speed = 0, power = 0, gain = 0, pan = 0, dop = 1, dull = 0;
+  bool aboard = false;
+};  // power: 1 pulls away .. -1 brakes. aboard: heard from within, where the floor carries the sound
+struct TrainVoice {
+  TrainIn in;
+  uint32_t key = 0;
+  float gain = 0, pan = 0, dull = 0, speed = 0, power = 0, aboard = 0, way = 0, mesh = 0, mJit = 0, hum = 0, brown = 0, lp1 = 0, lp2 = 0, sway[3] = {1, 1, 1},
+        swayTo[3] = {1, 1, 1}, swayT[3] = {}, push = 0, pushA = 0, ring = 0;
+  Svf low, mid, roar, rail, gear, fan, thud, knock_, steel_[2];
+  Ride::Shriek cry[3];
+  float bite = 0;
+  Hiss nz{1904};
+  bool run(float *o, int n);
+};
+
 enum Station { ST_OFF, ST_CRATE, ST_MIRROR, ST_GUTTER, ST_CANDELA, ST_BLUE, ST_CHATTER, ST_TAPE, ST_N };
 extern const char *ST_NAME[ST_N];
 extern const char *ST_STYLE[ST_N];
@@ -325,6 +346,7 @@ struct Scene {
         core = 1;
   RideIn ride[7];
   SirenIn siren[3];
+  TrainIn train[2];
   float rotor = 0, rotorPan = 0, rotorDop = 1, rotorNear = 0, fire = 0,
         firePan = 0;  // the police helicopter: loudness, side, doppler, 1 when it hangs right overhead; the nearest burning car
   float wall[6] = {60, 60, 60, 60, 60, 60}, street = .8f;  // metres to the facades around the listener; how much of the sky line is closed
@@ -395,6 +417,7 @@ struct Mixer {
   Svf rumble[2];
   Ride ride[RIDES];
   Siren siren[3];
+  TrainVoice train[2];
   struct Amb {
     float hum = 0, crowd = 0, crowdPan = 0, leaves = 0, water = 0, crickets = 0, wind = 0, fall = 0, rain = 0, roof = 0, steam = 0, steamPan = 0, inside = 0,
           street = .5f, sub = 0, heli = 0, hydPan = 0, founPan = 0, radio = 0, radioPan = 0, radioDull = 0;
@@ -439,6 +462,7 @@ struct Mixer {
   void copter(float *x, int n);
   void chance(float dt);
   void vehicles(int n);
+  void trains(int n);
   void tunes(int n, const Ease &ease);
   void shots(int n);
 };

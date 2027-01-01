@@ -211,7 +211,21 @@ struct Replay {
 SHARED Replay replay;
 
 // ---- the live camera ----
+// What a camera keeps from one picture to the next, moved along with the metro car the player is in.
+struct RideAlong {
+  int car = -1;
+  CarPose at;
+  template <class F>
+  void step(const Snap &s, F &&move) {  // move(const Carry &)
+    CarPose now;
+    const int i = Metro::carAt(s, s.pos, &now), id = i < 0 ? -1 : s.train[i / Metro::CARS].id * Metro::CARS + i % Metro::CARS;
+    if (id >= 0 && id == car) move(Carry(at, now));
+    car = id;
+    at = now;
+  }
+};
 struct ChaseCam {
+  RideAlong along;
   float yaw = 0, yawV = 0, dist = 4.4f, height = 1.7f, fov = 1.05f;
   vec3 tgt, eye;
   int mode = 0;
@@ -233,6 +247,7 @@ SHARED ChaseCam cam;
 // ---- cameras on foot, in the water, at the wheel and at the end ------------------
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 struct ModeCam {
+  RideAlong along;
   float flightYaw = 0, flightTilt = 0, flightPitch = 0;
   float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
         back = 0, over = 0, lift = 0, blend = 1, clock = 0;

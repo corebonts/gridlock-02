@@ -187,6 +187,7 @@ struct Ears {
   // Street and metro hardly hear each other, except at the stairs.
   metro::Layers ear;
   bool earIn = false;
+  int trainAt = -1;
   float rock(vec3 p) const { return (ear.street && ear.under) || metro::inside(p) == earIn ? 1.f : .15f; }
   // Turns one entry of the diary into something to play.
   void tell(const Audio::Note &q, const Snap &s, float slow, bool rp) {
@@ -412,6 +413,7 @@ struct Ears {
     place(o, s, brd, cold);
     wireless(o, s, own, rp);
     overhead(o, s, dt, slow, own && !rp, cold);
+    trains(o, s, slow, cold);
     if (own) {
       o.hum *= .55f;
       o.crowd *= .40f;
@@ -457,6 +459,52 @@ struct Ears {
       }
     }
     snd.post.send();
+  }
+
+  // The two trains that are heard best. From the street one is only a tremor below the gratings.
+  void trains(Scene &o, const Snap &s, float slow, float cold) {
+    if (earIn) o.subway = 0;  // there are real ones here
+    struct {
+      int i = -1;
+      float g = 0, d = 0;
+      vec3 p, v;
+    } best[2];
+    for (int i = 0; i < TRAIN_N; i++) {
+      const TrainS &t = s.train[i];
+      if (t.id < 0) continue;
+      vec3 at, v;
+      float d = 1e9f;
+      for (int c = 0; c < TrainPlan::CARS; c++) {
+        const CarPose q = Metro::pose(t, c);
+        vec3 l = q.local(eye);
+        l = l - vec3{clampf(l.x, -TrainPlan::HL, TrainPlan::HL), clampf(l.y, .4f, 2), clampf(l.z, -1.2f, 1.2f)};
+        if (len(l) < d) d = len(l), at = eye - q.turn(l), v = q.turn({c & 1 ? -t.v : t.v, 0, 0});
+      }
+      const float g = fall(d, earIn ? 15.f : 6.f) * (earIn ? 1.f : .5f);
+      if (d > 260 || g < .004f) continue;
+      const int k = g > best[0].g ? 0 : 1;
+      if (!k) best[1] = best[0];
+      if (g > best[k].g) best[k] = {i, g, d, at, v};
+    }
+    if (best[1].i == trainAt && best[1].i >= 0) std::swap(best[0], best[1]);  // each keeps its voice
+    trainAt = best[0].i;
+    const int mine = Metro::carAt(s, eye);
+    for (int k = 0; k < 2; k++) {
+      if (best[k].i < 0) continue;
+      const TrainS &t = s.train[best[k].i];
+      const bool in = mine >= 0 && mine / TrainPlan::CARS == best[k].i;
+      const vec3 way = eye - best[k].p;
+      const float away = best[k].d > 1 ? dot(best[k].v - s.vel, way) / best[k].d : 0;
+      TrainIn &q = o.train[k];
+      q.key = t.id + 1;
+      q.speed = fabsf(t.v) * slow;
+      q.power = clampf(t.a * (t.v < 0 ? -1.f : 1.f) / 1.1f, -1, 1);
+      q.gain = (in ? .40f : .62f * best[k].g) * cold;
+      q.pan = in ? 0 : pan(best[k].p, 4);
+      q.dop = in ? 1 : clampf(340 / (340 - away), .9f, 1.1f);
+      q.dull = in ? .10f * (1 - std::max(t.door[0], t.door[1])) : earIn ? sat((best[k].d - 12) / 190) * .7f : .85f;
+      q.aboard = in;
+    }
   }
 
   void rides(Scene &o, const Snap &s, bool own, bool rp, float slow, float cold) {

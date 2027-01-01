@@ -102,7 +102,7 @@ static_assert(sizeof SP_NAME / sizeof *SP_NAME == SPACE_N, "a name for each kind
 inline bool climbs(int k) { return k == SP_STAIR || k == SP_ESCALATOR || k == SP_ENTRANCE || k == SP_HATCH; }
 
 // ---- cross-sections ----------------------------------------------------------
-static const float CAR_L = 18.4f, CAR_HW = 1.525f, GAP = .075f, PLAT_H = 1.1f;  // a car, the gap at the platform edge, the platform above the rails
+static constexpr float CAR_L = 18.4f, CAR_HW = 1.525f, GAP = .075f, PLAT_H = 1.1f;  // a car, the gap at the platform edge, the platform above the rails
 static const float BOX_TRACK = 2.1f, BOX_EDGE = BOX_TRACK + CAR_HW + GAP, BOX_WALL = 8.3f, BOX_HW = 4.9f, BOX_H = 4.6f, BOX_HALL_H = 3.4f;
 static const float TUBE_TRACK = 5.6f, TUBE_EDGE = TUBE_TRACK - CAR_HW - GAP, TUBE_R = 2.7f, TUBE_H = 4.3f, TUBE_HALL_H = 4.f;
 static const float GAL_0 = 8.9f, GAL_1 = 11.3f, GAL_H = 2.6f, GAL_STEPS = 2.8f;  // the service gallery of a box, on the right of the line

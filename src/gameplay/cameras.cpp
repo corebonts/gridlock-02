@@ -69,6 +69,11 @@ float ChaseCam::floorUnder(vec3 e, float yMax, float head) {
   return g.y;
 }
 View ChaseCam::update(const Snap &s, const Skater &k, float dt, bool title) {
+  along.step(s, [&](const Carry &q) {
+    tgt = q.point(tgt);
+    eye = q.point(eye);
+    yaw = wrapPi(yaw + q.turn);
+  });
   float sp = len(flat(s.vel));
   bool bail = s.flags & SNF_BAIL;
   vec3 o = bail ? s.sk.j[J_PELVIS] + vec3{0, .3f, 0} : s.pos + vec3{0, .95f, 0};
@@ -251,6 +256,12 @@ float ModeCam::parked(vec3 o, vec3 d, float L, int skip) const {
   return std::max(t, .2f);
 }
 View ModeCam::update(const Snap &s, float dt) {
+  along.step(s, [&](const Carry &q) {
+    for (vec3 *p : {&piv, &eye, &oldEye, &oldAt}) *p = q.point(*p);
+    relEye = q.dir(relEye);
+    relAt = q.dir(relAt);
+    yaw = wrapPi(yaw + q.turn);
+  });
   const VehS *vs = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0 ? &s.veh_[s.veh] : nullptr;
   const bool ended = hero.dead || hero.busted;
   clock += dt;

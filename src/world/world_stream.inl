@@ -3,6 +3,7 @@
 static void paintBikes();
 extern void paintExtCarSigns();
 void paintPlaces();
+void paintTrains();
 enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_AIRFIELD, TK_WATER, TK_TUNNEL, TK_METRO };
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };

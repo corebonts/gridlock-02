@@ -3684,6 +3684,99 @@ void Mixer::add(const float *x, int n, float g0, float g1, float pan, float rev,
       send[i] += s * rev;
     }
   }
+// ---- a train --------------------------------------------------------------------
+// Everything in it goes by the distance it has run: the joints of the rails (every 11.9 m) knock under one axle after the other, the teeth of the gears and the
+// wear of the rails sing at a pitch that follows the wheels. The brakes shriek only while it is slow.
+bool TrainVoice::run(float *o, int n) {
+  constexpr float SR = Mixer::SR, JOINT = 11.9f;
+  static constexpr float AXLE[8] = {7.35f, 5.25f, -5.25f, -7.35f, 25.75f, 23.65f, -23.65f, -25.75f};  // from the middle of the car one is in: its own, and the next ones
+  if (in.key != key) {
+    if (gain < .0006f) key = in.key, speed = in.speed, power = in.power, pan = in.pan, dull = in.dull, aboard = in.aboard;
+  }
+  const bool mine = in.key == key && key;
+  const float dt = n / SR, g0 = gain, want = mine ? in.gain : 0;
+  auto to = [&](float &v, float t, float rate) { v += (t - v) * (1 - expf(-rate * dt)); };
+  to(gain, want, 9);
+  if (gain < .0005f && want == 0) {
+    gain = 0;
+    return false;
+  }
+  if (mine) to(speed, in.speed, 12), to(power, in.power, 5), to(pan, in.pan, 9), to(dull, in.dull, 5), to(aboard, in.aboard ? 1.f : 0.f, 6);
+  const float v = std::max(0.f, speed), q = sat(v / 15.5f), dop = mine ? in.dop : 1;
+  for (int k = 0; k < 3; k++) {  // gusts that know nothing of each other
+    if ((swayT[k] -= dt) < 0) swayT[k] = .25f + .55f * fabsf(nz()) + .2f * k, swayTo[k] = .55f + .9f * fabsf(nz());
+    to(sway[k], swayTo[k], 4);
+  }
+  low.set(74 + 26 * q, .9f), mid.set(210 + 110 * q, .8f), roar.set((640 + 620 * q) * dop, .6f);
+  rail.set(std::max(60.f, v / .046f * dop), 5);  // the ripples worn into the rails
+  gear.set(std::max(90.f, v * 62 * dop), 2.2f), fan.set(390, .9f);
+  thud.set(118, 1.1f), knock_.set(440, 1.4f), steel_[0].set(1310, 5), steel_[1].set(2270, 6);
+  const float work = fabsf(power), pull = (.22f + .78f * work) * smooth(.15f, 2.5f, v) * (1 - .35f * q), brake = smooth(-.25f, -.8f, power) * smooth(.25f, 1.1f, v) * smooth(7.5f, 3.2f, v);
+  for (Ride::Shriek &c : cry)
+    if ((c.t -= dt) < 0) {
+      c.t = .09f + .30f * fabsf(nz());
+      c.to = brake > .02f && nz() > -.1f ? .3f + .7f * fabsf(nz()) : 0;
+      if (c.a < .12f) c.f = 1500 * powf(2, .55f + .75f * nz());
+      c.slide = .22f * nz();
+    }
+  const float cut = lerp(16000, 420, sqrtf(sat(dull))), a = 1 - expf(-TAU * cut / SR), rumbleG = powf(q, 1.25f), inMix = lerp(1, .62f, aboard);
+  for (int i = 0; i < n; i++) {
+    const float x = nz(), y = nz();
+    brown += (x - brown) * .10f;
+    const float was = way;
+    way += v / SR;
+    for (int k = 0; k < 8; k++) {
+      const float z0 = (was + AXLE[k]) / JOINT, z1 = (way + AXLE[k]) / JOINT;
+      if (floorf(z0) != floorf(z1)) push = (k < 4 ? 1.f : .34f) * (.65f + .5f * fabsf(nz())) * (.35f + .65f * q), pushA = 1;
+    }
+    if (way > JOINT * 64) way -= JOINT * 64;
+    float blow = 0;
+    if (pushA > 0) {  // a wheel drops into the gap: soft, a few milliseconds long
+      blow = push * (.5f - .5f * cosf(TAU * (1 - pushA)));
+      pushA -= 1 / (.0042f * SR);
+    }
+    const float scuff = ring = ring * .9989f + fabsf(blow) * .012f;
+    float s = (low.bp(brown) * 3.7f * sway[0] + mid.bp(brown) * 2.1f * sway[1]) * rumbleG;
+    s += roar.bp(x) * .46f * rumbleG * sway[2] * inMix + rail.bp(y) * .34f * rumbleG * q * sway[1] * inMix;
+    s += thud.bp(blow) * 2.6f + knock_.bp(blow + x * scuff * .25f) * 1.05f + (steel_[0].bp(blow) + steel_[1].bp(blow) * .8f) * 1.3f * inMix;
+    // the motors: teeth on teeth, never quite even, under a buzz that is the load on them
+    mJit += (x - mJit) * .006f;
+    mesh += v * 31 * dop * (1 + .22f * mJit) / SR;
+    mesh -= floorf(mesh);
+    const float teeth = osc(mesh) * .55f + osc(mesh * 2 + .1f) * .40f + osc(mesh * 3 + .3f) * .16f;
+    s += (gear.bp(teeth + y * .30f) * .24f + teeth * .05f) * pull;
+    // standing: the blowers and the motor-generator under the floor
+    hum += 118.6f * (1 + .05f * mJit) / SR;
+    hum -= floorf(hum);
+    s += (fan.bp(brown) * .50f + (osc(hum) * .030f + osc(hum * 2 + .2f) * .022f + osc(hum * 5 + .1f) * .006f)) * (.55f + .2f * aboard);
+    if (brake > .001f || cry[0].a + cry[1].a + cry[2].a > .01f) {
+      bite += (fabsf(x) - bite) * .02f;
+      float sing = 0;
+      for (Ride::Shriek &c : cry) {
+        c.a += (c.to - c.a) * .0006f;
+        c.wob += (y - c.wob) * .03f;
+        c.f += c.f * c.slide / SR;
+        c.ph += c.f * (1 + .30f * c.wob) / SR;
+        c.ph -= floorf(c.ph);
+        sing += SHRIEK.at(c.ph) * c.a;
+      }
+      s += (sing * bite * .085f + roar.s1 * .02f) * brake * lerp(1, .5f, aboard);
+    }
+    s = tanhf(s * .9f) * (g0 + (gain - g0) * (i + 1) / n);
+    lp1 += (s - lp1) * a;
+    lp2 += (lp1 - lp2) * a;
+    o[i] = lp2;
+  }
+  return true;
+}
+void Mixer::trains(int n) {
+  float x[CH];
+  for (int k = 0; k < 2; k++) {
+    train[k].in = in.train[k];
+    if (train[k].run(x, n)) add(x, n, 1, 1, train[k].pan, .22f, wl, wr);
+  }
+}
+
 void Mixer::chunk(float *L, float *Rr, int n) {
     const float dt = n / SR, inv = 1.f / n;
     Ease ease{dt};
@@ -3711,6 +3804,7 @@ void Mixer::chunk(float *L, float *Rr, int n) {
     places(n, ease);
     chance(dt);
     vehicles(n);
+    trains(n);
     tunes(n, ease);
     shots(n);
 
@@ -4549,6 +4643,7 @@ float sfxReach(int s) {
     case SX_RIFLE:
       return 75;
     case SX_CREAK:
+    case SX_TRAIN_HORN:
       return 42;
     case SX_SHOT:
       return 38;
@@ -4568,6 +4663,8 @@ float sfxReach(int s) {
       return 15;
     case SX_PHONE:
       return 14;
+    case SX_TRAIN_CHIME:
+      return 9;
     case SX_CHATTER:
       return 7;
     case SX_FLUTTER:

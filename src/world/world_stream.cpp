@@ -646,7 +646,7 @@ void World::paintAtlasCpu() {
       case 8: paintExtCarSigns(); break;
       case 9: LawSigns::paint(); break;
       case 10: paintBikes(); break;
-      case 11: paintPlaces(); break;
+      case 11: paintPlaces(); paintTrains(); break;
     }
   });
   Outfits::paintGear();

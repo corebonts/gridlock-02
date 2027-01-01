@@ -981,6 +981,16 @@ void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   o.item = n.item;
   o.aim = lerp(a.aim, b.aim, t);
   o.glide = lerp(a.glide, b.glide, t);
+  for (int i = 0; i < TRAIN_N; i++) {
+    const TrainS &x = a.train[i], &y = b.train[i];
+    TrainS &z = o.train[i];
+    z = n.train[i];
+    if (x.id < 0 || x.id != y.id || fabsf(x.s - y.s) > 3) continue;
+    z.s = lerp(x.s, y.s, t);
+    z.v = lerp(x.v, y.v, t);
+    z.a = lerp(x.a, y.a, t);
+    for (int k = 0; k < 2; k++) z.door[k] = lerp(x.door[k], y.door[k], t);
+  }
   for (int i = 0; i < NPC_ALL; i++) {
     const NpcS &x = a.npc[i], &y = b.npc[i];
     NpcS &z = o.npc[i];

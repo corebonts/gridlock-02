@@ -157,6 +157,18 @@ static std::vector<SceneDef> scenes() {
                  s.ride[0] = r;
                }});
 #ifndef LAB_OLD
+  // one stop to the next, in the car and on the platform
+  auto ride = [](float t) {
+    TrainIn q;
+    q.key = 1, q.speed = t < 1 ? 0 : t < 15 ? 1.1f * (t - 1) : t < 18 ? 15.4f : std::max(0.f, 15.4f - 1.2f * (t - 18)), q.power = t < 1 ? 0 : t < 15 ? 1 : t < 18 ? 0 : q.speed > 0 ? -1 : 0;
+    return q;
+  };
+  v.push_back({"train_ride", 33, [ride](Mixer &, float t, Scene &s) { s.train[0] = ride(t), s.train[0].aboard = true, s.train[0].gain = .40f; }});
+  v.push_back({"train_arrives", 16, [](Mixer &, float t, Scene &s) {  // it comes out of the tunnel and stops
+                 TrainIn &q = s.train[0];
+                 const float left = std::max(0.f, 12.9f - t), d = t < 12.9f ? .6f * left * left : 0, x = std::max(0.f, d - 36);
+                 q.key = 1, q.speed = std::min(15.5f, 1.2f * left), q.power = left > 0 ? -1 : 0, q.gain = .62f / (1 + (x * x + 9) / 225), q.pan = -.7f * sat(x / 30), q.dull = sat((x - 12) / 190) * .7f;
+               }});
   v.push_back({"scrape_wall", 4, [](Mixer &, float t, Scene &s) {  // as in the game: engine running, contacts reported at random, the car slowing down
                  SkidHold h{0, 0, 0, .46f, 6};
                  uint32_t z = 7;

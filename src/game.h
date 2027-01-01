@@ -7,6 +7,7 @@
 #include "world/world.inl"
 #include "entities/characters.h"
 #include "entities/vehicles.inl"
+#include "gameplay/metro.inl"
 #include "audio/audio.inl"
 #include "world/destruction.inl"
 #include "gameplay/driving.inl"

@@ -107,6 +107,13 @@ enum PoseKind {
   PK_ENTER,
   PK_SKATE
 };  // NpcS::pose. RAGDOLL: a = index into Snap::rag
+// A metro train. The rest follows from the map, see Metro::pose.
+static const int TRAIN_N = 4;
+struct TrainS {
+  float s = 0, v = 0, a = 0, door[2] = {0, 0};  // s: its middle along the line. v, a: speed and how that changes, + the way s grows. door: on the left and right of the line
+  int16_t id = -1;
+  int8_t line = 0, side = 1, paint = 0, ahead = 1;  // ahead: which way it goes or will go
+};
 struct Snap {
   PlayerOutfit outfit;
   float t = 0, hour = 17;
@@ -116,6 +123,7 @@ struct Snap {
   vec3 pos, vel, up{0, 1, 0};
   float heading = 0, shake = 0;
   int flags = 0, mode = PM_BOARD, veh = -1, item = 0;
+  TrainS train[TRAIN_N];
   vec3 aim, glide;  // item: what is in the player's hand (a Weapon), + 16 while the muzzle flashes; aim: where he points a gun, 0 when he does not; glide: {open, bank, pitch}
   NpcS npc[NPC_ALL];
   BirdS bird[BIRD_N];

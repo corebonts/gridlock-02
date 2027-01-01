@@ -301,6 +301,54 @@ struct Workshop : Noises {
           add(w, .50f);
         }
         break;
+      case SX_TRAIN_DOOR:
+        for (int v = 0; v < 3; v++) {  // air let into the cylinder, two heavy leaves running in their tracks, and the thud when they arrive
+          Wave w = len(1.75f), f(w.size(), 0.f);
+          const float end = 1.16f + .05f * v;
+          puff(w, 0, .012f, .070f, 700, 5200, 1.5f, .7f);
+          hit(f, .030f, .8f, .0011f), hit(f, .052f, .5f, .0009f);  // the latch
+          tear(w, .07f, .10f, .30f, 220, 1900, 1.7f, 420, .0035f, .9f);
+          for (float t = .12f; t < end - .05f; t += r.r(.06f, .15f)) hit(f, t, r.r(.06f, .22f), .0014f);  // rollers over dirt in the track
+          for (float t : {end, end + r.r(.018f, .04f)}) {
+            hit(f, t, 1.3f, .0022f);
+            puff(w, t, .002f, .020f, 90, 900, 2.6f, .7f);
+          }
+          ringOut(w, f, body(34, 150, 4200, 42, 30, .30f), 1.2f);
+          puff(w, end + .03f, .010f, .075f, 900, 6000, .9f, .6f);
+          add(w, .17f);
+        }
+        break;
+      case SX_TRAIN_CHIME: {  // two notes struck on metal bars, heard through a small tired loudspeaker in the ceiling
+        Wave w = len(2.1f), x(w.size(), 0.f);
+        const float note[2] = {659.3f, 523.3f};
+        for (int k = 0; k < 2; k++) {
+          Body b;
+          for (auto [m, d, a] : {std::array<float, 3>{1, 3.1f, 1}, {2.76f, 7, .34f}, {5.40f, 16, .16f}, {1.006f, 3.6f, .45f}, {2.02f, 5, .12f}}) b.m.push_back({note[k] * m, d, a});
+          strike(x, .03f + .52f * k, b, 1, .0009f);
+        }
+        Svf lo, hi, box;
+        lo.set(3600, .7f), hi.set(420, .7f), box.set(1250, 1.1f);
+        for (size_t i = 0; i < w.size(); i++) {
+          const float y = tanhf(x[i] * 2.4f) + nz() * .004f;
+          w[i] = hi.hp(lo.lp(y)) + .5f * box.bp(y);
+        }
+        add(w, .11f);
+      } break;
+      case SX_TRAIN_HORN:
+        for (int v = 0; v < 2; v++) {  // two trumpets on compressed air, one long blast, and what the tunnel makes of it
+          const float secs = 1.25f + .35f * v;
+          Wave w = len(secs + 1.3f);
+          AirHorn a[2];
+          for (AirHorn &q : a) q.bell(1);
+          for (size_t i = 0; i < w.size(); i++) {
+            const float t = i / SR, on = t < secs ? 1.f : 0.f;
+            w[i] = a[0].tick(311, on, .0016f, nz()) + .8f * a[1].tick(370, on, .0011f, nz());
+          }
+          for (int at : {2903, 4517, 7039, 9973})
+            for (size_t i = w.size(); i-- > (size_t)at;) w[i] += w[i - at] * .17f;
+          add(w, .34f);
+        }
+        break;
       case SX_RIFLE:  // a .50: a harder crack, a heavier and longer blow, the street answering, and then the bolt worked by hand
         for (int v = 0; v < 3; v++) {
           Wave w = len(2.1f);

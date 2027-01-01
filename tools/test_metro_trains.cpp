@@ -1,0 +1,267 @@
+// The trains of the metro: they keep to their timetable, one can board, ride, skate and get off without falling through or shaking, doors wait for whoever
+// stands in them, a train that hits somebody throws them off the track, and a replay shows the same.
+//   run_game_test.sh tools/test_metro_trains.cpp --dev -- [clock|ride|long|doors|board|hit|replay]
+// all-tests-shards: 4
+#include "src/gridlock.cpp"
+#define main gridlock_host_main
+#include "linux/linux_main.cpp"
+#undef main
+#include <cassert>
+
+static int bad = 0;
+#define CHECK(x, ...) \
+  do { \
+    if (!(x)) bad++, printf("FAIL " __VA_ARGS__), puts(""); \
+  } while (0)
+using TP = TrainPlan;
+
+static Metro::Train &train(int i) { return metroTrains.train[i]; }
+static int side(const Metro::Train &t) { return Metro::platformSide(metroTrains.run[t.run].line, metroTrains.run[t.run].side); }
+// The side of a car's own z on which its platform lies.
+static float out(const Metro::Train &t, int c) { return (side(t) ? 1.f : -1.f) * (c & 1 ? -1.f : 1.f); }
+
+static void frames(float secs, float fps, const std::function<bool(const View &)> &each) {
+  for (int i = 0, n = (int)(secs * fps); i < n; i++)
+    if (!each(game.advance(1 / fps, false))) return;
+}
+static void keys(bool walk, vec3 to = {}) {
+  game.in = Input();
+  if (!walk) return;
+  const vec3 d = flat(to - hero.p);
+  mcam.yaw = cam.yaw = atan2f(d.z, d.x);
+  game.in.down[K_UP] = true;
+}
+static void stand(vec3 p, float yaw) {
+  keys(false);
+  game.mode = Game::PLAY;
+  W.stream(p, {}, true);
+  hero.hp = 1;
+  hero.dead = false;
+  hero.p = p;
+  metroTrains.place();  // the floor of a car must be there before anybody stands on it
+  player.toFoot(p, yaw);
+  game.tick(false);
+  mcam = ModeCam();
+  mcam.yaw = cam.yaw = yaw;
+}
+// Winds a train's clock to shortly after it has come in at the given end (0 first stop, 1 last).
+static void arrive(Metro::Train &t, int end) {
+  const Metro::Run &r = metroTrains.run[t.run];
+  float at = 0;
+  if (end) {
+    for (float l : r.leg) at += l;
+    for (size_t i = 0; i + 1 < r.stop.size(); i++) at += r.dwell(i);
+  }
+  t.t = at + .1f;
+  t.door[0] = t.door[1] = 0;
+  t.now = r.at(t.t);
+  for (int c = 0; c < TP::CARS; c++) t.car[c] = Metro::pose(r.line, r.side, t.now.s, c);
+}
+
+static void clockwork() {
+  for (const Metro::Run &r : metroTrains.run) {
+    Metro::Run::At a = r.at(0);
+    int stops = 0;
+    for (float t = DT; t < r.round * 1.02f; t += DT) {
+      const Metro::Run::At b = r.at(t);
+      CHECK(fabsf(b.s - a.s - (a.v + b.v) * DT / 2) < .002f, "jumps by %.4f m at %.2f s", b.s - a.s, t);
+      CHECK(fabsf(b.v - a.v) < .02f, "speed jumps from %.3f to %.3f at %.2f s", a.v, b.v, t);
+      if (b.stands && !a.stands) {
+        stops++;
+        CHECK(fabsf(b.s - metro::map().stop[b.here].s) < .01f, "stops %.3f m off", b.s - metro::map().stop[b.here].s);
+      }
+      if (bad > 5) return;
+      a = b;
+    }
+    printf("  line %s, track %+d: %zu stops, %.0f s there and back, %d arrivals\n", metro::lineDefs()[r.line].letter, r.side, r.stop.size(), r.round, stops);
+  }
+  CHECK(!metroTrains.run.empty(), "no trains");
+}
+
+// Waits on the platform, boards by a door, rides, gets off at the next stop.
+static void ride(int i, int end, int car, float fps, bool stroll) {
+  Metro::Train &t = train(i);
+  arrive(t, end);
+  const int c = car;
+  const float z = out(t, c);
+  const vec3 wait = t.car[c].world({TP::DOOR_X[1], TP::FLOOR + .02f, z * (TP::HW + 1.3f)}), in = t.car[c].world({TP::DOOR_X[1], TP::FLOOR, 0});
+  stand(wait, 0);
+  CHECK(fabsf(hero.p.y - metro::map().world(0, 0, 0, 0).y + 10.4f) < .4f, "the platform is at %.2f", hero.p.y);
+  frames(3, fps, [&](const View &) { return t.door[side(t)] < 1; });
+  CHECK(t.door[side(t)] >= 1, "the doors stay shut");
+  frames(4, fps, [&](const View &) { return keys(true, in), fabsf(t.car[c].local(hero.p).z) > .25f; });
+  keys(false);
+  CHECK(fabsf(t.car[c].local(hero.p).z) < .4f, "could not board: %.2f from the middle", t.car[c].local(hero.p).z);
+  frames(1, fps, [&](const View &) { return true; });
+  // on the way
+  vec3 was = t.car[c].local(hero.p);
+  float drift = 0, sink = 0, top = 0, jerk = 0, far = 0;
+  vec3 e0, e1;
+  int n = 0, still = 0;
+  const int from = t.now.here;
+  frames(110, fps, [&](const View &v) {
+    const TrainS *q = nullptr;
+    for (const TrainS &s : game.shown.train)
+      if (s.id == i) q = &s;
+    CHECK(q, "the train is missing from the picture");
+    if (!q) return false;
+    if (stroll && !t.now.stands) keys(true, t.car[c].world({n / (int)(fps * 2) & 1 ? 5.f : -5.f, TP::FLOOR, .3f}));
+    const CarPose p = Metro::pose(*q, c);
+    const vec3 l = p.local(game.shown.pos), e = p.local(v.eye);
+    still = t.now.stands ? 0 : still + 1;
+    if (still > fps) {  // a second after the start: before that the camera may be looking in from the platform
+      if (!stroll) drift = std::max(drift, len(l - was));
+      sink = std::max(sink, fabsf(l.y - TP::FLOOR));
+      CHECK(metroTrains.aboard == i, "no longer aboard at s %.1f, %.2f %.2f %.2f in the car", t.now.s, l.x, l.y, l.z);
+      if (still > fps * 3) jerk = std::max(jerk, len(e - e1 * 2 + e0));
+      far = std::max(far, len(v.eye - game.shown.pos));
+      CHECK(p.holds(v.eye, .1f), "the camera is outside the car: %.2f %.2f %.2f", e.x, e.y, e.z);
+    }
+    e0 = e1, e1 = e;
+    top = std::max(top, fabsf(t.now.v));
+    n++;
+    return bad < 6 && !(t.now.stands && t.now.here != from && t.door[side(t)] >= 1);
+  });
+  keys(false);
+  CHECK(t.now.stands && t.now.here != from, "did not arrive");
+  CHECK(drift < .03f, "slid %.3f m along the floor while standing", drift);
+  CHECK(sink < .03f, "left the floor by %.3f m", sink);
+  CHECK(stroll || jerk < .01f, "the camera shakes by %.4f m", jerk);
+  const vec3 off = t.car[c].world({TP::DOOR_X[1], TP::FLOOR, out(t, c) * (TP::HW + 1.5f)}), mid = t.car[c].world({TP::DOOR_X[1], TP::FLOOR, 0});
+  frames(6, fps, [&](const View &) { return keys(true, mid), len(flat(mid - hero.p)) > .25f; });
+  frames(4, fps, [&](const View &) { return keys(true, off), len(flat(off - hero.p)) > .3f; });
+  keys(false);
+  CHECK(fabsf(t.car[c].local(hero.p).z) > TP::HW + .35f && fabsf(t.car[c].local(hero.p).y - TP::FLOOR) < .1f && metroTrains.aboard < 0,  // a column may stand where he is going
+        "could not get off: %.2f %.2f %.2f in the car, door %.1f, going for %.2f %.2f", t.car[c].local(hero.p).x, t.car[c].local(hero.p).y, t.car[c].local(hero.p).z, t.door[side(t)], t.car[c].local(off).x, t.car[c].local(off).z);
+  printf("  train %d car %d at %.0f pictures a second%s: top speed %.1f m/s, drift %.4f, off the floor %.4f, camera shake %.5f, camera %.1f m away\n", i, c, fps, stroll ? ", walking about" : "", top, drift, sink, jerk, far);
+}
+static void doors() {
+  Metro::Train &t = train(0);
+  arrive(t, 0);
+  const float z = out(t, 1);
+  const vec3 sill = t.car[1].world({TP::DOOR_X[2], TP::FLOOR + .02f, z * (TP::HW - .02f)}), away = t.car[1].world({TP::DOOR_X[2], TP::FLOOR + .02f, z * (TP::HW + 2)});
+  stand(away, 0);
+  frames(3, 60, [&](const View &) { return t.door[side(t)] < 1; });
+  player.toFoot(sill, 0);
+  const float s = t.now.s;
+  float least = 1;
+  frames(Metro::DWELL_END + 12, 60, [&](const View &) { return least = std::min(least, t.door[side(t)]), true; });
+  CHECK(t.now.stands && t.now.s == s, "it left with somebody in the door");
+  CHECK(least > .3f, "a door went through the one standing in it (%.2f open)", least);
+  player.toFoot(away, 0);
+  frames(9, 60, [&](const View &) { return t.now.stands; });
+  CHECK(!t.now.stands && t.door[side(t)] == 0, "it does not leave once the door is free");
+  printf("  the doors waited, at their narrowest %.2f open\n", least);
+}
+static void board() {
+  Metro::Train &t = train(1);
+  arrive(t, 1);
+  stand(t.car[2].world({0, TP::FLOOR + .02f, .55f}), t.car[2].yaw);
+  frames(3, 60, [&](const View &) { return true; });
+  player.toBoard();
+  vec3 was;
+  float worst = 0, low = 0;
+  int n = 0, falls = 0;
+  frames(60, 60, [&](const View &) {
+    const vec3 l = t.car[2].local(hero.p);
+    const float d = len(flat(l - was));
+    if (n++ > 60) {
+      if (d > .5f) falls++;  // he rode into the end of the car and gets up further back
+      else worst = std::max(worst, d);
+      low = std::min(low, l.y - TP::FLOOR);
+    }
+    was = l;
+    CHECK(metroTrains.aboard == 1 && hero.mode == PM_BOARD, "off the board or the train at s %.1f: %.2f %.2f %.2f, mode %d", t.now.s, l.x, l.y, l.z, (int)hero.mode);
+    return bad < 6;
+  });
+  CHECK(worst < .14f, "the board jumps %.3f m within a picture", worst);
+  CHECK(low > -.05f, "the board sinks %.2f m into the floor", low);
+  CHECK(falls < 40, "fell %d times in a minute", falls);
+  printf("  a minute on the board: at most %.3f m a picture, %d falls at the ends of the car\n", worst, falls);
+}
+static void hit() {
+  Metro::Train &t = train(0);
+  const Metro::Run &r = metroTrains.run[t.run];
+  arrive(t, 0);
+  t.t += Metro::DWELL_END + 12;
+  game.tick(false);
+  const float o = metro::trackO(metro::lineDefs()[r.line].form, r.side);
+  const vec3 p = metro::map().world(r.line, t.now.s + (t.now.v > 0 ? 90 : -90), o, 0);
+  stand({p.x, metro::map().world(r.line, t.now.s + 90, o, 0).y - 11.5f, p.z}, 0);
+  const float y = hero.p.y;
+  bool struck = false;
+  float low = y, high = y, after = 0;
+  frames(14, 60, [&](const View &) {
+    struck |= metroTrains.struck > 0;
+    low = std::min(low, hero.p.y), high = std::max(high, hero.p.y);
+    return !(hero.dead && (after += 1 / 60.f) > 1.5f);
+  });
+  CHECK(struck, "the train went through somebody on the track");
+  CHECK(low > y - 1.f && high < y + 4.3f, "thrown out of the tunnel: %.1f .. %.1f around %.1f", low, high, y);
+  CHECK(metro::inside(hero.p + vec3{0, .4f, 0}), "lies in the rock at %.1f %.1f %.1f", hero.p.x, hero.p.y, hero.p.z);
+  printf("  hit: health %.2f, lies at %.1f %.1f %.1f\n", hero.hp, hero.p.x, hero.p.y, hero.p.z);
+  hero.hp = 1, hero.dead = false;
+}
+static void again() {
+  Metro::Train &t = train(0);
+  arrive(t, 0);
+  stand(t.car[1].world({0, TP::FLOOR + .02f, .4f}), 0);
+  frames(44, 60, [&](const View &) { return true; });
+  const vec3 l0 = t.car[1].local(hero.p);
+  const long end = recd.count - 1;
+  moments.beat({BT_LEAP, end - 1100, end - 900, end - 500, 5, hero.p}, 9, "IN THE TRAIN", "", false);
+  moments.close();
+  game.startReplay();
+  CHECK(game.mode == Game::REPLAY, "no replay");
+  int n = 0;
+  float worst = 0, step = 0, s = 0;
+  for (; n < 60 * 20 && game.mode == Game::REPLAY; n++) {
+    game.advance(1 / 60.f, false);
+    if (game.mode != Game::REPLAY) break;
+    CarPose c;
+    const int k = Metro::carAt(game.shown, game.shown.pos, &c);
+    CHECK(k >= 0 && game.shown.train[k / TP::CARS].id == 0 && k % TP::CARS == 1, "the replay leaves the player beside the train");
+    if (k < 0) break;
+    worst = std::max(worst, len(c.local(game.shown.pos) - l0));
+    if (n) step = std::max(step, fabsf(game.shown.train[k / TP::CARS].s - s));
+    s = game.shown.train[k / TP::CARS].s;
+  }
+  if (game.mode == Game::REPLAY) game.endReplay();
+  CHECK(n > 60, "the replay is too short: %d pictures", n);
+  CHECK(worst < .03f, "in the replay the player slides %.3f m through the car", worst);
+  printf("  replay of %d pictures: %.4f m apart, the train moves at most %.2f m a picture\n", n, worst, step);
+}
+
+int main(int c, char **v) {
+  setvbuf(stdout, nullptr, _IOLBF, 0);
+  const std::string part = c > 1 ? v[1] : "";
+  int shard = 0;
+  sscanf(part.c_str(), "%d/4", &shard);
+  auto want = [&](const char *n, int k) { return part == n || k == shard || (part.empty() && k > 0); };
+  gStory = false;
+  gLinuxNoAudio = true;
+  linux_host::initLinuxFonts("");
+  linux_host::HeadlessEgl egl;
+  const bool ok = egl.init(320, 180);
+  assert(ok);
+  gGlesCaps.init();
+  game.init();
+  game.mode = Game::PLAY;
+  metroTrains.init();
+  if (want("clock", 1)) clockwork();
+  if (want("ride", 2)) {
+    ride(0, 0, 1, 60, false);
+    ride(1, 1, 2, 30, false);
+    ride(0, 1, 3, 120, true);
+  }
+  if (want("long", -1))
+    for (int i = 0; i < 9; i++) ride(i & 1, i / 2 & 1, i % TP::CARS, 60, i % 3 == 2);
+  if (want("doors", 1)) doors();
+  if (want("board", 3)) board();
+  if (want("hit", 1)) hit();
+  if (want("replay", 4)) again();
+  printf(bad ? "metro trains: %d problems\n" : "metro trains: all good\n", bad);
+  fflush(stdout);
+  if (bad) _exit(1);
+  return 0;
+}

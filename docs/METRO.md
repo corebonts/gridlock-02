@@ -1,6 +1,6 @@
 # The metro
 
-How the metro is put together and how to extend it. State: **59 St, 50 St and the tunnel between them are in the game**, without trains. The rest is a map that nobody can see yet.
+How the metro is put together and how to extend it. State: **59 St, 50 St and the tunnel between them are in the game, and trains run there.** The rest is a map that nobody can see yet.
 
 ## The idea
 
@@ -73,6 +73,22 @@ What the layers do: `World::draw` leaves out the tiles of a hidden layer, `R.dro
 **A new part** (another stall, another kind of column) is one more case in the function of its family, and from then on any row can use it. Keep faces 4 mm apart, thin strips side by side at heights of their own, and give everything one can bump into a `lump` or `block`.
 
 Cost: a tile with half a station has about 60,000 triangles and 25 to 35 lamps, one of tunnel 6,000 and 10. That is more than a landmark may have, but below ground the street is not drawn. Lamps are what is scarce: each 7 m patch of ground takes 16. `W.draw` leaves out those of the other storey.
+
+## The trains
+
+`Metro` (`src/gameplay/metro.inl`, `metro.cpp`) runs them, `train_art.cpp` draws them. Nobody steers a train, so it is not a `Vehicle`.
+
+- **A built stretch with two open stops gets its trains by itself**: one for each track, going back and forth like the real shuttle under 42 St. Nothing has to be entered for a new station.
+- **The place of a train follows from its own clock** (`Metro::Run::at(t)`). Speeds, stops and waiting times are the constants at the top of `Metro`. The clock stands still while somebody blocks a door.
+- **The measures of a car are in `TrainPlan`**: what is drawn and what is solid both come from it. Change a bench or a pole there and nowhere else.
+- **Whoever is aboard is moved along first in every tick** (`Metro::carry`), then physics runs as on solid ground. Anything new that can be inside a car and keeps a place in the world from one tick to the next must be moved in `carry()`; a camera does it with a `RideAlong`.
+- **`TrainS` in the `Snap`** is what pictures, sounds and replays use. `Metro::carAt(snap, p)` says which car a point is in.
+- **Sounds**: `TrainVoice` in `audio_dsp.cpp` (rolling, joints, motors, brakes), fed by `Ears::trains`; doors, chime and horn are in `foley.inl`.
+
+```sh
+./tools/run_game_test.sh tools/test_metro_trains.cpp --dev -- ride     # or clock, doors, board, hit, replay; long: ten minutes aboard
+python3 tools/sfx_lab.py render --set a1 --only train_
+```
 
 ## Extending it
 

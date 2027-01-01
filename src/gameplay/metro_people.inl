@@ -8,13 +8,21 @@
 struct MetroFlight {
   float foot, top, out;  // out: +1 when one walks off the foot towards growing s
   float o, yFoot, yTop;
+  float up, down, past;  // o of who goes up, of who comes down, and of who walks by beside it
+  bool belt = false;     // an escalator: he stands, and it takes him along
 };
 inline std::vector<MetroFlight> flightsOf(int stop, int side) {
   std::vector<MetroFlight> v;
+  const float e = (float)side;
   for (const metro::Space &q : metro::map().space)
     if (q.kind == metro::SP_STAIR && q.stop == stop && q.built && (q.o0 > 0) == (side > 0)) {
       const bool up = q.yb > q.ya;
-      v.push_back({up ? q.s0 : q.s1, up ? q.s1 : q.s0, up ? -1.f : 1.f, (q.o0 + q.o1) / 2, std::min(q.ya, q.yb), std::max(q.ya, q.yb)});
+      const float o = fabsf(q.o0 + q.o1) / 2;
+      v.push_back({up ? q.s0 : q.s1, up ? q.s1 : q.s0, up ? -1.f : 1.f, e * o, std::min(q.ya, q.yb), std::max(q.ya, q.yb), e * (o + .35f), e * (o - .35f), e * (o + 1.42f)});
+    } else if (q.kind == metro::SP_ESCALATOR && q.stop == stop && q.built) {  // for both sides
+      const bool up = q.yb > q.ya;
+      const float a = q.s0 + metro::BELT_END, b = q.s1 - metro::BELT_END, o = up ? metro::BELT_O : -metro::BELT_O;
+      v.push_back({up ? a : b, up ? b : a, up ? -1.f : 1.f, 0, std::min(q.ya, q.yb), std::max(q.ya, q.yb), o, -o, e * 2.45f, true});
     }
   return v;
 }

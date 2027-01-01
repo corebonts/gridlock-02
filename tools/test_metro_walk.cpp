@@ -111,6 +111,8 @@ static void rooms(float from, float to) {
       if (n.p.y < -1 && !inside(n.p + vec3{0, .5f, 0}) && !lost++) printf("FAIL one can stand in the rock at %.1f %.1f %.1f\n", n.p.x, n.p.y, n.p.z);
     bad += lost > 0;
     bodies(b.line, lo, hi);
+    if (b.line == LN_A && from > 1000 && M.stop[10].def->line == LN_B)  // the transfer at 42 St
+      CHECK(nearest(M.world(LN_B, M.stop[10].s, 3, MEZZ_Y), .3f) >= 0, "no way on foot from line A to line B at 42 St");
     // The player himself, down each flight of stairs and up the next.
     auto back = [&](int i) {
       std::vector<int> v;

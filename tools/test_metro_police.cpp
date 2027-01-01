@@ -36,16 +36,18 @@ static void stand(vec3 p) {
   player.toFoot(p, 0);
 }
 static Actor *cop(int stop, float s, float o, float y) {
-  const int i = police.person(AR_COP, spot(s, o, y), 0, WP_PISTOL);
+  const int i = police.person(AR_COP, metro::map().world(metro::stopDefs()[stop].line, s, o, y), 0, WP_PISTOL);
   assert(i >= 0);
   police.a[i].stop = stop, police.a[i].side = o > 0 ? 1 : -1, police.a[i].job = Actor::BEAT;
   return &police.a[i];
 }
 static void duty() {
   int seen = 0;
-  for (int stop : {2, 4, 7}) {
-    const float mid = metro::map().stop[stop].s;
-    stand(spot(mid + 9, -6.3f, PLATFORM + .02f));
+  for (int stop : {2, 4, 7, 10, 12}) {
+    const int line = metro::stopDefs()[stop].line;
+    const bool tubes = metro::lineDefs()[line].form == metro::TUBES;
+    const float mid = metro::map().stop[stop].s, floor = tubes ? metro::DEEP + metro::PLAT_H : PLATFORM;
+    stand(metro::map().world(line, mid + 9, tubes ? -2.7f : -6.3f, floor + .02f));
     police.duty = 3, police.dutyStop = stop;
     float walked = 0;
     vec3 was[LAW_N];
@@ -55,9 +57,9 @@ static void duty() {
         const Actor &n = police.a[k];
         if (n.on && n.stop >= 0) {
           float s, o;
-          const bool ok = metro::map().locate(metro::LN_A, n.p.x, n.p.z, s, o);
-          CHECK(ok && fabsf(s - mid) < 16 && fabsf(o) > 4 && fabsf(o) < metro::BOX_WALL, "an officer of %s at s %.1f o %.1f", metro::stopDefs()[stop].name, s - mid, o);
-          CHECK(std::min(fabsf(n.p.y - metro::MEZZ_Y), fabsf(n.p.y - PLATFORM)) < .1f, "an officer %.2f high", n.p.y);
+          const bool ok = metro::map().locate(line, n.p.x, n.p.z, s, o);
+          CHECK(ok && fabsf(s - mid) < 16 && fabsf(o) > (tubes ? 1.9f : 4) && fabsf(o) < (tubes && n.p.y < metro::MEZZ_Y - 1 ? metro::TUBE_EDGE : metro::BOX_WALL), "an officer of %s at s %.1f o %.1f", metro::stopDefs()[stop].name, s - mid, o);
+          CHECK(std::min(fabsf(n.p.y - metro::MEZZ_Y), fabsf(n.p.y - floor)) < .1f, "an officer %.2f high", n.p.y);
           if (on[k]) walked += len(n.p - was[k]);
           was[k] = n.p;
           seen += !on[k];
@@ -106,10 +108,15 @@ static void chase() {
   const Case all[] = {{"hall to platform", 0, 5.6f, metro::MEZZ_Y, 4, 6.3f, PLATFORM},           {"hall to the far platform", -6, 5.6f, metro::MEZZ_Y, 33, -6.5f, PLATFORM},
                       {"platform to hall", 2, 6.3f, PLATFORM, 0, -5.6f, metro::MEZZ_Y},          {"platform to platform", 30, 6.3f, PLATFORM, -5, -6.3f, PLATFORM},
                       {"along the platform, past the stairs", -34, -6.3f, PLATFORM, 34, -6.3f, PLATFORM}};
-  for (int stop : {3, 4})
-    for (const Case &c : all) {
+  const float T = metro::DEEP + metro::PLAT_H;
+  const Case deep[] = {{"hall to platform", 0, 5.6f, metro::MEZZ_Y, 4, 2.7f, T},       {"platform to hall", 2, 2.7f, T, 0, -5.6f, metro::MEZZ_Y},
+                       {"round the wells", -20, -2.7f, T, 15, 2.7f, T},                {"past the cabin", 20, 2.7f, T, 37, -2.7f, T},
+                       {"across the hall", 12, 5.2f, metro::MEZZ_Y, 12, -5.2f, metro::MEZZ_Y}};
+  for (int stop : {3, 4, 10, 12})
+    for (const Case &c : metro::lineDefs()[metro::stopDefs()[stop].line].form == metro::TUBES ? deep : all) {
+      const int line = metro::stopDefs()[stop].line;
       const float mid = metro::map().stop[stop].s;
-      stand(spot(mid + c.hs, c.ho, c.hy + .02f));
+      stand(metro::map().world(line, mid + c.hs, c.ho, c.hy + .02f));
       police.dutyStop = stop, police.duty = 0;
       Actor *n = cop(stop, mid + c.s, c.o, c.y);
       const int id = n->id;
@@ -126,7 +133,7 @@ static void chase() {
         return !hero.busted && best > 1.2f;
       });
       float s, o;
-      metro::map().locate(metro::LN_A, last.x, last.z, s, o);
+      metro::map().locate(line, last.x, last.z, s, o);
       CHECK(best <= 1.25f, "%s, %s: after %.0f s still %.1f m away, at s %.1f o %.1f y %.1f", metro::stopDefs()[stop].name, c.name, t, best, s - mid, o, last.y);
       printf("  %s, %s: %.0f s\n", metro::stopDefs()[stop].name, c.name, t);
       hero.busted = false, hero.heat = 0;

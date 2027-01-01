@@ -295,6 +295,13 @@ void Metro::step(float dt) {
   }
   aboard = in;
   aboardCar = inCar;
+  if (hero.mode == PM_FOOT && player.ground && !hero.dead) {  // an escalator takes him along
+    float s, o;
+    if (const metro::Space *q = metro::escalator(hero.p, s, o)) {
+      hero.p += metro::map().frame(q->line, s).d * (metro::beltWay(*q, o) * (q->yb > q->ya ? 1.f : -1.f) * metro::BELT_V * .866f * dt);
+      hero.p.y = std::max(hero.p.y, W.ground(hero.p.x, hero.p.z, hero.p.y + .4f).y);
+    }
+  }
   place();
   metroPeople.step(dt);
 }

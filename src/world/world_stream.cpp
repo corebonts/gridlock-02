@@ -235,7 +235,8 @@ void World::listTiles() {
       addTile(TK_JERSEY, i, j, NJ_OLD_EDGE + 175.f * i, NJ_OLD_EDGE + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
   // The metro lies below the tiles of the street: pieces of about 48 m along each line that is there.
   const metro::Map &m = metro::map();
-  for (const metro::BuiltDef &d : metro::builtDefs()) {
+  for (metro::BuiltDef d : metro::builtDefs()) {
+    if (d.line != metro::LN_A) d.s1 = std::min(d.s1, m.line[d.line].len);  // the tiles of A keep their numbers
     const int n = std::max(1, (int)roundf((d.s1 - d.s0) / METRO_TILE));
     for (int i = 0; i < n; i++) {
       const float s0 = lerp(d.s0, d.s1, (float)i / n), s1 = lerp(d.s0, d.s1, (float)(i + 1) / n);

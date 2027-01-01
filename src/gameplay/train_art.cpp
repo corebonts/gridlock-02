@@ -19,6 +19,7 @@ struct Art {
   bool ready = false;
   GpuMesh body[2], leaf[2][2], head, tail;  // leaf: [side][which of the two], all of a car at once
   std::vector<GpuMesh> sign;                // by line
+  GpuMesh stairs;                           // all steps of an escalator, from its foot along +x; they move on by less than one
 } art;
 
 void decal(MB &m, vec3 a, vec3 r, vec3 u, vec4 uv, float emis = 0) {
@@ -390,6 +391,18 @@ static void buildTrains() {
   };
   upload(art.head, [&](MB &m) { lamps(m, {1, .96f, .84f}, 1.32f, .10f); });
   upload(art.tail, [&](MB &m) { lamps(m, {1, .08f, .05f}, 1.62f, .07f); });
+  upload(art.stairs, [&](MB &m) {
+    using namespace metro;
+    for (int i = -1; i < (int)roundf((MEZZ_Y - DEEP - PLAT_H) / BELT_RISE) - 1; i++) {
+      const float x = i * BELT_TREAD, y = i * BELT_RISE;
+      m.st = S(0x8c9092, M_METAL, .4f, 0, .5f);
+      m.bbox({x, y, -BELT_HW + .01f}, {x + BELT_TREAD, y + BELT_RISE, BELT_HW - .01f}, 2 | 4 | 48);
+      m.st = S(0x2a2b2d, M_METAL, .6f);
+      for (int k = 0; k < 9; k++) m.quad({x + .05f, y + BELT_RISE + .004f, -.42f + k * .1f + .03f}, {x + BELT_TREAD, y + BELT_RISE + .004f, -.42f + k * .1f + .03f}, {x + BELT_TREAD, y + BELT_RISE + .004f, -.42f + k * .1f}, {x + .05f, y + BELT_RISE + .004f, -.42f + k * .1f});
+      m.st = S(0xd8a61c, M_PAINT, .6f);
+      m.quad({x, y + BELT_RISE + .004f, .48f}, {x + .04f, y + BELT_RISE + .004f, .48f}, {x + .04f, y + BELT_RISE + .004f, -.48f}, {x, y + BELT_RISE + .004f, -.48f});
+    }
+  });
   art.sign.resize(sLine.size());
   for (size_t i = 0; i < sLine.size(); i++) {
     if (sLine[i].front.z == 0) continue;
@@ -421,6 +434,17 @@ void Metro::draw(const Snap &s, const View &v) {
     for (int k = 0; k < 2; k++)
       for (int j = 0; j < 2; j++) R.inst(&art.leaf[k][j], X);
     if (art.sign[metro::LN_A].n) R.inst(&art.sign[metro::LN_A], X);
+  }
+  for (const metro::Space &q : M.space) {
+    if (q.kind != metro::SP_ESCALATOR || !q.built) continue;
+    const bool up = q.yb > q.ya;
+    const float foot = up ? q.s0 + metro::BELT_END : q.s1 - metro::BELT_END, lo = std::min(q.ya, q.yb);
+    if (len(M.world(q.line, (q.s0 + q.s1) / 2, 0, lo + 4) - v.eye) > 75) continue;
+    const vec3 d = M.frame(q.line, foot).d * (up ? 1.f : -1.f);
+    for (float o : {-metro::BELT_O, metro::BELT_O}) {
+      const float on = fmodf(gTime * metro::BELT_V / sqrtf(metro::BELT_TREAD * metro::BELT_TREAD + metro::BELT_RISE * metro::BELT_RISE), 1.f), f = metro::beltWay(q, o) > 0 ? on : 1 - on;
+      R.inst(&art.stairs, mTrans(M.world(q.line, foot, o, lo) + d * (f * metro::BELT_TREAD) + vec3{0, f * metro::BELT_RISE, 0}) * mQuat(qaxis({0, 1, 0}, -atan2f(d.z, d.x))));
+    }
   }
   for (const TrainS &t : s.train) {
     if (t.id < 0) continue;

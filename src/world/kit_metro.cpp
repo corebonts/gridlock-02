@@ -512,6 +512,11 @@ struct MetroDig {
     if (const MetroStyle *y = styleOf(q); y && isPublic(q.kind)) return {{0, y->dadoH, tile(y->dado, y->wear)}, {y->dadoH, 9, tile(y->wall, y->wear)}};
     switch (q.kind) {
       case metro::SP_TUNNEL:
+        if (const MetroStyle *y = styleOf(q); y && metro::lineDefs()[q.line].form == metro::TUBES) {  // the wall one looks at from an island platform
+          const float d = metro::PLAT_H + .5f;
+          return {{-1, d, plain(0x4a463f)}, {d, d + .7f, tile(y->dado, y->wear)}, {d + .7f, d + .78f, S(y->trim, M_TILE, y->wear, 0, TL_BOND / 8.f)}, {d + .78f, 9, tile(y->wall, y->wear)}};
+        }
+        [[fallthrough]];
       case metro::SP_YARD:
         return {{-1, .9f, plain(0x3c3935)}, {.9f, 1.12f, plain(0x6c675e)}, {1.12f, 9, plain(0x57524a)}};
       case metro::SP_GALLERY: return {{0, 1.1f, S(0x4d5a52, M_BRICK, .9f)}, {1.1f, 9, S(0x8f8a7e, M_BRICK, .9f)}};
@@ -571,6 +576,7 @@ struct MetroDig {
           const float s = clampf((p->s0 + p->s1) / 2, q.s0, q.s1);
           holes.push_back({p->s0, p->floor(s) - q.floor(s) + ground(*p), p->s1, p->floor(s) - q.floor(s) + p->h});
         }
+      if (isPublic(q.kind)) meets(q, s0, s1, o, holes);
       for (const Rect &r : carve({s0, g, s1, q.h}, holes)) {
         paint(r, [&](float v0, float v1) { side(o, -to, r.u0, r.u1, q.floor(r.u0) + v0, q.floor(r.u0) + v1, q.floor(r.u1) + v0, q.floor(r.u1) + v1); });
         block(r.u0, r.u1, to > 0 ? o : o - .25f, to > 0 ? o + .25f : o, q.floor(r.u0) + r.v0, q.floor(r.u0) + r.v1);
@@ -583,6 +589,7 @@ struct MetroDig {
       for (const Space *p : all)
         if (p != &q && !metro::climbs(p->kind) && (to > 0 ? p->s0 <= s + .02f && p->s1 > s + .05f : p->s1 >= s - .02f && p->s0 < s - .05f))
           holes.push_back({p->o0, p->floor(s) - q.floor(s) + ground(*p), p->o1, p->floor(s) - q.floor(s) + p->h});
+      if (q.kind == metro::SP_PASSAGE && other(q, s, q.o0 + .05f) && other(q, s, q.o1 - .05f)) continue;  // it ends in a room of another line
       for (const Rect &r : carve({q.o0, g, q.o1, q.h}, holes)) {
         paint(r, [&](float v0, float v1) { across(s, -to, r.u0, r.u1, q.floor(s) + v0, q.floor(s) + v1); });
         block(to > 0 ? s : s - .25f, to > 0 ? s + .25f : s, r.u0, r.u1, q.floor(s) + r.v0, q.floor(s) + r.v1);
@@ -590,6 +597,10 @@ struct MetroDig {
     }
     // Floor and ceiling, open where stairs go through.
     std::vector<Rect> below, above;
+    if (q.kind == metro::SP_PLATFORM)
+      for (const Space *p : all)  // a cabin on the platform brings its own floor
+        if (p->kind == metro::SP_STAFF && p->o0 > q.o0 && p->o1 < q.o1 && p->s0 > q.s0 && p->s1 < q.s1) below.push_back({p->s0, p->o0, p->s1, p->o1});
+    const float seam = behind(q);
     for (const Space *p : all) {
       if (!metro::climbs(p->kind) || p->o1 < q.o0 || p->o0 > q.o1 || p->s1 < q.s0 || p->s0 > q.s1) continue;
       const float lo = std::min(p->ya, p->yb), hi = std::max(p->ya, p->yb), f = q.floor((p->s0 + p->s1) / 2);
@@ -606,7 +617,7 @@ struct MetroDig {
     const float deep = q.kind == metro::SP_PLATFORM ? 1.45f : .3f;
     for (const Rect &r : carve({s0, q.o0, s1, q.o1}, below)) {
       m.st = floorOf(q);
-      level(1, r.u0, r.u1, r.v0, r.v1, q.floor(r.u0) + g, q.floor(r.u1) + g);
+      level(1, r.u0, r.u1, r.v0, r.v1, q.floor(r.u0) + g - seam, q.floor(r.u1) + g - seam);
       if (q.ya == q.yb) block(r.u0, r.u1, r.v0, r.v1, q.ya + g - deep, q.ya + g, g < 0 ? SF_DIRT : SF_CONCRETE);
       else ramp(r.u0, r.u1, r.v0, r.v1, q.floor(r.u0) + g, q.floor(r.u1) + g, deep);
     }
@@ -615,19 +626,44 @@ struct MetroDig {
     if (vault) above.push_back({q.s0, -VAULT_HW, q.s1, VAULT_HW});
     for (const Rect &r : carve({s0, q.o0, s1, q.o1}, above)) {
       m.st = roofOf(q);
-      level(-1, r.u0, r.u1, r.v0, r.v1, q.floor(r.u0) + q.h, q.floor(r.u1) + q.h);
+      level(-1, r.u0, r.u1, r.v0, r.v1, q.floor(r.u0) + q.h + seam, q.floor(r.u1) + q.h + seam);
       block(r.u0, r.u1, r.v0, r.v1, std::max(q.ya, q.yb) + q.h, std::max(q.ya, q.yb) + q.h + .2f);  // over a slope: high enough for who stands at its top
       if (fine && y && isPublic(q.kind)) ceiling(q, *y, r);
     }
     if (vault) barrel(q, *y, s0, s1);
     if (fine && y && isPublic(q.kind)) frieze(q, s0, s1);
   }
+  // Whether a hall or passage of another line is there, at the same height.
+  bool other(const Space &q, float s, float o) const {
+    const vec3 p = at(s, o, q.ya + 1);
+    for (const metro::Line &l : M.line) {
+      float u, v;
+      if (l.id == line || !M.locate(l.id, p.x, p.z, u, v)) continue;
+      for (const Space &t : M.space)
+        if (t.line == l.id && t.built && (t.kind == metro::SP_PASSAGE || t.kind == metro::SP_MEZZ) && fabsf(t.ya - q.ya) < .1f && t.holds(u, v)) return true;
+    }
+    return false;
+  }
+  // The gaps that such rooms leave in a wall along o.
+  void meets(const Space &q, float s0, float s1, float o, std::vector<Rect> &holes) const {
+    if (q.kind != metro::SP_PASSAGE) return;
+    float from_ = -1;
+    bool was = false;
+    for (float s = s0; s <= s1 + .05f; s += .1f) {
+      const bool in = s <= s1 && other(q, s, o);
+      if (in && !was) from_ = s;
+      if (!in && was && s - .1f > from_) holes.push_back({from_, -1, s - .1f, q.h + 1});
+      was = in;
+    }
+  }
   static constexpr float VAULT_HW = 6.9f, VAULT_H = .95f, BAY = 4.5f;
   // The first multiple of `step` at or after s: things that repeat along a line do so without regard to pieces or rooms.
   static float from(float s, float step) { return ceilf(s / step - .001f) * step; }
+  // Where passages of two lines run into each other, one lies a hair behind the other.
+  float behind(const Space &q) const { return q.kind == metro::SP_PASSAGE && line == metro::LN_A ? .006f : 0; }
   // What hangs under a flat ceiling, all of it below the plane so that holes stay clean.
   void ceiling(const Space &q, const MetroStyle &y, const Rect &r) {
-    const float top = q.ya + q.h;
+    const float top = q.ya + q.h + behind(q);
     if (y.roof == MR_BEAMS || y.roof == MR_VAULT) {
       for (float s = from(r.u0 + .15f, BAY); s < r.u1 - .15f; s += BAY) {
         m.st = y.roof == MR_BEAMS ? S(y.steel, M_METAL, .6f) : S(0xb5ac98, M_STONE, .9f, 0, 1);
@@ -1067,9 +1103,10 @@ struct MetroDig {
     m.st = S(0x5b4a40, M_METAL, .6f);
     const float t = o + inner * 1.28f;  // the third rail under its board
     std::vector<Rect> gap;  // where trains cross over it ends
-    if (metro::loops(line))
-      for (const vec2 e = metro::turns(line); float w : {e.x + (metro::SWITCH_0 + metro::SWITCH_1) / 2, e.y - (metro::SWITCH_0 + metro::SWITCH_1) / 2})
-        if (const float h = (metro::SWITCH_1 - metro::SWITCH_0) / 2 - 3; e.x < e.y) gap.push_back({w - h, 0, w + h, 1});
+    if (const vec2 e = metro::turns(line); metro::loops(line) && e.x < e.y) {
+      const float c = (metro::SWITCH_0 + metro::SWITCH_1) / 2, h = (metro::SWITCH_1 - metro::SWITCH_0) / 2 - 3;
+      for (float w : {e.x + c, e.y - c}) gap.push_back({w - h, 0, w + h, 1});
+    }
     const auto pieces = carve({s0, 0, s1, 1}, gap);
     for (const Rect &r : pieces) bar(r.u0, r.u1, t - .035f, t + .035f, y - .02f, y + .09f, BELOW);
     m.st = S(0x8f8570, M_WOOD, .9f);
@@ -1117,7 +1154,9 @@ struct MetroDig {
       for (float e : {-1.f, 1.f}) track(s0, s1, e * metro::BOX_TRACK, y, -e);
     else track(s0, s1, (q.o0 + q.o1) / 2, y, q.o0 > 0 ? -1.f : 1.f);
     if (box) crossing(s0, s1, y);
+    if (!box && !station) lining(q, s0, s1);
     if (!fine) return;
+    if (!box && !station) return tube(q, s0, s1);
     const MetroStyle *st = styleOf(q);
     const unsigned paint = station && st ? st->steel : 0x4e4a42;
     if (box)
@@ -1244,7 +1283,8 @@ struct MetroDig {
     return v;
   }
   void platform(const Space &q) {
-    if (!fine || metro::lineDefs()[line].form != metro::BOX) return;
+    if (!fine) return;
+    if (metro::lineDefs()[line].form == metro::TUBES) return island(q);
     const MetroStyle &y = *styleOf(q);
     const float e = q.o0 > 0 ? 1.f : -1.f, wall = e * metro::BOX_WALL, edge = e * metro::BOX_EDGE, mid = (q.s0 + q.s1) / 2, f = q.ya, top = f + q.h, s0 = std::max(q.s0, a), s1 = std::min(q.s1, b);
     if (s1 <= s0) return;
@@ -1296,6 +1336,273 @@ struct MetroDig {
         for (float z : {-1.f, 1.f}) Kit::decal(n, {.42f - z * .3f, .56f, z * .026f}, {z * .6f, 0, 0}, {0, .3f, 0}, Kit::tMtDoNot);
         lump(n, {0, 0, -.03f}, {.84f, 1.f, .03f});
       }
+  }
+  // The platform between two tubes: both edges are tracks, the middle holds the escalators.
+  void island(const Space &q) {
+    const MetroStyle &y = *styleOf(q);
+    const float f = q.ya, top = f + q.h, mid = (q.s0 + q.s1) / 2, s0 = std::max(q.s0, a), s1 = std::min(q.s1, b), lid = top - (y.roof == MR_JACK ? .17f : .01f);
+    if (s1 <= s0) return;
+    const auto wells = flights(-metro::WELL_HW, metro::WELL_HW, .4f);
+    std::string far;  // on the wall behind the rails only what hangs flat
+    for (const char *c = y.plat; *c; c++) far += *c == 'T' || *c == 'O' || *c == '_' ? *c : 'A';
+    for (float e : {-1.f, 1.f}) {
+      const float edge = e * metro::TUBE_EDGE;
+      auto lane = [&](float w0, float w1) { level(1, s0, s1, std::min(edge - e * w0, edge - e * w1), std::max(edge - e * w0, edge - e * w1), f + .006f, f + .006f); };
+      m.st = S(0xd8a61c, M_TILE, .6f, 0, TL_MOSAIC / 8.f);
+      lane(.1f, .7f);
+      m.st = plain(0x9a958a);
+      lane(0, .1f);
+      k.rail({at(s0, edge, f), at(s1, edge, f)}, SF_CONCRETE, "Platform Edge");
+      const float wall = e * (metro::TUBE_TRACK + metro::TUBE_R);
+      along(far.c_str(), q.s0, q.s1, mid, wall, -e, f, y, q.stop, [](float, float) { return true; });
+      for (const Rect &w : wells) along(y.side, w.u0 + 1.5f, w.u1 - 1.5f, mid, e * metro::WELL_HW, e, f, y, q.stop, [&](float s, float half) { return std::min(wellTop(q, s - half), wellTop(q, s + half)) > f + 2.9f; });
+      for (float s = from(s0, BAY) + BAY / 2; s < s1 + BAY; s += BAY)
+        if (s > q.s0 + .7f && s < q.s1 - .7f) lamp(s, e * 2.75f, lid, y, ((int)floorf(s / BAY) + (e > 0)) % 2 == 0, 1.25f);
+      for (float u : {-15.5f, 15.5f})
+        if (mine(mid + u))
+          for (int t = 0; t < 2; t++) {
+            MB n = spot(mid + u, e * 2.85f, top - .62f, false, t ? -PI / 2 : PI / 2);
+            n.st = S(0x141414, M_METAL, .5f);
+            if (!t) {
+              n.bbox({-1.05f, -.02f, -.05f}, {1.05f, .35f, .05f});
+              for (float x : {-.9f, .9f}) n.bbox({x - .015f, .35f, -.015f}, {x + .015f, .62f, .015f}, 12);
+            }
+            Kit::decal(n, {-1.04f, 0, .058f}, {2.08f, 0, 0}, {0, .33f, 0}, Kit::tMtStop[q.stop].hang[e > 0 ? 0 : 1], .18f);
+          }
+    }
+    for (float s = from(s0, BAY); s < s1; s += BAY)  // one row of columns where there are no escalators
+      if (s > q.s0 + 1.5f && s < q.s1 - 8 && !hits(wells, s, .5f) && (int)roundf(s / BAY) % 2 == 0) column(s, 0, f, top, y);
+    static const char *const MID = "KBB";  // at the ends, clear of the escalators and of the cabin
+    const float where[] = {-33.5f, -29.5f, 29.2f};
+    for (int i = 0; i < 3; i++) {
+      float s = mid + where[i];
+      const float c = roundf(s / (BAY * 2)) * BAY * 2;
+      if (fabsf(s - c) < 1.6f) s = c + (s < c ? -1.6f : 1.6f);
+      if (mine(s)) piece(MID[i], s, f, q, y);
+    }
+    for (const Space *p : all)  // the cabin for the staff stands free
+      if (p->kind == metro::SP_STAFF && p->stop == q.stop && mine((p->s0 + p->s1) / 2)) {
+        const float T = .12f, h = f + p->h + .15f;
+        m.st = tile(y.dado, y.wear);
+        bar(p->s0 - T, p->s1 + T, p->o0 - T, p->o1 + T, f, f + 1.1f, ABOVE | BELOW);
+        m.st = tile(y.wall, y.wear);
+        bar(p->s0 - T, p->s1 + T, p->o0 - T, p->o1 + T, f + 1.1f, h, BELOW);
+        for (float e : {-1.f, 1.f}) picture(e * (p->o1 + T), e, (p->s0 + p->s1) / 2, f + 1.45f, .9f, .34f, Kit::tMtStaff);
+      }
+  }
+  // How high the closed body under an escalator reaches beside place s of a platform.
+  float wellTop(const Space &q, float s) const {
+    for (const Space *p : all)
+      if (p->kind == metro::SP_ESCALATOR && p->stop == q.stop && s > p->s0 && s < p->s1) return beltY(*p, s);
+    return q.ya;
+  }
+  static float beltY(const Space &q, float s) { return lerp(q.ya, q.yb, sat((s - q.s0 - metro::BELT_END) / (q.s1 - q.s0 - 2 * metro::BELT_END))); }
+  // Two moving stairs in an open shaft. What stands still is here; the steps are drawn by Metro, which also takes along who stands on them.
+  void escalator(const Space &q) {
+    if (!mine((q.s0 + q.s1) / 2)) return;
+    const MetroStyle &y = *styleOf(q);
+    const bool up = q.yb > q.ya;
+    const float lo = std::min(q.ya, q.yb), hi = std::max(q.ya, q.yb), foot = up ? q.s0 + metro::BELT_END : q.s1 - metro::BELT_END, head = up ? q.s1 - metro::BELT_END : q.s0 + metro::BELT_END, d = up ? 1.f : -1.f, W = metro::WELL_HW, under = lo + metro::TUBE_HALL_H;
+    auto run = [&](float o0, float o1, float v0, float v1, int skip = 0) {  // a bar that climbs with the steps
+      const float p = std::min(foot, head), r = std::max(foot, head), h0 = up ? lo : hi, h1 = up ? hi : lo;
+      if (!(skip & ABOVE)) level(1, p, r, o0, o1, h0 + v1, h1 + v1);
+      if (!(skip & LEFT)) side(o0, -1, p, r, h0 + v0, h0 + v1, h1 + v0, h1 + v1);
+      if (!(skip & RIGHT)) side(o1, 1, p, r, h0 + v0, h0 + v1, h1 + v0, h1 + v1);
+    };
+    // the body below, closed down to the platform
+    const float cut = lerp(foot, head, metro::TUBE_HALL_H / (hi - lo));
+    m.st = tile(y.dado, y.wear);
+    for (float e : {-1.f, 1.f}) {
+      if (up) side(e * W, e, foot, cut, lo, lo + .001f, lo, under);
+      else side(e * W, e, cut, foot, lo, under, lo, lo + .001f);
+      side(e * W, e, std::min(cut, up ? q.s1 : q.s0), std::max(cut, up ? q.s1 : q.s0), lo, under);
+    }
+    across(up ? q.s1 : q.s0, d, -W, W, lo, under);
+    block(std::min(cut, up ? q.s1 : q.s0), std::max(cut, up ? q.s1 : q.s0), -W, W, lo, lo + 2.9f);
+    // the shaft above it
+    m.st = tile(y.wall, y.wear);
+    for (float e : {-1.f, 1.f}) {
+      side(e * W, -e, q.s0, q.s1, under, hi);
+      block(q.s0, q.s1, e > 0 ? W : -W - .2f, e > 0 ? W + .2f : -W, under, hi);
+    }
+    across(up ? q.s0 : q.s1, d, -W, W, under, hi);
+    block(up ? q.s0 - .2f : q.s1, up ? q.s0 : q.s1 + .2f, -W, W, under, hi);
+    m.st = S(0x8f9496, M_METAL, .35f, 0, .5f);  // the plate at the top
+    level(1, std::min(head, up ? q.s1 : q.s0), std::max(head, up ? q.s1 : q.s0), -W, W, hi, hi);
+    block(std::min(head, up ? q.s1 : q.s0), std::max(head, up ? q.s1 : q.s0), -W, W, hi - .3f, hi, SF_METAL);
+    ramp(foot, head, -W, W, lo, hi, .3f, 0, SF_METAL);
+    m.st = S(0x17181a, M_METAL, .6f);
+    for (float e : {-1.f, 1.f}) {
+      const float o = e * metro::BELT_O, p = std::min(foot, head), r = std::max(foot, head);
+      level(1, p, r, o - metro::BELT_HW, o + metro::BELT_HW, (up ? lo : hi) - .24f, (up ? hi : lo) - .24f);
+    }
+    // three balustrades with their handrails
+    static const float B[3][2] = {{-metro::WELL_HW + .002f, -metro::BELT_O - metro::BELT_HW}, {-metro::BELT_O + metro::BELT_HW, metro::BELT_O - metro::BELT_HW}, {metro::BELT_O + metro::BELT_HW, metro::WELL_HW - .002f}};
+    for (const auto &v : B) {
+      const float c = (v[0] + v[1]) / 2, h = .92f;
+      m.st = S(0xa4a8a8, M_METAL, .32f, 0, .55f);
+      run(v[0], v[1], -.3f, .2f);
+      m.st = S(y.trim, M_METAL, .45f, 0, .3f);
+      run(c - .07f, c + .07f, .2f, h);
+      m.st = S(0x121214, M_RUBBER, .6f);
+      run(c - .05f, c + .05f, h, h + .06f);
+      ramp(foot, head, c - .07f, c + .07f, lo + h, hi + h, h, 0, SF_METAL, true);
+      for (int i = 0; i < 2; i++) {  // and where they level out
+        const float s = i ? head : foot, t = s + (i ? d : -d) * .85f, v0 = i ? hi : lo;
+        m.st = S(0xa4a8a8, M_METAL, .32f, 0, .55f);
+        bar(std::min(s, t), std::max(s, t), v[0], v[1], v0, v0 + .2f, BELOW);
+        m.st = S(y.trim, M_METAL, .45f, 0, .3f);
+        bar(std::min(s, t), std::max(s, t), c - .07f, c + .07f, v0 + .2f, v0 + h, BELOW);
+        m.st = S(0x121214, M_RUBBER, .6f);
+        bar(std::min(s, t), std::max(s, t) + .0f, c - .05f, c + .05f, v0 + h, v0 + h + .06f, BELOW);
+        block(std::min(s, t), std::max(s, t), c - .07f, c + .07f, v0, v0 + h, SF_METAL, true);
+      }
+    }
+    if (!fine) return;
+    if (const auto &art = Kit::tMtStop[q.stop]; art.tablet.z != 0) {  // the end of the body below is the first thing one sees from that part of the platform
+      MB w = spot(up ? q.s1 : q.s0, 0, lo, false, -d * PI / 2);
+      Kit::decal(w, {-1.5f, 2.5f, .012f}, {3, 0, 0}, {0, .94f, 0}, art.tablet);
+      for (int i = 0; i < 3; i++) {
+        const float x = (i - 1) * 1.02f;
+        w.st = S(0x8c8e8e, M_METAL, .4f, 0, .5f);
+        w.bbox({x - .43f, 1.11f, 0}, {x + .43f, 2.29f, .02f}, 16);
+        Kit::decal(w, {x - .39f, 1.15f, .032f}, {.78f, 0, 0}, {0, 1.1f, 0}, Kit::tPosters[(i * 4 + q.stop * 3 + (up ? 5 : 0)) % 12]);
+      }
+    }
+    for (float e : {-1.f, 1.f}) {  // comb plates; green where one may step on, red where not
+      const float o = e * metro::BELT_O, w = metro::beltWay(q, o);
+      for (int i = 0; i < 2; i++) {
+        const float s = i ? head : foot, v = i ? hi : lo;
+        m.st = S(0xd8a61c, M_METAL, .5f);
+        level(1, s + (i ? d : -d) * .35f - .35f, s + (i ? d : -d) * .35f + .35f, o - metro::BELT_HW, o + metro::BELT_HW, v + .008f, v + .008f);
+        MB l = spot(s + (i ? d : -d) * .86f, e * (metro::WELL_HW - .18f), v + .55f);
+        l.st = S((w > 0) == (i == 0) ? 0x40ff80 : 0xff3020, M_GLOW, .4f, .7f);
+        l.ball({0, 0, 0}, {.05f, .05f, .05f}, 8, 6);
+      }
+      // pictures up the wall of the shaft, each a little higher than the last
+      for (int i = 0; i < 6; i++) {
+        const float s = lerp(foot, head, .2f + i * .12f), v = lerp(lo, hi, .2f + i * .12f) + 1.45f;
+        if (v > under + .1f && v + .9f < hi) picture(e * W, -e, s, v, .62f, .86f, Kit::tPosters[(i * 5 + (e > 0) + q.stop) % 12]);
+      }
+      railing(up ? q.s0 : q.s1, e * (W + .07f), hi, up ? q.s1 : q.s0, e * (W + .07f), hi, y);
+    }
+    railing(up ? q.s0 : q.s1, -W - .07f, hi, up ? q.s0 : q.s1, W + .07f, hi, y);
+    for (float u : {.3f, .62f}) light(lerp(foot, head, u), 0, lerp(lo, hi, u) + 2.6f, y.light * 1.6f, 8.5f);
+    for (float u : {.3f, .62f})
+      for (float e : {-1.f, 1.f}) {
+        MB n = spot(lerp(foot, head, u), e * W, lerp(lo, hi, u) + 2.75f, e > 0);
+        if (lerp(lo, hi, u) + 2.9f > hi) continue;
+        n.st = S(y.light, M_GLOW, .4f, .6f);
+        n.ball({0, 0, .1f}, {.1f, .13f, .08f}, 10, 7);
+      }
+  }
+  // The lining of a round tunnel: rings of cast iron with ribs. It leaves out the side of a door, so that one gets to it.
+  void lining(const Space &q, float s0, float s1) {
+    const float R = metro::TUBE_R - .02f, mid = (q.o0 + q.o1) / 2, in = q.o0 > 0 ? -1.f : 1.f;  // in: the side of the doors
+    const int N = fine ? 12 : 6;
+    std::vector<Rect> doors;
+    for (const Space *p : all)
+      if (p->kind == metro::SP_ADIT && p->s1 > s0 && p->s0 < s1 && (p->o0 + p->o1) * (q.o0 + q.o1) > 0) doors.push_back({p->s0 - .5f, 0, p->s1 + .5f, 1});
+    auto pt = [&](int i) { const float t = lerp(-.77f, PI + .77f, (float)i / N); return vec2{mid + cosf(t) * R, 1.6f + sinf(t) * R}; };
+    auto door = [&](int i) { const vec2 c = (pt(i) + pt(i + 1)) * .5f; return (c.x - mid) * in > .4f && c.y < 2.9f; };
+    for (int pass = 0; pass < 2; pass++)  // beside a door, and all the rest
+      for (const Rect &r : carve({s0, 0, s1, 1}, pass ? std::vector<Rect>() : doors)) {
+        if (pass && doors.empty()) break;
+        std::vector<Rect> part{r};
+        if (pass) {
+          part.clear();
+          for (const Rect &d : doors) part.push_back({std::max(d.u0, s0), 0, std::min(d.u1, s1), 1});
+        }
+        for (const Rect &u : part) {
+          const auto c = cuts(u.u0, u.u1);
+          for (size_t j = 1; j < c.size(); j++)
+            for (int i = 0; i < N; i++) {
+              if (pass && door(i)) continue;
+              const vec2 p = pt(i), w = pt(i + 1);
+              const float y0 = q.floor(c[j - 1]), y1 = q.floor(c[j]);
+              m.st = S(i % 2 ? 0x45484a : 0x4a4a48, M_METAL, .8f);
+              const vec3 A = at(c[j - 1], p.x, y0 + p.y), B = at(c[j], p.x, y1 + p.y), C = at(c[j], w.x, y1 + w.y), D = at(c[j - 1], w.x, y0 + w.y);
+              m.quadFacing(A, B, C, D, at(c[j - 1], mid, y0 + 1.6f) - A);
+            }
+        }
+      }
+    if (!fine) return;
+    for (const Rect &d : doors)  // the edge of the lining there, as thick as the gap behind it
+      for (float e : {-1.f, 1.f}) {
+        const float s = e < 0 ? d.u0 : d.u1, y = q.floor(s);
+        if (!mine(s) || s < q.s0 || s > q.s1) continue;
+        m.st = S(0x55524a, M_METAL, .8f);
+        for (int i = 0; i < N; i++)
+          if (door(i)) {
+            const vec2 p = pt(i), w = pt(i + 1);
+            const float o = mid + in * metro::TUBE_R;
+            m.quadFacing(at(s, p.x, y + p.y), at(s, o, y + p.y), at(s, o, y + w.y), at(s, w.x, y + w.y), M.frame(line, s).d * -e);
+          }
+      }
+    for (float s = from(s0, 1.5f); s < s1; s += 1.5f) {
+      if (hits(doors, s, .05f)) continue;
+      const float y = q.floor(s);
+      m.st = S(0x3a3c3d, M_METAL, .75f);
+      for (int i = 0; i < N; i++) {
+        const vec2 p = pt(i), w = pt(i + 1), c{mid, 1.6f}, pi = c + (p - c) * .965f, wi = c + (w - c) * .965f;
+        m.quadFacing(at(s - .04f, pi.x, y + pi.y), at(s + .04f, pi.x, y + pi.y), at(s + .04f, wi.x, y + wi.y), at(s - .04f, wi.x, y + wi.y), at(s, mid, y + 1.6f) - at(s, pi.x, y + pi.y));
+        for (float e : {-1.f, 1.f}) m.quadFacing(at(s + e * .04f, pi.x, y + pi.y), at(s + e * .04f, p.x, y + p.y), at(s + e * .04f, w.x, y + w.y), at(s + e * .04f, wi.x, y + wi.y), M.frame(line, s).d * e);
+      }
+    }
+  }
+  // What hangs and runs along a round tunnel. `out`: away from the gallery between the two.
+  void tube(const Space &q, float s0, float s1) {
+    const float mid = (q.o0 + q.o1) / 2, out = q.o0 > 0 ? 1.f : -1.f;
+    std::vector<Rect> doors;
+    for (const Space *p : all)
+      if (p->kind == metro::SP_ADIT && p->s1 > s0 - 2 && p->s0 < s1 + 2 && (p->o0 + p->o1) * out > 0) doors.push_back({p->s0 - .1f, 0, p->s1 + .1f, 1});
+    for (float e : {-1.f, 1.f})  // a kerb of concrete on both sides to stand on while a train goes by
+      for (const Rect &r : carve({s0, 0, s1, 1}, e == -out ? doors : std::vector<Rect>())) {
+        const auto c = cuts(r.u0, r.u1);
+        const float i0 = mid + e * 1.9f, i1 = mid + e * (metro::TUBE_R - .03f);
+        for (size_t j = 1; j < c.size(); j++) {
+          const float y0 = q.floor(c[j - 1]) + .14f, y1 = q.floor(c[j]) + .14f;
+          m.st = plain(0x6e695f);
+          level(1, c[j - 1], c[j], std::min(i0, i1), std::max(i0, i1), y0, y1);
+          m.st = plain(0x4a463f);
+          side(i0, -e, c[j - 1], c[j], y0 - .45f, y0, y1 - .45f, y1);
+        }
+        ramp(r.u0, r.u1, std::min(i0, i1), std::max(i0, i1), q.floor(r.u0) + .14f, q.floor(r.u1) + .14f, .45f);
+      }
+    const auto c = cuts(s0, s1);
+    for (size_t j = 1; j < c.size(); j++)
+      for (int i = 0; i < 5; i++) {
+        m.st = S(i == 1 ? 0x7a2c22 : i == 4 ? 0x3c6a4c : 0x1d1e20, M_RUBBER, .8f);
+        const float v = 1.5f + i * .17f, o = mid + out * (sqrtf(7.18f - (v - 1.6f) * (v - 1.6f)) - .13f);
+        m.cyl(at(c[j - 1], o, q.floor(c[j - 1]) + v), at(c[j], o, q.floor(c[j]) + v), .035f, .035f, 5, false);
+      }
+    for (float s = from(s0, BAY * 3) + BAY / 2; s < s1; s += BAY * 3) {  // work lights
+      if (!mine(s)) continue;
+      MB l = spot(s, mid + out * (metro::TUBE_R - .28f), q.floor(s) + 2.75f, out > 0);
+      l.st = S(0x50524e, M_METAL, .6f);
+      l.cyl({0, 0, -.12f}, {0, 0, .08f}, .08f, .07f, 10);
+      l.st = S(vec3{1.f, .74f, .42f}, M_GLOW, .4f, .7f);
+      l.ball({0, 0, .13f}, {.07f, .07f, .08f}, 8, 6);
+      light(s, mid + out * 1.9f, q.floor(s) + 2.7f, vec3{1.25f, .82f, .44f}, 11);
+    }
+    for (float s = from(s0, BAY * 24) + 1.2f; s < s1; s += BAY * 24) {  // a signal for its trains
+      if (!mine(s) || hits(doors, s, 1)) continue;
+      MB g = spot(s, mid + out * (metro::TUBE_R - .55f), q.floor(s) + 2.5f, out < 0);
+      g.st = S(0x1a1b1c, M_METAL, .6f);
+      g.bbox({-.1f, 0, -.13f}, {.12f, .7f, .13f});
+      for (int j = 0; j < 2; j++) {
+        g.st = S(rgb(j ? 0xff3020 : 0x40ff80) * (j ? .18f : 1.f), M_GLOW, .4f, j ? .0f : .9f);
+        g.cyl({-.1f, .52f - j * .3f, 0}, {-.13f, .52f - j * .3f, 0}, .085f, .085f, 12);
+      }
+    }
+    for (const Rect &d : doors) {  // the blue lamp beside a door
+      const float s = (d.u0 + d.u1) / 2;
+      if (!mine(s)) continue;
+      MB l = spot(s, mid - out * metro::TUBE_R, q.floor(s) + 2.35f, out < 0);
+      l.st = S(0x2a50ff, M_GLOW, .4f, .9f);
+      l.ball({0, .08f, .1f}, {.08f, .1f, .08f}, 10, 7);
+      light(s, mid - out * 1.9f, q.floor(s) + 2.4f, vec3{.25f, .4f, 1.f} * 1.3f, 6);
+    }
   }
   // Iron round a door from a wall at o, seen from the side `to`, with its leaf folded back.
   void doorFrame(float s, float o, float to, float y, unsigned col, vec4 name) {
@@ -1481,9 +1788,10 @@ struct MetroDig {
   }
   // ---- the hall: a free aisle on each side where the stairs from the street end, a fence with turnstiles, and the paid part in the middle
   void hall(const Space &q) {
-    if (!fine || q.stop < 0 || metro::lineDefs()[line].form != metro::BOX) return;
+    if (!fine || q.stop < 0) return;
     const MetroStyle &y = *styleOf(q);
     const float f = q.ya, top = f + q.h, mid = (q.s0 + q.s1) / 2;
+    const auto wells = metro::lineDefs()[line].form == metro::TUBES ? flights(-metro::WELL_HW, metro::WELL_HW, 2.2f) : std::vector<Rect>();
     for (float e : {-1.f, 1.f}) {
       const float lo = e > 0 ? metro::FARE_O : q.o0, hi = e > 0 ? q.o1 : -metro::FARE_O, wall = e > 0 ? q.o1 : q.o0;
       // What the gates have to stay clear of: the closed part of stairs on this side and the wells of those to the platform.
@@ -1534,7 +1842,7 @@ struct MetroDig {
     const int n = (int)strlen(y.hall);
     for (int i = 0; i < n; i++) {
       const float s = roundf((lerp(q.s0, q.s1, (i + .5f) / n)) / BAY) * BAY + BAY / 2;
-      if (mine(s)) piece(y.hall[i], s, f, q, y);
+      if (mine(s) && !hits(wells, s, 0)) piece(y.hall[i], s, f, q, y);
     }
   }
   // From one station to the next: lit all the way, with the walls of the station it belongs to, and a sign where it leaves the hall.
@@ -1544,7 +1852,7 @@ struct MetroDig {
     const float f = q.ya, top = f + q.h, mid = (q.s0 + q.s1) / 2, lid = top - (y.roof == MR_JACK ? .17f : .01f);
     for (float s = from(std::max(q.s0, a), BAY) + BAY / 2; s < q.s1 - .6f; s += BAY)
       if (s > q.s0 + .6f) lamp(s, 0, lid, y, (int)floorf(s / BAY) % 2 == 0, 1.3f);
-    for (float e : {-1.f, 1.f}) along(y.side, q.s0, q.s1, mid, e > 0 ? q.o1 : q.o0, -e, f, y, q.stop, [](float, float) { return true; });
+    for (float e : {-1.f, 1.f}) along(y.side, q.s0, q.s1, mid, e > 0 ? q.o1 : q.o0, -e, f, y, q.stop, [&](float s, float half) { return !other(q, s - half, e > 0 ? q.o1 : q.o0) && !other(q, s + half, e > 0 ? q.o1 : q.o0) && !other(q, s, e > 0 ? q.o1 : q.o0); });
     const bool first = fabsf(q.s0 - M.stop[q.stop].s) < fabsf(q.s1 - M.stop[q.stop].s);  // which end is that of its own station
     const float in = first ? q.s0 + .9f : q.s1 - .9f, end = first ? q.s1 : q.s0, d = first ? 1.f : -1.f;
     if (mine(in)) {
@@ -1626,8 +1934,9 @@ struct MetroDig {
       case 'K':  // a round column for posters under a cap
         p.st = S(y.steel, M_METAL, .5f);
         p.cyl({0, -.03f, 0}, {0, .3f, 0}, .68f, .62f, 20, false);
-        p.cyl({0, 2.3f, 0}, {0, 2.42f, 0}, .7f, .74f, 20);
-        p.cyl({0, 2.42f, 0}, {0, 2.6f, 0}, .74f, .1f, 20, false);
+        p.cyl({0, 2.26f, 0}, {0, 2.34f, 0}, .6f, .74f, 20, false);
+        p.cyl({0, 2.34f, 0}, {0, 2.42f, 0}, .74f, .74f, 20, false);
+        p.cyl({0, 2.42f, 0}, {0, 2.62f, 0}, .74f, .02f, 20, false);
         p.st = S(0xb8a888, M_PLAIN, .9f);
         p.cyl({0, .3f, 0}, {0, 2.3f, 0}, .6f, .6f, 20, false);
         for (int i = 0; i < 12; i++) {
@@ -2354,6 +2663,7 @@ struct MetroDig {
         case metro::SP_MEZZ: hall(*q); break;
         case metro::SP_PASSAGE: passage(*q); break;
         case metro::SP_STAIR: stair(*q); break;
+        case metro::SP_ESCALATOR: escalator(*q); break;
         case metro::SP_ENTRANCE: entrance(*q); break;
         case metro::SP_GALLERY: gallery(*q); break;
         case metro::SP_HATCH: hatch(*q); break;

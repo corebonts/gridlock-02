@@ -1,6 +1,6 @@
 # The metro
 
-How the metro is put together and how to extend it. State: **line A is in the game from the yard to Battery Point.** Lines B and C are a plan that nobody can see yet.
+How the metro is put together and how to extend it. State: **line A is in the game from the yard to Battery Point, line B from 12 Av to 1 Av.** Line C is a plan that nobody can see yet.
 
 ## The idea
 
@@ -102,7 +102,7 @@ python3 tools/sfx_lab.py render --set a1 --only train_
 
 - **Lost property** (`src/gameplay/ext/ft_relics.inl`): rows of `RELICS`, placed from the middle of a stop like a room. Saved by number, so add at the end.
 - **The map** draws every built line and its open stations by itself (`Chart::metroLines`); the radar shows the line only below ground.
-- **Transit police** (`src/gameplay/transit.cpp`): officers (`Actor`) with a `stop`. They walk a round in the hall or on a platform, see who jumps the turnstile, and come after a wanted player. `Police::metroWay` leads them over the stairs. Box stations only, and they do not board trains or go up to the street.
+- **Transit police** (`src/gameplay/transit.cpp`): officers (`Actor`) with a `stop`. They walk a round in the hall or on a platform, see who jumps the turnstile, and come after a wanted player. `Police::metroWay` leads them over the stairs. In the tubes `tubeWay` does the same round the wells of the escalators (`roundThem`: the shortest way round the things on a floor). They do not board trains or go up to the street.
 
 ```sh
 ./tools/run_game_test.sh tools/test_metro_police.cpp --dev -- duty     # or fare, chase, relics
@@ -111,7 +111,7 @@ python3 tools/sfx_lab.py render --set a1 --only train_
 ## Passengers, fares, seats
 
 **Passengers** (`MetroPeople`, `src/gameplay/metro_people.inl`, `metro_people.cpp`): a fixed number for each side of each station and for each train goes round and round: street, hall, platform, car, platform, hall, street. Far from the player they are only a few numbers. Those closest to him (`SHOW`) get a body, a puppet of `Life`.
-- A new box station has passengers by itself: their ways come from the rooms of `metro::map()`. Stations in tubes (line C) have none yet, `init()` leaves them out.
+- A new station has passengers by itself, in a box or in tubes: their ways come from the rooms of `metro::map()` (`flightsOf`, and `floorOf` for where one walks on that kind of platform).
 - Where one can sit or stand in a car is `TrainPlan::spots()`. Player and passengers use the same list.
 - They come from the street and go back to it, by the stairs (`wayDefs()`) and the turnstiles (`metro::gates(hall)`, which the picture uses too). Up there whoever the player can see becomes an ordinary pedestrian. Headhouses (`WAY_HOUSE`) are not used yet.
 
@@ -171,3 +171,13 @@ linux/build/tests/test_metro_map-dev ground 616 1985                    # height
 - Lines, stops and hubs will be saved by number: add at the end, never reorder or remove.
 - No coordinates outside `metro_map.inl` and `metro_ways.inc`.
 - Invented names and signs only.
+
+## Deep stations and escalators (line B)
+
+- **A platform between the tubes** (`MetroDig::island`), a hall above it, and two escalator wells on the middle line between them (`SP_ESCALATOR`, made by `metro::map()` for every stop of a `TUBES` line). The look comes from the same `MetroStyle` as in the boxes.
+- **The belts**: constants `BELT_*` and `WELL_HW` in `metro_map.inl`. `beltWay(space, o)` tells which one runs up (+1), `metro::escalator(p, s, o)` which one is under somebody's feet. Platform and hall reach into the well's room, so `metro::room()` does not tell.
+- What stands still is `MetroDig::escalator`; the steps are one mesh (`art.stairs` in `train_art.cpp`) drawn by `Metro::draw`. Nothing in the collision moves: `Metro::step` (player), `MetroPeople` and `Police::go` carry those who stand on a belt.
+- **Between the tubes** a gallery with rooms leads on from each platform end (`GAL_*`), with doors to both tracks.
+- **Passages between two lines**: one `SP_PASSAGE` row of each line in `roomDefs()`, long enough that one ends inside the other. Walls, end walls and furniture leave the opening free by themselves (`MetroDig::other`, `meets`).
+- A passage whose other end is not built yet ends at a hoarding ("OPENING SOON"). It goes away when that line gets its row in `builtDefs()`.
+- Test: `./tools/run_game_test.sh tools/test_metro_tubes.cpp --dev -- belts` (or `people`).

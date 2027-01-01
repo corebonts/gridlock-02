@@ -5,6 +5,15 @@ static constexpr float COLUMN_STEP = 4.5f;  // the columns of a platform stand a
 
 using Flight = MetroFlight;
 
+// Where one stands and walks on a platform, as the size of o. In a box the track lies towards the middle, in the tubes away from it.
+struct Floor {
+  float mid, wait0, wait1, line, edge, off, in, track;  // line: in front of a door, edge: right before it, off and in: the first steps out of a car; track: the side it lies on
+};
+static const Floor &floorOf(int line) {
+  static const Floor box{6, 5.3f, 7.2f, 5.3f, metro::BOX_EDGE + .5f, 4.1f, 5.5f, -1}, tubes{2.7f, 2.5f, 3.3f, 2.9f, metro::TUBE_EDGE - .5f, 3.6f, 2.7f, 1};
+  return metro::lineDefs()[line].form == metro::TUBES ? tubes : box;
+}
+
 namespace {
 // A way between the street and the paid part of the hall, from up there down to just behind the turnstile.
 int entry(int stop, int side, Rng &r, vec3 *way) {
@@ -112,11 +121,11 @@ void MetroPeople::toHall(Rider &q) {
   const Flight *f = &v[0];
   for (const Flight &g : v)
     if (fabsf(g.top - q.at.x) < fabsf(f->top - q.at.x)) f = &g;
-  const float e = (float)q.side, lane = e * (fabsf(f->o) + r.r(.15f, .55f)), past = e * (fabsf(f->o) + 1.42f), y0 = f->yFoot, y1 = f->yTop;
+  const float e = (float)q.side, lane = f->up + r.r(-.2f, .2f), past = f->past, y0 = f->yFoot, y1 = f->yTop;
   const bool beside = (q.at.x - f->top) * f->out < .9f;  // the flight lies between him and its foot
   q.wayN = 0;
   auto add = [&](float s, float o, float y) { q.way[q.wayN++] = {s, y, o}; };
-  add(beside ? f->top - f->out * 1.2f : q.at.x, beside ? past : e * 6, y0);
+  add(beside ? f->top - f->out * 1.2f : q.at.x, beside ? past : e * floorOf(q.line).mid, y0);
   if (beside) add(f->foot + f->out * .7f, past, y0);
   add(f->foot + f->out * .7f, lane, y0);
   add(f->foot, lane, y0);
@@ -183,11 +192,12 @@ void MetroPeople::toPlatform(Rider &q) {
   const Flight *f = &v[0];
   for (const Flight &g : v)
     if (fabsf(g.top - q.at.x) < fabsf(f->top - q.at.x)) f = &g;
-  const float e = (float)q.side, lane = e * (fabsf(f->o) - r.r(.15f, .55f)), past = e * (fabsf(f->o) + 1.42f), y0 = f->yFoot, y1 = f->yTop;
+  const float e = (float)q.side, lane = f->down + r.r(-.2f, .2f), past = f->past, y0 = f->yFoot, y1 = f->yTop;
   for (int k = 0; k < 20; k++) {  // a place of his own on the platform, between the flights
     float s0 = metro::map().stop[q.stop].s - 30, s1 = s0 + 60;
-    for (const Flight &g : v) (g.out < 0 ? s0 : s1) = g.top - g.out * 2.f;
-    q.wait = {r.r(s0, s1), y0, e * r.r(5.3f, 7.2f)};
+    if (!f->belt)
+      for (const Flight &g : v) (g.out < 0 ? s0 : s1) = g.top - g.out * 2.f;
+    q.wait = {r.r(s0, s1), y0, e * r.r(floorOf(q.line).wait0, floorOf(q.line).wait1)};
     bool free = true;
     for (const Rider &o : who)
       if (&o != &q && o.stop == q.stop && o.side == q.side && (o.st == WAIT || o.st == WALK) && len(flat(o.wait - q.wait)) < 1.f) free = false;
@@ -230,14 +240,14 @@ bool MetroPeople::board(Rider &q) {
   if (fabsf(s - pillar) < .55f) s = pillar + (s < pillar ? -.55f : .55f);
   q.train = k, q.car = car, q.door = door;
   q.wayN = 0;
-  q.way[q.wayN++] = {s, q.at.y, e * 5.3f};
-  q.way[q.wayN++] = {s, q.at.y, e * (metro::BOX_EDGE + .5f)};
+  q.way[q.wayN++] = {s, q.at.y, e * floorOf(q.line).line};
+  q.way[q.wayN++] = {s, q.at.y, e * floorOf(q.line).edge};
   go(q, TO_DOOR, ENTER);
   return true;
 }
 void MetroPeople::back(Rider &q) {  // from a door to where he waited
   q.wayN = 2;
-  q.way[0] = {q.at.x, q.at.y, q.side * 5.3f};
+  q.way[0] = {q.at.x, q.at.y, q.side * floorOf(q.line).line};
   q.way[1] = q.wait;
   go(q, WALK, WAIT);
 }
@@ -303,6 +313,19 @@ bool MetroPeople::walk(Rider &q, float dt) {
   if (q.wayAt >= q.wayN) return true;
   const vec3 to = q.way[q.wayAt], d = to - q.at, f = flat(d);
   const float L = len(f), turn = L > .02f ? wrapPi(yawOf(f) - q.yaw) : 0;
+  if (!q.inCar() && fabsf(d.y) > 2 && metro::lineDefs()[q.line].form == metro::TUBES && q.at.y < metro::MEZZ_Y + .01f && to.y < metro::MEZZ_Y + .01f) {  // on an escalator he stands
+    for (const Rider &o : who)  // not on the step of another
+      if (&o != &q && o.stop == q.stop && !o.inCar() && o.st != GONE && fabsf(o.at.z - q.at.z) < .5f && len(o.at - q.at) < .75f && dot(o.at - q.at, d) > 0 && o.wayAt < o.wayN && fabsf(o.way[o.wayAt].y - o.at.y) > .05f) {
+        q.sp = 0;
+        return false;
+      }
+    const float all = len(d), v = metro::BELT_V * dt;
+    q.sp = 0;
+    q.yaw = wrapPi(q.yaw + clampf(turn * 9 * dt, -7 * dt, 7 * dt));
+    if (all <= v) q.at = to, q.wayAt++;
+    else q.at += d * (v / all);
+    return q.wayAt >= q.wayN;
+  }
   float want = q.pace * lerp(.25f, 1.f, smooth(-.2f, .7f, cosf(turn)));
   const bool door = q.st == TO_DOOR || (q.inCar() && fabsf(q.at.z) > .5f);
   float yaw;
@@ -331,7 +354,7 @@ void MetroPeople::think(Rider &q, float dt) {
       return toPlatform(q);
     case WAIT:
       q.sp = 0;
-      q.yaw = lerpAng(q.yaw, -q.side * PI / 2, 1 - expf(-3 * dt));  // looks at the track
+      q.yaw = lerpAng(q.yaw, floorOf(q.line).track * q.side * PI / 2, 1 - expf(-3 * dt));  // looks at the track
       board(q);
       return;
     case WALK:
@@ -387,8 +410,8 @@ void MetroPeople::think(Rider &q, float dt) {
       const float clear = fabsf(s - pillar) < .72f ? pillar + (s < pillar ? -.72f : .72f) : s;  // round the column in front of the door, then across
       std::copy_backward(q.way, q.way + q.wayN, q.way + q.wayN + 2);
       q.wayN += 2;
-      q.way[0] = {clear, q.at.y, q.side * 4.1f};
-      q.way[1] = {clear, q.at.y, q.side * 5.5f};
+      q.way[0] = {clear, q.at.y, q.side * floorOf(q.line).off};
+      q.way[1] = {clear, q.at.y, q.side * floorOf(q.line).in};
       return;
     }
   }
@@ -467,12 +490,11 @@ void MetroPeople::wear(Rider &q, float dt) {
 void MetroPeople::init() {
   if (!who.empty() || metroTrains.train.empty()) return;
   for (const Metro::Run &run : metroTrains.run) {
-    if (metro::lineDefs()[run.line].form != metro::BOX) continue;  // the platforms of the tubes come with line C
     for (int stop : run.stop)
       for (int side : {1, -1}) {
         const auto v = flightsOf(stop, side);
         // Where the line ends only one platform has trains.
-        if (v.empty() || (stop == run.stop.front() && side > 0) || (stop == run.stop.back() && side < 0)) continue;
+        if (v.empty() || (metro::loops(run.line) && ((stop == run.stop.front() && side > 0) || (stop == run.stop.back() && side < 0)))) continue;
         for (int i = 0; i < PER_STOP; i++) {
           Rider q;
           q.look = citizenLook(r);
@@ -490,7 +512,6 @@ void MetroPeople::init() {
   for (size_t k = 0; k < metroTrains.train.size(); k++) {
     const Metro::Train &t = metroTrains.train[k];
     const Metro::Run &run = metroTrains.run[t.run];
-    if (metro::lineDefs()[run.line].form != metro::BOX) continue;
     for (int i = 0; i < PER_TRAIN; i++) {
       Rider q;
       q.car = i % Metro::CARS;

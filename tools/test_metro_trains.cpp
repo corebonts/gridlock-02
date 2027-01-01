@@ -1,6 +1,6 @@
 // The trains of the metro: they keep to their timetable, one can board, ride, skate and get off without falling through or shaking, doors wait for whoever
 // stands in them, a train that hits somebody throws them off the track, and a replay shows the same.
-//   run_game_test.sh tools/test_metro_trains.cpp --dev -- [clock|ride|long|doors|queue|board|hit|replay]
+//   run_game_test.sh tools/test_metro_trains.cpp --dev -- [clock|ride|tubes|long|doors|queue|board|hit|replay]
 // all-tests-shards: 4
 #include "src/gridlock.cpp"
 #define main gridlock_host_main
@@ -52,9 +52,14 @@ static void arrive(Metro::Train &t, int end) {
     for (float l : r.leg) at += l;
     for (size_t i = 0; i + 1 < r.stop.size(); i++) at += r.dwell(i);
   }
-  const int n = (int)metroTrains.train.size(), me = (int)(&t - &metroTrains.train[0]);
-  for (int k = 0; k < n; k++) {
-    Metro::Train &q = metroTrains.train[k];
+  int n = 0, me = 0, k = -1;  // among the trains of the same run
+  for (const Metro::Train &q : metroTrains.train) {
+    if (&q == &t) me = n;
+    n += q.run == t.run;
+  }
+  for (Metro::Train &q : metroTrains.train) {
+    if (q.run != t.run) continue;
+    k++;
     q.t = fmodf(at + .1f + r.round * ((k - me + n) % n) / n, r.round);
     q.door[0] = q.door[1] = 0;
     q.now = r.at(q.t);
@@ -90,7 +95,7 @@ static void ride(int i, int end, int car, float fps, bool stroll) {
   const float z = out(t, c);
   const vec3 wait = t.car[c].world({TP::DOOR_X[1], TP::FLOOR + .02f, z * (TP::HW + 1.3f)}), in = t.car[c].world({TP::DOOR_X[1], TP::FLOOR, 0});
   stand(wait, 0);
-  CHECK(fabsf(hero.p.y - metro::map().world(0, 0, 0, 0).y + 10.4f) < .4f, "the platform is at %.2f", hero.p.y);
+  CHECK(fabsf(hero.p.y - (metro::lineDefs()[metroTrains.run[t.run].line].form == metro::TUBES ? metro::DEEP : metro::SHALLOW) - metro::PLAT_H) < .2f, "the platform is at %.2f", hero.p.y);
   frames(3, fps, [&](const View &) { return t.door[side(t)] < 1; });
   CHECK(t.door[side(t)] >= 1, "the doors stay shut");
   frames(4, fps, [&](const View &) { return keys(true, in), fabsf(t.car[c].local(hero.p).z) > .25f; });
@@ -171,7 +176,7 @@ static void queue() {
     metroTrains.step(DT);
     for (int a = 0; a < n; a++)
       for (int b = 0; b < a; b++)
-        if (metro::trackAt(r.line, train(a).now.side, train(a).now.s) * metro::trackAt(r.line, train(b).now.side, train(b).now.s) > 0) least = std::min(least, fabsf(train(a).now.s - train(b).now.s));
+        if (train(a).run == train(b).run && metro::trackAt(r.line, train(a).now.side, train(a).now.s) * metro::trackAt(r.line, train(b).now.side, train(b).now.s) > 0) least = std::min(least, fabsf(train(a).now.s - train(b).now.s));
   }
   CHECK(n < 2 || least > 76, "two trains on a track, %.0f m apart", least);
   printf("  %d trains, never closer than %.0f m on a track, with one of them held for 400 s\n", n, least);
@@ -277,6 +282,9 @@ int main(int c, char **v) {
     ride(1, 1, 2, 30, false);
     ride(0, 1, 3, 120, true);
   }
+  if (want("tubes", 3))  // the shuttles of the crosstown, one in each tube
+    for (int i = 0, n = 0; i < (int)metroTrains.train.size(); i++)
+      if (metro::lineDefs()[metroTrains.run[metroTrains.train[i].run].line].form == metro::TUBES) ride(i, n & 1, 1 + n, 60, n == 1), n++;
   if (want("long", -1))
     for (int i = 0; i < 9; i++) ride(i & 1, i / 2 & 1, i % TP::CARS, 60, i % 3 == 2);
   if (want("doors", 1)) doors();

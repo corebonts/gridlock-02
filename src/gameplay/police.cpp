@@ -180,6 +180,8 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
   W.collide(q, .3f, .45f, 1.6f, nn);
   q = outOfCars(q, .3f);
   n.v = slower(flat(q - n.p) / dt, 9);
+  if (float u, v; n.stop >= 0)  // an escalator takes him along
+    if (const metro::Space *e = metro::escalator(n.p, u, v)) q += metro::map().frame(e->line, u).d * (metro::beltWay(*e, v) * (e->yb > e->ya ? 1.f : -1.f) * metro::BELT_V * .866f * dt);
   q.y = n.p.y;
   float g = W.ground(q.x, q.z, n.p.y + .5f).y;
   q.y = g > n.p.y ? g : std::max(g, n.p.y - 7 * dt);

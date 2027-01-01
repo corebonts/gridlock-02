@@ -112,6 +112,8 @@ static const float BED = .45f;                                    // sleepers an
 static const float STEP = .17f, TREAD = .28f, LANDING = 1.4f;     // stairs
 static const float WAY_HW = 1.f, WAY_OPEN = 4.4f, WAY_RUN = 12.3f, HATCH_L = 2.4f, HATCH_HW = .8f;  // WAY_OPEN: how much of the stairs lies open to the sky
 static const float HOUSE_0 = -2.2f, HOUSE_1 = WAY_OPEN + 1.f, HOUSE_HW = 2.05f;  // the pad of a headhouse, along the stairs from the top step and to both sides
+// An escalator: level ends, two belts at o = +-BELT_O. The right one as one goes up runs up, the other down.
+static const float BELT_END = 1.2f, BELT_O = .85f, BELT_HW = .5f, BELT_V = .65f, BELT_RISE = .2f, BELT_TREAD = .34641f, WELL_HW = 1.7f;
 static const int RISERS = 38;  // from the street to a hall: two flights with a landing between them
 static const float FLIGHT = RISERS / 2 * TREAD, FOOT = 2 * FLIGHT + LANDING;  // FOOT: how far along the line it is to the lowest step
 static inline float trackO(Form f, int dir) { return (f == TUBES ? TUBE_TRACK : BOX_TRACK) * (dir > 0 ? 1.f : -1.f); }  // trains keep to the right
@@ -125,8 +127,8 @@ struct RoomDef {
 };
 inline const std::vector<RoomDef> &roomDefs() {
   static const std::vector<RoomDef> v = {
-      {SP_PASSAGE, 4, 40, 121, -2.5f, 2.5f, "TRANSFER TO B"},           // over the tracks to the mezzanine of the crosstown
-      {SP_PASSAGE, 10, 40, 92, -3, 3, "TRANSFER TO A"},
+      {SP_PASSAGE, 4, 40, 113.5f, -2.5f, 2.5f, "TRANSFER TO B"},        // over the tracks; it ends inside the passage of the crosstown that comes to meet it
+      {SP_PASSAGE, 10, 40, 84.5f, -3, 3, "TRANSFER TO A"},
       {SP_PASSAGE, 10, -136, -40, -3, 3, "PORT AUTHORITY PASSAGE"},
       {SP_MEZZ, 10, -166, -136, -MEZZ_HW, MEZZ_HW, "PORT AUTHORITY"},  // the hall at the end of it
       {SP_PASSAGE, 5, 40, 91, -2.5f, 2.5f, "TO HERALD PASSAGE"},
@@ -174,6 +176,7 @@ struct BuiltDef {
 inline std::vector<BuiltDef> &builtDefs() {  // a test may fill it before it first asks for map()
   static std::vector<BuiltDef> v = {
       {LN_A, 0, 1e4f},  // the whole of line A, from the yard at its north end to Battery Point
+      {LN_B, 0, 1e4f},  // the crosstown from 12 Av to 1 Av
   };
   return v;
 }
@@ -469,7 +472,11 @@ struct Map {
     if (b <= a) return;
     if (line[l].def->form == TUBES) {
       for (float c : {-TUBE_TRACK, TUBE_TRACK}) alongRails(SP_TUNNEL, l, a, b, c - TUBE_R, c + TUBE_R, 0, TUBE_H);
-      alongRails(SP_GALLERY, l, a, b, -1.5f, 1.5f, 0, GAL_H);  // between the tubes
+      // Between the tubes, with a few steps up to the platform at either end.
+      const float g0 = a > 0 ? a + GAL_STEPS : a, g1 = b < line[l].len - .01f ? b - GAL_STEPS : b;
+      if (g0 > a) add(SP_GALLERY, l, -1, a, g0, -1.5f, 1.5f, railY(l, a) + PLAT_H, railY(l, g0), GAL_H);
+      alongRails(SP_GALLERY, l, g0, g1, -1.5f, 1.5f, 0, GAL_H);
+      if (g1 < b) add(SP_GALLERY, l, -1, g1, b, -1.5f, 1.5f, railY(l, g1), railY(l, b) + PLAT_H, GAL_H);
       for (float s = a + std::min(30.f, (b - a) * .5f); s < b - 2; s += 60)
         for (float c : {-1.f, 1.f}) doorway(l, s, c > 0 ? 1.5f : -TUBE_TRACK + TUBE_R, c > 0 ? TUBE_TRACK - TUBE_R : -1.5f);
       return;
@@ -581,6 +588,9 @@ inline bool switches(int line, float s) {
   return e.x < e.y && d < (SWITCH_1 - SWITCH_0) / 2 - 3;
 }
 
+// Which way the belt at o of an escalator runs: +1 up, -1 down.
+inline float beltWay(const Space &q, float o) { return (q.yb > q.ya ? o : -o) > 0 ? 1.f : -1.f; }
+
 // Where the fence of a hall has its turnstiles: for each flight to the street the free place closest to its foot, clear of all stairs.
 static const float GATE_W = .86f;
 static const int GATE_N = 4;
@@ -636,6 +646,20 @@ inline const Space *room(vec3 p) {
   return map().find(p, ROOM_SIDE, ROOM_BELOW, ROOM_ABOVE, true);
 }
 inline bool inside(vec3 p) { return room(p) != nullptr; }
+// The escalator under somebody's feet. Platform and hall reach into its room, so room() does not tell.
+inline const Space *escalator(vec3 p, float &s, float &o) {
+  static const std::vector<const Space *> v = [] {
+    std::vector<const Space *> r;
+    for (const Space &q : map().space)
+      if (q.kind == SP_ESCALATOR && q.built) r.push_back(&q);
+    return r;
+  }();
+  if (p.y > MEZZ_Y + 1) return nullptr;
+  for (const Space *q : v)
+    if (map().locate(q->line, p.x, p.z, s, o) && s > q->s0 + BELT_END && s < q->s1 - BELT_END && fabsf(fabsf(o) - BELT_O) < BELT_HW)
+      if (const float y = lerp(q->ya, q->yb, (s - q->s0 - BELT_END) / (q->s1 - q->s0 - 2 * BELT_END)); fabsf(p.y - y) < .7f) return q;
+  return nullptr;
+}
 inline bool openPavement(float x, float z) { return !builtDefs().empty() && map().openCut(x, z, true); }
 // Whether real stairs lead down close by.
 inline bool served(float x, float z) {

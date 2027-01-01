@@ -1723,6 +1723,8 @@ void Garage::explode(int i, int by) {
   if (c.wrecked) return;
   c.wrecked = true;
   c.dead = 0;  // nothing is left of them to see
+  for (int k = 0; k < 2; k++) c.deadPose[k] = c.deadFlags[k] = 0, c.deadT[k] = 0;
+  c.deadThr = c.deadSteer = c.deadDriveT = 0;
   c.health = 0;
   c.burn = 1;
   c.fireT = 0;
@@ -1822,10 +1824,15 @@ void Garage::step(float dt) {
   blasts.step(dt);
   for (Vehicle &c : v) {
     if (!c.on) continue;
+    if (c.dead || c.deadDriveT > 0) Occupants::step(c, dt);
     if (c.dead & 1) {  // shot at the wheel: whatever a script or a driver asks of the car, there is nobody to do it
       c.driver = DR_NONE;
       c.in = VehCtl();
-      c.in.brk = .08f;
+      c.in.steer = c.deadSteer;
+      if (c.deadDriveT > 0 && c.deadThr > 0)
+        c.in.thr = c.deadThr;
+      else
+        c.in.brk = .08f;
     } else if (c.driver == DR_NONE)
       c.wound[0] = 0;  // the next one starts unhurt
     upkeep(c, dt);
@@ -1842,7 +1849,7 @@ void Garage::step(float dt) {
       continue;
     }
     bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
-    if (c.driver == DR_NONE) {
+    if (c.driver == DR_NONE && !(c.dead & 1)) {
       c.in = VehCtl();
       c.in.hand = true;
       asked = c.soft;
@@ -1986,6 +1993,15 @@ void Garage::write(Snap &s) const {
     o.driver = (int8_t)c.driver;
     o.dead = c.dead;
     o.deadKind = c.deadKind;
+    for (int k = 0; k < 2; k++) {
+      o.deadPose[k] = c.deadPose[k];
+      o.deadT[k] = (uint8_t)clampf(c.deadT[k] * 255.f, 0.f, 255.f);
+    }
+    if (c.driver == DR_PLAYER && hero.dead && c.s().cls == VC_CAR && player.deadCarPose) {
+      o.dead |= 1;
+      o.deadPose[0] = player.deadCarPose;
+      o.deadT[0] = (uint8_t)clampf(hero.deadT * 255.f, 0.f, 255.f);
+    }
     o.mate = c.mate;
     o.modBits = c.modBits;
     o.wheelStyle = c.wheelStyle;

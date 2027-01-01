@@ -402,7 +402,14 @@ Skel carSkel(const VehS &o, const Look &L, float effort, int seat) {
       (q ? b.haR : b.haL) = R.at(h + vec3{.30f, .20f, z * .11f});
       (q ? b.pmR : b.pmL) = dv({.02f, -1, z * -.1f}) * .07f;
     }
-  return solveBody(b);
+  Skel k = solveBody(b);
+  if (seat >= 0 && seat < 2 && (o.dead >> seat & 1)) {
+    const quat iq = qconj(o.q);
+    for (auto &j : k.j) j = qrot(iq, j - o.p);
+    applyDeadPose(k, o, seat);
+    for (auto &j : k.j) j = o.p + qrot(o.q, j);
+  }
+  return k;
 }
 // Who is at the controls of a vehicle: the same person for as long as it exists.
 Look driverLook(const VehS &o) {
@@ -740,8 +747,33 @@ void Garage::draw(const Snap &s, const View &vw) {
     if (const uint16_t taken = Occupants::seats(o)) {
       const bool me = o.driver == DR_PLAYER, out = o.dead & 1;
       const int who = out ? o.deadKind : o.driver;
-      auto still = [&](vec3 p, int seat) {  // a stand-in, fallen to one side if shot
-        return o.dead >> seat & 1 ? in(p) * mQuat(qmul(qaxis({0, 0, 1}, -.32f), qaxis({1, 0, 0}, seat == 1 ? .38f : -.38f))) : in(p);
+      auto still = [&](vec3 p, int seat) {  // a stand-in, fallen in varied ways if shot
+        if (!(o.dead >> seat & 1)) return in(p);
+        const float side = (sp.seat.z <= 0 ? -1.f : 1.f) * (seat == 1 ? -1.f : 1.f);
+        uint8_t pose = seat < 2 ? o.deadPose[seat] : (uint8_t)0;
+        float u = 1.f;
+        if (seat < 2 && (o.deadPose[seat] || o.deadT[seat])) {
+          const float dur = pose == DP_DOOR_OUT ? .42f : pose == DP_WINDOW_OUT ? .36f : pose == DP_WHEEL ? .32f : .38f;
+          const float t = sat((o.deadT[seat] / 255.f) / dur);
+          u = t < 1.f ? sat(t * t * (2.2f - 1.2f * t)) : 1.f;
+        }
+        if (!pose) {
+          static const uint8_t REAR[] = {DP_WINDOW, DP_BACK, DP_CONSOLE, DP_WHEEL};
+          pose = REAR[(id ^ (uint32_t)(seat * 73)) & 3];
+          if (seat > 0 && pose == DP_WHEEL) pose = DP_CONSOLE;
+        }
+        quat r;
+        if (pose == DP_WHEEL)
+          r = qaxis({0, 0, 1}, -.62f * u);
+        else if (pose == DP_BACK)
+          r = qmul(qaxis({0, 0, 1}, .22f * u), qaxis({1, 0, 0}, ((id + seat) & 1 ? .18f : -.18f) * u));
+        else if (pose == DP_CONSOLE)
+          r = qmul(qaxis({0, 0, 1}, -.26f * u), qaxis({1, 0, 0}, -side * .55f * u));
+        else if (pose == DP_WINDOW_HANG || pose == DP_WINDOW_OUT || pose == DP_DOOR_OUT)
+          r = qmul(qaxis({0, 0, 1}, -.20f * u), qaxis({1, 0, 0}, side * .64f * u));
+        else
+          r = qmul(qaxis({0, 0, 1}, -.32f * u), qaxis({1, 0, 0}, side * .38f * u));
+        return in(p) * mQuat(r);
       };
       vec3 hd = o.p + qrot(o.q, sp.seat + vec3{0, .7f, 0});
       if (me && !(s.flags & SNF_HIDE)) {
@@ -756,8 +788,17 @@ void Garage::draw(const Snap &s, const View &vw) {
         drawPerson(cm, sit, look, me || Z < 7 ? 0 : 1, face);
       } else
         R.inst(&A.sitter[0][who == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], still({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}, 0));
-      if (taken & 2)
-        R.inst(&A.sitter[1][who == DR_GANG ? (id >> 7) % (CarArt::CREW - 1) : CarArt::CREW - 1], still({sp.seat.x, sp.seat.y, -sp.seat.z}, 1));
+      if (taken & 2) {
+        if ((o.dead & 2) && Z < 13 && crews < 3) {
+          crews++;
+          const Look pLook = CarArt::crewLook(o.gen ^ 0x5a5a5a5au, who == DR_GANG ? DR_GANG : DR_COP);
+          const Skel pSit = passengerSkel(o, pLook, 1);
+          Expr pFace;
+          pFace.lids = 1;
+          drawPerson(cm, pSit, pLook, Z < 7 ? 0 : 1, pFace);
+        } else
+          R.inst(&A.sitter[1][who == DR_GANG ? (id >> 7) % (CarArt::CREW - 1) : CarArt::CREW - 1], still({sp.seat.x, sp.seat.y, -sp.seat.z}, 1));
+      }
       if (taken & 4 && isTaxiKind(k)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], still(Occupants::fareSeat(o), 2));
       if (k == VK_BUS)
         for (int q = 0; q < 14; q++)

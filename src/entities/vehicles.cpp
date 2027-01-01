@@ -860,23 +860,104 @@ int Garage::nearest(vec3 p, float maxD, const std::function<bool(const Vehicle &
     }
   return b;
 }
+void applyDeadPose(Skel &k, const VehS &o, int seat) {
+  if (seat < 0 || seat > 1 || o.kind < 0 || o.kind >= VK_N) return;
+  const VehSpec &sp = VEH[o.kind];
+  const CarArt::Info &f = carArt.info[o.kind];
+  const uint8_t pose = o.deadPose[seat] ? o.deadPose[seat] : (uint8_t)DP_WINDOW;
+  const float dur = pose == DP_DOOR_OUT ? .42f : pose == DP_WINDOW_OUT ? .36f : pose == DP_WHEEL ? .32f : .38f;
+  const float t = (o.deadPose[seat] == 0 && o.deadT[seat] == 0) ? 1.f : sat((o.deadT[seat] / 255.f) / dur);
+  const float u = t < 1.f ? sat(t * t * (2.2f - 1.2f * t)) : 1.f;
+  const float side = (sp.seat.z <= 0 ? -1.f : 1.f) * (seat == 0 ? 1.f : -1.f);  // outward toward that seat's door
+  const float sillY = sp.seat.y + .34f;
+  const int outer = side > 0 ? 1 : 0;  // 0 = left arm (-z), 1 = right arm (+z)
+
+  Skel d = k;
+  const vec3 hip = d.j[J_PELVIS];
+  auto rotUpper = [&](quat q, vec3 shift = {0, 0, 0}) {
+    for (int i : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR}) d.j[i] = hip + shift + qrot(q, d.j[i] - hip);
+  };
+  auto placeArm = [&](int s, vec3 ha, vec3 elOff, vec3 palmOff) {
+    const int sh = s ? J_SHR : J_SHL, el = s ? J_ELR : J_ELL, h = s ? J_HAR : J_HAL, pm = s ? J_PMR : J_PML;
+    d.j[h] = ha;
+    d.j[el] = lerp(d.j[sh], ha, .5f) + elOff;
+    d.j[pm] = ha + palmOff;
+  };
+  auto lapArms = [&](float dx = .23f, float dy = .07f, float dz = .13f) {
+    for (int s = 0; s < 2; s++) {
+      const float z = s ? dz : -dz;
+      placeArm(s, hip + vec3{dx, dy, z}, vec3{-.07f, -.06f, s ? .09f : -.09f}, vec3{.02f, -.06f, 0});
+    }
+  };
+
+  if (pose == DP_WHEEL && seat == 0) {
+    const float cheek = (o.gen & 1) ? .11f : -.11f;
+    rotUpper(qmul(qaxis({0, 0, 1}, -.72f), qaxis({1, 0, 0}, cheek)), {.04f, -.02f, 0});
+    const vec3 aimHead = f.helm + vec3{-.06f, .06f, cheek * .28f};
+    const vec3 toHead = aimHead - d.j[J_NECK];
+    const float nLen = len(k.j[J_HEAD] - k.j[J_NECK]);
+    d.j[J_HEAD] = d.j[J_NECK] + (len(toHead) > 1e-4f ? norm(toHead) * std::min(len(toHead), nLen * 1.15f) : vec3{.08f, -.05f, 0});
+    for (int s = 0; s < 2; s++) {
+      const float z = s ? 1.f : -1.f;
+      const vec3 ha = f.helm + vec3{.05f, -.04f, z * (f.helmR * .85f + .03f)};
+      placeArm(s, ha, vec3{-.06f, -.05f, z * .12f}, vec3{.03f, -.07f, 0});
+    }
+  } else if (pose == DP_WINDOW_HANG) {
+    rotUpper(qmul(qaxis({0, 0, 1}, -.22f), qaxis({1, 0, 0}, side * .64f)), {0, .03f, side * .12f});
+    d.j[J_HEAD] = d.j[J_NECK] + qrot(qmul(qaxis({0, 0, 1}, -.35f), qaxis({1, 0, 0}, side * .45f)), d.j[J_HEAD] - d.j[J_NECK]);
+    if (d.j[J_HEAD].z * side < sp.half.z - .02f) d.j[J_HEAD].z = side * (sp.half.z + .02f);
+    if (d.j[J_HEAD].y < sillY - .06f) d.j[J_HEAD].y = sillY - .06f;
+    const int osh = outer ? J_SHR : J_SHL;
+    placeArm(outer, {d.j[osh].x + .09f, sillY - .30f, side * (sp.half.z + .16f)}, {0, .11f, side * .09f}, {0, -.07f, 0});
+    placeArm(1 - outer, hip + vec3{.22f, .07f, -side * .08f}, {-.06f, -.05f, -side * .06f}, {.02f, -.06f, 0});
+  } else if (pose == DP_BACK) {
+    const float roll = (o.gen & 1) ? .13f : -.13f;
+    const float headRoll = (o.gen & 2) ? .34f : -.34f;
+    rotUpper(qmul(qaxis({0, 0, 1}, .22f), qaxis({1, 0, 0}, roll)));
+    d.j[J_HEAD] = d.j[J_NECK] + qrot(qmul(qaxis({0, 0, 1}, .38f), qaxis({1, 0, 0}, headRoll)), d.j[J_HEAD] - d.j[J_NECK]);
+    const float maxY = f.roofY - .12f;
+    if (d.j[J_HEAD].y > maxY) {
+      const float dy = maxY - d.j[J_HEAD].y;
+      for (int i : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR}) d.j[i].y += dy;
+    }
+    lapArms(.19f, .04f, .16f);
+  } else if (pose == DP_CONSOLE) {
+    rotUpper(qmul(qaxis({0, 0, 1}, -.28f), qaxis({1, 0, 0}, -side * .68f)), {.02f, -.03f, -side * .07f});
+    d.j[J_HEAD] = d.j[J_NECK] + qrot(qmul(qaxis({0, 0, 1}, -.38f), qaxis({1, 0, 0}, -side * .35f)), d.j[J_HEAD] - d.j[J_NECK]);
+    placeArm(1 - outer, hip + vec3{.18f, .05f, -side * .42f}, {-.05f, -.05f, -side * .06f}, {.02f, -.06f, -side * .03f});
+    placeArm(outer, hip + vec3{.22f, .08f, -side * .06f}, {-.06f, -.06f, side * .06f}, {.02f, -.06f, 0});
+  } else if (pose == DP_DOOR_OUT) {
+    for (int i : {J_PELVIS, J_HIPL, J_HIPR}) d.j[i] += vec3{0, -.04f, side * .20f};
+    rotUpper(qmul(qaxis({0, 0, 1}, -.18f), qaxis({1, 0, 0}, side * .88f)), {0, -.04f, side * .24f});
+    d.j[J_HEAD] = d.j[J_NECK] + qrot(qaxis({1, 0, 0}, side * .35f), d.j[J_HEAD] - d.j[J_NECK]);
+    placeArm(outer, hip + vec3{.08f, -.22f, side * (sp.half.z - fabsf(hip.z) + .26f)}, {0, -.04f, side * .06f}, {0, -.07f, side * .02f});
+    placeArm(1 - outer, hip + vec3{.14f, .04f, side * .12f}, {-.05f, -.05f, -side * .04f}, {.02f, -.06f, 0});
+  } else if (pose == DP_WINDOW_OUT) {
+    for (int i : {J_PELVIS, J_HIPL, J_HIPR}) d.j[i] += vec3{0, .10f, side * .22f};
+    rotUpper(qmul(qaxis({0, 0, 1}, -.14f), qaxis({1, 0, 0}, side * 1.15f)), {0, .14f, side * .28f});
+    d.j[J_HEAD] = d.j[J_NECK] + qrot(qaxis({1, 0, 0}, side * .30f), d.j[J_HEAD] - d.j[J_NECK]);
+    if (d.j[J_HEAD].y < sillY + .06f) {
+      const float lift = (sillY + .06f) - d.j[J_HEAD].y;
+      for (int i : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR}) d.j[i].y += lift;
+    }
+    if (d.j[J_HEAD].z * side < sp.half.z + .16f) d.j[J_HEAD].z = side * (sp.half.z + .22f);
+    placeArm(outer, {d.j[J_HEAD].x + .08f, sillY + .02f, side * (sp.half.z + .38f)}, {0, .08f, side * .08f}, {0, -.06f, side * .03f});
+    placeArm(1 - outer, {d.j[J_CHEST].x + .12f, sillY + .06f, side * (sp.half.z + .10f)}, {-.04f, .04f, 0}, {0, -.06f, side * .02f});
+  } else {  // DP_WINDOW: slumped sideways against the door/window inside the cabin
+    rotUpper(qmul(qaxis({0, 0, 1}, -.28f), qaxis({1, 0, 0}, side * .38f)));
+    d.j[J_HEAD] = d.j[J_NECK] + qrot(qaxis({0, 0, 1}, -.52f), d.j[J_HEAD] - d.j[J_NECK]);
+    const float maxOut = sp.half.z - .10f;
+    if (d.j[J_HEAD].z * side > maxOut) d.j[J_HEAD].z = side * maxOut;
+    lapArms(.24f, .08f, .13f);
+  }
+
+  for (int i = 0; i < J_N; i++) k.j[i] = lerp(k.j[i], d.j[i], u);
+}
 Skel driverSkel(const VehS &o) {
   Skel k = CarArt::sit(carArt.info[o.kind], VEH[o.kind].seat, o.steer * 3, false);
   vec3 push{0, 0, 0};
   if (o.dent >= 0) push = latticeAt(VEH[o.kind], gDents.d[o.dent].d, VEH[o.kind].seat);
-  if (o.dead & 1) {  // shot: folded forward against the door, hands in the lap
-    const vec3 hip = k.j[J_PELVIS];
-    const quat lean = qmul(qaxis({0, 0, 1}, -.30f), qaxis({1, 0, 0}, -.42f)), nod = qaxis({0, 0, 1}, -.55f);
-    for (int i : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR}) k.j[i] = hip + qrot(lean, k.j[i] - hip);
-    k.j[J_HEAD] = k.j[J_NECK] + qrot(nod, k.j[J_HEAD] - k.j[J_NECK]);
-    for (int s = 0; s < 2; s++) {
-      const int sh = s ? J_SHR : J_SHL, el = s ? J_ELR : J_ELL, ha = s ? J_HAR : J_HAL, pm = s ? J_PMR : J_PML;
-      const vec3 palm = k.j[pm] - k.j[ha];
-      k.j[ha] = hip + vec3{.24f, .08f, s ? .13f : -.13f};
-      k.j[el] = lerp(k.j[sh], k.j[ha], .5f) + vec3{-.07f, -.06f, s ? .09f : -.09f};
-      k.j[pm] = k.j[ha] + palm;
-    }
-  }
+  if (o.dead & 1) applyDeadPose(k, o, 0);
   for (auto &j : k.j) j = o.p + qrot(o.q, j + push);
   return k;
 }
@@ -948,6 +1029,10 @@ void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
     for (int k = 0; k < 10; k++) z.ex[k] = lerp(x.ex[k], y.ex[k], t);
     z.rpm = lerp(x.rpm, y.rpm, t);
     z.burn = lerp(x.burn, y.burn, t);
+    z.door = lerp(x.door, y.door, t);
+    for (int k = 0; k < 2; k++)
+      if ((x.dead >> k & 1) && (y.dead >> k & 1) && x.deadPose[k] == y.deadPose[k])
+        z.deadT[k] = (uint8_t)clampf(lerp((float)x.deadT[k], (float)y.deadT[k], t) + .5f, 0.f, 255.f);
   }
   for (int i = 0; i < DEB_N; i++) {
     const DebS &x = a.deb[i], &y = b.deb[i];

@@ -190,6 +190,16 @@ inline int8_t unpackWheelStyle(uint16_t packed) {
 inline constexpr float CUSTOM_WHEEL_REF_R = 0.35f, CUSTOM_WHEEL_REF_W = 0.24f;
 
 enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
+enum DeadPose : uint8_t {
+  DP_NONE = 0,
+  DP_WINDOW = 1,       // slumped sideways against the door/glass (inside cabin)
+  DP_WHEEL = 2,        // pitched forward onto the steering wheel (driver only; triggers horn)
+  DP_BACK = 3,         // slumped back against the headrest, chin up, hands in lap
+  DP_CONSOLE = 4,      // collapsed inward across center console / toward middle of cab
+  DP_WINDOW_HANG = 5,  // draped half-out over the broken side window sill, arm dangling outside
+  DP_DOOR_OUT = 6,     // door swings open, body leans out and tumbles onto the road as ragdoll
+  DP_WINDOW_OUT = 7,   // pitches head/shoulders out through the broken side window onto the road
+};
 struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits them, and a driverless SIM car that has come to rest goes back to PARKED
   float pitch = 0, bank = 0, cooldown = 0, abandonT = 0;
   int stand = -1;
@@ -222,6 +232,10 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   int8_t deadKind = 1;     // the DriverKind of the one who was shot at the wheel
   int8_t mate = -1;        // somebody beside the driver: 0 no, 1 yes, -1 as the kind of car has it
   uint8_t wound[16] = {};  // per seat, 100 is the end
+  uint8_t deadPose[2] = {};   // DeadPose for front seats (0 driver, 1 passenger)
+  uint8_t deadFlags[2] = {};  // per-seat one-shot flags (bit 0: horn/door/shatter triggered)
+  float deadT[2] = {};        // seconds elapsed since front seat occupant died
+  float deadThr = 0, deadSteer = 0, deadDriveT = 0;  // involuntary pedal/steering drift after driver shot
   int lane = -1;
   float laneS = 0, door = 0;
   float idle = 0;  // driver: -1 nobody, 0 the player, else a DriverKind; set: how far each node has bent for good; dent: newest shape in gDents, -1 when
@@ -267,6 +281,8 @@ struct VehS {
   int lights = 0;
   int8_t driver = -1, deadKind = 1, mate = -1;
   uint16_t dead = 0;
+  uint8_t deadPose[2] = {};
+  uint8_t deadT[2] = {};  // 0..255 -> 0..1.0 s collapse progress for front seats
   uint8_t modBits = 0;
   int8_t wheelStyle = -1;
   bool law = false;

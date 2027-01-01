@@ -27,7 +27,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
 };
 struct Squad {  // a car with people in it who act together
   enum Task { PATROL, CHASE, BLOCK, LEAVE, CROOK, ANSWER };
-  bool on = false, law = true, boots = false;
+  bool on = false, law = true, boots = false, driverLost = false;
   int car = -1, crew = 2, task = CHASE, rank = 0, weapon = WP_PISTOL, foe = -1;
   uint32_t gen = 0;
   Pilot pilot;

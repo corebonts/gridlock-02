@@ -19,5 +19,6 @@ Hit ray(vec3 o, vec3 d, float best, bool piercing = false);  // piercing: doors 
                                                                    // the first living person in a vehicle that a bullet would reach before `best`
 bool aimPoint(int car, vec3 from, vec3 &at);          // where to aim at the nearest of them; false when there is nobody
 void shot(const Hit &h, vec3 o, vec3 d, float dmg);   // the bullet has arrived
+void step(Vehicle &c, float dt);                      // collapse, door swing, wheel horn, and tumbling out
 void empty(int car);                                  // the front seats are wanted: whoever was shot there is put out on the road
 }  // namespace Occupants

@@ -1344,6 +1344,11 @@ Skel Player::seated(const Vehicle &c, const Look &look) const {
   o.driver = 0;
   o.spinF = c.spin[0];
   o.spinR = c.spin[2];
+  if (hero.dead && hero.mode == PM_CAR && c.s().cls == VC_CAR && deadCarPose) {
+    o.dead = 1;
+    o.deadPose[0] = deadCarPose;
+    o.deadT[0] = (uint8_t)clampf(hero.deadT * 255.f, 0.f, 255.f);
+  }
   return riderSkel(o, look, 0);
 }
 PoseKey Player::mirrored(PoseKey k) {
@@ -2158,8 +2163,16 @@ void Player::ending(float dt) {
   hero.deadT += dt;
   if (hero.dead && hero.mode != PM_RAGDOLL && hero.mode != PM_CAR) thrown(hero.v * .6f);
   if (hero.mode == PM_CAR) {
-    cars.v[hero.veh].in = VehCtl();
-    cars.v[hero.veh].in.brk = .6f;
+    Vehicle &c = cars.v[hero.veh];
+    c.in = VehCtl();
+    c.in.brk = .6f;
+    if (hero.dead && c.s().cls == VC_CAR) {
+      if (!deadCarPose) {
+        static const uint8_t P[] = {DP_WHEEL, DP_BACK, DP_CONSOLE, DP_WINDOW};
+        deadCarPose = P[r.i(4)];
+      }
+      if (deadCarPose == DP_WHEEL && hero.deadT >= .24f && c.stuck <= 0) c.stuck = 4.f;
+    }
   }
   fadeT = smooth(2.9f, 3.7f, hero.deadT);
   if (hero.deadT < 3.9f) return;
@@ -2174,6 +2187,7 @@ void Player::ending(float dt) {
   if (hero.mode == PM_ENTER) stopEnter();
   hero.dead = hero.busted = false;
   hero.deadT = 0;
+  deadCarPose = 0;
   hero.hp = 1;
   hero.armor = 0;
   cleanSlate();

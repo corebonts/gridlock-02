@@ -1302,7 +1302,7 @@ const Lines &Life::robbed(int car) {
   return k == VK_BUS ? L_JACKBUS : k == VK_TRUCK || k == VK_VAN ? L_JACKTRUCK : L_JACKED;
 }
 // Puts somebody on the ground here who was somewhere else until now: a driver pulled out of his car. from: his pose this instant; car: what he fell out of.
-int Life::eject(vec3 p, float yaw, const Look &k, const Skel *from, vec3 v, int car) {
+int Life::eject(vec3 p, float yaw, const Look &k, const Skel *from, vec3 v, int car, vec3 spin, bool silent) {
   int i = slot();
   if (i < 0) {
     float b = 0;
@@ -1336,8 +1336,8 @@ int Life::eject(vec3 p, float yaw, const Look &k, const Skel *from, vec3 v, int 
   n.car = car;
   n.mood = false;
   n.sayT = 0;
-  speak(n, robbed(car), true);
-  if (from && n.rag >= 0) rag[n.rag].start(*from, v, {0, 0, 0}, car);
+  if (!silent) speak(n, robbed(car), true);
+  if (from && n.rag >= 0) rag[n.rag].start(*from, v, spin, car);
   return i;
 }
 // A driver gets out of his car by himself and stands at p. mood 0: he is angry and has a word with the player, 1: he runs for it. Returns his slot or -1.

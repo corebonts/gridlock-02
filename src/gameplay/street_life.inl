@@ -970,7 +970,7 @@ struct Life {
   void hit(int i, vec3 at_, vec3 dv, float dmg);
   void provoke(int i, vec3 from);
   static const Lines &robbed(int car);
-  int eject(vec3 p, float yaw, const Look &k, const Skel *from = nullptr, vec3 v = {0, 0, 0}, int car = -1);
+  int eject(vec3 p, float yaw, const Look &k, const Skel *from = nullptr, vec3 v = {0, 0, 0}, int car = -1, vec3 spin = {0, 0, 0}, bool silent = false);
   int stepOut(vec3 p, float yaw, const Look &k, int mood);
   int hire(const Look &k, vec3 p, float yaw);
   void release(int i);

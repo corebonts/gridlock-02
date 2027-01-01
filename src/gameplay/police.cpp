@@ -986,8 +986,9 @@ void Police::drive(int i, float dt) {
     if (c.driver == DR_COP || c.driver == DR_GANG) c.driver = DR_NONE;
     return;
   }
-  c.mate = m.crew > (c.dead & 1 ? 0 : 1);
-  if (c.dead & 1) {  // the one at the wheel was shot: the others get out when it has rolled to a stop
+  if (c.dead & 1) m.driverLost = true;
+  c.mate = m.crew > ((c.dead & 1) || m.driverLost ? 0 : 1);
+  if ((c.dead & 1) || m.driverLost) {  // the one at the wheel was shot: the others get out when it has rolled to a stop
     if (m.crew > 0 && v < 3) getOut(i);
     return;
   }

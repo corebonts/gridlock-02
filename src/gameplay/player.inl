@@ -49,6 +49,7 @@ struct Player {
   float stT = 0, side = 1, wire = 0, sitD = .48f;
   vec3 st0;
   bool jacked = false;
+  uint8_t deadCarPose = 0;
   VehMode oldMode = VM_PARKED;
   static const int ALARM_N = 4, ALARM_LIGHTS = VL_LEFT | VL_RIGHT | VL_HORN;
   struct Alarm {

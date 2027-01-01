@@ -3,6 +3,7 @@
 static void paintBikes() { paintBikesImpl(); }
 
 Skel driverSkel(const VehS &o);
+void applyDeadPose(Skel &k, const VehS &o, int seat);
 
 struct Snap;
 struct Garage {

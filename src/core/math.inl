@@ -303,13 +303,15 @@ enum Key {
   K_4,
   K_5,
   K_6,
+  K_7,
   K_OK,
   K_FIRE,
   K_AIM,
+  K_ZOOM,  // the rifle's scope: off, near, far
   K_CLIMB_AIR,
   K_DIVE_AIR,
   K_COUNT
-};  // F G H E Q X V T 1-5 RETURN, left mouse (or ctrl), right mouse
+};  // F G H E Q X V T 1-7 RETURN, left mouse (or ctrl), right mouse
 struct Input {
   bool down[K_COUNT] = {}, hit[K_COUNT] = {}, rel[K_COUNT] = {};
   bool any = false;

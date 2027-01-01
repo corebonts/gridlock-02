@@ -52,8 +52,12 @@ SHARED vec4 tSpraySign, tSurplus, tTapeLabel, tWanted, tLottSign, tMotors, tHosp
 void paintPlaces();
 
 // ---- what lies about ----
-enum PickKind { PU_TAPE, PU_FOOD, PU_ARMOR, PU_BAT, PU_PISTOL, PU_SMG, PU_LAUNCHER, PU_BRIBE, PU_CASH, PU_MEDKIT, PU_CHARGE, PU_N };
-static const unsigned PICK_COL[PU_N] = {0xff5fa2, 0x5fe07a, 0x4aa8ff, 0xffa24a, 0xffa24a, 0xff6a3a, 0xeb8130, 0xffd84a, 0x7af08a, 0xf45a5a, 0xc86428};
+enum PickKind { PU_TAPE, PU_FOOD, PU_ARMOR, PU_BAT, PU_PISTOL, PU_SMG, PU_LAUNCHER, PU_BRIBE, PU_CASH, PU_MEDKIT, PU_CHARGE, PU_RIFLE, PU_N };
+// The Weapon that is picked up, or 0.
+static int gunOf(int kind) {
+  return kind >= PU_BAT && kind <= PU_LAUNCHER ? kind - PU_BAT + WP_BAT : kind == PU_CHARGE ? WP_CHARGE : kind == PU_RIFLE ? WP_RIFLE : 0;
+}
+static const unsigned PICK_COL[PU_N] = {0xff5fa2, 0x5fe07a, 0x4aa8ff, 0xffa24a, 0xffa24a, 0xff6a3a, 0xeb8130, 0xffd84a, 0x7af08a, 0xf45a5a, 0xc86428, 0xff6a3a};
 struct Pick {
   int kind;
   vec3 p;
@@ -91,10 +95,11 @@ static const Pick PICKS[] = {
     {PU_BRIBE, {440, 1, 200}, 0},
     // on the tables of the surplus stalls
     {PU_CHARGE, {-78.6f, 1, 39.8f}, 800},
-    {PU_SMG, {-78.6f, 1, 40.4f}, 1500},
-    {PU_BAT, {-78.6f, 1, 41.0f}, 40},
-    {PU_LAUNCHER, {-78.6f, 1, 41.6f}, 3000},
-    {PU_PISTOL, {-78.6f, 1, 42.2f}, 220},
+    {PU_SMG, {-78.6f, 1, 40.3f}, 1500},
+    {PU_BAT, {-78.6f, 1, 40.8f}, 40},
+    {PU_LAUNCHER, {-78.6f, 1, 41.3f}, 3000},
+    {PU_RIFLE, {-78.6f, 1, 41.8f}, 5000},
+    {PU_PISTOL, {-78.6f, 1, 42.3f}, 220},
     {PU_ARMOR, {-78.6f, 1, 42.8f}, 250},
     // free demolition satchels in Hell's Kitchen & Midtown
     {PU_CHARGE, {-62, 1, 10.5f}, 0},
@@ -257,7 +262,7 @@ struct Places {
 
   void take(int kind);
   static const char *label(int kind) {
-    static const char *n[] = {"Tape", "Hot dog", "Vest", "Bat", "Pistol", "Submachine gun", "Rocket launcher", "Bribe", "Cash", "Medkit", "Satchel charge"};
+    static const char *n[] = {"Tape", "Hot dog", "Vest", "Bat", "Pistol", "Submachine gun", "Rocket launcher", "Bribe", "Cash", "Medkit", "Satchel charge", ".50 rifle"};
     return n[kind];
   }
   bool full(int kind) const {

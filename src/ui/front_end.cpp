@@ -925,6 +925,7 @@ void Front::paint(bool play, bool tape, const Snap &s, const View &v, float dt, 
     ui.begin(pw, ph);
     player.sight(v);
     ui.flush(fb, pw, ph);
+    player.scopeView();
     const bool reserveComp = compass3d && (gDash.goalOn || gDash.pinOn) && !(hero.dead || hero.busted) && !missions.talking() && !homes.touring();
     hud.live(sk8, s, v, dt, reserveComp);
     hud.take(20, ink.H - 206, 184, 206);

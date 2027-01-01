@@ -102,6 +102,7 @@ enum Sfx {
   SX_COLLAPSE,
   SX_CANOPY,
   SX_OW,
+  SX_RIFLE,
   SX_N
 };
 

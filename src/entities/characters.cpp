@@ -4852,15 +4852,16 @@ void gripAlong(BodyIn &b, int q, vec3 t) {
   (q ? b.pmR : b.pmL) = pm * (q ? .112f : -.112f);
 }
 // Both hands on a gun pointed along d. kick 0..1 is the recoil; small guns are held at arm's length, long ones close.
-void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick) {
+void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick, bool rifle) {
   vec3 up = norm(projPlane({0, 1, 0}, d)), r = cross(d, up), ch = b.pelvis + b.spine * .36f;
   b.look = norm(lerp(b.look, d, w));
   vec3 f0 = norm(flat(d)), sr = cross(f0, vec3{0, 1, 0});
   b.shR = norm(lerp(b.shR, projPlane(sr + f0 * (smg ? -.30f : .10f), b.spine), w));
   b.hipR = norm(lerp(b.hipR, projPlane(sr - f0 * .12f, b.up), w * .6f));
   vec3 g = ch + vec3{0, smg ? .06f : .15f, 0} + d * (smg ? .30f : .48f) + r * (smg ? .12f : .05f) - d * (.07f * kick) + up * (.05f * kick);
+  if (rifle) g += up * .045f - d * .06f;  // the butt at the shoulder and the eye behind the scope
   reachTo(b, 1, g, -up * .9f + r * .5f, w, -r * .112f);
-  reachTo(b, 0, smg ? g + d * .13f - r * .03f + up * .012f : g - r * .055f - up * .035f - d * .01f, -up * .8f - r * .6f, w,
+  reachTo(b, 0, rifle ? g + d * .30f - r * .01f + up * .05f : smg ? g + d * .13f - r * .03f + up * .012f : g - r * .055f - up * .035f - d * .01f, -up * .8f - r * .6f, w,
           smg ? up * .1f + r * .05f : r * .112f);
 }
 

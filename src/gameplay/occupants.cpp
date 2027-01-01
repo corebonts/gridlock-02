@@ -75,7 +75,7 @@ static bool throughGlass(const Vehicle &c, vec3 o, vec3 d, vec3 hit) {
   if (e.y < sill || e.y > s.cy + s.half.y - .04f) return false;
   return !((c.kind == VK_VAN || c.kind == VK_TRUCK) && e.x < s.seat.x - .6f);
 }
-Hit ray(vec3 o, vec3 d, float best) {
+Hit ray(vec3 o, vec3 d, float best, bool piercing) {
   Hit h;
   h.t = best;
   for (auto &c : cars.v) {
@@ -94,8 +94,10 @@ Hit ray(vec3 o, vec3 d, float best) {
         const float r = part ? .25f : .15f, b = dot(q, d), k = b * b - dot(q, q) + r * r;
         if (k < 0 || b < 0) continue;
         const float t = std::max(0.f, b - sqrtf(k));
-        if (t >= h.t || !throughGlass(c, o, d, o + d * t) || carsRay(o, d, t, nullptr, c.id) < t) continue;
-        h = {c.id, seat, part == 0, t};
+        if (t >= h.t) continue;
+        const bool glass = throughGlass(c, o, d, o + d * t);
+        if ((!glass && !piercing) || carsRay(o, d, t, nullptr, c.id) < t) continue;
+        h = {c.id, seat, part == 0, t, !glass};
       }
     }
   }
@@ -147,7 +149,11 @@ void empty(int car) {
 void shot(const Hit &h, vec3 o, vec3 d, float dmg) {
   Vehicle &c = cars.v[h.car];
   const vec3 at = o + d * h.t;
-  if (c.s().cls == VC_CAR) {  // the window it came in by
+  if (h.metal) {
+    const vec3 in = o + d * carRay(c, o, d, h.t);
+    fx.sparks(in, d * -3.f, 9);
+    noiseAt(SX_RICO, in, .5f, .8f);
+  } else if (c.s().cls == VC_CAR) {  // the window it came in by
     const vec3 e = c.local(o + d * carRay(c, o, d, h.t));
     const int g = fabsf(e.z) > c.s().half.z * .7f ? (e.z > 0 ? VP_GLASS_RT : VP_GLASS_L) : e.x > c.s().seat.x ? VP_GLASS_F : VP_GLASS_R;
     cars.breakPane(c.id, g, d * 2.f);

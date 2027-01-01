@@ -99,7 +99,7 @@ void Life::reset() {
 bool Life::seen(vec3 p) const {
   vec3 d = p - me;
   float L = len(d);
-  if (L > 130) return false;
+  if (L > (player.scope ? 165.f : 130.f)) return false;
   if (L > 13 && dot(flat(d) / L, norm(flat(hero.look))) < .05f) return false;
   return W.clear(me + vec3{0, 2.2f, 0}, p + vec3{0, 1.3f, 0});
 }
@@ -2684,6 +2684,50 @@ bool Life::promote(int i) {
   figs--;
   return true;
 }
+// All bodies are taken, and a shot along d from o needs one: a walker well off that line becomes a figure, one out of sight before anybody else.
+bool Life::spareBody(vec3 o, vec3 d, int need) {
+  auto enough = [&] {
+    int k = 0;
+    for (int i = 0; i < NPC_N; i++) k += !npc[i].on;
+    return k >= need;
+  };
+  if (enough()) return true;
+  std::vector<std::pair<float, int>> c;
+  for (int i = 0; i < NPC_N; i++) {
+    const Npc &n = npc[i];
+    if (!n.on || n.mode != M_WALK) continue;
+    const vec3 e = n.p + vec3{0, .9f, 0} - o;
+    const float t = dot(e, d);
+    if (t < 0 || len(e - d * t) > 4) c.push_back({len(n.p - me) + (seen(n.p) ? 0.f : 200.f), i});
+  }
+  std::sort(c.rbegin(), c.rend());
+  for (auto &q : c)
+    if (npc[q.second].on && demote(q.second) && enough()) return true;
+  for (auto &q : c)  // no room among the figures either
+    if (const Npc &n = npc[q.second]; n.on && q.first > 200 && !n.puppet && !n.vendor && n.owns < 0 && n.mate < 0 && !n.role && n.rag < 0) {
+      drop(q.second);
+      if (enough()) return true;
+    }
+  return slot() >= 0;
+}
+// The first figure a long shot meets before `best` metres. He gets a body, for the bullet to find; returns its number, or -1.
+int Life::figureHit(vec3 o, vec3 d, float best) {
+  int who = -1;
+  for (int i = 0; i < FAR_N; i++) {
+    if (fig[i].link < 0) continue;
+    const vec3 e = spot(at(fig[i].link), fig[i].s, fig[i].lat) + vec3{0, .9f, 0} - o;
+    const float t = dot(e, d);
+    const vec3 miss = e - d * t;
+    if (t > 0 && t < best && len(flat(miss)) < .3f && fabsf(miss.y) < .95f) best = t, who = i;
+  }
+  if (who < 0) return -1;
+  if (!spareBody(o, d, 2)) return -1;  // two, because he may be one of a pair
+  const int id = fig[who].id;
+  if (!promote(who)) return -1;
+  for (int i = 0; i < NPC_N; i++)
+    if (npc[i].on && npc[i].id == id) return i;
+  return -1;
+}
 // And back again. Only somebody who is simply walking along.
 bool Life::demote(int i) {
   Npc &n = npc[i];
@@ -2787,7 +2831,7 @@ void Life::figures(float dt) {
       if (d > rOut + 7 || fabsf(at(f.link).p.y - me.y) > 30) {
         lose(i);
         figs--;
-      } else if (d < rIn && f.mate < 0 && !promote(i) && d < rIn - 9 && f.s > 1 && at(f.link).kind != WalkNet::CROSS && !makeRoom()) {
+      } else if ((d < rIn || player.inScope(spot(at(f.link), f.s, f.lat), 5)) && f.mate < 0 && !promote(i) && d < rIn - 9 && f.s > 1 && at(f.link).kind != WalkNet::CROSS && !makeRoom()) {
         f.link = at(f.link).rev;
         f.s = at(f.link).len - f.s;
         f.lat = -f.lat;
@@ -2840,9 +2884,10 @@ void Life::populate(float dt) {
     vec3 d = n.p - me;
     float L = len(flat(d));
     const bool hid = L > 24 && !seen(n.p);
-    if (L > rIn + 5 && demote(i))
+    const bool watched = L < rOut + 10 && (n.rag >= 0 || n.hp <= 0 || player.inScope(n.p, 9));  // through the scope, or shot from afar
+    if (L > rIn + 5 && !watched && demote(i))
       count--;
-    else if (L > rIn + 45 || fabsf(d.y) > 40 || (hid && (L > rIn + 8 || (spd > 7 && L > 45) || count > wantIn + 14 || n.downT > 40))) {
+    else if ((L > rIn + 45 && !watched) || fabsf(d.y) > 40 || (hid && (L > rIn + 8 || (spd > 7 && L > 45) || count > wantIn + 14 || n.downT > 40))) {
       drop(i);
       count--;
     } else if (n.on && gEnv.rain > .3f && !n.kit && !n.jog && n.mode == M_WALK && !n.look.hold && r.chance(.08f))
@@ -2990,7 +3035,7 @@ void Life::draw(MB &b, const Snap &s, const View &v) {
     if (o.id < 0) continue;
     vec3 d = o.p + vec3{0, .9f, 0} - v.eye;
     float L = len(d), z = dot(d, f), m = L < 25 ? 3.2f : 1.4f;
-    if (L > 135 || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1) continue;
+    if (L > (v.fov < .5f ? 170 : 135) || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1) continue;
     q[n++] = {L * zoom, i};
   }
   std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });

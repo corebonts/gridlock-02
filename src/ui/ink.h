@@ -58,6 +58,7 @@ enum Icon {
   IC_CHARGE,
   IC_REC,
   IC_PAUSE,
+  IC_RIFLE,
   IC_N
 };
 

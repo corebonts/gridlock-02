@@ -197,6 +197,8 @@ static int mapAndroidKey(int kc) {
       return K_5;
     case AKEYCODE_6:
       return K_6;
+    case AKEYCODE_7:
+      return K_7;
     case AKEYCODE_ENTER:
     case AKEYCODE_NUMPAD_ENTER:
     case AKEYCODE_DPAD_CENTER:
@@ -547,7 +549,7 @@ struct Engine {
           if (oOn(OSD_LB)) nextDown[K_BOARD] = true;
           if (oOn(OSD_RB)) nextDown[K_ACT] = true;
           if (oOn(OSD_B)) nextDown[K_X] = true;
-          if (oOn(OSD_X)) nextDown[K_KICK] = true;
+          if (oOn(OSD_X)) nextDown[hero.weapon == WP_RIFLE ? K_ZOOM : K_KICK] = true;
           if (oOn(OSD_LT)) {
             nextDown[K_AIM] = true;
             nextDown[K_Q] = true;

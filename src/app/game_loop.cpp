@@ -601,6 +601,7 @@ View Game::advance(float dt, bool fixed) {
   in.mx = in.my = 0;
   W.projectileFocus.clear();
   if (mode == PLAY) {
+    if (player.scope) W.projectileFocus.push_back(player.aimAt);  // walls and ground where the rifle looks
     for (auto &r : aviation.rounds)
       if (r.ticks > 0) {
         W.projectileFocus.push_back(r.p + r.d * 64);

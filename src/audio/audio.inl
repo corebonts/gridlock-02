@@ -186,7 +186,7 @@ struct Ears {
   }
   // Turns one entry of the diary into something to play.
   void tell(const Audio::Note &q, const Snap &s, float slow, bool rp) {
-    if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.where != Audio::AT_SCREEN) {
+    if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.sfx != SX_RIFLE && q.where != Audio::AT_SCREEN) {
       for (Audio::Note &o : lately)
         if (o.sfx == q.sfx && fabsf(q.t - o.t) < .07f && dot(o.p - q.p, o.p - q.p) < 4) {
           if (q.vol < o.vol * 1.4f) {
@@ -200,7 +200,7 @@ struct Ears {
     float vol = q.vol, pn = q.pan, dull = 0, wait = 0, pitch = q.pitch;
     int sfx = q.sfx, var = -1;
     const bool world = q.where == Audio::AT_PLACE || (rp && q.where == Audio::AT_HERO);
-    if (world && (sfx == SX_SHOT || sfx == SX_SMG)) vol *= .8f;
+    if (world && (sfx == SX_SHOT || sfx == SX_SMG || sfx == SX_RIFLE)) vol *= .8f;
     if (world) {
       float d = std::max(0.f, len(q.p - eye) - (rp ? 2.f : 4.f)), rf = sfxReach(sfx);
       vol *= fall(d, rf);

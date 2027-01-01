@@ -1013,6 +1013,8 @@ struct Life {
 
   void newcomer(bool now);
   bool promote(int i);
+  bool spareBody(vec3 o, vec3 d, int need);
+  int figureHit(vec3 o, vec3 d, float best);
   bool demote(int i);
   void figures(float dt);
   bool makeRoom();

@@ -46,7 +46,7 @@ const KeySheet &keySheet(int g) {
          {{"X", "Punch, swing"},
           {"RT", "Fire / attack"},
           {"LT", "Aim / lock on"},
-          {"LT + R3", "Toggle free aim while aiming"},
+          {"LT + R3", "Free aim on / off. Rifle: scope, 4x, 10x"},
           {"D-UP D-DOWN", "Cycle weapons"}}},
         {"GAME",
          {{"SELECT", "City map"},
@@ -144,7 +144,8 @@ const KeySheet &keySheet(int g) {
          {{"J", "Punch, swing, fire"},
           {"K", "Kick"},
           {"Q", "Aim, tap: next target"},
-          {"1 2 3 4 5", "Fists, bat, pistol, SMG, launcher"},
+          {"1 2 3 4 5 6 7", "Fists, bat, pistol, SMG, launcher, charges, rifle"},
+          {"V", "Rifle, while aiming: scope, 4x, 10x"},
           {"CLICK", "Left fires, right aims"}}},
         GAME}},
       {"SKATEBOARD",
@@ -583,7 +584,7 @@ void Hud::corner(float dt) {
   weapT += dt;
   {
     float pop = 1 + .22f * sat(1 - weapT * 4);
-    static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG, IC_LAUNCHER, IC_CHARGE};
+    static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG, IC_LAUNCHER, IC_CHARGE, IC_RIFLE};
     static_assert(sizeof(ic) / sizeof(*ic) == WP_N, "weapon icon table out of sync");
     sticker(xr - 32, y + 32, 64, ic[hero.weapon], pop);
   }
@@ -1565,6 +1566,7 @@ void Hud::live(const Skater &k, const Snap &s, const View &v, float dt, bool res
           row[i].d = hero.weapon == WP_CHARGE ? "Throw" : gun() ? "Fire" : "Swing";
           if (gGamepadActive && gun()) row[i].k = "RT";
           if (gun()) row.insert(row.begin() + (long)i + 1, {gGamepadActive ? "LT" : "Q", "Aim"});
+          if (hero.weapon == WP_RIFLE) row.insert(row.begin() + (long)i + 2, {gGamepadActive ? "R3" : "V", "Scope"});
           break;
         }
     if (g == GU_CAR && s.veh >= 0 && (cars.v[s.veh].isPolice() || vehMeta(cars.v[s.veh].kind).hasSiren))

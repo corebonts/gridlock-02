@@ -61,6 +61,14 @@ struct Player {
   bool lockHeli = false;
   vec3 aimDir{1, 0, 0}, aimAt, camEye;
   bool aiming = false, lookBack = false;
+  // The rifle's scope: 0 down, 1 near, 2 far. While it is up the camera is his eye, and there is no locking on.
+  static constexpr float SCOPE_FOV[3] = {1.05f, .27f, .108f}, RIFLE_RANGE = 300;
+  int scope = 0, hitNpc = -1;  // hitNpc: whom the last bullet() met, or -1
+  bool scopeStays = false;     // raised without holding the aim button: it stays up until it is switched off
+  vec3 scopeAt;                // what he was aiming at when he raised it
+  void zoom(bool held);
+  bool inScope(vec3 p, float r) const;
+  void scopeView() const;
   GpuMesh gun[WP_N], glideWing;
   float glideT = 0, glideOpen = 0, glideBank = 0, glidePitch = 0, glideSpeed = 0;
   bool glidePopped = false;
@@ -129,7 +137,7 @@ struct Player {
   float lungeV = 0, stow = 0, stowT = 0;  // stow: the board is under his arm at 0 and on his back at 1
   vec3 chestOf(int i) const;
   bool gunOut() const { return hero.weapon >= WP_PISTOL; }
-  bool twoHandGun() const { return hero.weapon == WP_SMG || hero.weapon == WP_LAUNCHER; }
+  bool twoHandGun() const { return hero.weapon == WP_SMG || hero.weapon == WP_LAUNCHER || hero.weapon == WP_RIFLE; }
   bool pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) const;
   vec3 muzzle() const;
   void arms(const Input &in, float dt);

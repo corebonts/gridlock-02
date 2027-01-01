@@ -710,6 +710,7 @@ static constexpr uint8_t kSdlWindowEventFocusLost = 13;
 static constexpr uint8_t kSdlWindowEventClose = 14;
 
 static constexpr uint8_t kSdlButtonLeft = 1;
+static constexpr uint8_t kSdlButtonMiddle = 2;
 static constexpr uint8_t kSdlButtonRight = 3;
 
 enum SdlScancode {
@@ -717,7 +718,7 @@ enum SdlScancode {
   SC_I = 12, SC_J = 13, SC_K = 14, SC_L = 15, SC_M = 16, SC_N = 17, SC_O = 18, SC_P = 19,
   SC_Q = 20, SC_R = 21, SC_S = 22, SC_T = 23, SC_U = 24, SC_V = 25, SC_W = 26, SC_X = 27,
   SC_Y = 28, SC_Z = 29,
-  SC_1 = 30, SC_2 = 31, SC_3 = 32, SC_4 = 33, SC_5 = 34, SC_6 = 35,
+  SC_1 = 30, SC_2 = 31, SC_3 = 32, SC_4 = 33, SC_5 = 34, SC_6 = 35, SC_7 = 36,
   SC_RETURN = 40, SC_ESCAPE = 41, SC_TAB = 43, SC_SPACE = 44, SC_F11 = 68,
   SC_RIGHT = 79, SC_LEFT = 80, SC_DOWN = 81, SC_UP = 82, SC_KP_ENTER = 88,
   SC_LCTRL = 224, SC_LSHIFT = 225, SC_RCTRL = 228, SC_RSHIFT = 229,
@@ -904,7 +905,7 @@ struct LinuxInput {
   bool kbPulse[512] = {};
   bool gpDown[GP_COUNT] = {};
   InputMap map;
-  bool mouseLeft = false, mouseRight = false;
+  bool mouseLeft = false, mouseRight = false, mouseMiddle = false;
   float rawLx = 0, rawLy = 0;
   float rawRx = 0, rawRy = 0;
   float rawLt = 0, rawRt = 0;
@@ -990,6 +991,8 @@ struct LinuxInput {
         return K_5;
       case SC_6:
         return K_6;
+      case SC_7:
+        return K_7;
       case SC_RETURN:
       case SC_KP_ENTER:
         return K_OK;
@@ -1025,7 +1028,7 @@ struct LinuxInput {
   void clearFocusLost() {
     memset(kbDown, 0, sizeof(kbDown));
     memset(kbPulse, 0, sizeof(kbPulse));
-    mouseLeft = mouseRight = false;
+    mouseLeft = mouseRight = mouseMiddle = false;
     ptrPress = false;
     accMx = accMy = accWheel = 0.0f;
   }
@@ -1087,6 +1090,7 @@ struct LinuxInput {
     }
     if (mouseLeft) nextDown[K_FIRE] = true;
     if (mouseRight) nextDown[K_AIM] = true;
+    if (mouseMiddle) nextDown[K_ZOOM] = true;
 
     // 2. Gamepad
     map.pad(gpDown, lx, ly, lt, rt, dt, nextDown, extraHits);
@@ -3056,6 +3060,8 @@ static int runHeaded(const Options &opt) {
             }
           } else if (ev.button.button == kSdlButtonRight) {
             inp.mouseRight = down;
+          } else if (ev.button.button == kSdlButtonMiddle) {
+            inp.mouseMiddle = down;
             if (down) inp.anyPressed = true;
           }
           break;

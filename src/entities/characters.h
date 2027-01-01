@@ -247,7 +247,7 @@ BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, float grip
 Skel clipSkel(vec3 p, float yaw, const Clip &c, float t, const Look &L, float grip = 0);
 void reachTo(BodyIn &b, int q, vec3 target, vec3 pole, float w, vec3 palm = {0, 0, 0});
 void gripAlong(BodyIn &b, int q, vec3 t);
-void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick);
+void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick, bool rifle = false);
 Skel blendSkel(const Skel &a, const Skel &b, float t);
 Skel moved(Skel k, vec3 from, float y0, vec3 to, float y1);
 inline mat4 frame(vec3 x, vec3 y, vec3 z, vec3 p, float s = 1) {

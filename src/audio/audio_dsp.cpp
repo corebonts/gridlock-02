@@ -3633,6 +3633,7 @@ void Mixer::spawn(int t, float vol, float pan, float pitch, int wait, int var, f
     if (vol > .3f)
       punch = std::max(punch, sat(vol * (t == SX_BOOM || t == SX_COLLAPSE ? 1.35f
                                          : t == SX_CRASH                   ? .9f
+                                         : t == SX_RIFLE                  ? .85f
                                          : t == SX_SHOT || t == SX_SMG     ? .55f
                                          : t == SX_THUNDER || t == SX_BAIL ? .5f
                                                                            : 0)));  // the rest of the world steps back for a moment
@@ -3646,6 +3647,7 @@ void Mixer::spawn(int t, float vol, float pan, float pitch, int wait, int var, f
     b->a = 1 - .95f * sqrtf(sat(dull));
     b->near = near;
     b->echo = t == SX_BOOM || t == SX_COLLAPSE                                     ? loudEcho[0]
+              : t == SX_RIFLE                                                       ? loudEcho[0]
               : t == SX_SHOT || t == SX_SMG                                        ? loudEcho[1]
               : t == SX_CRASH || t == SX_BACKFIRE || t == SX_CREAK                 ? loudEcho[2]
               : t == SX_SCREAM || t == SX_OW || t == SX_WHISTLE || t == SX_GLASS || t == SX_RICO ? loudEcho[3]
@@ -4543,6 +4545,8 @@ float sfxReach(int s) {
     case SX_BOOM:
     case SX_COLLAPSE:
       return 90;
+    case SX_RIFLE:
+      return 75;
     case SX_CREAK:
       return 42;
     case SX_SHOT:

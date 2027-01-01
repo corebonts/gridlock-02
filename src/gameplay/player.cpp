@@ -603,7 +603,7 @@ void Player::onFoot(const Input &in, float dt) {
   } else
     hero.stamina = std::min(1.f, hero.stamina + dt / 9);
   windedT -= dt;
-  float top = sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
+  float top = scope ? 1.0f : sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
   if (slope.y < .9f) top *= lerp(.55f, 1.f, sat((slope.y - .6f) / .3f));
   actT += dt;
   if (act == A_ROLL) {
@@ -843,10 +843,29 @@ bool Player::pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) c
     }
   return npc >= 0 || car >= 0;
 }
+// One step through off, 4x and 10x. held: the aim button is down, so letting go of it lowers the scope.
+void Player::zoom(bool held) {
+  if (!scope) {
+    scopeAt = lockHeli ? police.heli.center() : lockNpc >= 0 ? chestOf(lockNpc) : camEye + hero.look * 2.2f + hero.look * W.sight(camEye + hero.look * 2.2f, hero.look, RIFLE_RANGE);
+    scopeStays = !held;
+  }
+  scope = (scope + 1) % 3;
+  lockHeli = false;
+  lockNpc = lockCar = -1;
+  snd.play(SX_CLICK, .35f, 0, scope ? 1.5f : 1.2f);
+}
+// Near enough to the middle of the scope to be looked at: within r metres of the line of sight.
+bool Player::inScope(vec3 p, float r) const {
+  if (!scope) return false;
+  const vec3 e = p + vec3{0, .9f, 0} - camEye;
+  const float t = dot(e, hero.look);
+  return t > 0 && len(e - hero.look * t) < r;
+}
 vec3 Player::muzzle() const {
   vec3 h = sk.j[J_HAR];
   if (hero.weapon == WP_LAUNCHER) return h + aimDir * .56f + vec3{0, .12f, 0};
   if (hero.weapon == WP_CHARGE) return h + aimDir * .22f + vec3{0, .12f, 0};
+  if (hero.weapon == WP_RIFLE) return h + aimDir * .98f + vec3{0, .10f, 0};
   return h + aimDir * (hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
 }
 void Player::arms(const Input &in, float dt) {
@@ -864,25 +883,29 @@ void Player::arms(const Input &in, float dt) {
   holdT = std::max(0.f, holdT - dt);
   flashT = std::max(0.f, flashT - dt);
   kick = damp(kick, 0, 14, dt);
-  const bool free = act == A_MOVE || act == A_AIR;
+  const bool free = act == A_MOVE || act == A_AIR, rifle = hero.weapon == WP_RIFLE;
+  const float far_ = rifle ? RIFLE_RANGE : 120;
+  const bool held = in.down[K_Q] || in.down[K_AIM];
+  if (rifle && free && (in.hit[K_ZOOM] || (in.hit[K_V] && (held || scope)))) zoom(held);
+  if (!rifle || !free || (!held && !scopeStays)) scope = 0;
   vec3 eye = hero.p + vec3{0, 1.45f, 0};
   const Chopper &heli = police.heli;
   const bool sky = gunOut() && hero.look.y > .38f;
   if (in.hit[K_Q]) lockHeli = false;
-  if (!in.down[K_Q] || !gunOut() || !heli.on || heli.down || heli.hp <= 0) {
+  if (!in.down[K_Q] || scope || !gunOut() || !heli.on || heli.down || heli.hp <= 0) {
     lockHeli = false;
   } else if (lockHeli || sky) {
     vec3 delta = heli.center() - eye;
-    float range = hero.weapon == WP_LAUNCHER ? 120.f : 90.f;
+    float range = hero.weapon == WP_LAUNCHER || rifle ? 120.f : 90.f;
     lockHeli = len(delta) < range && (lockHeli || dot(norm(delta), hero.look) > .90f) && W.clear(eye, heli.center());
   }
-  if (lockHeli || (in.hit[K_Q] && sky)) lockNpc = lockCar = -1;
+  if (scope || lockHeli || (in.hit[K_Q] && sky)) lockNpc = lockCar = -1;
   else if (in.hit[K_Q]) {
     int n0 = lockNpc;
     if (!pick(eye, norm(flat(hero.look)), 42, .55f, lockNpc, lockCar)) pick(eye, yawDir(hero.yaw), 42, .2f, lockNpc, lockCar);
     if (lockNpc >= 0 && lockNpc == n0) pick(eye, yawDir(hero.yaw), 42, .55f, lockNpc, lockCar);
   }
-  bool q = in.down[K_Q], mouse = in.down[K_AIM] || (in.down[K_FIRE] && gunOut());
+  bool q = in.down[K_Q] && !scope, mouse = scope || in.down[K_AIM] || (in.down[K_FIRE] && gunOut());
   if (!q || (lockNpc >= 0 && (!life.npc[lockNpc].on || len(chestOf(lockNpc) - eye) > 55)) || (lockCar >= 0 && !cars.v[lockCar].on)) lockNpc = lockCar = -1;
   if (int a, b; lockNpc >= NPC_N && life.npc[lockNpc].rag >= 0 && pick(eye, aimDir, 42, .55f, a, b) && a >= NPC_N)
     lockNpc = a;  // one policeman down: on to the next
@@ -898,11 +921,13 @@ void Player::arms(const Input &in, float dt) {
       if (!Occupants::aimPoint(lockCar, eye, at)) at = cars.v[lockCar].at({0, cars.v[lockCar].s().cy, 0});
     }
     else if (mouse || (q && sky)) {
-      float t = W.ray(camEye + hero.look * 2.2f, hero.look, 120);
+      const float skip = scope ? .2f : 2.2f;  // past his own shoulder
+      const vec3 from = camEye + hero.look * skip;
+      float t = W.ray(from, hero.look, far_);
       int c = -1;
-      t = carsRay(camEye + hero.look * 2.2f, hero.look, t, &c);
-      if (const Occupants::Hit h = Occupants::ray(camEye + hero.look * 2.2f, hero.look, c >= 0 ? t + 5.f : t); h.car >= 0) t = h.t;
-      at = camEye + hero.look * (t + 2.2f);
+      t = carsRay(from, hero.look, t, &c);
+      if (const Occupants::Hit h = Occupants::ray(from, hero.look, c >= 0 ? t + 5.f : t); h.car >= 0) t = h.t;
+      at = from + hero.look * t;
       if (dot(at - eye, hero.look) < 2) at = eye + hero.look * 20;
     } else {
       int n, c;
@@ -1029,9 +1054,9 @@ void Player::blow() {  // the moment a fist, boot or bat arrives
   }
 }
 void Player::shoot() {
-  bool smg = hero.weapon == WP_SMG;
+  const bool smg = hero.weapon == WP_SMG, rifle = hero.weapon == WP_RIFLE;
   hero.ammo[hero.weapon]--;
-  fireT = smg ? .085f : .20f;
+  fireT = smg ? .085f : rifle ? 1.55f : .20f;  // the rifle's bolt is worked by hand
   holdT = 1.1f;
   kick = 1;
   flashT = .045f;
@@ -1052,7 +1077,27 @@ void Player::shoot() {
     gDestruct.throwCharge(m, vel);
     return;
   }
-  float sp = (smg ? .022f : .007f) * (len(hv) > 1 ? 1.8f : 1);
+  float sp = (smg ? .022f : rifle ? .0025f : .007f) * (len(hv) > 1 ? 1.8f : 1);
+  if (rifle) {
+    snd.play(SX_RIFLE, .95f, 0, r.r(.97f, 1.03f));
+    if (!scope) fx.flash(m, d);
+    gEvents.push(EV_SHOT, m, 1, -1, 0);
+    shake = std::max(shake, scope ? .10f : .22f);
+    // From the eye through the scope, else from the breech: the long barrel may reach through a wall he stands at. It goes on through whoever it meets.
+    vec3 o = scope ? camEye + hero.look * .2f : m - aimDir * .74f;
+    if (scope) d = hero.look;
+    else d = norm(norm(aimAt - o) + r.dir() * sp);
+    float left = RIFLE_RANGE, dmg = 3;
+    for (int k = 0, skip = -1; k < 3 && left > 1; k++) {
+      const float t = bullet(o, d, left, dmg, DR_PLAYER, skip);
+      if (hitNpc < 0) break;
+      skip = hitNpc;
+      o += d * (t + .1f);
+      left -= t + .1f;
+      dmg *= .7f;
+    }
+    return;
+  }
   d = norm(d + r.dir() * sp);
   snd.play(smg ? SX_SMG : SX_SHOT, .8f, 0, r.r(.96f, 1.04f));
   fx.flash(m, d);
@@ -1082,6 +1127,8 @@ void Player::softSpot(int i, vec3 at, vec3 d) {
 // One bullet from anybody's gun. by is a DriverKind (0 the player), self the pedestrian who fired it, or -1. Returns how far it went.
 // Goes past people on the shooter's own side, who know to keep out of the line of fire.
 float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
+  const bool heavy = by == DR_PLAYER && dmg > 1;  // from the rifle: through doors, and far enough to meet those who have no body yet
+  hitNpc = -1;
   int sol = -1, car = -1, npc = -1;
   float t = W.sight(o, d, range, true);
   t = std::min(t, W.ray(o, d, t, true, &sol));
@@ -1092,11 +1139,12 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
     car = c;
   }
   Occupants::Hit inside;
-  if (by == DR_PLAYER) inside = Occupants::ray(o, d, car >= 0 ? std::min(range, t + 5.f) : t);  // behind the glass of the car it meets, or out in the open
+  if (by == DR_PLAYER) inside = Occupants::ray(o, d, car >= 0 ? std::min(range, t + 5.f) : t, heavy);  // behind the glass of the car it meets, or out in the open
   if (inside.car >= 0) {
     t = inside.t;
     car = -1;
   }
+  if (heavy) life.figureHit(o, d, t);
   auto person = [&](vec3 p, float h) {
     float a = d.x * d.x + d.z * d.z, x = o.x - p.x, z = o.z - p.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - .27f * .27f);
     if (a < 1e-6f || q < 0) return 1e9f;
@@ -1141,7 +1189,7 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
   fx.add(o + d * .6f, d * 260, std::min(L / 260, .3f), .0045f, .003f, {8, 6, 3}, .9f, Fx::SPARK, 0);
   if (me) return t;
   if (hitHeli) {
-    heli.hp -= hero.weapon == WP_SMG ? .035f : .07f;
+    heli.hp -= heavy ? .35f : hero.weapon == WP_SMG ? .035f : .07f;
     fx.sparks(at, d * -2.f, 4);
     snd.play(SX_RICO, .3f);
     police.crime(.2f, 4, o, true);
@@ -1150,7 +1198,8 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
   if (inside.car >= 0) {
     Occupants::shot(inside, o, d, dmg);
   } else if (npc >= 0) {
-    life.hit(npc, at, d * (2.5f + dmg * 8) + vec3{0, .6f, 0}, dmg);
+    hitNpc = npc;
+    life.hit(npc, at, d * (2.5f + std::min(dmg, .9f) * 8) + vec3{0, .6f, 0}, dmg);
     gEvents.push(EV_PED_HIT, at, 6, npc, by);
     noiseAt(SX_PUNCH, at, .5f, .8f);
   } else if (car >= 0) {
@@ -2316,7 +2365,8 @@ void Player::step(const Input &in, float dt) {
   dip = damp(dip, 0, 7, dt);
   slide = damp(slide, {0, 0, 0}, 9, dt);
   fadeT = std::max(0.f, fadeT - dt * 1.4f);
-  lookBack = in.down[K_V];
+  if (hero.mode != PM_FOOT || hero.weapon != WP_RIFLE || hero.dead || hero.busted || (act != A_MOVE && act != A_AIR)) scope = 0;
+  lookBack = in.down[K_V] && !scope && !(aiming && hero.weapon == WP_RIFLE);
   if (closing >= 0 && (closeT -= dt) < 0) {
     Vehicle &c = cars.v[closing];
     if (hero.veh == closing || target == closing || !c.on || fabsf(c.door) < .01f)
@@ -2430,7 +2480,7 @@ BodyIn Player::standing(float dt) {  // everything he does on his own two feet, 
       k.v[q ? KP_RX : KP_LX] += .14f * fl * sinf(a);
     }
     BodyIn o = poseBody(b, hero.yaw, k, look, grip);
-    if (aimW > .02f) aimPose(o, aimDir, twoHandGun(), aimW, kick);
+    if (aimW > .02f) aimPose(o, aimDir, twoHandGun(), aimW, kick, hero.weapon == WP_RIFLE);
     return o;
   }
   if (idleClip >= 0 && act == A_MOVE) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
@@ -2466,7 +2516,7 @@ BodyIn Player::standing(float dt) {  // everything he does on his own two feet, 
       }
   if (aimW > .02f) {
     if (gunOut())
-      aimPose(o, aimDir, twoHandGun(), aimW, kick);
+      aimPose(o, aimDir, twoHandGun(), aimW, kick, hero.weapon == WP_RIFLE);
     else {
       PoseKey g = keyAt(CL_JAB, 0);
       BodyIn e = poseBody(b, hero.yaw, g, look, 1);
@@ -2726,6 +2776,38 @@ void Player::makeGuns() {
   b.st = S(0xff2c1a, M_GLOW, .2f, 1.3f);
   b.box({.146f, .012f, .035f}, {.008f, .011f, .011f});
   gun[WP_CHARGE].upload(m);
+  m.clear();
+  // A bolt-action .50: walnut-brown stock, heavy barrel with a muzzle brake, and a long scope
+  b.st = S(0x5a3d26, M_WOOD, .55f);
+  b.roundBox({-.20f, 0, .020f}, {.145f, .018f, .034f}, .010f);
+  b.X = mTrans({-.03f, 0, .0f}) * mQuat(qaxis({0, 1, 0}, .30f));
+  b.roundBox({0, 0, .0f}, {.022f, .017f, .060f}, .008f);
+  b.X = mat4();
+  b.roundBox({.27f, 0, .052f}, {.27f, .023f, .026f}, .010f);
+  b.st = S(0x17181b, M_PLAIN, .8f);
+  b.roundBox({-.355f, 0, .014f}, {.011f, .020f, .048f}, .005f);
+  b.st = S(0x23252a, M_METAL, .40f, 0, .5f);
+  b.roundBox({.13f, 0, .090f}, {.165f, .020f, .022f}, .006f);
+  b.roundBox({.15f, 0, .010f}, {.055f, .016f, .034f}, .004f);
+  b.cyl({.02f, .018f, .088f}, {.0f, .062f, .070f}, .006f, .006f, 8);
+  b.cyl({.0f, .060f, .070f}, {-.006f, .076f, .063f}, .011f, .011f, 8);
+  b.box({.055f, 0, .010f}, {.028f, .004f, .003f});
+  b.st = S(0x2f3238, M_METAL, .34f, 0, .6f);
+  b.cyl({.29f, 0, .092f}, {.92f, 0, .092f}, .016f, .012f, 12);
+  b.roundBox({.955f, 0, .092f}, {.045f, .026f, .018f}, .005f);
+  b.st = S(0x0b0c0d, M_PLAIN, .9f);
+  for (float x : {.935f, .970f}) b.box({x, 0, .092f}, {.007f, .0275f, .010f});
+  b.cyl({.999f, 0, .092f}, {1.002f, 0, .092f}, .008f, .008f, 10);
+  b.st = S(0x1b1c20, M_METAL, .42f, 0, .4f);
+  b.cyl({-.03f, 0, .160f}, {.27f, 0, .160f}, .014f, .014f, 12);
+  b.cyl({-.07f, 0, .160f}, {-.02f, 0, .160f}, .021f, .019f, 12);
+  b.cyl({.24f, 0, .160f}, {.35f, 0, .160f}, .020f, .029f, 14);
+  b.cyl({.10f, 0, .160f}, {.10f, 0, .192f}, .011f, .011f, 10);
+  for (float x : {.03f, .20f}) b.box({x, 0, .128f}, {.010f, .012f, .022f});
+  b.st = S(0x36506a, M_METAL, .12f, 0, .9f);
+  b.cyl({.351f, 0, .160f}, {.353f, 0, .160f}, .025f, .025f, 14);
+  b.cyl({-.073f, 0, .160f}, {-.071f, 0, .160f}, .017f, .017f, 12);
+  gun[WP_RIFLE].upload(m);
 }
 void Player::drawItem(const Skel &k, int item, vec3 aim) {  // whatever anyone holds in the right fist: Weapon in the low bits, 16 for the muzzle flash.
                                                                 // aim: where a gun points, else along the forearm. Police use it too
@@ -2747,7 +2829,7 @@ void Player::drawItem(const Skel &k, int item, vec3 aim) {  // whatever anyone h
   mat4 X = frame(x, cross(z, x), z, o);
   R.inst(&gun[w], X);
   if ((item & 16) && w != WP_CHARGE) {
-    vec3 m = xform(X, w == WP_LAUNCHER ? vec3{.5f, 0, .12f} : vec3{w == WP_SMG ? .40f : .20f, 0, .075f});
+    vec3 m = xform(X, w == WP_LAUNCHER ? vec3{.5f, 0, .12f} : vec3{w == WP_RIFLE ? 1.03f : w == WP_SMG ? .40f : .20f, 0, .075f});
     R.light(m, vec3{1, .72f, .35f} * 4.f, 3.6f);
   }
 }
@@ -2845,16 +2927,40 @@ void Player::drawGlide(MB &b, const Snap &s) {
 }
 void Player::draw(MB &b, const Snap &s, const View &v) {
   if (s.flags & SNF_HIDE) return;
-  bool hide = false;
+  bool hide = scope && !replay.on;  // the camera is his eye
   if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
   drawPerson(b, s.sk, skaterLook(s.outfit), 0, dexFace(s, s.sk, v.eye));
   drawItem(s.sk, s.item, s.aim);
   if (s.mode == PM_GLIDE) drawGlide(b, s);
   if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_GLIDE) fx.feet(s.sk, len(s.pos - v.eye));
 }
+// The picture through the scope: a round hole, cross hairs with a dot for every mil, and how strong it is.
+void Player::scopeView() const {
+  if (!scope || hero.mode != PM_FOOT) return;
+  const float x = ink.W * .5f, y = ink.H * .5f, R_ = ink.H * .47f, far_ = len(vec2{x, y}) + 8;
+  const vec4 dark{.004f, .004f, .005f, 1}, hair{.01f, .01f, .01f, .92f};
+  ink.ring(x, y, (R_ + far_) * .5f, far_ - R_, dark);
+  for (int i = 0; i < 6; i++) ink.ring(x, y, R_ - 2 - i * 4.f, 4.6f, {0, 0, 0, .62f * (1 - i / 6.f)});  // the soft edge of the glass
+  const float in = R_ * .34f;
+  for (float s : {-1.f, 1.f}) {
+    ink.box(s < 0 ? x - R_ : x + in, y - 2, R_ - in, 4, 0, hair);
+    ink.box(x - 2, s < 0 ? y - R_ : y + in, 4, R_ - in, 0, hair);
+  }
+  ink.box(x - in, y - .6f, in * 2, 1.2f, 0, hair);
+  ink.box(x - .6f, y - in, 1.2f, in * 2, 0, hair);
+  const float mil = ink.H * .5f / tanf(SCOPE_FOV[scope] * .5f) * .001f * (scope == 1 ? 5 : 2);
+  for (float d = mil; d < in - 4; d += mil)
+    for (float s : {-1.f, 1.f}) {
+      ink.disc(x + s * d, y, 2.1f, hair);
+      ink.disc(x, y + s * d, 2.1f, hair);
+    }
+  ink.disc(x, y, 1.7f, {.85f, .06f, .04f, .95f});
+  const float L = len(aimAt - camEye);
+  ink.text(FN_DIN, 20, x + 14, y - R_ * .80f, Ink::C(Ink::PAPER, .9f), fmt("%dx", scope == 1 ? 4 : 10) + (L < RIFLE_RANGE - 1 ? fmt("  %.0f yd", L * 1.094f) : ""), -1, Hud::ol(2, Ink::NIGHT, 1));
+}
 // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
 void Player::sight(const View &v, float a) const {
-  if (aimW < .3f || hero.mode != PM_FOOT) return;
+  if (scope || aimW < .3f || hero.mode != PM_FOOT) return;
   vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = aimAt - v.eye;
   float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
   if (z < .3f) return;

@@ -128,7 +128,7 @@ static float lerpAng(float a, float b, float t) { return a + wrapPi(b - a) * t; 
 void mixSnap(Snap &o, const Snap &a, const Snap &b, float t);
 
 // The player, as every other system sees them. p, v and yaw are right in every mode.
-enum Weapon { WP_FISTS, WP_BAT, WP_PISTOL, WP_SMG, WP_LAUNCHER, WP_CHARGE, WP_N };
+enum Weapon { WP_FISTS, WP_BAT, WP_PISTOL, WP_SMG, WP_LAUNCHER, WP_CHARGE, WP_RIFLE, WP_N };
 static constexpr int MAX_AMMO = 400;
 struct Hero {
   PMode mode = PM_BOARD;

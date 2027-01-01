@@ -403,6 +403,15 @@ void Ink::paintIcon(int i, Paint &p) {
       bar(39, 69, 61, 78, 8);
       bar(50, 72, 54, 60, 6);
       break;
+    case IC_RIFLE:  // uphill, like the launcher: stock, receiver, a long barrel with a brake, and the scope on top
+      p.poly(W_, {{2, 20}, {10, 4}, {40, 34}, {32, 44}});
+      bar(34, 38, 52, 54, 12);
+      bar(50, 52, 90, 88, 5);
+      bar(84, 83, 92, 90, 9);
+      bar(28, 56, 50, 75, 10);
+      bar(40, 56, 36, 62, 5);
+      bar(46, 42, 53, 33, 7);
+      break;
     case IC_SMG:
       p.fill(W_, 14, 50, 62, 24);
       p.fill(W_, 76, 58, 18, 8);

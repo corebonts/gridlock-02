@@ -13,8 +13,10 @@ struct Hit {
   int car = -1, seat = 0;
   bool head = false;
   float t = 0;  // along the ray
+  bool metal = false;  // it came through the bodywork, not a window
 };
-Hit ray(vec3 o, vec3 d, float best);                  // the first living person in a vehicle that a bullet would reach before `best`
+Hit ray(vec3 o, vec3 d, float best, bool piercing = false);  // piercing: doors and roofs do not stop it
+                                                                   // the first living person in a vehicle that a bullet would reach before `best`
 bool aimPoint(int car, vec3 from, vec3 &at);          // where to aim at the nearest of them; false when there is nobody
 void shot(const Hit &h, vec3 o, vec3 d, float dmg);   // the bullet has arrived
 void empty(int car);                                  // the front seats are wanted: whoever was shot there is put out on the road

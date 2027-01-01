@@ -39,7 +39,8 @@ def build(old=None, asan=False):
             subprocess.run(["rm", "-rf", str(root)], check=True)
             exe.unlink(missing_ok=True)  # files from git carry the time of their commit, so an older revision would look up to date
             root.mkdir()
-            tar = subprocess.run(["git", "archive", rev, "src", "linux"], cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout
+            third = subprocess.run(["git", "ls-tree", "--name-only", rev, "third_party"], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.split()
+            tar = subprocess.run(["git", "archive", rev, "src", "linux"] + third, cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout
             subprocess.run(["tar", "-x", "-C", str(root)], input=tar, check=True)
             stamp.write_text(rev)
     head = (root / "src/audio/audio_dsp.h").read_text()
@@ -225,6 +226,7 @@ TRUTH = {
     "flutter": ("birds flapping their wings as they take off", [GUN, "a helicopter", "footsteps running", "applause", "a flag or sail in the wind"]),
     "canopy": ("fabric or a parachute snapping open and flapping", [GUN, "birds flapping their wings as they take off", "footsteps running", "a door slamming"]),
     "shot": ("pistol shots", ["a drum hit", "a door slamming", "a balloon popping", "fireworks", "a book dropped flat on a floor"]),
+    "rifle": ("a single shot from a heavy sniper rifle, then its bolt being worked", ["a firework", "thunder", "a door slamming", "a drum hit"]),
     "smg": ("gunshots from a small automatic weapon", ["a drum hit", "a door slamming", "a hand clap", "a stapler"]),
     "rico": ("a bullet striking or ricocheting off a hard surface", ["a drum hit", "a whistle", "a coin dropped on a table", "a laser in a film"]),
     "backfire": ("an engine backfiring or a bang from an exhaust pipe", ["a drum hit", "a door slamming", "a hand clap", "a dog barking"]),

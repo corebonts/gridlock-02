@@ -195,7 +195,7 @@ void ModeCam::look(float mx, float my) {
     return;
   }
   if (mx == 0 && my == 0) return;
-  float k = player.aimW > .5f ? .6f : 1;
+  float k = player.scope ? .6f * mcam.fov / .88f : player.aimW > .5f ? .6f : 1;  // the same hand moves the picture as far at every zoom
   yaw = wrapPi(yaw + mx * TUNE("camera.look.x", .0032f) * k);
   pitch = clampf(pitch + my * TUNE("camera.look.y", .0028f) * k,
                  hero.mode == PM_FOOT && player.gunOut() ? skyLimit : hero.mode == PM_GLIDE ? -.95f : std::min(-.75f, pitch),
@@ -262,6 +262,39 @@ View ModeCam::update(const Snap &s, float dt) {
     oldAt = v.at;
     fov = v.fov;
     player.camEye = v.eye;
+    return v;
+  }
+  if (player.scope && s.mode == PM_FOOT && !ended) {
+    static constexpr int SCOPE = 98;
+    View v;
+    eye = s.pos + vec3{0, player.sneaking ? 1.15f : 1.60f, 0};
+    if (was != SCOPE) {  // up to the eye: still on what he was aiming at
+      const vec3 d = norm(player.scopeAt - eye);
+      if (len(flat(d)) > .02f) yaw = atan2f(d.z, d.x);
+      pitch = clampf(-asinf(clampf(d.y, -1.f, 1.f)), skyLimit, 1.25f);
+      fov = Player::SCOPE_FOV[player.scope];
+      was = SCOPE;
+    }
+    fov = damp(fov, Player::SCOPE_FOV[player.scope], 18, dt);
+    yaw = wrapPi(yaw + player.turn * 2.0f * dt * fov);
+    // His breath moves the barrel: less when he crouches, more on the move.
+    const float sway = TUNE("camera.scope.sway", .0016f) * (player.sneaking ? .4f : 1) * (1 + 2 * sat(sp));
+    yaw += sway * .9f * cosf(clock * .9f) * dt;
+    pitch = clampf(pitch + sway * 1.5f * cosf(clock * 1.5f + 1) * dt, skyLimit, 1.25f);
+    const vec3 f = forward();
+    v.eye = eye;
+    v.at = eye + f + vec3{0, .055f * player.kick * fov / .27f, 0};  // the kick lifts the picture, and it comes back down
+    v.fov = fov;
+    v.fade = 1 - player.black();
+    v.roll = s.shake * .05f * sinf(clock * 43);
+    v.keep = piv = s.pos + vec3{0, 1.52f, 0};
+    init = true;
+    seen = gTime;
+    blend = 1;
+    dodge = dodgeTo = lift = 0;
+    oldEye = eye;
+    oldAt = eye + f;
+    player.camEye = eye;
     return v;
   }
   const bool bike = vs && (VEH[vs->kind].cls == VC_MOTO || VEH[vs->kind].cls == VC_BICYCLE);

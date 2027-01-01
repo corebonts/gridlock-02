@@ -226,7 +226,12 @@ struct InputMap {
         if (gOn(GP_X)) nextDown[K_KICK] = true;      // Punch / swing / melee
         if (gOn(GP_L3)) nextDown[K_MANUAL] = true;   // Sprint
         if (lt > 0.30f) {
-          if (gHit(GP_R3)) freeAim = !freeAim;
+          if (gHit(GP_R3)) {
+            if (hero.weapon == WP_RIFLE)
+              extraHits.push_back(K_ZOOM);
+            else
+              freeAim = !freeAim;
+          }
           nextDown[K_AIM] = true;
           if (!freeAim) nextDown[K_Q] = true;
         } else if (gOn(GP_R3)) nextDown[K_V] = true;

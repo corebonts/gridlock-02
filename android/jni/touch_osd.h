@@ -178,7 +178,7 @@ struct TouchOsd {
     // Right primary thumb cluster
     const char *rtLbl = inCar ? "GAS" : isBmx ? "PEDAL" : onBike ? "GAS" : onBoard ? (airTricks ? "GRAB" : "PUSH") : (gunOut ? "FIRE" : "HIT");
     const char *aLbl = plane ? "STOP" : onBoard ? "OLLIE" : isBmx ? "HOP" : riding ? "DRIFT" : canGlide ? "GLIDE" : "JUMP";
-    const char *xLbl = onBoard ? "FLIP" : onBike ? "TRICK" : inCar ? "USE" : "PUNCH";
+    const char *xLbl = onBoard ? "FLIP" : onBike ? "TRICK" : inCar ? "USE" : gunOut && weapon == WP_RIFLE ? "ZOOM" : "PUNCH";
     const char *bLbl = onBoard ? "HEEL" : riding ? "HORN" : "DUCK";
     const char *yLbl = onBoard ? "OFF" : riding ? "EXIT" : "RIDE";
     const char *rbLbl = onBoard ? "MAN" : isBmx ? "MAN" : onBike ? "WHL" : inCar ? "HORN" : "USE";

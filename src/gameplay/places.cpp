@@ -646,11 +646,13 @@ void Places::take(int kind) {
     default:
       break;
   }
-  int w = kind >= PU_BAT && kind <= PU_LAUNCHER ? kind - PU_BAT + WP_BAT : kind == PU_CHARGE ? WP_CHARGE : 0;
+  int w = gunOf(kind);
   if (w) {
     if (!hero.has[w]) hero.weapon = w;
     hero.has[w] = true;
-    hero.ammo[w] = std::min(MAX_AMMO, hero.ammo[w] + (w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : w == WP_LAUNCHER ? 5 : w == WP_CHARGE ? 4 : 90));
+    hero.ammo[w] = std::min(MAX_AMMO, hero.ammo[w] + (w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : w == WP_LAUNCHER ? 5 : w == WP_CHARGE ? 4 : w == WP_RIFLE ? 10 : 90));
+    if (w == WP_RIFLE)
+      gDash.hint(gTouchOsdAlpha > .25f ? "AIM and FIRE as usual. ZOOM: look through the scope" : gGamepadActive ? "LT: aim. LT and R3: look through the scope" : "Right mouse: aim. V or middle mouse: look through the scope", 6);
     snd.play(SX_RELOAD, .7f);
   }
 }
@@ -678,7 +680,7 @@ void Places::step(float dt) {
     const Pick &q = PICKS[i];
     if (back[i] > 0 || len2(flat(q.p - hero.p)) > 60 * 60) continue;
     if (!q.price && (q.kind != PU_BRIBE || hero.heat > 0))
-      gDash.blip(q.p, PICK_COL[q.kind], (q.kind >= PU_BAT && q.kind <= PU_LAUNCHER) || q.kind == PU_CHARGE ? BI_GUN : BI_DOT);
+      gDash.blip(q.p, PICK_COL[q.kind], gunOf(q.kind) ? BI_GUN : BI_DOT);
     if (!up || !near2(onLand(q.p), hero.p, reach, 2.4f)) continue;
     if (q.price) {
       if (i == buy && (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")))
@@ -1020,12 +1022,12 @@ void Places::item(MB &b, const View &v, int kind, vec3 p, float t, bool lying) c
   float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);
   mat4 X = mTrans(p + vec3{0, h, 0}) * mYaw(lying ? 0 : t * 1.9f);
   vec3 c = rgb(PICK_COL[kind]);
-  if ((kind >= PU_BAT && kind <= PU_LAUNCHER) || kind == PU_CHARGE) {
-    int w = kind == PU_CHARGE ? WP_CHARGE : kind - PU_BAT + WP_BAT;
+  if (const int w = gunOf(kind)) {
     mat4 G = w == WP_BAT ? mTrans({-.28f, 0, 0}) * mQuat(qaxis({0, 1, 0}, PI / 2))
            : w == WP_CHARGE ? mTrans({-.04f, 0, 0})
+           : w == WP_RIFLE  ? mTrans({-.32f, -.08f, 0}) * mQuat(qaxis({1, 0, 0}, -PI / 2))
                             : mTrans({-.09f, -.08f, 0}) * mQuat(qaxis({1, 0, 0}, -PI / 2));
-    R.inst(&player.gun[w], X * mScale(w == WP_LAUNCHER && lying ? .8f : w == WP_CHARGE ? 1.65f : 1.5f) * G);
+    R.inst(&player.gun[w], X * mScale((w == WP_LAUNCHER || w == WP_RIFLE) && lying ? .8f : w == WP_RIFLE ? 1.f : w == WP_CHARGE ? 1.65f : 1.5f) * G);
   } else
     R.inst(&mesh[kind], X * mScale(kind == PU_TAPE ? 1.25f : 1.35f));
   if (lying) return;

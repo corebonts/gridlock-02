@@ -819,6 +819,7 @@ void Traffic::promote(vec3 c) {
     Agent &a = ag[i];
     if (!a.on) continue;
     float d = len(a.p - q);
+    if (player.scope) d = std::min(d, len(a.p - player.aimAt) + 20);  // what the rifle looks at has to be there to be hit
     if (a.car >= 0) d = a.st != T_DRIVE || cars.v[a.car].health < .97f || cars.v[a.car].dent >= 0 ? d * .4f : d * .85f;
     if (d < 150)
       o.push_back({d, i});
@@ -913,6 +914,7 @@ void Traffic::parked(vec3 c) {
     } else if (gTime - k.gone < 900)
       continue;
     float d = len(flat(k.p - q));
+    if (player.scope) d = std::min(d, len(flat(k.p - player.aimAt)) + 40);
     for (auto &v : cars.v)
       if (v.on && v.mode == VM_SIM && v.id != hero.veh && dot(v.v, v.v) > 9) d = std::min(d, len(flat(k.p - v.p - v.v * .4f)) + 8);
     if (k.car >= 0) d *= .85f;

@@ -301,6 +301,34 @@ struct Workshop : Noises {
           add(w, .50f);
         }
         break;
+      case SX_RIFLE:  // a .50: a harder crack, a heavier and longer blow, the street answering, and then the bolt worked by hand
+        for (int v = 0; v < 3; v++) {
+          Wave w = len(2.1f);
+          shock(w, 0, .0009f, 6);
+          puff(w, 0, .0002f, .0090f, 700, 13000, 10, .45f);
+          puff(w, .0004f, .0008f, .045f, 110, 2100 + 200 * v, 9, .32f);
+          thump(w, .0005f, 170, 52, .085f, 2.4f);
+          tear(w, .004f, .002f, .060f, 240, 3000, 3.0f, 420, .003f, .4f);
+          street(w, .01f, .42f, 3400 + 250 * v, 2.0f);
+          Wave f(w.size(), 0.f);
+          auto clack = [&](float at, float a) {
+            hit(f, at, a, .0005f), hit(f, at + r.r(.005f, .009f), a * .6f, .0004f);
+            puff(w, at, .0006f, .0050f, 600, 5200, a * .22f);
+          };
+          const float t = .66f + .03f * v;  // up, back, forward, down
+          clack(t, .7f);
+          tear(w, t + .05f, .05f, .012f, 1000, 6000, .55f, 1600, .0011f);
+          clack(t + .13f, 1.3f);
+          tear(w, t + .29f, .05f, .010f, 1000, 6000, .55f, 1600, .0011f);
+          clack(t + .37f, 1.5f);
+          clack(t + .47f, .9f);
+          ringOut(w, f, body(30, 380, 5200, 170, 34, .30f), .35f);
+          Wave c(w.size(), 0.f);  // the big case lands
+          bounce(c, t + .50f, .12f, .00014f, 4, .13f);
+          ringOut(w, c, body(5, 2100, 7600, 26, 5, .2f), .35f);
+          add(w, .58f);
+        }
+        break;
       case SX_SMG:
         for (int v = 0; v < 5; v++) {
           Wave w = len(.55f);

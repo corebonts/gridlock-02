@@ -44,6 +44,7 @@ inline VehExtMeta meta() {
   m.feelPreset = FEEL_VAN;
   m.hullPreset = HULL_VAN;
   m.paintMode = PAINT_FIXED;
+  m.isService = true;
   m.fixedColors[0] = 0xf2f2ee;  // Crisp NYC postal white
   m.fixedColorCount = 1;
   m.wheels[0] = WPR_POLICE;

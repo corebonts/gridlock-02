@@ -56,7 +56,7 @@ void Missions::taxi(float dt) {
                                "Follow that... never mind. It turned.",
                                "I'm a critic. Of taxis."};
   Vehicle *c = mine();
-  if (!c || c->kind != VK_CAB || c->wrecked) {
+  if (!c || !isTaxiKind(c->kind) || c->wrecked) {
     if ((num[7] += dt) > 6) {
       quit("END OF SHIFT");
       return;

@@ -15,6 +15,7 @@ inline VehExtMeta meta() {
   m.feelPreset = FEEL_TRUCK;
   m.hullPreset = HULL_BUS;
   m.paintMode = PAINT_FIXED;
+  m.isService = true;
   m.fixedColors[0] = 0xb3141b;
   m.wheels[0] = WPR_TRUCK;
   m.suspTravel = .28f;

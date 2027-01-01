@@ -56,6 +56,7 @@ int main() {
   assert(deliver({VK_POLICE, VK_CAB}, VK_SUV, true));
   for (int k : {VK_AIRTUG, VK_BUCKET_TRUCK}) assert(!deliver({VK_POLICE, VK_CAB}, k));  // amber lamps are no siren
   assert(deliver({VK_VAN, VK_CAB}, VK_MAILVAN));
+  assert(deliver({VK_CAB, VK_BUS}, VK_OLDCAB));
   assert(!deliver({VK_SEDAN, VK_CAB}, VK_COMPACT));
 
   missions.wanted.clear();

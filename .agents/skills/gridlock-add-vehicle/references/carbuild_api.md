@@ -22,9 +22,11 @@
 - `paintMode`:
   - `PAINT_CIVIL` — random muted NYC civilian colors
   - `PAINT_HOT` — bright sport/muscle colors
-  - `PAINT_FIXED` — picks from `fixedColors[0..fixedColorCount)` (use for municipal, emergency, postal, or branded fleet vehicles!)
+  - `PAINT_FIXED` — picks from `fixedColors[0..fixedColorCount)` (liveries, or a car that should keep to a few colors of its own)
 - `wheels[]`: `WPR_COVER`, `WPR_POLICE`, `WPR_FIVE`, `WPR_MULTI`, `WPR_AERO`, `WPR_MUSCLE`, `WPR_EXOTIC`, `WPR_SIX`, `WPR_TRUCK`, `WPR_LIMO`, `WPR_BUS`
 - `hasSiren`: `true` enables horn-key siren toggle + flashing `LT_RED`/`LT_BLUE` lights!
+- `isService`: `true` for municipal, emergency, postal and company vehicles. Leave it `false` for every ordinary car, whatever its `paintMode`: then passers-by can be its owner and come running when it is rammed, as with the built-in cars. `isTaxi`, `isHeavy` and `hasSiren` rule out an owner too.
+- `isTaxi`: `true` makes it a working cab: taxi shifts, passengers in the back of taken ones, kerbside stops, taxi plates. Model the roof lamp into `b.o.lit[LT_ROOF]`; it glows while the cab is free.
 
 ## `CarBuild` Meshes You Can Write Into
 Inside `buildArt(CarBuildT &b)`:

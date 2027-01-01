@@ -710,7 +710,7 @@ void Garage::draw(const Snap &s, const View &vw) {
         if (!q && k != VK_BUS && (id >> 20 & 15) == 0) continue;
         mat4 P = f.plate[q];
         if (dn) P = mTrans(latticeAt(sp, dn, {P.m[12], P.m[13], P.m[14]})) * P;
-        R.inst(&A.plate[k == VK_CAB ? 14 + (id & 1) : id % 14], (on_ >= 0 && o.loose >> on_ & 1 ? X * hg.pose(o, on_) : X) * P);
+        R.inst(&A.plate[isTaxiKind(k) ? 14 + (id & 1) : id % 14], (on_ >= 0 && o.loose >> on_ & 1 ? X * hg.pose(o, on_) : X) * P);
       }
     // people: posed and steering close by, frozen stand-ins farther off, fares and passengers in the back
     if (Z > 40) continue;
@@ -735,7 +735,7 @@ void Garage::draw(const Snap &s, const View &vw) {
         R.inst(&A.sitter[0][who == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], still({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}, 0));
       if (taken & 2)
         R.inst(&A.sitter[1][who == DR_GANG ? (id >> 7) % (CarArt::CREW - 1) : CarArt::CREW - 1], still({sp.seat.x, sp.seat.y, -sp.seat.z}, 1));
-      if (k == VK_CAB && taken & 4) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], still(Occupants::fareSeat(o), 2));
+      if (taken & 4 && isTaxiKind(k)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], still(Occupants::fareSeat(o), 2));
       if (k == VK_BUS)
         for (int q = 0; q < 14; q++)
           if (taken >> (q + 2) & 1) R.inst(&A.sitter[1][(id + q * 5) % (CarArt::CREW - 1)], still(Occupants::busSeat(q), q + 2));

@@ -9,6 +9,7 @@
 #include "linux/linux_main.cpp"
 #undef main
 #include <cassert>
+#include <set>
 #include <map>
 
 static const vec3 SQUARE{avX(A7) + 9, 1, stZ(43)}, SKATE_BLOCK{-10, 0, 10};  // Times Square, on the pavement
@@ -969,6 +970,16 @@ static void row() {
 
 // ---- owners of parked cars ----
 static void owner() {
+  // Every ordinary car can belong to a passer-by, whatever its paint. A new vehicle goes into one of the two lists.
+  static const std::set<std::string> OWNED{"coupe", "wagon", "pickup", "boxsedan", "hothatch", "roadster", "roadster_ht"},
+      UNOWNED{"ambulance", "fueltruck", "airtug", "mailvan", "bucket_truck", "firetruck", "parks", "meter", "inspector", "trike", "oldcab"};
+  for (int k = VK_EXT_FIRST; k < VK_N; k++) {
+    Vehicle c;
+    c.kind = k;
+    const bool listed = OWNED.count(vehSlug(k)), car = c.s().cls == VC_CAR;
+    if (Life::private_(c) != listed || (car && !listed && !UNOWNED.count(vehSlug(k)))) printf("  %s: owner %d\n", vehSlug(k), Life::private_(c));
+    assert(Life::private_(c) == listed && (!car || listed || UNOWNED.count(vehSlug(k))));
+  }
   int asked = 0, came = 0, loud = 0, loudCame = 0;
   static const float hours[] = {13, 15, 17};
   for (float h : hours) {
@@ -1440,12 +1451,13 @@ static void anglers() {
           }
         }
       }
-      if (t == 40 * 120 || t == 80 * 120)
+      // Two bites, and more until one fish has been landed. For the nearest angler: those far away come and go.
+      if (t == 40 * 120 || t == 80 * 120 || (t > 80 * 120 && t % (10 * 120) == 0 && !stages.count(Life::FS_SHOW))) {
+        int who = -1;
         for (int i = 0; i < NPC_N; i++)
-          if (life.npc[i].on && life.npc[i].act == Life::AC_FISH && life.past[i].stage == Life::FS_WAIT) {
-            life.past[i].stage = Life::FS_NIBBLE, life.past[i].t = 0, life.past[i].len = 1.5f, fish++;  // a bite
-            break;
-          }
+          if (life.npc[i].on && life.npc[i].act == Life::AC_FISH && life.past[i].stage == Life::FS_WAIT && (who < 0 || len(life.npc[i].p - hero.p) < len(life.npc[who].p - hero.p))) who = i;
+        if (who >= 0) life.past[who].stage = Life::FS_NIBBLE, life.past[who].t = 0, life.past[who].len = 1.5f, fish++;
+      }
     }
     printf("  stages seen:");
     for (auto &q : stages) printf(" %d:%d", q.first, q.second);

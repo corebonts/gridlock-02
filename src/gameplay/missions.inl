@@ -824,6 +824,7 @@ static const int LIST_N = 8;
 static bool adoptable(int asked, const Vehicle &c) {
   if (c.kind == asked) return true;
   if (asked == VK_POLICE) return c.law || c.kind == VK_AMBULANCE || c.kind == VK_FIRETRUCK;
+  if (asked == VK_CAB) return isTaxiKind(c.kind);
   return asked == VK_VAN && c.kind == VK_MAILVAN;
 }
 

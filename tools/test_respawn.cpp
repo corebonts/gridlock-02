@@ -9,6 +9,14 @@
 static void run(float seconds) {
   for (int i = 0; i < int(seconds / DT); i++) game.tick(false);
 }
+// The same with no traffic near this car: a driver who bumps into it would rightly take over the blame.
+static void runClear(float seconds, int id) {
+  for (int i = 0; i < int(seconds / DT); i++) {
+    for (auto &c : cars.v)
+      if (c.on && c.id != id && !c.mission && len(c.p - cars.v[id].p) < 15) cars.remove(c.id);
+    game.tick(false);
+  }
+}
 static int park(int kind, vec3 p, int driver) {
   const int id = cars.spawn(kind, onLand(p), 0, VM_SIM);
   assert(id >= 0);
@@ -47,7 +55,7 @@ int main() {
   gDestruct.charges[0].fuse = 6;
   gDestruct.own(0, DR_PLAYER);
   hero.hurt(10);
-  run(4.2f);
+  runClear(4.2f, cop);
   assert(!hero.dead && hero.hp == 1);
   assert(police.calls.empty() && !police.wanted());
   assert(cars.v[cop].on && !cars.v[cop].wrecked && cars.v[cop].blame == DR_NONE);

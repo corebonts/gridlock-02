@@ -14,6 +14,7 @@ inline VehExtMeta meta() {
   m.feelPreset = FEEL_COMPACT;
   m.hullPreset = HULL_HATCH;
   m.paintMode = PAINT_FIXED;
+  m.isService = true;
   m.fixedColors[0] = 0xeef0f2;
   m.wheels[0] = WPR_COVER;
   m.hornPitch = 1.18f;

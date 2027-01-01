@@ -32,6 +32,9 @@ Inside `namespace veh_ext_<slug>`:
    - Keep `axF < half.x - wheelR` and `-axR < half.x - wheelR`.
    - Keep `door.z < -half.z - 0.50f` (left-hand driver door stand position).
 2. **`meta()`**: Pick matching `audioBase`, `feelPreset`, `hullPreset`, `paintMode`, `wheels`, `hasSiren`, `isHeavy`, `isTall`, and `spawn` weights (`cityWeight`, `hellsWeight`, `njWeight`, `parkedWeight`).
+   - An ordinary car must behave like every other car: set `isService = true` only for municipal, emergency, postal and company vehicles, and `isTaxi = true` only for cabs. `paintMode` only picks colors.
+   - Gameplay code must ask these flags (`isTaxiKind(kind)`, `Life::private_(c)`), never guess from the paint or compare with `VK_CAB` alone.
+   - Add the slug to the list of owned or unowned vehicles in `owner()` of `tools/test_street_scenes.cpp`.
 3. **`paintSigns()`**: Paint crisp decals/liveries into `gAtlas.add(w, h, ...)` (keep each decal ≤ 640×256).
 4. **`makeDef()`**: Start from `CarBuildT::defOf(VK_<BASE>)` and adjust `plan`, `sh`, `ctr`, `A[]`, `C[]`, `roofW`, `axF`, `axR`, `wy`, `ra` as needed.
 5. **`buildArt(CarBuildT &b)`**: Call the base builder (`b.van()`, `b.sedan()`, `b.truck()`, etc.) or custom `CarBuild` panels, then add distinctive geometry (box module, roof rack, lightbar, satellite dish, boom, stripes, decals, brake/emergency `LT_*` glow meshes) via `MB m(&b.o.body)`.

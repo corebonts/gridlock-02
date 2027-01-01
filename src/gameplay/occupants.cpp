@@ -9,7 +9,7 @@ uint16_t seats(const VehS &o) {
   uint16_t m = 1;
   if (VEH[o.kind].cls != VC_CAR) return m;
   if (o.mate == 1 || o.dead & 2 || (o.mate < 0 && o.kind == VK_POLICE && id >> 5 & 1)) m |= 2;
-  if (o.kind == VK_CAB && o.driver != DR_PLAYER && !(o.lights & VL_TAXI)) m |= 4;
+  if (isTaxiKind(o.kind) && o.driver != DR_PLAYER && !(o.lights & VL_TAXI)) m |= 4;
   if (o.kind == VK_BUS) m |= (uint16_t)((id & 0x3fff) << 2);
   return m;
 }

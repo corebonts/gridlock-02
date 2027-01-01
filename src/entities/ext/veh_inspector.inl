@@ -11,6 +11,7 @@ inline VehExtMeta meta() {
   VehExtMeta m;
   m.slug = "inspector";
   m.paintMode = PAINT_FIXED;
+  m.isService = true;
   m.fixedColors[0] = 0xd8d6cc;
   m.wheels[0] = WPR_POLICE;
   m.hasRearDoors = m.hasTrunk = true;

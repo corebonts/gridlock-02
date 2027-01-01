@@ -506,13 +506,13 @@ bool Traffic::put(int id, float s, bool open) {
   a.plan[0] = id;
   a.s = s;
   extend(a, 0);
-  a.rude = kind == VK_CAB ? r.r(.35f, 1) : kind == VK_LIMO || kind == VK_BUS ? r.r(0, .4f) : r.r(0, .8f);
+  a.rude = isTaxiKind(kind) ? r.r(.35f, 1) : kind == VK_LIMO || kind == VK_BUS ? r.r(0, .4f) : r.r(0, .8f);
   a.pace = r.r(.84f, 1.08f) + a.rude * .10f;
   a.head = lerp(1.45f, .75f, a.rude) * r.r(.9f, 1.1f);
   a.s0 = lerp(2.7f, 1.4f, a.rude);
   a.A = lerp(1.9f, 2.9f, a.rude);
   a.off = r.r(.75f, 1.9f);
-  a.vacant = kind == VK_CAB && r.chance(gEnv.hour > 16 && gEnv.hour < 19 ? .15f : .45f);
+  a.vacant = isTaxiKind(kind) && r.chance(gEnv.hour > 16 && gEnv.hour < 19 ? .15f : .45f);
   if (kind == VK_BUS || kind == VK_TRUCK) a.A = 1.15f, a.pace *= .84f, a.s0 += .5f;
   if (kind == VK_BMX) a.pace = r.r(6.5f, 8.2f) / l.spd, a.A = 1.4f, a.head = .5f, a.s0 = 1;
   if (kind == VK_SCOOTER) a.pace = std::min(a.pace, 11 / l.spd);
@@ -1705,7 +1705,7 @@ void Traffic::ponder(int i, float dt) {
           a.haltLat = std::max(0.f, gMap.road[l.road].hw - gMap.road[l.road].fwd[l.idx] - 1.27f - .45f);
           break;
         }
-    } else if (a.kind == VK_CAB && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
+    } else if (isTaxiKind(a.kind) && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
                r.chance(.035f * dt / .27f * (gMap.road[l.road].kind == RK_BRIDGE || gMap.road[l.road].kind == RK_TUNNEL || l.spd > 16 ? 0 : 1))) {
       a.halt = H_FARE;
       a.haltLane = a.plan[0];

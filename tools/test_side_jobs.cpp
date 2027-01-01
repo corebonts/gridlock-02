@@ -36,17 +36,21 @@ int main() {
   W.cell.resize(W.GX * W.GZ);
   W.rcell.resize(W.GX * W.GZ);
   start(VK_SEDAN, -1);
-  start(VK_CAB, Missions::TAXI);
-  // A passenger leaving after a timeout must not trigger another fare timer.
-  missions.st = 1;
-  missions.enter = false;
-  missions.num[0] = DT;
-  tick();
-  assert(missions.st == 2);
-  tick();
-  assert(gDash.timer < 0 && !gDash.goalOn);
-  tick(true);
-  assert(missions.cur < 0);
+  for (int kind : {VK_CAB, VK_OLDCAB}) {
+    start(kind, Missions::TAXI);
+    tick();
+    assert(missions.cur == Missions::TAXI && cars.v[hero.veh].lights & VL_TAXI);  // free, and the roof lamp says so
+    // A passenger leaving after a timeout must not trigger another fare timer.
+    missions.st = 1;
+    missions.enter = false;
+    missions.num[0] = DT;
+    tick();
+    assert(missions.st == 2);
+    tick();
+    assert(gDash.timer < 0 && !gDash.goalOn);
+    tick(true);
+    assert(missions.cur < 0);
+  }
   start(VK_POLICE, Missions::VIGIL);
   tick(true);
   assert(missions.cur < 0);

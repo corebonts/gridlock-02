@@ -164,8 +164,8 @@ void Driver::drive(Vehicle &c, vec3 goal, vec3 goalV, float top, bool rude, floa
 }
 int Missions::vehicleJob(const Vehicle &c) {
   if (c.isPolice()) return VIGIL;
+  if (isTaxiKind(c.kind)) return TAXI;
   switch (c.kind) {
-    case VK_CAB: return TAXI;
     case VK_VAN:
     case VK_MAILVAN:
     case VK_TRUCK: return DELIVERY;

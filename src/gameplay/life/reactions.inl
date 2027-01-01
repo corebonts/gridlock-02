@@ -59,10 +59,13 @@ bool visited(int car, uint32_t gen) const { return shouter(car, gen); }
 bool mayRow(vec3 p) const { return calm(p) && rows() < ROW_MAX && scenes() + 2 <= SCENE_MAX && len(p - me) < 80; }
 int getsOut(int car, float sd, const Look &k, bool keeps, bool him);
 void own(int i, int car, bool keeps);
-// Something a passer-by may own: no cab, lorry or fire engine.
+// Something a passer-by may own: every car, whatever its paint, but no cab, lorry, fire engine or company car.
 static bool private_(const Vehicle &c) {
-  return c.kind != VK_CAB && c.kind != VK_LIMO && c.kind != VK_TRUCK && c.kind != VK_VAN && c.kind != VK_BUS && c.kind != VK_POLICE &&
-         (c.kind < VK_EXT_FIRST || (vehMeta(c.kind).paintMode == PAINT_CIVIL && !vehMeta(c.kind).isHeavy && !vehMeta(c.kind).hasSiren));
+  if (c.kind >= VK_EXT_FIRST) {
+    const VehExtMeta &m = vehMeta(c.kind);
+    return c.s().cls == VC_CAR && !m.isService && !m.isTaxi && !m.isHeavy && !m.hasSiren;
+  }
+  return c.kind != VK_CAB && c.kind != VK_LIMO && c.kind != VK_TRUCK && c.kind != VK_VAN && c.kind != VK_BUS && c.kind != VK_POLICE;
 }
 void rammed(int car, float mag, bool loud);
 void fetches(int i, int car);

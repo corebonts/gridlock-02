@@ -1564,7 +1564,7 @@ void Player::entering(const Input &in, float dt) {
 void Player::emptyOut(const Vehicle &c, float sd) {
   static const float X[] = {3.6f, 2.7f, -1.6f, -2.6f};
   const bool bus = c.kind == VK_BUS;
-  for (int n = bus ? 4 : c.kind == VK_CAB && !(c.lights & VL_TAXI) ? 1 : 0; n-- > 0;) {
+  for (int n = bus ? 4 : isTaxiKind(c.kind) && !(c.lights & VL_TAXI) ? 1 : 0; n-- > 0;) {
     vec3 q = c.at({bus ? X[n] : -.9f, 0, sd * (c.s().half.z + .55f + .3f * (n & 1))});
     q.y = floorAt(q, c.p.y + .7f);
     if (roomAt(q, c.id)) life.stepOut(q, c.yaw() + sd * PI / 2, randomLook(r), 1);

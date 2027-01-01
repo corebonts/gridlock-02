@@ -103,6 +103,8 @@ struct VehExtMeta {
   bool hasSiren = false;
   bool isHeavy = false;     // louder distant engine falloff, heavier crash yield
   bool isTall = false;      // upright box/van roofline for softbody tuck
+  bool isTaxi = false;   // takes fares: taxi shifts, passengers in the back, roof lamp (LT_ROOF) lit while free
+  bool isService = false;  // belongs to a company or the city: no passer-by is its owner (nor of anything with isTaxi, isHeavy or hasSiren)
   bool openCab = false;  // no side doors or side windows
   bool hasRearDoors = false;
   bool hasHood = true;
@@ -115,6 +117,7 @@ struct VehExtMeta {
 // Unified metadata accessor (returns defaults for built-in VK_CAB..VK_BMX and
 // registered metadata for VK_EXT_FIRST..VK_N-1).
 const VehExtMeta &vehMeta(int kind);
+inline bool isTaxiKind(int kind) { return kind == VK_CAB || (kind >= VK_EXT_FIRST && kind < VK_N && vehMeta(kind).isTaxi); }
 int audioKindOf(int kind);
 const char *vehSlug(int kind);
 int vehKindBySlug(const char *slug);

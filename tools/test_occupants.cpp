@@ -48,6 +48,18 @@ static void window() {
   player.toFoot(onLand(ROAD + vec3{0, 0, 8}), 0);
   cars.remove(i);
 }
+static void fare() {
+  for (int kind : {VK_CAB, VK_OLDCAB}) {
+    VehS o;
+    o.kind = (int16_t)kind;
+    o.driver = DR_CIVIL;
+    o.mate = 0;
+    assert(Occupants::seats(o) == 5 && "a taken cab has somebody in the back");
+    o.lights = VL_TAXI;
+    assert(Occupants::seats(o) == 1 && "a free one has not");
+    assert(carArt.lit[kind][LT_ROOF].n && "and lights its roof lamp");
+  }
+}
 static void metal() {
   const int i = car(VK_SEDAN, ROAD);
   Vehicle &c = cars.v[i];
@@ -96,7 +108,7 @@ int main(int argc, char **argv) {
   front.title = false;
   W.stream(ROAD, {}, true);
   player.toFoot(onLand(ROAD + vec3{0, 0, 8}), 0);
-  const std::pair<const char *, void (*)()> parts[] = {{"window", window}, {"metal", metal}, {"others", others}, {"squad", squad}};
+  const std::pair<const char *, void (*)()> parts[] = {{"window", window}, {"metal", metal}, {"fare", fare}, {"others", others}, {"squad", squad}};
   for (auto &p : parts)
     if (only.empty() || only == p.first) {
       printf("== %s\n", p.first);

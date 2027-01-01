@@ -14,6 +14,7 @@ inline VehExtMeta meta() {
   m.feelPreset = FEEL_SUV;
   m.hullPreset = HULL_SUV;
   m.paintMode = PAINT_FIXED;
+  m.isService = true;
   m.fixedColors[0] = 0x174c38;
   m.wheels[0] = WPR_SIX;
   m.suspTravel = .29f;

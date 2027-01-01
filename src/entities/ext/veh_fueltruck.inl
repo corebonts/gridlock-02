@@ -44,6 +44,7 @@ inline VehExtMeta meta() {
   m.feelPreset = FEEL_TRUCK;
   m.hullPreset = HULL_TRUCK;
   m.paintMode = PAINT_FIXED;
+  m.isService = true;
   m.fixedColors[0] = 0xebb018;  // Airport safety yellow cab
   m.fixedColorCount = 1;
   m.wheels[0] = WPR_TRUCK;

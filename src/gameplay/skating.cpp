@@ -1298,7 +1298,7 @@ void Skater::towed(bool release) {
                                 "Get off! That's a lease!",
                                 "What am I, a tow truck?!",
                                 "My insurance does not cover you!"};
-    gDash.talk(c.kind == VK_CAB ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
+    gDash.talk(isTaxiKind(c.kind) ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
     noiseAt(SX_HORN, c.p + vec3{0, 1, 0}, .6f, 1);
   }
   static const struct {

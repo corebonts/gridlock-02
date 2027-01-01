@@ -20,3 +20,8 @@
 #include "entities/ext/veh_meter.inl"
 #include "entities/ext/veh_inspector.inl"
 #include "entities/ext/veh_trike.inl"
+#include "entities/ext/veh_boxsedan.inl"
+#include "entities/ext/veh_hothatch.inl"
+#include "entities/ext/veh_roadster.inl"
+#include "entities/ext/veh_roadster_ht.inl"
+#include "entities/ext/veh_oldcab.inl"

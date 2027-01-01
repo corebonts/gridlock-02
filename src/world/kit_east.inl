@@ -222,7 +222,7 @@
 
     vec4 cell{0, 0, 0, 0};  // the park tile being built: x0 x1 z0 z1
     bool in(float x, float z) const { return x >= cell.x && x < cell.y && z >= cell.z && z < cell.w; }
-    static float gy(float x, float z) { return inPark(x, z) ? terrainY(x, z) : CURB; }
+    static float gy(float x, float z) { return inPark(x, z) || Golf::inside(x, z) ? terrainY(x, z) : CURB; }
     static vec3 on(float x, float z, float h = 0) { return {x, gy(x, z) + h, z}; }
 
     void ground();

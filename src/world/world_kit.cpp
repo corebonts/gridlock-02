@@ -201,6 +201,7 @@ void Kit::airfield(int i, bool fine) {
 #include "world/ext/industrial_kit.cpp"
 #include "world/ext/airfield.cpp"
 #include "world/ext/casino_blocks.cpp"
+#include "world/ext/golf_blocks.cpp"
 #include "world/landmarks.cpp"
 #include "world/vignettes.cpp"
 #endif

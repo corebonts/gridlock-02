@@ -2703,7 +2703,7 @@ void Kit::woods(const Rect &t, float x0, float x1, float z0, float z1, float y, 
       Rng r((int)(x * 31) * 1009 + (int)(z * 17));
       float a = x + r.r(0, k), b = z + r.r(0, k);
       const float wild = landNoise(a * .035f + 7, b * .035f);
-      if (!t.has(a, b) || a >= x1 || b >= z1 || inPit(a, b)) continue;
+      if (!t.has(a, b) || a >= x1 || b >= z1 || inPit(a, b) || Golf::inside(a, b)) continue;
       if (wild < .36f) {
         if (fine) {
           MB m = mb();
@@ -4038,6 +4038,7 @@ void Kit::jersey(const Rect &t, bool fine) {
     noiseWall(t, fine);
     std::vector<Rect> ground{t};
     if (t.z0 < CasinoCity::airportZ + HW) casinoStreets(t, fine, ground);
+    golfCourse(t, fine, ground);
     if (t.z1 <= -1500) {
       for (Rect r : ground) grass(r.x0, r.x1, r.z0, r.z1, Y);
       return;
@@ -5739,9 +5740,9 @@ void Kit::horizon() {
         m.quad({x, y, f}, {e, y, f}, {e, y, z}, {x, y, z});
       }
   };
-  q(-4200, NJ_OLD_EDGE - 875, -3000, 3000, NJ_Y);
-  q(NJ_OLD_EDGE - 875, NJ_OLD_EDGE, -3000, NJ_TILE_NORTH, NJ_Y);
-  q(NJ_OLD_EDGE - 875, NJ_OLD_EDGE, 1200, 3000, NJ_Y);
+  q(-4700, NJ_TILE_WEST, -3000, 3000, NJ_Y);
+  q(NJ_TILE_WEST, NJ_OLD_EDGE, -3000, NJ_TILE_NORTH, NJ_Y);
+  q(NJ_TILE_WEST, NJ_OLD_EDGE, 1200, 3000, NJ_Y);
   q(-1960, -1378, -3000, NJ_TILE_NORTH, NJ_Y);
   q(-1960, -1378, 1200, 3000, NJ_Y);
   m.st = S(0x687a40, M_GRASS, .95f);
@@ -5758,13 +5759,13 @@ void Kit::horizon() {
       m.quad({x, 18, z + 26}, {x + 40, 2, z + 26}, {x + 40, 2, z}, {x, 18, z});
     }
   for (int i = 0; i < 150; i++) {
-    float x = r.r(-2700, -1990) - NJ_EXTENSION, z = r.r(-2400, 2400), h = r.r(8, 13), w = r.r(14, 30), d = r.r(12, 24);
+    float x = r.r(-2420, -1990) - NJ_EXTENSION, z = r.r(-2400, 2400), h = r.r(8, 13), w = r.r(14, 30), d = r.r(12, 24);
     if (r.chance(.12f)) h = r.r(24, 62);
     m.st = S(rgb(r.chance(.5f) ? 0x8a7a68 : 0x9a5a48) * r.r(.7f, 1.2f), M_FACADE, .9f, 0, r.i(8) / 8.f);
     m.bbox({x, NJ_Y, z}, {x + w, NJ_Y + h, z + d}, 4);
   }
   // the next towns: streets of gabled houses that thin out to the west, trees between them, and a wooded ridge behind
-  for (int k = 0; k < 8; k++) {
+  for (int k = 0; k < 5; k++) {
     float x = -1996 - k * 92.f - NJ_EXTENSION;
     m.st = S(0x4c4c4e, M_ASPHALT, .95f);
     m.bbox({x - 4.5f, NJ_Y - 1, -2200}, {x + 4.5f, NJ_Y + .35f, 2200}, 4);
@@ -5783,7 +5784,7 @@ void Kit::horizon() {
   const int RN = 60, RM = 5;
   auto hill = [](int i, int j) {
     float z = -3000 + 6000.f * i / RN, u = (float)j / RM;
-    return vec3{-2700 - 680 * u - NJ_EXTENSION, NJ_Y - 1 + sinf(u * 2.5f) * (46 + 62 * landNoise(z * .0021f, 5.5f) + 16 * landNoise(z * .013f, 1.7f)), z};
+    return vec3{-2420 - 680 * u - NJ_EXTENSION, NJ_Y - 1 + sinf(u * 2.5f) * (46 + 62 * landNoise(z * .0021f, 5.5f) + 16 * landNoise(z * .013f, 1.7f)), z};
   };
   const uint32_t v0 = (uint32_t)m.out->v.size();
   for (int i = 0; i <= RN; i++)
@@ -6154,6 +6155,7 @@ void Kit::arrow(Paint &p, unsigned c, float x, float y, float s, float a) {
 }
 void Kit::paintJersey() {
   paintBluff();
+  paintGolf();
   for (int i = 0; i < 2; i++)
     tAirfield[i] = gAtlas.add(512, 96, [i](Paint &p) {
       p.all(0x173052);
@@ -6507,6 +6509,12 @@ void Kit::extraSpots(std::vector<Spot> &out) {
   {
     Rng r(9);
     for (int i = 0; i < 7; i++) out.push_back({{-1286.f, NJ_LOW + .01f, 40.f + i * 6.f}, r.chance(.5f) ? 0.f : PI, 10});
+  }
+  {  // the golf club's car park: three rows of stalls, the nearest to the house fill first
+    Rng r(1924);
+    for (int row = 0; row < 3; row++)
+      for (float x = -2517.95f; x < -2478; x += 3.1f)
+        if (r.chance(.62f - .16f * row)) out.push_back({{x, NJ_Y, -846.5f + row * 17}, r.chance(.7f) ? PI / 2 : -PI / 2, 10});
   }
   // 6b. Palisade Airfield Visitor Lot, Airpark Industrial District, Quarry Yard & South Port Refinery Wharf
   {

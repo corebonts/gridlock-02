@@ -1176,6 +1176,8 @@ static float surfaceGrip(int sf) {
       return .95f;
     case SF_WATER:
       return .3f;
+    case SF_SAND:
+      return .48f;
     default:
       return 1;
   }
@@ -1363,11 +1365,12 @@ static void driveCar(Shell &b, float dt) {
     vec3 J = (u * fx_ + r * fy) * dt;
     b.push(gp + b.Y * (s.cgY * .9f * (1 - suspLean)), J);
     b.push(gp, n * (N[w] * dt));
+    if (g[w].surf == SF_SAND) b.push(gp, u * (-clampf(vx * .6f, -1, 1) * N[w] * .17f * dt));  // the tyre ploughs
     float mk = sat((sl - 2.4f) / 6) * sat(over * 1.2f);
     c.slip[w] = mk;
     slide = std::max(slide, mk);
     int sf = g[w].surf;
-    bool soft = sf == SF_GRASS || sf == SF_DIRT;
+    bool soft = softGround(sf);
     if (mk > .12f || (soft && a > 3)) {
       vec3 q = gp + n * .012f;
       if (c.marking >> w & 1) {

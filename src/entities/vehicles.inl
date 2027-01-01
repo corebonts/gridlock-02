@@ -241,7 +241,7 @@ struct Fx {
   }
   void flash(vec3 p, vec3 d) { ask(A_FLASH, p, d); }  // gun muzzle
   void tyre(vec3 p, vec3 v, float k, int surf) {
-    ask(A_TYRE, p, v, k, surf == SF_GRASS || surf == SF_DIRT ? 1 : 0);
+    ask(A_TYRE, p, v, k, softGround(surf) ? 1 : 0);
   }  // smoke off a sliding tyre, or dirt thrown up
   void dust(vec3 p, vec3 v, float k) { ask(A_DUST, p, v, k); }
   void exhaust(vec3 p, vec3 v, float k) { ask(A_EXHAUST, p, v, k); }
@@ -327,6 +327,7 @@ enum BlipIcon {
   BI_TAPE,
   BI_SECRET_TAPE,
   BI_METRO,
+  BI_GOLF,
   BI_N
 };
 struct Blip {

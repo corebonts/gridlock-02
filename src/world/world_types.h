@@ -6,7 +6,8 @@
 //     Shared between the Kit builder (world_kit.cpp) and the rest of the game.
 // ============================================================================
 
-enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER };
+enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER, SF_SAND };
+inline bool softGround(int s) { return s == SF_GRASS || s == SF_DIRT || s == SF_SAND; }
 enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
 constexpr uint8_t SOL_TRIM = 4;  // in Solid::bldFlags
 struct Solid {

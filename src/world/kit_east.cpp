@@ -3499,7 +3499,7 @@ void Kit::East::litter(float x, float z, float s, unsigned c, Rng &r) {
   int n = (int)(s * 9);
   for (int i = 0; i < n; i++) {
     float a = r.r(0, TAU), q = s * 1.35f * r.f(), px = x + cosf(a) * q, pz = z + sinf(a) * q, e = r.r(.22f, .42f), t = r.r(0, TAU);
-    if (built(px, pz) || !inPark(px, pz)) continue;
+    if (built(px, pz) || !(inPark(px, pz) || Golf::inside(px, pz))) continue;
     vec3 nn = terrainN(px, pz), u = norm(cross(nn, vec3{cosf(t), 0, sinf(t)})) * e, w = cross(norm(u), nn) * e, p = on(px, pz, .03f + .004f * (i & 3));
     m.st = S(rgb(c) * r.r(.62f, .95f), M_LEAF, .9f, 0, .25f);
     vec2 o{(float)r.i(9), (float)r.i(9)};

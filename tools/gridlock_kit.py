@@ -159,6 +159,8 @@ def district_at_xz(x: float, z: float, y: float = 0.0) -> str:
         return "PALISADE TUNNEL"
     if -2485.0 <= x <= -1386.0 and -2050.0 <= z <= -1460.0:
         return "CASINO CITY"
+    if (-3048.0 < x < -2326.0 and -1468.0 < z < -792.0) or (-2326.0 <= x < -2164.0 and -900.0 < z < -792.0):
+        return "GOLF CLUB"
     if x < -1270.0:
         return "PALISADE HEIGHTS, NJ"
     if abs(z + 760.0) < 16.0 and x < -98.0 and y > 4.0:

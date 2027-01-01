@@ -36,7 +36,7 @@ struct Audio : Mixer {
   // A footfall at speed v on a kind of ground.
   void step(int surf, bool wet, float v) { play(stepSfx(surf, wet), .21f + .045f * v, 0, .94f + .012f * v); }
   static int stepSfx(int surf, bool wet) {
-    return wet ? SX_STEP_WET : surf == SF_METAL ? SX_STEP_METAL : surf == SF_WOOD ? SX_STEP_WOOD : surf == SF_GRASS || surf == SF_DIRT ? SX_STEP_SOFT : SX_STEP;
+    return wet ? SX_STEP_WET : surf == SF_METAL ? SX_STEP_METAL : surf == SF_WOOD ? SX_STEP_WOOD : softGround(surf) ? SX_STEP_SOFT : SX_STEP;
   }
   void jot(const Note &q) { note[notes++ % NOTES] = q; }
   void push(const Ev &e) {
@@ -612,7 +612,7 @@ struct Ears {
       q.dop = clampf(340 / (340 + away), .75f, 1.35f) * slow;
       if (mine || t.d < 25) {
         Ground g = W.ground(c.p.x, c.p.z, c.p.y + .4f);
-        q.soft = g.surf == SF_GRASS || g.surf == SF_DIRT ? 1.f : 0.f;
+        q.soft = softGround(g.surf) ? 1.f : 0.f;
       }
       q.deck = onBridge(c.p) ? 1.f : 0.f;
     }

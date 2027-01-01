@@ -305,6 +305,52 @@ void Chart::build() {
   rect(AIRPORT_RD + 30, -1390, NJ_OLD_EDGE - 10, -1120, C(GREEN));
   rect(MAP_X0 + 12, BR_Z + 45, IND_WEST_X - 24, 1080, C(GREEN));
   rect(IND_WEST_X - 10, IND_ST_S + 28, NJ_OLD_EDGE - 10, 1080, C(GREEN));
+  {  // the golf course
+    auto at = [](float x, float z, float a, float b, float yaw) {
+      std::vector<vec2> p;
+      for (int i = 0; i < 22; i++) {
+        const float u = cosf(i * TAU / 22) * a, v = sinf(i * TAU / 22) * b;
+        p.push_back({x + cosf(yaw) * u - sinf(yaw) * v, z + sinf(yaw) * u + cosf(yaw) * v});
+      }
+      return p;
+    };
+    const auto &L = Golf::land();
+    const unsigned ROUGH = 0x3c5532, FAIR = 0x5c8140, TURF = 0x86ac58, TRAP = 0xd8c898;
+    rect(Golf::X0, Golf::Z0, Golf::X1, Golf::Z1, C(ROUGH));
+    rect(Golf::X1, Golf::RZ0, Golf::RX1, Golf::Z1, C(FAIR));
+    for (int k = 0; k < Golf::HOLES; k++) {
+      const auto &h = Golf::HOLE[k];
+      const auto &m = L.mid[k];
+      float s = 0;
+      for (size_t i = 0; i + 1 < m.size(); i++) {
+        const vec2 d = m[i + 1] - m[i];
+        const float l = len(d), a = Golf::Land::half(k, s, L.len[k]), b = Golf::Land::half(k, s + l, L.len[k]);
+        const vec2 n{-d.y / l, d.x / l};
+        s += l;
+        if (a > 0 && b > 0) fill({m[i] - n * a, m[i] + n * a, m[i + 1] + n * b + d * .2f, m[i + 1] - n * b + d * .2f}, C(FAIR));
+      }
+      fill(at(h.p[2].x, h.p[2].y, h.gx, h.gz, 0), C(TURF));
+      fill(at(h.p[0].x, h.p[0].y, 7, 5, L.teeYaw(k)), C(TURF));
+    }
+    for (const auto &b : Golf::BUNKER) fill(at(b.x, b.z, b.a, b.b, b.yaw), C(TRAP));
+    std::vector<vec2> lake;
+    for (int i = 0; i < 72; i++) {
+      const vec2 d{cosf(i * TAU / 72), sinf(i * TAU / 72)};
+      float r = 10;
+      while (r < 130 && Golf::lakeD(Golf::LAKE.x + d.x * r, Golf::LAKE.y + d.y * r) < 0) r += 1;
+      lake.push_back(Golf::LAKE + d * r);
+    }
+    std::vector<vec2> brook;
+    for (const vec3 &q : L.brook) brook.push_back({q.x, q.z});
+    band(brook, 2, .8f, C(WATER));
+    fill(lake, C(WATER));
+    fill(at(Golf::POND5.x, Golf::POND5.y, 30, 17, 0), C(WATER));
+    for (const auto &w : L.way) band(w, Golf::PATH_W, .5f, C(0x9a948a));
+    disc(Golf::DRIVE_X, Golf::CIRCLE_Z, Golf::CIRCLE_R, C(0x5a5860));
+    rect(-2522, -852, -2472, -806, C(0x424148));
+    rect(-2486, -893, -2434, -873, C(0x2b2a30));
+    rect(-2421, -919.5f, -2389, -908.5f, C(0x2b2a30));
+  }
   // Palisade Airpark Industrial District pads & major factory/warehouse footprints
   rect(AIRPORT_RD + 10, -1085, NJ_OLD_EDGE - 6, IND_ST_S - 10, C(0x424148));
   rect(IND_WEST_X + 10, IND_ST_M + 10, AIRPORT_RD - 10, IND_ST_S - 10, C(0x424148));
@@ -514,6 +560,7 @@ void Chart::metroLines() {
         names.push_back(fmt("METRO: %s, %s", q.def->name, q.def->sub));
         fixed.push_back({M.world(b.line, q.s, 0, 0), M.line[b.line].def->col, BI_METRO, false, names.back().c_str()});
       }
+  fixed.push_back({{Golf::DRIVE_X, NJ_Y, -880}, 0x86c05a, BI_GOLF, false, "PALISADE HEIGHTS GOLF CLUB"});
 }
 void Chart::init() {
   prog = makeProg("plan", VS_PLAN, FS_PLAN, "", false, false);
@@ -1310,7 +1357,7 @@ Chart::CompassNav Chart::compassNav(const Snap &s) const {
 int Chart::iconOf(int b) {
   static const int k[] = {IC_DOT, IC_FLAG, IC_PHONE, IC_COP,  IC_CAR,   IC_SPRAY, IC_PISTOL, IC_CROSS, IC_SHIELD,
                           IC_JOB, IC_RAMP, IC_CASH,  IC_SKULL, IC_SMILE, IC_BOARD, IC_HOME,   IC_CROSS, IC_HOME,
-                          IC_STAR, IC_FLAME, IC_TAPE, IC_TAPE, IC_DOT};
+                          IC_STAR, IC_FLAME, IC_TAPE, IC_TAPE, IC_DOT, IC_FLAG};
   return b >= 0 && b < BI_N ? k[b] : (int)IC_DOT;
 }
 bool Chart::pale(unsigned c) {
@@ -1534,6 +1581,7 @@ std::vector<Chart::TravelDest> Chart::travelDests() {
   d.push_back({"CENTRAL PARK",   {536.f, 2.f, -1040.f},  {536.f, 2.f, -1040.f},  0.f,      BI_GOAL, 0x5fe07a, false});
   d.push_back({"HUDSON PIERS",   {-676.f, 1.f, 8.f},     {-676.f, 1.f, 8.f},     0.f,      BI_GOAL, 0x4aa8ff, false});
   d.push_back({"CASINO CITY",    {-1975.f, NJ_Y + 1.f, -1755.f}, {-1975.f, NJ_Y + 1.f, -1755.f}, 0.f, BI_GOAL, 0xff8ad0, false});
+  d.push_back({"GOLF CLUB",      {Golf::DRIVE_X, NJ_Y + 1.f, -880.f}, {Golf::DRIVE_X, NJ_Y + 1.f, -864.f}, -PI / 2, BI_GOLF, 0x86c05a, false});
   for (int i = 0; i < SPOT_N; i++)
     if (missions.beaten >> i & 1) d.push_back({SPOTS[i].name, SPOTS[i].p, SPOTS[i].p, 0.f, BI_SKATE, 0xff8ad0, false});
   return d;
@@ -1786,7 +1834,7 @@ int Chart::steer(float dt, vec2 mv, float zm, float wheel, vec2 mouse, bool mous
       bd = 15;
       for (auto &b : gDash.blips)
         if (b.initials) near(b);
-      p.y = CasinoCity::contains(p) ? NJ_Y : std::max(0.f, W.ground(p.x, p.z, 200).y);
+      p.y = CasinoCity::contains(p) ? NJ_Y : Golf::inside(p.x, p.z) ? terrainY(p.x, p.z) : std::max(0.f, W.ground(p.x, p.z, 200).y);
       gDash.pin = p;
       gDash.pinOn = true;
       flash = "PIN SET";
@@ -1833,7 +1881,7 @@ void Chart::big(const Snap &s, float dt) {
   std::vector<unsigned> lc;
   static const char *what[] = {"",         "Destination", "Story job",   "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
                                "Side job", "Stunt jump",  "Export yard", "Enemy",  "Friend",  "Skate spot", "Home",    "Apothecary", "Home for sale",
-                               "Speed trap", "Smash board", "Lost tape", "Secret tape", "Metro station"};
+                               "Speed trap", "Smash board", "Lost tape", "Secret tape", "Metro station", "Golf"};
   bool anyDone = false;
   auto note = [&](const Blip &b) {
     if (b.done) anyDone = true;
@@ -1892,7 +1940,8 @@ void Chart::big(const Snap &s, float dt) {
       {"HUDSON FREIGHT", {-138,1160}}, {"LANTERN DISTRICT", {1060,1160}}, {"SOUTH VILLAGE", {648,1540}}, {"BATTERY PROMENADE", {616,1860}},
       {"HAMILTON HEIGHTS", {680,-1770}}, {"NORTHWOOD PARK", {680,-2040}},
       {"MURRAY HILL", {1320, 800}},    {"UPPER WEST SIDE", {-88, -1180}}, {"UPPER EAST SIDE", {1320, -1180}},  {"PALISADE NORTH", {-1600, -1240}},
-      {"CASINO CITY", {-1960, -1690}}, {"PALISADE AIRPARK", {-2060, 110}}, {"SOUTH PORT", {-1230, 880}}};
+      {"CASINO CITY", {-1960, -1690}}, {"PALISADE AIRPARK", {-2060, 110}}, {"SOUTH PORT", {-1230, 880}},
+      {"GOLF CLUB", {-2690, -1150}}};
   for (int i = 0; i < 2; i++)
     name(FN_CAPS, 14, {AIRFIELD[i].x, AIRFIELD[i].z}, Ink::C(Ink::CAB), i ? "PALISADE AIRFIELD" : "HUDSON MUNICIPAL", 0, .02f, 3, true);
   for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
@@ -2090,7 +2139,7 @@ void Chart::big(const Snap &s, float dt) {
     ink.text(FN_STEN, 46, 36, 48, Ink::C(Ink::NIGHT), "THE MAP", -1);
   }
   const char *st = gMap.nameAt(w3);
-  std::string here = CasinoCity::contains(w3) ? "CASINO CITY, NJ" : DS_NAME[districtAt(w3)];
+  std::string here = CasinoCity::contains(w3) ? "CASINO CITY, NJ" : Golf::inside(w3.x, w3.z) ? "PALISADE HEIGHTS GOLF CLUB" : DS_NAME[districtAt(w3)];
   if (*st) here += std::string("   ") + st;
   Ink::Fx sh;
   sh.ol = 1.6f;

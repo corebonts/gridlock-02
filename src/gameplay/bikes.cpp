@@ -22,7 +22,7 @@ static WheelHit wheelProbe(vec3 hub, vec3 f, float R) {  // a wheel is round, so
   return o;
 }
 static float bikeGrip(int surf) {
-  float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : 1.f;
+  float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_SAND ? .5f : surf == SF_METAL ? .85f : 1.f;
   return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1));
 }
 static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke
@@ -341,6 +341,8 @@ struct BikeSim {  // one tick of one bike
                               : .92f) +
              (in.hand ? .42f * BG * mu : 0);
     if (c.driver < 0) dec += 2.5f;
+    for (int i = 0; i < 2; i++)
+      if (on[i] && w[i].surf == SF_SAND) dec += 1.2f;
     if (!gr) dec = 0;
     sp += (a + push) * dt;
     float cut = std::min(fabsf(sp), dec * dt);
@@ -523,10 +525,10 @@ struct BikeSim {  // one tick of one bike
       b.skidT = 0;
       bikeSfx(c, SX_SKID, bmx ? .12f : .30f, bmx ? 1.5f : 1.1f);
     }
-    if (!bmx && bikeNear(c) && (burn || (skid && surf != SF_GRASS)))
+    if (!bmx && bikeNear(c) && (burn || (skid && surf != SF_GRASS && surf != SF_SAND)))
       for (int n = fx.rate(6, burn ? 55 : 34, dt); n > 0; n--)
         fx.smoke(rear, F() * (burn ? -1.6f : b.s * .2f) + vec3{0, .7f, 0}, burn ? 1.1f : .7f, .12f, burn ? 1.8f : 1.1f);
-    if (surf == SF_GRASS || surf == SF_DIRT) {
+    if (softGround(surf)) {
       if (asp > 4 && bikeNear(c))
         for (int n = fx.rate(7, asp * 1.2f, dt); n > 0; n--) fx.burst(rear, F() * -1.f + vec3{0, 1.2f, 0}, 1, .8f, {.30f, .22f, .14f}, .7f, .035f, 2, 9, .7f);
     }

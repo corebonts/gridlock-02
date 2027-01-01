@@ -168,6 +168,7 @@
   void greenGantry(const Rect &t, bool fine);
 
 #include "world/ext/casino_blocks.inl"
+#include "world/ext/golf_blocks.inl"
 
   // ---- everything on one tile of the Jersey side ----
   void jersey(const Rect &t, bool fine);

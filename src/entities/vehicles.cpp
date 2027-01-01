@@ -145,7 +145,7 @@ void Fx::mark(vec3 a, vec3 b, float w, float k, int surf, float disc) {
   m.b = b;
   m.ka = m.kb = k;
   m.t = gTime;
-  m.kind = surf == SF_WATER ? 2 : surf == SF_GRASS || surf == SF_DIRT ? 1 : 0;
+  m.kind = surf == SF_WATER ? 2 : softGround(surf) ? 1 : 0;
   m.disc = disc > 0;
   if (m.disc) {
     float y = m.kind == 2 ? a.y : W.ground(a.x, a.z, a.y + .3f).y + .02f;

@@ -639,6 +639,7 @@ void Player::onFoot(const Input &in, float dt) {
   windedT -= dt;
   float top = scope ? 1.0f : sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
   if (slope.y < .9f) top *= lerp(.55f, 1.f, sat((slope.y - .6f) / .3f));
+  if (Golf::inside(hero.p.x, hero.p.z) && Golf::land().lie(hero.p.x, hero.p.z) == Golf::L_SAND) top *= .72f;  // ankle-deep in a bunker
   actT += dt;
   if (act == A_ROLL) {
     hv = yawDir(hero.yaw) * lerp(4.6f, 3.4f, sat(actT / actD));

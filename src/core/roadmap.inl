@@ -12,7 +12,7 @@ static const int AV_N = 14, ST_LO = 24, ST_SOUTH = 33, ST_POINT = 19, ST_HI = 72
 static const float AV_P = 176, ST_P = 76, AV_X0 = -440, CURB = .14f, WALK_AV = 5, WALK_ST = 5.5f;
 static const float WATER_Y = -2.2f, SHORE_W = -478, SHORE_E = 1908, NJ_SHORE = -1270, NJ_TOP = -1375, NJ_Y = 40, NJ_LOW = 2, RIVERBED = -9;
 // Keep the existing 8 m collision, 40 m pedestrian and 48 m lane cells aligned.
-static constexpr int NJ_EXTENSION = 720;
+static constexpr int NJ_EXTENSION = 1200;
 static constexpr float NJ_OLD_EDGE = -1960, AIRPORT_RD = -2140;
 static constexpr int NORTH_EXTENSION = 1200, SOUTH_EXTENSION = 1200;
 static constexpr float NJ_Z0 = -1410;
@@ -291,6 +291,9 @@ static const float NJ_ST_N[2] = {-1220, -1350};
 static const float NJ_HW = 6.5f, RIVER_RD = -1300;
 static constexpr int NJ_NORTH_ROWS = 5;
 static constexpr float NJ_TILE_NORTH = -1500 - 135 * NJ_NORTH_ROWS;
+// Columns of tiles west of NJ_OLD_EDGE: the map and what is seen of the land behind its wall.
+static constexpr int NJ_WEST_COLS = (NJ_EXTENSION + 24 + 174) / 175;
+static constexpr float NJ_TILE_WEST = NJ_OLD_EDGE - 175 * NJ_WEST_COLS;
 
 // River Road continues north out of Hudson Cove. Shift gently onto the
 // cliff shelf, climb once, then sweep west onto the plateau at street level.
@@ -585,6 +588,7 @@ inline const NjLand &njLand() {
   static const NjLand l;
   return l;
 }
+#include "core/golf_course.inl"
 static float njY(float x, float z) {
   float ns = njShoreX(z);
   if (x > ns) {
@@ -600,7 +604,7 @@ static float njY(float x, float z) {
     return NJ_LOW;
   }
   if (x > NjLand::CX0) return njLand().cliffY(x, z);
-  return inPit(x, z) ? njLand().pitY(x, z) : NJ_Y;
+  return inPit(x, z) ? njLand().pitY(x, z) : Golf::inside(x, z) ? Golf::land().y(x, z) : NJ_Y;
 }
 
 static float parkHill(float x, float z) {
@@ -631,7 +635,7 @@ static inline bool terrainFlat(float x, float z) {
   float sw = westShoreX(z), se = eastShoreX(z);
   if (x >= sw && x <= se) return !inPark(x, z) && z >= stZ(ST_HI) - 12;
   if (x > se) return !onRoosevelt(x, z);
-  if (x < NjLand::CX0) return !inPit(x, z);
+  if (x < NjLand::CX0) return !inPit(x, z) && !Golf::inside(x, z);
   return false;
 }
 static vec3 terrainN(float x, float z) {
@@ -640,6 +644,7 @@ static vec3 terrainN(float x, float z) {
   return norm(vec3{terrainY(x - e, z) - terrainY(x + e, z), 2 * e, terrainY(x, z - e) - terrainY(x, z + e)});
 }
 static inline float waterY(float x, float z) {
+  if (Golf::inside(x, z)) return Golf::land().water(x, z);
   return inRiver(x, z) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
 static inline bool underground(vec3 p);  // metro_map.inl: the tunnel below and the metro
@@ -1357,6 +1362,8 @@ struct RoadMap {
       int west = addNode({cc::X[1], NJ_Y, cc::airportZ}, 7, 7, false);
       street(cc::avenues[1], gridNJ[cc::NZ][1], west, 13.f);
       street(cc::avenues[1], west, apN, 13.f);
+      const int club = addNode({Golf::DRIVE_X, NJ_Y, Golf::CIRCLE_Z}, 8, Golf::CIRCLE_R, false);
+      addRoad("CLUBHOUSE DR", RK_JERSEY, {node[bpWest].p, node[club].p}, 5.5f, one, one, 8.f, bpWest, club);
     }
     connect();
     bin.assign(BX * BZ, {});

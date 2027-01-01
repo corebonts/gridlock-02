@@ -12,11 +12,24 @@ std::vector<int> World::railList(vec3 p, float r) const {
   railsNear(p.x, p.z, r, [&](int i, const Rail &) { o.push_back(i); });
   return o;
 }
+static int golfSurf(float x, float z) {
+  switch (Golf::land().lie(x, z)) {
+    case Golf::L_SAND:
+      return SF_SAND;
+    case Golf::L_PATH:
+    case Golf::L_PAVED:
+      return SF_ASPHALT;
+    case Golf::L_WATER:
+      return SF_DIRT;
+    default:
+      return SF_GRASS;
+  }
+}
 // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
 Ground World::ground(float x, float z, float yMax) const {
   float ty = terrainY(x, z);
   bool cut = openCut(x, z) || (ty > yMax && underground({x, yMax, z}));
-  Ground g{cut ? -1e9f : ty, cut ? vec3{0, 1, 0} : terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
+  Ground g{cut ? -1e9f : ty, cut ? vec3{0, 1, 0} : terrainN(x, z), inPark(x, z) ? Kit::parkSurf(x, z) : Golf::inside(x, z) ? golfSurf(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
   for (int i : cell[cz(z) * GX + cx(x)]) {
     const Solid &s = sol[i];
     float u, v;
@@ -323,6 +336,10 @@ void World::listTiles() {
       tile.back()->s1 = s1;
     }
   }
+  // The land west of the first extension, appended for the same reason.
+  for (int j = -NJ_NORTH_ROWS; j < 20; ++j)
+    for (int i = -NJ_WEST_COLS; i < -5; ++i)
+      addTile(TK_JERSEY, i, j, NJ_OLD_EDGE + 175.f * i, NJ_OLD_EDGE + 175.f * (i + 1), -1500 + 135.f * j, -1500 + 135.f * (j + 1));
 }
 void World::buildNear(const Tile &t, Kit &k) {
   switch (t.kind) {

@@ -44,6 +44,7 @@
 #include "gameplay/story.cpp"
 #include "gameplay/cold_front.cpp"
 #include "gameplay/side_jobs.cpp"
+#include "gameplay/occupants.cpp"
 #include "ui/ink.cpp"
 #include "ui/hud.cpp"
 #include "ui/city_plan.cpp"

@@ -864,6 +864,19 @@ Skel driverSkel(const VehS &o) {
   Skel k = CarArt::sit(carArt.info[o.kind], VEH[o.kind].seat, o.steer * 3, false);
   vec3 push{0, 0, 0};
   if (o.dent >= 0) push = latticeAt(VEH[o.kind], gDents.d[o.dent].d, VEH[o.kind].seat);
+  if (o.dead & 1) {  // shot: folded forward against the door, hands in the lap
+    const vec3 hip = k.j[J_PELVIS];
+    const quat lean = qmul(qaxis({0, 0, 1}, -.30f), qaxis({1, 0, 0}, -.42f)), nod = qaxis({0, 0, 1}, -.55f);
+    for (int i : {J_CHEST, J_NECK, J_HEAD, J_SHL, J_SHR}) k.j[i] = hip + qrot(lean, k.j[i] - hip);
+    k.j[J_HEAD] = k.j[J_NECK] + qrot(nod, k.j[J_HEAD] - k.j[J_NECK]);
+    for (int s = 0; s < 2; s++) {
+      const int sh = s ? J_SHR : J_SHL, el = s ? J_ELR : J_ELL, ha = s ? J_HAR : J_HAL, pm = s ? J_PMR : J_PML;
+      const vec3 palm = k.j[pm] - k.j[ha];
+      k.j[ha] = hip + vec3{.24f, .08f, s ? .13f : -.13f};
+      k.j[el] = lerp(k.j[sh], k.j[ha], .5f) + vec3{-.07f, -.06f, s ? .09f : -.09f};
+      k.j[pm] = k.j[ha] + palm;
+    }
+  }
   for (auto &j : k.j) j = o.p + qrot(o.q, j + push);
   return k;
 }

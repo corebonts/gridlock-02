@@ -20,6 +20,7 @@
 #include "gameplay/police.inl"
 #include "gameplay/skating.inl"
 #include "gameplay/player.inl"
+#include "gameplay/occupants.inl"
 #include "gameplay/replay_camera.inl"
 #include "gameplay/feature.h"
 #include "gameplay/places.inl"

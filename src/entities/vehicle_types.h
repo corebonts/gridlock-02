@@ -215,6 +215,10 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   int dent = -1;
   long dentAt = 0;
   int driver = -1;
+  uint16_t dead = 0;       // bit per seat: whoever sat there was shot and slumps in it still (gameplay/occupants.inl)
+  int8_t deadKind = 1;     // the DriverKind of the one who was shot at the wheel
+  int8_t mate = -1;        // somebody beside the driver: 0 no, 1 yes, -1 as the kind of car has it
+  uint8_t wound[16] = {};  // per seat, 100 is the end
   int lane = -1;
   float laneS = 0, door = 0;
   float idle = 0;  // driver: -1 nobody, 0 the player, else a DriverKind; set: how far each node has bent for good; dent: newest shape in gDents, -1 when
@@ -258,7 +262,8 @@ struct VehS {
   int16_t kind = -1, dent = -1, pose = 0;
   uint32_t gen = 0, broken = 0, loose = 0;
   int lights = 0;
-  int8_t driver = -1;
+  int8_t driver = -1, deadKind = 1, mate = -1;
+  uint16_t dead = 0;
   uint8_t modBits = 0;
   int8_t wheelStyle = -1;
   bool law = false;

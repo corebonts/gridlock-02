@@ -714,26 +714,31 @@ void Garage::draw(const Snap &s, const View &vw) {
       }
     // people: posed and steering close by, frozen stand-ins farther off, fares and passengers in the back
     if (Z > 40) continue;
-    if (o.driver >= 0) {
-      bool me = o.driver == DR_PLAYER;
+    if (const uint16_t taken = Occupants::seats(o)) {
+      const bool me = o.driver == DR_PLAYER, out = o.dead & 1;
+      const int who = out ? o.deadKind : o.driver;
+      auto still = [&](vec3 p, int seat) {  // a stand-in, fallen to one side if shot
+        return o.dead >> seat & 1 ? in(p) * mQuat(qmul(qaxis({0, 0, 1}, -.32f), qaxis({1, 0, 0}, seat == 1 ? .38f : -.38f))) : in(p);
+      };
       vec3 hd = o.p + qrot(o.q, sp.seat + vec3{0, .7f, 0});
       if (me && !(s.flags & SNF_HIDE)) {
       } else if (len(hd - vw.eye) < .5f) {
+      } else if (!(taken & 1)) {
       } else if (me || (Z < 13 && crews < 3)) {
         crews++;
+        const Look look = me ? skaterLook(s.outfit) : CarArt::crewLook(o.gen, who);
         const Skel sit = driverSkel(o);
-        drawPerson(cm, sit, me ? skaterLook(s.outfit) : CarArt::crewLook(o.gen, o.driver), me || Z < 7 ? 0 : 1, me ? dexFace(s, sit, vw.eye) : Z < 7 && faceSeen(sit, vw.eye) ? aliveFace(s.t, (int)o.gen) : Expr());
+        Expr face = me ? dexFace(s, sit, vw.eye) : Z < 7 && !out && faceSeen(sit, vw.eye) ? aliveFace(s.t, (int)o.gen) : Expr();
+        if (out) face.lids = 1;
+        drawPerson(cm, sit, look, me || Z < 7 ? 0 : 1, face);
       } else
-        R.inst(&A.sitter[0][o.driver == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}));
-      if (k == VK_POLICE && id >> 5 & 1) R.inst(&A.sitter[1][CarArt::CREW - 1], in({sp.seat.x, sp.seat.y, -sp.seat.z}));
-      if (k == VK_CAB && !me && !(L & VL_TAXI)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in({-.84f, .60f, id >> 6 & 1 ? .40f : -.40f}));
+        R.inst(&A.sitter[0][who == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], still({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}, 0));
+      if (taken & 2)
+        R.inst(&A.sitter[1][who == DR_GANG ? (id >> 7) % (CarArt::CREW - 1) : CarArt::CREW - 1], still({sp.seat.x, sp.seat.y, -sp.seat.z}, 1));
+      if (k == VK_CAB && taken & 4) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], still(Occupants::fareSeat(o), 2));
       if (k == VK_BUS)
         for (int q = 0; q < 14; q++)
-          if (id >> q & 1) {
-            bool back = q > 9;
-            R.inst(&A.sitter[1][(id + q * 5) % (CarArt::CREW - 1)],
-                   in({back ? -3.95f - .75f * (q & 1) : 3.0f - .80f * (q / 2), back ? 1.38f : 1.0f, (q & 1 ? .74f : -.74f) + (q % 3 - 1) * .2f}));
-          }
+          if (taken >> (q + 2) & 1) R.inst(&A.sitter[1][(id + q * 5) % (CarArt::CREW - 1)], still(Occupants::busSeat(q), q + 2));
     }
   }
   R.thin = 0;

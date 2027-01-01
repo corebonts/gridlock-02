@@ -982,7 +982,7 @@ void Traffic::parked(vec3 c) {
         continue;
       }
     const float d = len(flat(v.p - c)), t = gTime - stray[i].t;
-    if (v.driver == DR_NONE && !v.stolen && !v.isPolice() && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
+    if (v.driver == DR_NONE && !v.dead && !v.stolen && !v.isPolice() && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
         (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id, t > 45)) {
       stray[i] = stray.back();
       stray.pop_back();
@@ -1775,6 +1775,24 @@ void Traffic::ponder(int i, float dt) {
 }
 
 // ---- what happens to them ----------------------------------------------------
+void Traffic::shot(int car, vec3 from, bool killed) {
+  for (auto &a : ag) {
+    if (!a.on || a.car != car) continue;
+    Vehicle &c = cars.v[car];
+    if (killed) {  // out of the traffic: a wreck in all but looks
+      slot[car] = 0;
+      stray.push_back({car, a.gen, gTime});
+      a.on = false;
+      a.car = -1;
+      return;
+    }
+    a.panic = std::max(a.panic, r.r(9, 14));
+    a.fear = from;
+    if (a.halt != H_NONE) a.halt = H_NONE, a.haltLane = -1, a.latT = 0;
+    if (len(c.v) < 3 && VEH[a.kind].cls == VC_CAR && a.kind != VK_BUS && a.drv == DR_CIVIL && !c.mission) getOut(a, 1);
+    return;
+  }
+}
 void Traffic::hear(vec3) {
   for (const Event &e : gEvents.last) {
     const bool shot = e.type == EV_SHOT, bang = e.type == EV_EXPLODE;

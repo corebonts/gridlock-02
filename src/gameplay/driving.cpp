@@ -1697,6 +1697,9 @@ void upkeep(Vehicle &c, float dt) {
     puff(lerp(3, 17, k), lerp(.5f, 1.1f, k), lerp(.12f, .9f, sat(k * 1.3f - .2f)), 1.3f, 1.8f);
   }
 }
+void Garage::breakPane(int i, int part, vec3 kick) {
+  if (i >= 0 && v[i].on) tearOff(v[i], part, kick);
+}
 void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by) {  // a bullet, a bat or a blast at p, going along dir
   if (i < 0 || !v[i].on || v[i].wrecked) return;
   Vehicle &c = v[i];
@@ -1718,6 +1721,7 @@ void Garage::explode(int i, int by) {
   Vehicle &c = v[i];
   if (c.wrecked) return;
   c.wrecked = true;
+  c.dead = 0;  // nothing is left of them to see
   c.health = 0;
   c.burn = 1;
   c.fireT = 0;
@@ -1817,6 +1821,12 @@ void Garage::step(float dt) {
   blasts.step(dt);
   for (Vehicle &c : v) {
     if (!c.on) continue;
+    if (c.dead & 1) {  // shot at the wheel: whatever a script or a driver asks of the car, there is nobody to do it
+      c.driver = DR_NONE;
+      c.in = VehCtl();
+      c.in.brk = .08f;
+    } else if (c.driver == DR_NONE)
+      c.wound[0] = 0;  // the next one starts unhurt
     upkeep(c, dt);
     if (c.s().cls == VC_AIRCRAFT) {
       if (c.mode == VM_SIM) fly(c, dt);
@@ -1973,6 +1983,9 @@ void Garage::write(Snap &s) const {
     o.loose = c.loose;
     o.lights = c.lights | (c.siren ? VL_SIREN : 0);
     o.driver = (int8_t)c.driver;
+    o.dead = c.dead;
+    o.deadKind = c.deadKind;
+    o.mate = c.mate;
     o.modBits = c.modBits;
     o.wheelStyle = c.wheelStyle;
     o.law = c.law;

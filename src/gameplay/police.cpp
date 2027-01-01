@@ -461,7 +461,7 @@ void Police::act(int k, float dt) {
       const Vehicle *c = n.unit >= 0 && m.on && cars.v[m.car].on && cars.v[m.car].gen == m.gen ? &cars.v[m.car] : nullptr;
       n.aim = damp(n.aim, 0, 8, dt);
       n.crouch = damp(n.crouch, 0, 8, dt);
-      if (!c || c->wrecked || c->driver == DR_PLAYER) {
+      if (!c || c->wrecked || c->driver == DR_PLAYER || c->dead & 1) {
         n.unit = -1;
         n.job = law ? Actor::HUNT : Actor::BEAT;
       } else {
@@ -916,7 +916,7 @@ void Police::getOut(int i) {
   int left = 0;
   for (int k = 0; k < m.crew; k++) {
     vec3 q = c.s().door;
-    if (k & 1) q.z = -q.z;
+    if ((k + (c.dead & 1)) & 1) q.z = -q.z;  // the dead keep their seat
     if (k > 1) q.x = -c.s().half.x - .7f, q.z = k == 2 ? -.4f : .4f;
     q = c.at(q);
     int n = person(m.law ? c.kind == VK_POLICE ? AR_COP : AR_SWAT : AR_THUG, q, c.yaw() + (k & 1 ? PI / 2 : -PI / 2), m.weapon, i);
@@ -938,6 +938,7 @@ void Police::getOut(int i) {
     }
   }
   m.crew = left;
+  c.mate = left > 1;
   m.still = 0;
   if (!left) {
     c.driver = DR_NONE;
@@ -983,6 +984,11 @@ void Police::drive(int i, float dt) {
     for (auto &n : a)
       if (n.on && n.unit == i) n.unit = -1;
     if (c.driver == DR_COP || c.driver == DR_GANG) c.driver = DR_NONE;
+    return;
+  }
+  c.mate = m.crew > (c.dead & 1 ? 0 : 1);
+  if (c.dead & 1) {  // the one at the wheel was shot: the others get out when it has rolled to a stop
+    if (m.crew > 0 && v < 3) getOut(i);
     return;
   }
   if (m.crew <= 0) {

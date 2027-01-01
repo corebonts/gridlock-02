@@ -23,6 +23,7 @@ struct Garage {
   void blast(vec3 at, int i, int by, float power = 1.f, bool destruct = true);
   void explode(int i, int by = -1);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
+  void breakPane(int i, int part, vec3 kick);  // glass that a bullet has gone through
   void draw(const Snap &s, const View &v);  // below, once Snap is known
 };
 SHARED Garage cars;

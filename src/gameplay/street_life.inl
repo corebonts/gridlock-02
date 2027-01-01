@@ -1172,6 +1172,7 @@ struct Traffic {
   // For the police and the missions: take a car out of traffic for good (it keeps its driver and becomes VM_SIM), or give a VM_SIM car with a driver back to
   // it. The second returns false when it does not stand on a lane.
   void release(int car);
+  void shot(int car, vec3 from, bool killed);  // its driver has been hit from there, or is dead
   bool adopt(int car, bool steer = false);
   bool fetch(int car, bool late);
   void sweep(vec3 p, float R);  // adopt: takes over a car with its driver, steer: also one that stands askew; fetch: somebody on foot takes what stands about;

@@ -19,6 +19,7 @@ GAME_UNITS=(
   "world_stream:$ROOT_DIR/src/world/world_stream.cpp"
   "vehicles:$ROOT_DIR/src/entities/vehicles.cpp"
   "police:$ROOT_DIR/src/gameplay/police.cpp"
+  "occupants:$ROOT_DIR/src/gameplay/occupants.cpp"
   "traffic:$ROOT_DIR/src/gameplay/traffic.cpp"
   "player:$ROOT_DIR/src/gameplay/player.cpp"
   "skating:$ROOT_DIR/src/gameplay/skating.cpp"

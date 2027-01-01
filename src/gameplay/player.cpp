@@ -82,6 +82,7 @@ void Player::enter(int i) {
   wire = 0;
 }
 void Player::takeWheel() {
+  Occupants::empty(target);
   Vehicle &c = cars.v[target];
   c.stolen = true;
   c.abandoned = false;
@@ -893,21 +894,26 @@ void Player::arms(const Input &in, float dt) {
       at = heli.center();
     else if (lockNpc >= 0)
       at = chestOf(lockNpc);
-    else if (lockCar >= 0)
-      at = cars.v[lockCar].at({0, cars.v[lockCar].s().cy, 0});
+    else if (lockCar >= 0) {
+      if (!Occupants::aimPoint(lockCar, eye, at)) at = cars.v[lockCar].at({0, cars.v[lockCar].s().cy, 0});
+    }
     else if (mouse || (q && sky)) {
       float t = W.ray(camEye + hero.look * 2.2f, hero.look, 120);
       int c = -1;
       t = carsRay(camEye + hero.look * 2.2f, hero.look, t, &c);
+      if (const Occupants::Hit h = Occupants::ray(camEye + hero.look * 2.2f, hero.look, c >= 0 ? t + 5.f : t); h.car >= 0) t = h.t;
       at = camEye + hero.look * (t + 2.2f);
       if (dot(at - eye, hero.look) < 2) at = eye + hero.look * 20;
     } else {
       int n, c;
       vec3 f = q ? norm(flat(hero.look)) : yawDir(hero.yaw);
       at = eye + f * 30 - vec3{0, .1f, 0};
-      if (fire && pick(eye, f, 30, .91f, n, c))
-        at = n >= 0 ? chestOf(n) : cars.v[c].at({0, cars.v[c].s().cy, 0});
-      else if (holdT > 0 && !q)
+      if (fire && pick(eye, f, 30, .91f, n, c)) {
+        if (n >= 0)
+          at = chestOf(n);
+        else if (!Occupants::aimPoint(c, eye, at))
+          at = cars.v[c].at({0, cars.v[c].s().cy, 0});
+      } else if (holdT > 0 && !q)
         at = aimAt;
     }
     aimAt = at;
@@ -1085,6 +1091,12 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
     t = u;
     car = c;
   }
+  Occupants::Hit inside;
+  if (by == DR_PLAYER) inside = Occupants::ray(o, d, car >= 0 ? std::min(range, t + 5.f) : t);  // behind the glass of the car it meets, or out in the open
+  if (inside.car >= 0) {
+    t = inside.t;
+    car = -1;
+  }
   auto person = [&](vec3 p, float h) {
     float a = d.x * d.x + d.z * d.z, x = o.x - p.x, z = o.z - p.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - .27f * .27f);
     if (a < 1e-6f || q < 0) return 1e9f;
@@ -1100,6 +1112,7 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
         t = s;
         npc = i;
         car = -1;
+        inside.car = -1;
       }
     }
   // Use the actual bullet ray after cover, vehicles and people have limited its travel.
@@ -1113,6 +1126,7 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
     if (along > 0 && chord > 0 && along - sqrtf(chord) < t) {
       t = std::max(0.f, along - sqrtf(chord));
       hitHeli = true;
+      inside.car = -1;
     }
   }
   bool me = by != 0 && hero.mode != PM_CAR && person(hero.p, hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
@@ -1133,7 +1147,9 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
     police.crime(.2f, 4, o, true);
     return t;
   }
-  if (npc >= 0) {
+  if (inside.car >= 0) {
+    Occupants::shot(inside, o, d, dmg);
+  } else if (npc >= 0) {
     life.hit(npc, at, d * (2.5f + dmg * 8) + vec3{0, .6f, 0}, dmg);
     gEvents.push(EV_PED_HIT, at, 6, npc, by);
     noiseAt(SX_PUNCH, at, .5f, .8f);
@@ -1443,6 +1459,7 @@ void Player::entering(const Input &in, float dt) {
     }
     c.door = -side * homeSide(c) * -smooth(.10f, .34f, stT);
     if (stT > .36f) {
+      Occupants::empty(target);
       stT = 0;
       st0 = hero.p;
       stage = occ ? S_PULL : S_IN;

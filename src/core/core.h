@@ -48,3 +48,4 @@ extern std::string gAndroidSaveDir;
 #include "core/signage.inl"
 #include "core/roadmap.inl"
 #include "core/metro_map.inl"
+#include "core/metro_diagram.inl"

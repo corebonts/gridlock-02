@@ -10,7 +10,7 @@ struct Inside {
 const Inside INSIDE[2] = {{0xcfc3a4, 0xd9762a, 0xe3a63a, 0x5a4c40, 0xd9d4c4, 0x8a5a2c},   // orange and brown
                           {0xbfc4c6, 0x3f5f88, 0x7f93a8, 0x4a4c50, 0xdcdedc, 0x3a4450}};  // grey and blue
 struct LineArt {
-  vec4 front, side, strip;
+  vec4 front, side;
 };
 std::vector<LineArt> sLine;  // by line; empty ones where no train runs
 vec4 sAd[6], sDoor, sSeat, sWay, sCab;
@@ -51,6 +51,7 @@ const Finish steel() { return S(0xb4b8bc, M_METAL, .38f, 0, .35f); }
 const Finish dark() { return S(0x23252a, M_METAL, .7f); }
 const Finish pane() { return S(0xa8b4b8, M_PANE, .05f, 0, .04f); }
 
+constexpr int STRIP_AT[2] = {4, 2};  // over which windows the diagram of the line hangs, on each side: an index into `cut`
 constexpr float SKIRT = P::FLOOR - .24f, WIN0 = P::FLOOR + .92f, WIN1 = P::FLOOR + 1.72f;
 std::vector<vec4> windows(int side) {  // side 0: z < 0
   std::vector<vec4> v;
@@ -196,6 +197,7 @@ void room(MB &m, const Inside &y) {
     const float y0 = WIN1 + .10f, y1 = y0 + .30f;
     for (size_t i = 0, a = 0; i + 1 < cut.size(); i += 2) {
       const float x0 = cut[i] + .06f, x1 = cut[i + 1] - .06f;
+      if (i == STRIP_AT[k]) continue;  // here hangs the diagram of the line, see buildTrains
       const int n = std::max(1, (int)((x1 - x0) / .95f));
       for (int j = 0; j < n; j++, a++) {
         const float w = (x1 - x0) / n, u = x0 + w * j + .02f;
@@ -297,10 +299,6 @@ void paintTrains() {
     const metro::LineDef &l = metro::lineDefs()[b.line];
     if (l.form == metro::WALK || sLine[b.line].front.z != 0) continue;
     LineArt &a = sLine[b.line];
-    std::vector<const metro::Stop *> st;
-    for (const metro::Stop &q : M.stop)
-      if (q.def->line == b.line && !(q.def->flags & metro::ST_CLOSED) && q.s > b.s0 && q.s < b.s1) st.push_back(&q);
-    std::sort(st.begin(), st.end(), [](auto *x, auto *y) { return x->s < y->s; });
     a.front = A.add(128, 128, [&](Paint &p) {
       p.all(0x0c0d0e);
       p.disc(l.col, 64, 64, 54);
@@ -311,19 +309,6 @@ void paintTrains() {
       p.disc(l.col, 34, 32, 26);
       p.text(l.letter, F_HELV, 38, 34, 32, 0xffffff);
       p.text(l.name, F_HELV, 30, 76, 32, 0xf2efe4, 425, -1);
-    });
-    a.strip = A.add(768, 100, [&](Paint &p) {  // every stop that is open, as dots along a line
-      p.all(0xf1eee2);
-      p.disc(l.col, 48, 50, 34);
-      p.text(l.letter, F_HELV, 48, 48, 50, 0xffffff);
-      const float x0 = 150, x1 = 690;
-      p.fill(l.col, x0, 30, x1 - x0, 10);
-      for (size_t i = 0; i < st.size(); i++) {
-        const float x = lerp(x0, x1, st.size() > 1 ? (float)i / (st.size() - 1) : .5f);
-        p.disc(0x111214, x, 35, 12);
-        p.disc(0xffffff, x, 35, 7);
-        p.text(st[i]->def->name, F_HELV, 26, x, 70, 0x111214, 130);
-      }
     });
   }
   auto ad = [&](int i, unsigned bg, unsigned fg, unsigned hot, const char *big, const char *small, const char *font) {
@@ -412,9 +397,13 @@ static void buildTrains() {
       for (int k = 0; k < 2; k++) {
         const float e = k ? 1.f : -1.f, z = e * (P::HW + .004f), t = e * (P::IW - .02f);
         for (float x : {-4.4f, 4.4f}) decal(m, {x - e * .62f, WIN1 + .07f, z}, {e * 1.24f, 0, 0}, {0, .155f, 0}, a.side, .55f);
-        for (float x : P::DOOR_X) {  // the strip map beside each door
-          const float u = x + (x < 0 ? 1.f : -1.f) * (P::DOOR_HW + .36f);
-          decal(m, {u + e * .33f, WIN0 + .28f, t}, {-e * .66f, 0, 0}, {0, .086f, 0}, a.strip, .15f);
+        // The diagram of the line in the cove over the windows, the map of the network beside two of the doors. Both are the ones of the stations
+        const float mid = (STRIP_AT[k] / 2 - 2) * 4.4f, w = 2.4f, h = w * MetroMaps::SH / MetroMaps::SW, y0 = WIN1 + .10f;
+        m.st = S(0x2a2c2e, M_METAL, .5f);
+        decal(m, {mid + e * w / 2, y0, e * (P::IW - .012f)}, {-e * w, 0, 0}, {0, h, -e * .05f}, metroMaps.strip[i], .22f);
+        for (int d : {0, 2}) {
+          const float x = P::DOOR_X[d + k] + (k ? -1.f : 1.f) * (P::DOOR_HW + .345f), mw = .5f;
+          decal(m, {x + e * mw / 2, WIN0 - .02f, t}, {-e * mw, 0, 0}, {0, mw * MetroMaps::H / MetroMaps::W, 0}, metroMaps.net, .14f);
         }
       }
     });

@@ -42,6 +42,7 @@ struct KitData {
   std::vector<Emitter> emit;
   std::vector<Light> lights;
   std::vector<Prop> props;
+  std::vector<Fitting> fits;
   vec3 fountain{-17, 0, 18.5f};
   float fountainR = 3.7f, fountainY = .42f;
 };

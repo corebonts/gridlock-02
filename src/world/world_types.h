@@ -475,6 +475,29 @@ struct KitWay {
   std::vector<vec2> p;
 };
 
+// Something in a room that can be shot or blown to pieces by itself: a column, a stand, a lamp. Whole and wreck lie in the mesh of the tile next to each other,
+// one of them with all its points in one place. So breaking it costs one small copy into the buffer and no new tile.
+enum FitKind : uint8_t { FIT_COLUMN, FIT_POST, FIT_STAND, FIT_BENCH, FIT_SIGN, FIT_LAMP, FIT_FENCE, FIT_GATE, FIT_MACHINE, FIT_BOOTH, FIT_N };
+inline constexpr float FIT_HP[FIT_N] = {9, 11, 2.6f, 2.2f, .5f, .05f, 2.4f, 3.5f, 2.f, 3.5f};  // what each of them stands; a pistol shot is about .35
+struct Fitting {
+  struct Part {
+    Mesh mesh;
+    uint32_t v0 = 0;  // its first vertex in the mesh of the tile
+  };
+  FitKind kind = FIT_STAND;
+  bool down = false, out = false;  // down: broken; out: the picture shows the wreck (in a replay it may still stand)
+  float hp = 1, at = 0;            // at: when it broke
+  vec3 c, h;                       // the box round it
+  uint32_t tint = 0x909090;        // of the dust and crumbs
+  Part whole, glass, wreck;
+  int sol0 = 0, nsol = 0, light0 = 0, nlight = 0;
+  std::vector<Solid> solid;        // as they were, for mending it
+  std::vector<Light> light;
+  std::vector<std::pair<int, Rail>> rail;
+};
+// What of a mesh lies between two heights, cut clean. both: seen from inside too.
+Mesh slabOf(const Mesh &m, float y0, float y1, bool both = false);
+
 // Immutable by value while the streaming workers clip a tile. IDs never refer
 // to transient World::sol slots. A cut is a detached bay or bridge section.
 struct FractureCut {

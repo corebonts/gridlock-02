@@ -20,6 +20,7 @@
 
 #ifndef GRIDLOCK_SPLIT  // a development build compiles these by themselves
 #include "world/destruction.cpp"
+#include "world/fittings.cpp"
 #include "world/fracture_runtime.cpp"
 #include "world/structure.cpp"
 #include "world/world_stream.cpp"

@@ -19,7 +19,7 @@ void strike(vec3 p, vec3 out, float power, int direct = -1, int by = DR_PLAYER);
 void stress();
 static constexpr int MAX_PIECES = 384;
 int bodyLimit() const { return R.lite ? RUBBLE_LITE_N : RUBBLE_N; }
-void spawnPiece(const FractureCut &c, int tile, Mesh &m, bool synthetic, float density, bool falling = false);
+bool spawnPiece(const FractureCut &c, int tile, Mesh &m, bool synthetic, float density, bool falling = false);
 void release(const FractureCut &c, int tile, Mesh &skin);
 // Keep the full clipped surface even when the rigid-body pool is busy.
 // Split overflow along its longest axis into spatially local falling groups.

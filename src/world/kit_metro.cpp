@@ -103,10 +103,6 @@ static void metroJoints(Paint &p, float step) {
   for (float x = step; x < p.w; x += step) p.fill(0x141210, x, 0, 1, p.h, .30f);
   for (float y = step; y < p.h; y += step) p.fill(0x141210, 0, y, p.w, 1, .30f);
 }
-static void metroBullet(Paint &p, const metro::LineDef &l, float x, float y, float r) {
-  p.disc(l.col, x, y, r);
-  p.text(l.letter, F_HELV, r * 1.45f, x, y, 0xffffff);
-}
 static std::string metroCaps(const char *s) {
   std::string t(s);
   for (char &c : t) c = (char)toupper(c);
@@ -238,38 +234,81 @@ void Kit::paintMetro() {
         p.text("Exit", F_HELV, 50, 20, 38, 0xffffff, 120, -1);
         p.text(metroCorner(metro::wayDefs()[i]).c_str(), F_HELV, 32, 142, 38, 0xffffff, 356, -1);
       });
-  tMtMap = A.add(440, 720, [&](Paint &p) {  // straight from the map of lines
-    p.all(0xf2efe4);
-    p.fill(0xbcd3de, 10, 10, 420, 640);
-    p.fill(0x141414, 0, 660, 440, 60);
-    p.text("THE METRO", F_HELV, 38, 220, 690, 0xffffff, 400);
-    auto on = [&](float x, float z) { return vec2{22 + (x + 560) * .152f, 640 - (z + 2360) * .139f}; };
-    std::vector<vec2> land;
-    for (float z = -2340; z <= 2110; z += 50) land.push_back(on(westShoreX(z), z));
-    for (float z = 2110; z >= -2340; z -= 50) land.push_back(on(eastShoreX(z), z));
-    p.poly(0xe9e3d2, land);
-    const vec2 pk0 = on(avX(A8), -912), pk1 = on(avX(A8) + 528, -1420);
-    p.fill(0xbfd4a4, pk0.x, pk0.y, pk1.x - pk0.x, pk1.y - pk0.y);
-    for (const metro::Line &l : M.line)
-      if (l.def->form != metro::WALK)
-        for (size_t i = 1; i < l.p.size(); i++) {
-          const vec2 a = on(l.p[i - 1].x, l.p[i - 1].z), b = on(l.p[i].x, l.p[i].z);
-          p.line(l.def->col, a.x, a.y, b.x, b.y, 8);
-        }
-    for (const metro::Stop &t : M.stop) {
-      if (t.def->flags & metro::ST_CLOSED) continue;
-      const vec2 q = on(t.def->at.x, t.def->at.y);
-      p.disc(0x141414, q.x, q.y, 6);
-      p.disc(0xffffff, q.x, q.y, 4);
-      const bool right = t.def->line == metro::LN_C;
-      p.text(t.def->name, F_HELV, 13, q.x + (right ? 10 : -10), q.y + (t.def->line == metro::LN_B ? 12 : 0), 0x141414, 100, right ? -1 : 1);
+  paintMetroMaps();
+  // ---- machines and boards
+  tMtCola = A.add(256, 512, [&](Paint &p) {
+    p.all(0xb01c1c);
+    p.fill(0xf6efe0, 14, 300, 228, 190);
+    p.disc(0xd8302a, 128, 396, 84);
+    p.text("Zip", F_BRUSH, 84, 128, 418, 0xffffff, 180);
+    p.text("Cola", F_BRUSH, 56, 128, 362, 0xffffff, 180);
+    for (int i = 0; i < 6; i++) {
+      static const unsigned c[] = {0xd8302a, 0x2c7a3c, 0xe0902a, 0x6a3a8a, 0xe8e4d8, 0x2a5a9a};
+      p.fill(0x1a1a1c, 166, 246 - i * 26.f, 66, 22);
+      p.fill(c[i], 169, 249 - i * 26.f, 60, 16);
     }
-    int k = 0;
-    for (const metro::Line &l : M.line)
-      if (l.def->form != metro::WALK) {
-        metroBullet(p, *l.def, 300, 150 - k * 34.f, 12);
-        p.text(l.def->name, F_HELV, 13, 320, 150 - k++ * 34.f, 0x141414, 108, -1);
+    p.fill(0x0c0c0e, 24, 30, 124, 62);
+    p.frame(0x6a1010, 6, 5);
+    p.text("ICE COLD", F_IMPACT, 32, 88, 244, 0xf6efe0, 130);
+    p.text("$1.00", F_IMPACT, 40, 88, 190, 0xffd84a, 130);
+  });
+  tMtSnack = A.add(256, 512, [&](Paint &p) {
+    p.all(0x24282e);
+    p.fill(0x0d0f12, 16, 110, 170, 384);
+    Rng r(41);
+    for (int i = 0; i < 6; i++)
+      for (int j = 0; j < 5; j++) {
+        const float x = 22 + j * 33.f, y = 122 + i * 62.f;
+        p.fill(blend(0xc03020, j % 2 ? 0xe0b030 : 0x3060a8, r.f()), x, y, 26, r.r(34, 46));
+        p.fill(0xf4efe0, x + 4, y + 14, 18, 9);
+        p.fill(0x50565e, x - 3, y - 6, 33, 4);
       }
+    p.fill(0x9aa0a4, 196, 300, 46, 70);
+    for (int i = 0; i < 9; i++) p.disc(0x24282e, 206 + (i % 3) * 13.f, 314 + (i / 3) * 20.f, 5);
+    p.fill(0x0c0c0e, 200, 240, 38, 12);
+    p.fill(0x0c0c0e, 26, 26, 150, 54);
+    p.text("SNAX", F_IMPACT, 30, 219, 440, 0xffd84a, 56);
+  });
+  tMtVend = A.add(320, 512, [&](Paint &p) {  // where the fare cards come from
+    p.all(0xb9bec0);
+    p.fill(0xe0a21a, 0, 430, 320, 82);
+    p.text("FARE CARDS", F_HELV, 42, 160, 484, 0x141414, 290);
+    p.text("CASH AND CARDS", F_HELV, 20, 160, 448, 0x141414, 290);
+    p.fill(0x1a1c1e, 26, 250, 176, 156);
+    p.fill(0x1f4a8c, 34, 258, 160, 140);
+    p.text("TOUCH", F_HELV, 30, 114, 350, 0xffffff, 150);
+    p.text("TO BEGIN", F_HELV, 22, 114, 318, 0xffe27a, 150);
+    p.fill(0x2f7a4a, 220, 330, 76, 76);
+    p.text("CARD", F_HELV, 20, 258, 388, 0xffffff, 70);
+    p.fill(0x0c0c0e, 230, 350, 56, 8);
+    p.fill(0xc8302a, 220, 236, 76, 78);
+    p.text("BILLS", F_HELV, 20, 258, 296, 0xffffff, 70);
+    p.fill(0x0c0c0e, 230, 256, 56, 9);
+    p.fill(0x0c0c0e, 60, 60, 200, 74);
+    p.text("CHANGE & CARD", F_HELV, 18, 160, 152, 0x141414, 200);
+  });
+  tMtHose = A.add(224, 288, [&](Paint &p) {
+    p.all(0x9c1c18);
+    p.fill(0x2a1210, 20, 60, 184, 200);
+    p.ring(0xd8cfb8, 112, 160, 70, 16);
+    p.ring(0xc8bda2, 112, 160, 46, 14);
+    p.ring(0xd8cfb8, 112, 160, 24, 10);
+    p.fill(0xb08d48, 104, 64, 16, 60);
+    p.text("FIRE HOSE", F_HELV, 26, 112, 34, 0xffffff, 190);
+  });
+  tMtClock = A.add(256, 256, [&](Paint &p) {
+    p.all(0x141414);
+    p.disc(0xf6f2e2, 128, 128, 120);
+    for (int i = 0; i < 60; i++) {
+      const float t = TAU * i / 60, r0 = i % 5 ? 108 : 94;
+      p.line(0x141414, 128 + sinf(t) * r0, 128 + cosf(t) * r0, 128 + sinf(t) * 114, 128 + cosf(t) * 114, i % 5 ? 2 : 6);
+    }
+    p.text("METRO", F_HELV, 20, 128, 84, 0x8a8678, 100);
+  });
+  tMtHere = A.add(256, 64, [&](Paint &p) {
+    p.all(0xc81e1a);
+    p.frame(0xffffff, 4, 3);
+    p.text("YOU ARE HERE", F_HELV, 32, 128, 32, 0xffffff, 232);
   });
   auto plate = [&](int w, int h, unsigned bg, unsigned fg, const char *s, const char *sub, const char *font = F_HELV) {
     return A.add(w, h, [&](Paint &p) {
@@ -322,10 +361,59 @@ void Kit::paintMetro() {
     if (const metro::RoomDef &d = metro::roomDefs()[i]; d.kind == metro::SP_PASSAGE)
       for (const metro::Space &q : metro::map().space)
         if (q.built && q.kind == metro::SP_PASSAGE && q.name == d.name && q.stop == d.stop) tMtPassage[i] = plate(512, 80, 0x141414, 0xffffff, d.name, "");
+  tMtWet = plate(128, 160, 0xe8b81c, 0x141414, "WET", "FLOOR");
   tMtClosed = plate(256, 72, 0xe08a20, 0x141414, "CLOSED", "FOR REPAIRS");
   for (int i = 0; i < metro::SPACE_N; i++) tMtRoom[i] = plate(256, 64, 0xf4f0e2, 0x1c1c1e, metroCaps(metro::SP_NAME[i]).c_str(), "");
 }
 
+// What of a mesh lies between two heights.
+}  // namespace gridlock_kit_impl
+Mesh slabOf(const Mesh &m, float y0, float y1, bool both) {
+  Mesh o;
+  for (size_t j = 0; j + 2 < m.i.size(); j += 3) {
+    Vtx p[8], q[8];
+    int n = 3;
+    for (int l = 0; l < 3; l++) p[l] = m.v[m.i[j + (size_t)l]];
+    for (int e = 0; e < 2 && n > 2; e++) {  // first the part above y0, of that the one below y1
+      int k = 0;
+      for (int l = 0; l < n; l++) {
+        const Vtx &a = p[l], &b = p[(l + 1) % n];
+        const float da = e ? y1 - a.p.y : a.p.y - y0, db = e ? y1 - b.p.y : b.p.y - y0;
+        if (da >= 0) q[k++] = a;
+        if (da * db < 0) {
+          const float u = da / (da - db);
+          Vtx c = a;
+          c.p = lerp(a.p, b.p, u);
+          c.n = norm(lerp(a.n, b.n, u));
+          c.uv = a.uv + (b.uv - a.uv) * u;
+          q[k++] = c;
+        }
+      }
+      n = k;
+      std::copy(q, q + k, p);
+    }
+    for (int side = 0; side < (both ? 2 : 1) && n > 2; side++) {
+      const uint32_t v0 = (uint32_t)o.v.size();
+      for (int l = 0; l < n; l++) {
+        Vtx c = p[l];
+        if (side) {  // the inside lies a little further in, and in the dark
+          c.p -= c.n * .004f;
+          c.n = -c.n;
+          for (int x = 0; x < 3; x++) c.c[x] = (uint8_t)(c.c[x] * .45f);
+          if (c.m[0] == M_SIGN || c.m[0] == M_GLOW) c.m[0] = M_PLAIN, c.m[2] = 0;
+        }
+        o.v.push_back(c);
+      }
+      for (int l = 2; l < n; l++) {
+        o.i.push_back(v0);
+        o.i.push_back(v0 + (uint32_t)(side ? l : l - 1));
+        o.i.push_back(v0 + (uint32_t)(side ? l - 1 : l));
+      }
+    }
+  }
+  return o;
+}
+namespace gridlock_kit_impl {
 // ---- the builder -------------------------------------------------------------------
 struct MetroDig {
   Kit &k;
@@ -340,6 +428,135 @@ struct MetroDig {
       if (q.built && q.line == l && q.s1 > a - 20 && q.s0 < b + 20) all.push_back(&q);
   }
   bool mine(float s) const { return s >= a && s < b; }
+  // ---- things that break
+  bool wreckable = false;  // only what is built for a tile of the metro: nobody would know of the others
+  // Whatever is built while one of these lives is one thing that can be broken (struct Fitting). Its wreck is made from it here.
+  struct Wreckable {
+    MetroDig &d;
+    FitKind kind;
+    unsigned tint;
+    size_t v, i, gv, gi, sol, light;
+    bool keep = false;  // not after all
+    Wreckable(MetroDig &dig, FitKind kd, unsigned col) : d(dig), kind(kd), tint(col), v(d.k.mesh.v.size()), i(d.k.mesh.i.size()), gv(d.k.glass.v.size()), gi(d.k.glass.i.size()), sol(d.k.sol.size()), light(d.k.lights.size()) {}
+    Wreckable(const Wreckable &) = delete;
+    ~Wreckable() {
+      if (keep || !d.wreckable || d.k.mesh.i.size() == i) return;
+      Fitting f;
+      f.kind = kind;
+      f.tint = tint;
+      auto take = [](const Mesh &from, size_t v0, size_t i0, Fitting::Part &to) {
+        to.v0 = (uint32_t)v0;
+        to.mesh.v.assign(from.v.begin() + (long)v0, from.v.end());
+        for (size_t j = i0; j < from.i.size(); j++) to.mesh.i.push_back(from.i[j] - (uint32_t)v0);
+      };
+      take(d.k.mesh, v, i, f.whole);
+      take(d.k.glass, gv, gi, f.glass);
+      vec3 lo{1e9f, 1e9f, 1e9f}, hi = -lo;
+      for (const Vtx &q : f.whole.mesh.v) lo = {std::min(lo.x, q.p.x), std::min(lo.y, q.p.y), std::min(lo.z, q.p.z)}, hi = {std::max(hi.x, q.p.x), std::max(hi.y, q.p.y), std::max(hi.z, q.p.z)};
+      f.c = (lo + hi) * .5f;
+      f.h = (hi - lo) * .5f;
+      f.hp = FIT_HP[kind];
+      f.sol0 = (int)sol, f.nsol = (int)(d.k.sol.size() - sol);
+      f.light0 = (int)light, f.nlight = (int)(d.k.lights.size() - light);
+      d.wreck(f, lo, hi);
+      d.k.fits.push_back(std::move(f));
+    }
+  };
+  // Stones, tiles and splinters on the floor in the colours of what stood there.
+  static void heap(MB &w, const Mesh &from, vec3 c, float rx, float rz, int n, float size, Rng &r) {
+    for (int j = 0; j < n; j++) {
+      const float t = r.r(0, TAU), u = sqrtf(r.f());
+      const Vtx &q = from.v[(size_t)r.i((int)from.v.size())];
+      const bool clad = q.m[0] != M_SIGN && q.m[0] != M_GLOW && r.chance(.6f);
+      w.st = S(clad ? vec3{q.c[0] / 255.f, q.c[1] / 255.f, q.c[2] / 255.f} * .8f : rgb(0x827a6c), M_ROCK, .95f);
+      const float k = size * r.r(.45f, 1.2f) * (1.25f - u * .6f);
+      w.X = mTrans(c + vec3{cosf(t) * u * rx, k * .3f + (1 - u) * size * r.f(), sinf(t) * u * rz}) * mQuat(qaxis(norm(vec3{r.r(-1, 1), 1.4f, r.r(-1, 1)}), r.r(0, TAU)));
+      w.box({0, 0, 0}, {k, k * r.r(.3f, .6f), k * r.r(.5f, .9f)});
+    }
+    w.X = mat4();
+  }
+  static void add(Mesh &to, const Mesh &m) {
+    const uint32_t v0 = (uint32_t)to.v.size();
+    to.v.insert(to.v.end(), m.v.begin(), m.v.end());
+    for (uint32_t j : m.i) to.i.push_back(v0 + j);
+  }
+  void wreck(Fitting &f, vec3 lo, vec3 hi) const {
+    Mesh &o = f.wreck.mesh;
+    const Mesh &m0 = f.whole.mesh;
+    MB w(&o);
+    Rng r((uint32_t)(f.c.x * 13 + f.c.z * 31 + f.c.y * 7));
+    switch (f.kind) {
+      case FIT_COLUMN:
+      case FIT_POST: {
+        const bool stone = f.kind == FIT_COLUMN;
+        const float cut[2] = {lo.y + r.r(.32f, .62f), hi.y - r.r(.18f, .36f)};
+        add(o, slabOf(m0, lo.y, cut[0], true));
+        add(o, slabOf(m0, cut[1], hi.y, true));
+        for (int e = 0; e < 2; e++) {
+          const float s = e ? -1.f : 1.f, base = e ? hi.y : lo.y, rim = fabsf(cut[e] - base);
+          if (!stone) {  // torn steel, bent over
+            w.st = S(f.tint, M_METAL, .7f);
+            for (int j = 0; j < 3; j++) {
+              const vec3 a{f.c.x + (j - 1) * .07f, cut[e] - s * .03f, f.c.z + r.r(-.08f, .08f)}, b = a + vec3{r.r(-.16f, .16f), s * r.r(.08f, .24f), r.r(-.2f, .2f)};
+              w.cyl(a, b, .03f, .012f, 4);
+            }
+            continue;
+          }
+          // the concrete breaks unevenly, and its bars stick out
+          static const int N = 11;
+          const float rad = .215f;
+          vec3 q[N];
+          for (int j = 0; j < N; j++) {
+            const float t = TAU * j / N, k = rad * r.r(.8f, 1.02f);
+            q[j] = {f.c.x + cosf(t) * k, base + s * (rim + r.r(-.03f, .20f)), f.c.z + sinf(t) * k};
+          }
+          const vec3 mid{f.c.x, base + s * (rim + r.r(.08f, .24f)), f.c.z};
+          w.st = S(0x877f72, M_ROCK, .96f);
+          for (int j = 0; j < N; j++) {
+            const vec3 a = q[j], b = q[(j + 1) % N], out{(a.x + b.x) / 2 - f.c.x, 0, (a.z + b.z) / 2 - f.c.z};
+            w.quadFacing({a.x, base + s * (rim - .06f), a.z}, {b.x, base + s * (rim - .06f), b.z}, b, a, out);
+            w.quadFacing(a, b, mid, lerp(a, mid, .5f), {0, s, 0});
+          }
+          w.st = S(0x6a3c22, M_METAL, .85f);
+          for (int j = 0; j < 6; j++) {
+            const float t = TAU * (j + .3f) / 6;
+            const vec3 a{f.c.x + cosf(t) * .15f, base + s * (rim - .05f), f.c.z + sinf(t) * .15f}, b = a + vec3{r.r(-.05f, .05f), s * r.r(.22f, .4f), r.r(-.05f, .05f)}, c = b + vec3{cosf(t) * r.r(.02f, .22f), s * r.r(-.06f, .16f), sinf(t) * r.r(.02f, .22f)};
+            w.cyl(a, b, .011f, .011f, 5, false);
+            w.cyl(b, c, .011f, .009f, 5);
+          }
+        }
+        if (stone) heap(w, m0, {f.c.x, lo.y, f.c.z}, .95f, .95f, 30, .13f, r);
+        break;
+      }
+      case FIT_LAMP: {  // what held the light stays and hangs crooked
+        const float t = r.chance(.5f) ? r.r(.07f, .16f) : 0;
+        const vec3 pin{f.c.x - (f.h.x > f.h.z ? f.h.x : 0), hi.y, f.c.z - (f.h.x > f.h.z ? 0 : f.h.z)};
+        const mat4 X = mTrans(pin) * mQuat(qaxis(f.h.x > f.h.z ? vec3{0, 0, -1} : vec3{1, 0, 0}, f.h.y < .2f ? t : 0)) * mTrans(-pin);
+        for (size_t j = 0; j + 2 < m0.i.size(); j += 3) {
+          if (m0.v[m0.i[j]].m[0] == M_GLOW) continue;
+          for (int l = 0; l < 3; l++) {
+            Vtx q = m0.v[m0.i[j + (size_t)l]];
+            q.p = xform(X, q.p), q.n = xdir(X, q.n);
+            o.i.push_back((uint32_t)o.v.size());
+            o.v.push_back(q);
+          }
+        }
+        break;
+      }
+      case FIT_SIGN:  // the rods it hung on, or the top of its frame
+        add(o, slabOf(m0, hi.y - .1f, hi.y, true));
+        break;
+      case FIT_FENCE:
+        add(o, slabOf(m0, lo.y, lo.y + .17f, true));
+        break;
+      default: {  // the foot of it, and a heap
+        add(o, slabOf(m0, lo.y, lo.y + std::min(.24f, f.h.y * .5f) * r.r(.7f, 1.1f), true));
+        const int n = f.kind == FIT_BENCH ? 9 : f.kind == FIT_GATE ? 8 : 30;
+        heap(w, m0, {f.c.x, lo.y, f.c.z}, f.h.x * .95f, f.h.z * .95f, n, f.kind == FIT_BENCH ? .06f : .1f, r);
+        break;
+      }
+    }
+  }
   // ---- places
   // A point beside the line. Between two corners of it everything runs straight, so pieces that share a corner fit without a gap.
   vec3 at(float s, float o, float y) const {
@@ -748,6 +965,8 @@ struct MetroDig {
   // A column from y0 to y1. The style says which kind.
   void column(float s, float o, float y0, float y1, const MetroStyle &y) {
     if (!mine(s)) return;
+    const bool steel = y.column == MC_STEEL || y.column == MC_IRON;
+    Wreckable one(*this, steel ? FIT_POST : FIT_COLUMN, steel ? y.steel : y.wall.col);
     MB q = spot(s, o, y0);
     const float h = y1 - y0;
     switch (y.column) {
@@ -794,6 +1013,7 @@ struct MetroDig {
   // A lamp under a ceiling at y: what it looks like, and its light. `along`: which way a long one runs.
   void lamp(float s, float o, float y, const MetroStyle &st, bool lit = true, float power = 1) {
     if (!mine(s)) return;
+    Wreckable one(*this, FIT_LAMP, 0xd8d8d0);
     MB q = spot(s, o, y);
     float drop = .25f;
     switch (st.lamp) {
@@ -875,15 +1095,19 @@ struct MetroDig {
     if (fabsf(e.y) < .05f) k.solid(SOL_BOX, c, {L / 2, 0, .04f}, atan2f(e.z, e.x), y0, y0 + h, y0 + h, SF_METAL, true);
     else k.slope(p, q, .04f, .05f, h, SF_METAL, true);
   }
-  // One bay of the fence between the free and the paid part, standing at o along the line.
+  // The fence between the free and the paid part, standing at o along the line, in bays of about 3 m.
   void fence(float s0, float s1, float o, float y, const MetroStyle &st) {
+    const int n = std::max(1, (int)roundf((s1 - s0) / 3));
+    for (int i = 0; i < n && s1 - s0 > .1f; i++) fenceBay(lerp(s0, s1, (float)i / n), lerp(s0, s1, (float)(i + 1) / n), o, y, st);
+  }
+  void fenceBay(float s0, float s1, float o, float y, const MetroStyle &st) {
+    Wreckable one(*this, FIT_FENCE, st.fence == MF_HALF ? st.dado.col : st.steel);
     const float L = s1 - s0;
-    if (L < .1f) return;
     if (st.fence == MF_HALF) {
       m.st = tile(st.dado, st.wear);
       bar(s0, s1, o - .1f, o + .1f, y, y + .82f, BELOW | ABOVE);
       m.st = S(st.trim, M_STONE, .6f, 0, 1);
-      bar(s0 - .02f, s1 + .02f, o - .13f, o + .13f, y + .82f, y + .88f);
+      bar(s0, s1, o - .13f, o + .13f, y + .82f, y + .88f);
       m.st = S(0xc49a4a, M_METAL, .35f, 0, .4f);
       bar(s0, s1, o - .02f, o + .02f, y + 1.1f, y + 1.14f);
       for (float s = s0 + .1f; s < s1; s += 1.1f) bar(s, s + .03f, o - .015f, o + .015f, y + .88f, y + 1.1f, BELOW | ABOVE);
@@ -915,6 +1139,7 @@ struct MetroDig {
   // Four turnstiles and a gate for prams in a gap of the fence. They turn for everybody: who has not paid is the business of ft_metro.inl.
   void turnstiles(float s0, int n, float o, float y, float in, const MetroStyle &st) {  // in: the side (sign of o) where the paid part lies
     for (int i = 0; i <= n; i++) {
+      Wreckable one(*this, FIT_GATE, 0xa2a7a6);
       MB q = spot(s0 + i * metro::GATE_W, o, y, in < 0);
       q.st = S(0xa2a7a6, M_PLAIN, .32f);
       q.bbox({-.1f, 0, -.55f}, {.1f, .98f, .55f}, 4);
@@ -932,6 +1157,7 @@ struct MetroDig {
       }
     }
     if (!fine) return;
+    Wreckable over(*this, FIT_SIGN, 0x141414);
     const float mid = s0 + n * metro::GATE_W / 2;
     for (float e : {-1.f, 1.f}) {
       MB q = spot(mid, o, y + 2.22f, e < 0);
@@ -944,6 +1170,7 @@ struct MetroDig {
   }
   // The clerk behind glass, against a wall at o.
   void booth(float s, float o, float y, float to, const MetroStyle &st) {
+    Wreckable one(*this, FIT_BOOTH, st.dado.col);
     MB q = spot(s, o, y, to < 0), g(&k.glass);
     g.X = q.X;
     const float W = 1.5f, D = 1.9f, H = 2.5f;
@@ -965,14 +1192,72 @@ struct MetroDig {
     q.bbox({-.95f, 1.03f, 1.35f}, {-.55f, 1.3f, 1.65f}, 4);
     q.cyl({.1f, .0f, .8f}, {.1f, .62f, .8f}, .03f, .03f, 6, false);
     q.cyl({.1f, .62f, .8f}, {.1f, .7f, .8f}, .2f, .2f, 12);
-    Kit::decal(q, {.5f, 1.3f, .02f}, {.55f, 0, 0}, {0, .9f, 0}, Kit::tMtMap);
+    Kit::decal(q, {.5f, 1.3f, .02f}, {.55f, 0, 0}, {0, .9f, 0}, metroMaps.net);
     q.st = S(0xfff0d0, M_GLOW, .4f, .4f);
     q.bbox({-.6f, H - .36f, .8f}, {.6f, H - .31f, 1.0f}, 8);
     lump(q, {-W, 0, 0}, {W, H, D}, SF_METAL, false);
     light(s, o + to * 1.1f, y + 2.f, vec3{1.f, .85f, .6f} * .9f, 4.5f);
   }
   // ---- what comes along a wall, a bay each: see MetroStyle. `o` the wall, `to` the side of the room
-  void bay(char c, float s, float o, float to, float y, float low, const MetroStyle &st, const MetroArt &art, Rng &r) {
+  static void ring(MB &q, vec3 c, float in, float out) {  // flat on a wall
+    for (int i = 0; i < 24; i++) {
+      const float u = TAU * i / 24, v = TAU * (i + 1) / 24;
+      const vec3 a{cosf(u), sinf(u), 0}, b{cosf(v), sinf(v), 0};
+      q.quadFacing(c + a * in, c + a * out, c + b * out, c + b * in, {0, 0, 1});
+    }
+  }
+  // The maps, with a pin where one is: see core/metro_diagram.inl. lo: lower left corner on the wall, w: how wide
+  void netMap(MB &q, vec3 lo, float w, int stop) {
+    const float h = w * MetroMaps::H / MetroMaps::W;
+    Kit::decal(q, lo, {w, 0, 0}, {0, h, 0}, metroMaps.net, .07f);
+    if (stop < 0) return;
+    const vec2 p = metroOnMap(stop);
+    const vec3 c = lo + vec3{p.x * w, p.y * h, .005f};
+    q.st = S(0xc81e1a, M_PLAIN, .4f);
+    ring(q, c, w * .019f, w * .028f);
+    const float side = metro::stopDefs()[stop].line == metro::LN_B ? 0 : metro::stopDefs()[stop].line == metro::LN_C ? -1.f : 1.f;  // where no name is
+    const float tw = w * .22f, x = side > 0 ? c.x + w * .036f : side < 0 ? c.x - w * .036f - tw : clampf(c.x - tw / 2, lo.x + .02f * w, lo.x + w * .76f);
+    Kit::decal(q, {x, c.y + (side == 0 ? w * .036f : -tw / 8), c.z}, {tw, 0, 0}, {0, tw / 4, 0}, Kit::tMtHere, .1f);
+  }
+  void lineMap(MB &q, vec3 lo, float w, int stop) {
+    const int l = stop < 0 ? line : metro::stopDefs()[stop].line;
+    if (metroMaps.strip[l].z == 0) return;
+    const float h = w * MetroMaps::SH / MetroMaps::SW, u = stop < 0 ? -1 : metroOnStrip(stop);
+    Kit::decal(q, lo, {w, 0, 0}, {0, h, 0}, metroMaps.strip[l], .10f);
+    if (u < 0) return;
+    q.st = S(0xc81e1a, M_PLAIN, .4f);
+    ring(q, {lo.x + u * w, lo.y + h * 119 / MetroMaps::SH, lo.z + .005f}, h * .115f, h * .165f);
+  }
+  void bay(char c, float s, float o, float to, float y, int stop, const MetroStyle &st, const MetroArt &art, Rng &r) {
+    if (c == 'J') {  // two machines: break one and the other still sells
+      for (int i = 0; i < 2; i++) {
+        Wreckable one(*this, FIT_MACHINE, i ? 0x24282e : 0xb01c1c);
+        MB q = spot(s + (i ? .56f : -.56f), o, y, to < 0);
+        q.st = S(i ? 0x2c3036 : 0x9a1a1a, M_METAL, .4f);
+        q.bbox({-.5f, .05f, 0}, {.5f, 1.86f, .62f}, 16);
+        q.st = S(0x141416, M_METAL, .6f);
+        q.bbox({-.46f, 0, .04f}, {.46f, .05f, .58f}, 4 | 8);
+        Kit::decal(q, {-.46f, .1f, .628f}, {.92f, 0, 0}, {0, 1.7f, 0}, i ? Kit::tMtSnack : Kit::tMtCola, .32f);
+        lump(q, {-.5f, 0, 0}, {.5f, 1.86f, .62f}, SF_METAL, false);
+      }
+      light(s, o + to * 1.1f, y + 1.3f, vec3{1.f, .75f, .68f} * .55f, 3.2f);
+      return;
+    }
+    if (c == 'Y') {  // fare cards
+      for (int i = 0; i < 2; i++) {
+        Wreckable one(*this, FIT_MACHINE, 0xb9bec0);
+        MB q = spot(s + (i ? .58f : -.58f), o, y, to < 0);
+        q.st = S(0xa9aeb0, M_METAL, .35f, 0, .4f);
+        q.bbox({-.5f, 0, 0}, {.5f, 1.72f, .5f}, 16 | 4);
+        q.st = S(0xe0a21a, M_METAL, .4f);
+        q.bbox({-.52f, 1.72f, 0}, {.52f, 1.82f, .54f}, 16);
+        Kit::decal(q, {-.47f, .18f, .508f}, {.94f, 0, 0}, {0, 1.5f, 0}, Kit::tMtVend, .22f);
+        lump(q, {-.5f, 0, 0}, {.5f, 1.82f, .52f}, SF_METAL, false);
+      }
+      return;
+    }
+    Wreckable one(*this, c == 'B' ? FIT_BENCH : c == 'L' ? FIT_STAND : c == 'K' || c == 'D' ? FIT_BOOTH : FIT_SIGN, c == 'B' ? 0x8a5a30 : 0x8c8e8e);
+    one.keep = c == 'T' || c == 'O' || c == 'P' || c == 'G';  // mosaic and paper: part of the wall
     MB q = spot(s, o, y, to < 0);
     auto frame = [&](float x, float v, float w, float h, unsigned col) {  // a shallow case round a picture
       q.st = S(col, M_METAL, .4f, 0, .6f);
@@ -1003,8 +1288,23 @@ struct MetroDig {
         for (float x : {-.85f, 0.f, .85f}) Kit::decal(q, {x - .3f + r.r(-.05f, .05f), 1.3f + r.r(-.04f, .1f), .008f + .004f * (x > 0)}, {.6f, r.r(-.02f, .02f), 0}, {0, .83f, 0}, Kit::tPosters[r.i(12)]);
         break;
       case 'M':
-        frame(0, .95f, .95f, 1.45f, 0x8c8e8e);
-        Kit::decal(q, {-.475f, .95f, .012f}, {.95f, 0, 0}, {0, 1.45f, 0}, Kit::tMtMap, .06f);
+        frame(0, .55f, 1.2f, 1.92f, 0x8c8e8e);
+        netMap(q, {-.6f, .55f, .012f}, 1.2f, stop);
+        break;
+      case 'Z':  // the line this is, with all its stops
+        frame(0, 1.55f, 4.0f, .5f, 0x2a2c2e);
+        lineMap(q, {-2.f, 1.55f, .012f}, 4.f, stop);
+        break;
+      case 'E':  // hose and extinguisher
+        q.st = S(0x8a1a16, M_METAL, .45f);
+        q.bbox({-.42f, .85f, 0}, {.28f, 1.75f, .16f}, 16);
+        Kit::decal(q, {-.4f, .87f, .168f}, {.66f, 0, 0}, {0, .86f, 0}, Kit::tMtHose, .03f);
+        q.st = S(0xc01e18, M_METAL, .3f);
+        q.cyl({.55f, .8f, .12f}, {.55f, 1.22f, .12f}, .075f, .075f, 12);
+        q.cyl({.55f, 1.22f, .12f}, {.55f, 1.28f, .12f}, .075f, .02f, 12, false);
+        q.st = S(0x1a1a1c, M_RUBBER, .6f);
+        q.cyl({.55f, 1.27f, .12f}, {.55f, 1.36f, .12f}, .02f, .02f, 6);
+        q.cyl({.57f, 1.32f, .14f}, {.63f, .95f, .17f}, .012f, .012f, 5);
         break;
       case 'B': {
         q.st = S(0x8a5a30, M_WOOD, .5f);
@@ -1072,7 +1372,6 @@ struct MetroDig {
       case 'G': Kit::decal(q, {-1.1f, 1.05f + r.r(-.1f, .3f), .012f}, {2.2f, 0, 0}, {0, .92f, 0}, Kit::tTags[r.i(8)]); break;
       default: break;
     }
-    (void)low;
   }
   // Runs the mix along a wall. `free(s)` says where nothing may hang or stand.
   template <class F>
@@ -1084,7 +1383,52 @@ struct MetroDig {
       if (s < s0 + 1.8f || s > s1 - 1.8f || !mine(s)) continue;
       const char c = mix[((i + (to > 0 ? n / 2 : 0)) % n + n) % n];
       Rng r((uint32_t)(s * 7 + o * 31));
-      if (free(s, c == 'O' || c == 'D' || c == 'C' || c == 'M' ? .9f : c == 'S' ? 2.05f : 1.75f)) bay(c, s, o, to, y, 0, st, Kit::tMtStop[stop], r);
+      if (free(s, c == 'O' || c == 'D' || c == 'C' || c == 'M' || c == 'E' ? .9f : c == 'S' || c == 'Z' ? 2.05f : 1.75f)) bay(c, s, o, to, y, stop, st, Kit::tMtStop[stop], r);
+    }
+  }
+
+  // A clock with two faces under the ceiling. Its hands are where they stopped or are about right: nobody has set it since summer.
+  void clock(float s, float o, float top) {
+    if (!mine(s)) return;
+    Wreckable one(*this, FIT_SIGN, 0x141414);
+    for (int t = 0; t < 2; t++) {
+      MB n = spot(s, o, top - .78f, false, t ? -PI / 2 : PI / 2);
+      if (!t) {
+        n.st = S(0x141414, M_METAL, .45f);
+        n.cyl({0, 0, -.06f}, {0, 0, .06f}, .31f, .31f, 24);
+        n.cyl({0, .3f, 0}, {0, .78f, 0}, .018f, .018f, 7, false);
+      }
+      Kit::decal(n, {-.2f, -.2f, .068f}, {.4f, 0, 0}, {0, .4f, 0}, Kit::tMtClock, .22f);
+      n.st = S(0x141414, M_PLAIN, .4f);
+      for (int j = 0; j < 2; j++) {
+        const float a = j ? 2.1f : 5.03f, l = j ? .145f : .095f, w = j ? .007f : .011f, z = .074f + .004f * j;
+        const vec3 d{sinf(a), cosf(a), 0}, p{cosf(a) * w, -sinf(a) * w, 0};
+        n.quadFacing(vec3{0, 0, z} - p, vec3{0, 0, z} + p, d * l + p + vec3{0, 0, z}, d * l - p + vec3{0, 0, z}, {0, 0, 1});
+      }
+    }
+  }
+  // What people drop, mostly along the wall: the more, the less anybody cleans.
+  void litter(float s0, float s1, float o, float to, float y, float wear) {
+    for (float s = from(s0, 1.5f); s < s1; s += 1.5f) {
+      Rng r((uint32_t)(s * 17 + o * 5));
+      if (!r.chance(wear * .8f)) continue;
+      MB q = spot(s + r.r(-.6f, .6f), o + to * r.r(.15f, 1.1f) * r.f(), y, false, r.r(0, TAU));
+      switch (r.i(4)) {
+        case 0: Kit::decal(q, {-.16f, .009f, .2f}, {.32f, 0, 0}, {0, 0, -.4f}, Kit::tNews[r.i(4)]); break;
+        case 1:
+          q.st = S(r.chance(.5f) ? 0xe8e2d2 : 0x2a5a8c, M_PLAIN, .7f);
+          q.cyl({-.05f, .036f, 0}, {.05f, .036f, .01f}, .028f, .036f, 9);
+          break;
+        case 2:
+          q.st = S(0xd8d0ba, M_PLAIN, .9f);
+          q.X = q.X * mTrans({0, .035f, 0}) * mQuat(qaxis(norm(vec3{1, .3f, .6f}), r.r(0, 3)));
+          q.ball({0, 0, 0}, {.05f, .035f, .042f}, 6, 4);
+          break;
+        default:
+          q.st = S(r.chance(.5f) ? 0xb02020 : 0x208040, M_METAL, .35f, 0, .6f);
+          q.cyl({-.06f, .033f, 0}, {.06f, .033f, 0}, .032f, .032f, 10);
+          break;
+      }
     }
   }
 
@@ -1316,7 +1660,8 @@ struct MetroDig {
       if (shut && (int)floorf(s / step) % 6 != 0) continue;  // a few lamps for the men of the track gang
       else if (s > q.s0 + .7f && s < q.s1 - .7f) lamp(s, edge + e * 2.45f - (hits(stairs, s, .7f) ? e * 1.9f : 0), y.roof == MR_JACK ? top - .17f : top - .01f, y, shut || (int)floorf(s / step) % (y.lamp == ML_TROUGH ? 2 : 4) == 0);
     for (float u : {-15.5f, 15.5f})  // which way the trains go
-      if (!shut && mine(mid + u))
+      if (!shut && mine(mid + u)) {
+        Wreckable one(*this, FIT_SIGN, 0x141414);
         for (int t = 0; t < 2; t++) {
           MB n = spot(mid + u, edge + e * 2.3f, top - .62f, false, t ? -PI / 2 : PI / 2);
           n.st = S(0x141414, M_METAL, .5f);
@@ -1326,6 +1671,11 @@ struct MetroDig {
           }
           Kit::decal(n, {-1.44f, 0, .058f}, {2.88f, 0, 0}, {0, .45f, 0}, Kit::tMtStop[q.stop].hang[e > 0 ? 0 : 1], .18f);
         }
+      }
+    if (!shut) {
+      clock(mid, edge + e * 2.3f, top);
+      litter(s0, s1, wall - e * .1f, -e, f, y.wear);
+    }
     for (float t : {-1.f, 1.f})  // where the public part ends
       if (const float s = t > 0 ? q.s1 - .25f : q.s0 + .25f; mine(s)) {
         // A gate on the way into the tunnel, hinged at the wall and left ajar: the gang has to get by, and so may others.
@@ -1344,7 +1694,7 @@ struct MetroDig {
     if (s1 <= s0) return;
     const auto wells = flights(-metro::WELL_HW, metro::WELL_HW, .4f);
     std::string far;  // on the wall behind the rails only what hangs flat
-    for (const char *c = y.plat; *c; c++) far += *c == 'T' || *c == 'O' || *c == '_' ? *c : 'A';
+    for (const char *c = y.plat; *c; c++) far += *c == 'T' || *c == 'O' || *c == 'Z' || *c == '_' ? *c : 'A';
     for (float e : {-1.f, 1.f}) {
       const float edge = e * metro::TUBE_EDGE;
       auto lane = [&](float w0, float w1) { level(1, s0, s1, std::min(edge - e * w0, edge - e * w1), std::max(edge - e * w0, edge - e * w1), f + .006f, f + .006f); };
@@ -1359,7 +1709,8 @@ struct MetroDig {
       for (float s = from(s0, BAY) + BAY / 2; s < s1 + BAY; s += BAY)
         if (s > q.s0 + .7f && s < q.s1 - .7f) lamp(s, e * 2.75f, lid, y, ((int)floorf(s / BAY) + (e > 0)) % 2 == 0, 1.25f);
       for (float u : {-15.5f, 15.5f})
-        if (mine(mid + u))
+        if (mine(mid + u)) {
+          Wreckable one(*this, FIT_SIGN, 0x141414);
           for (int t = 0; t < 2; t++) {
             MB n = spot(mid + u, e * 2.85f, top - .62f, false, t ? -PI / 2 : PI / 2);
             n.st = S(0x141414, M_METAL, .5f);
@@ -1369,12 +1720,15 @@ struct MetroDig {
             }
             Kit::decal(n, {-1.04f, 0, .058f}, {2.08f, 0, 0}, {0, .33f, 0}, Kit::tMtStop[q.stop].hang[e > 0 ? 0 : 1], .18f);
           }
+        }
     }
     for (float s = from(s0, BAY); s < s1; s += BAY)  // one row of columns where there are no escalators
       if (s > q.s0 + 1.5f && s < q.s1 - 8 && !hits(wells, s, .5f) && (int)roundf(s / BAY) % 2 == 0) column(s, 0, f, top, y);
-    static const char *const MID = "KBB";  // at the ends, clear of the escalators and of the cabin
-    const float where[] = {-33.5f, -29.5f, 29.2f};
-    for (int i = 0; i < 3; i++) {
+    static const char *const MID = "KBBI";  // at the ends, clear of the escalators and of the cabin
+    const float where[] = {-33.5f, -29.5f, 29.2f, 0};
+    clock(mid - 1.6f, 0, top);
+    for (float e : {-1.f, 1.f}) litter(s0, s1, e * 1.9f, e, f, y.wear);
+    for (int i = 0; i < 4; i++) {
       float s = mid + where[i];
       const float c = roundf(s / (BAY * 2)) * BAY * 2;
       if (fabsf(s - c) < 1.6f) s = c + (s < c ? -1.6f : 1.6f);
@@ -1840,8 +2194,11 @@ struct MetroDig {
           for (float s = from(s0, BAY * 2); s < s1; s += BAY * 2) level(1, s - .08f, s + .08f, -3.08f, 3.08f, f + .005f, f + .005f);
       }
     const int n = (int)strlen(y.hall);
+    float last = -1e9f;
     for (int i = 0; i < n; i++) {
       const float s = roundf((lerp(q.s0, q.s1, (i + .5f) / n)) / BAY) * BAY + BAY / 2;
+      if (s - last < .1f) continue;  // a small hall has no room for all
+      last = s;
       if (mine(s) && !hits(wells, s, 0)) piece(y.hall[i], s, f, q, y);
     }
   }
@@ -1856,6 +2213,7 @@ struct MetroDig {
     const bool first = fabsf(q.s0 - M.stop[q.stop].s) < fabsf(q.s1 - M.stop[q.stop].s);  // which end is that of its own station
     const float in = first ? q.s0 + .9f : q.s1 - .9f, end = first ? q.s1 : q.s0, d = first ? 1.f : -1.f;
     if (mine(in)) {
+      Wreckable one(*this, FIT_SIGN, 0x141414);
       vec4 name{};
       for (size_t i = 0; i < metro::roomDefs().size(); i++)
         if (metro::roomDefs()[i].name == q.name && metro::roomDefs()[i].stop == q.stop) name = Kit::tMtPassage[i];
@@ -1888,6 +2246,8 @@ struct MetroDig {
   // ---- the things worth a look in the middle of a hall: see MetroStyle::hall
   void piece(char c, float s, float f, const Space &q, const MetroStyle &y) {
     const MetroArt &art = Kit::tMtStop[q.stop];
+    Wreckable one(*this, c == 'V' || c == 'N' ? FIT_BOOTH : c == 'I' ? FIT_MACHINE : FIT_STAND, c == 'B' ? y.dado.col : c == 'K' ? 0xb8a888 : c == 'V' ? 0xd8d4e4 : 0x8a6a44);
+    one.keep = c == 'R';
     MB p = spot(s, 0, f);
     Rng r((uint32_t)(s * 3) + (uint32_t)c);
     switch (c) {
@@ -1929,6 +2289,24 @@ struct MetroDig {
         p.bbox({-1.2f, 2.26f, -.05f}, {1.2f, 2.3f, .05f}, 8);
         lump(p, {-1.65f, 0, -.95f}, {1.65f, 2.4f, .95f}, SF_METAL, false);
         light(s, 0, f + 2.0f, vec3{1.1f, .88f, .6f}, 5);
+        break;
+      }
+      case 'I': {  // where am I, and how do I get away: the maps on both sides of a stand
+        p.st = S(y.steel, M_METAL, .45f);
+        for (float x : {-.78f, .78f}) {
+          p.cyl({x, 0, 0}, {x, 2.78f, 0}, .045f, .045f, 10);
+          p.cyl({x, 0, 0}, {x, .05f, 0}, .16f, .11f, 12);
+        }
+        p.bbox({-.735f, .5f, -.05f}, {.735f, 2.72f, .05f});
+        p.st = S(y.trim, M_METAL, .4f, 0, .5f);
+        p.bbox({-1.36f, 2.78f, -.08f}, {1.36f, 3.14f, .08f});
+        for (float e : {-1.f, 1.f}) {
+          MB t = spot(s, 0, f, e < 0);
+          netMap(t, {-.675f, .54f, .058f}, 1.35f, q.stop);
+          lineMap(t, {-1.32f, 2.795f, .088f}, 2.64f, q.stop);
+        }
+        lump(p, {-.82f, 0, -.07f}, {.82f, 2.78f, .07f}, SF_METAL, false);
+        for (float e : {-1.f, 1.f}) light(s, e * 1.3f, f + 2.5f, vec3{1.f, .95f, .85f} * .6f, 3.4f);
         break;
       }
       case 'K':  // a round column for posters under a cap
@@ -2226,7 +2604,7 @@ struct MetroDig {
         p.bbox({hl - 1.2f, .9f, .08f}, {hl - .95f, 1.25f, .36f}, 4);
         p.st = S(0x3a2414, M_PLAIN, .2f);
         p.cyl({hl - 1.07f, .92f, .44f}, {hl - 1.07f, 1.06f, .44f}, .07f, .06f, 10);
-        Kit::decal(p, {.2f, 1.2f, .012f}, {.62f, 0, 0}, {0, 1.0f, 0}, Kit::tMtMap);
+        Kit::decal(p, {.2f, 1.2f, .012f}, {.62f, 0, 0}, {0, 1.0f, 0}, metroMaps.net);
         Kit::decal(p, {1.1f, 1.4f, .012f}, {.5f, 0, 0}, {0, .7f, 0}, Kit::tPosters[10]);
         break;
       }
@@ -2680,7 +3058,11 @@ struct MetroDig {
     }
   }
 };
-void Kit::metroNear(int line, float s0, float s1) { MetroDig(*this, line, s0, s1, true).build(); }
+void Kit::metroNear(int line, float s0, float s1) {
+  MetroDig d(*this, line, s0, s1, true);
+  d.wreckable = true;
+  d.build();
+}
 void Kit::metroFar(int line, float s0, float s1) { MetroDig(*this, line, s0, s1, false).build(); }
 
 // Railing, lamps and the name over the top step. It belongs to the street, which one sees from farther away than the metro.

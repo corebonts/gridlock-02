@@ -196,6 +196,12 @@ struct DestructionMgr {
 
   void onBullet(vec3 at, vec3 dir, int solidId, float dmg, int by);
 
+  // Things that break one by one (struct Fitting). See fittings.cpp
+  bool shootFit(vec3 o, vec3 d, float t, float dmg, int by);           // a bullet, fist or bat from o along d, which came t far
+  void blastFits(vec3 at, float power, int by);
+  bool ramFit(vec3 at, vec3 away, float speed, float mass, int by);    // driven into
+  void breakFit(Tile &t, Fitting &f, vec3 push, int by);
+
   void onVehicleWallHit(vec3 at, vec3 away, float speed, float mass, int by);
 
 #include "fracture_runtime.inl"

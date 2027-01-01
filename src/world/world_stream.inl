@@ -19,6 +19,8 @@ struct Tile {
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   std::vector<Emitter> emit;
   std::vector<Light> lights;
+  std::vector<Fitting> fits;                   // what can be broken in it
+  std::vector<std::pair<vec3, float>> wrecks;  // where something was broken, and when. Kept while the tile is away for a short time
   vec4 fountain{0, 0, 0, 0};
   float d = 0, swap = -9;
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
@@ -109,6 +111,9 @@ struct World {
   bool clear(vec3 a, vec3 b) const;
 
   void breakProp(int i);
+  void breakFit(Tile &t, Fitting &f, float at);  // takes it out of the world; whoever broke it makes the noise and the pieces
+  void mendFits();                               // all of them stand again
+  static void showFit(Tile &t, Fitting &f, bool wreck);
   static void place(const Kit &k, const Prop &q, std::vector<Solid> &so, std::vector<Rail> &ra,
                     std::vector<Emitter> *em);
 

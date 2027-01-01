@@ -14,6 +14,7 @@ GAME_UNITS=(
   "moments:$ROOT_DIR/src/gameplay/moments.cpp"
   "places:$ROOT_DIR/src/gameplay/places.cpp"
   "destruction:$ROOT_DIR/src/world/destruction.cpp"
+  "fittings:$ROOT_DIR/src/world/fittings.cpp"
   "fracture_runtime:$ROOT_DIR/src/world/fracture_runtime.cpp"
   "structure:$ROOT_DIR/src/world/structure.cpp"
   "world_stream:$ROOT_DIR/src/world/world_stream.cpp"

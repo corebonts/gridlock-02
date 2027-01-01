@@ -33,6 +33,7 @@ struct Piece {
   GpuMesh mesh;
   int id = -1, tile = -1, structure = -1;
   bool active = false, synthetic = false, falling = false;
+  bool stays = false;  // lies where it came to rest, and is not swept up into a mound
   bool live() const { return active || falling; }
   float birth = 0, end = 1e9f, mass = 1, sleep = 0, hitTime = -1;
   vec3 p, v, w, h, invI;

@@ -72,7 +72,15 @@ What the layers do: `World::draw` leaves out the tiles of a hidden layer, `R.dro
 
 **A new part** (another stall, another kind of column) is one more case in the function of its family, and from then on any row can use it. Keep faces 4 mm apart, thin strips side by side at heights of their own, and give everything one can bump into a `lump` or `block`.
 
-Cost: a tile with half a station has about 60,000 triangles and 25 to 35 lamps, one of tunnel 6,000 and 10. That is more than a landmark may have, but below ground the street is not drawn. Lamps are what is scarce: each 7 m patch of ground takes 16. `W.draw` leaves out those of the other storey.
+**The maps** are painted in one place, `src/core/metro_diagram.inl`, from `lineDefs()`, `stopDefs()` and `builtDefs()`: `metroMaps.net` (the map of the network) and `metroMaps.strip[line]` (the diagram of one line). Stations (bays `M` and `Z`, stand `I`) and trains all show these two pictures, so a new stop or line appears everywhere by itself: full colour once trains run, pale and dashed before. The pin "YOU ARE HERE" and the ring on the diagram are laid on top by the station (`netMap`, `lineMap`).
+
+**What can be broken**: a `Wreckable w(*this, FIT_STAND, colour);` at the top of the code that builds a thing makes everything built until the end of that scope one `Fitting`: mesh, glass, solids, lamps and edges. That is all a new part needs; `w.keep = true` takes it back. What is left of it comes from `MetroDig::wreck`, one case for each `FitKind`; what it stands is `FIT_HP`; the pieces, noise and dust are in `src/world/fittings.cpp`. Whole and wreck both lie in the mesh of the tile, one of them shrunk to a point, so breaking something costs no new tile. It stays broken for four minutes (`WRECK_STAYS`), also if the tile was away in between. Tiles come off walls and columns in the shader, from the list of blasts and bullet marks.
+
+```sh
+./tools/run_game_test.sh tools/test_metro_wrecks.cpp --dev -- shots    # or blast, maps
+```
+
+Cost: a tile with half a station has about 60,000 triangles and 25 to 43 lamps, one of tunnel 6,000 and 10. That is more than a landmark may have, but below ground the street is not drawn. Lamps are what is scarce: each 7 m patch of ground takes 16. `W.draw` leaves out those of the other storey.
 
 ## The trains
 

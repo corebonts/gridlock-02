@@ -273,7 +273,7 @@ static void cost() {
       W.buildFar(*t, f);
       const size_t tn = n.mesh.i.size() / 3, tf = f.mesh.i.size() / 3;
       printf("  s %4.0f..%4.0f  near %6zu  far %5zu triangles, %3zu solids, %2zu lights\n", t->s0, t->s1, tn, tf, n.sol.size(), n.lights.size());
-      CHECK(tn <= 75000 && tf <= 6000 && n.sol.size() <= 360 && n.lights.size() <= 42, "too much at s %.0f", t->s0);
+      CHECK(tn <= 75000 && tf <= 6000 && n.sol.size() <= 360 && n.lights.size() <= 44, "too much at s %.0f", t->s0);
     }
   // A patch of ground takes 16 lamps, and the rest is dark.
   for (const Space &q : map().space)

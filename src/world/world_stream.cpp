@@ -114,6 +114,78 @@ void World::breakProp(int i) {
   for (int k = 0; k < q.nrail; k++)
     for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
 }
+// ---- things that can be broken one by one ----
+static constexpr float WRECK_STAYS = 240;  // seconds until somebody has cleared up, if nobody is near
+// Puts the wrecks into the mesh behind everything else and tells for each vertex what it belongs to.
+static std::vector<uint32_t> addWrecks(Kit &k) {
+  std::vector<uint32_t> part;
+  if (k.fits.empty()) return part;
+  for (Fitting &f : k.fits) {
+    Mesh &m = f.wreck.mesh;
+    const uint32_t v0 = f.wreck.v0 = (uint32_t)k.mesh.v.size();
+    k.mesh.v.insert(k.mesh.v.end(), m.v.begin(), m.v.end());
+    for (uint32_t i : m.i) k.mesh.i.push_back(v0 + i);
+  }
+  part.resize(k.mesh.v.size());
+  uint32_t n = 1;
+  for (const Fitting &f : k.fits)
+    for (const Fitting::Part *p : {&f.whole, &f.wreck}) {
+      std::fill_n(part.begin() + p->v0, p->mesh.v.size(), n);
+      n++;
+    }
+  return part;
+}
+static std::vector<GVtx> looks(const Fitting &f, const Fitting::Part &p, bool there) {
+  std::vector<GVtx> v;
+  v.reserve(p.mesh.v.size());
+  for (const Vtx &a : p.mesh.v) {
+    v.push_back(packed(a));
+    if (!there) v.back().p = f.c;
+  }
+  return v;
+}
+void World::showFit(Tile &t, Fitting &f, bool wreck) {
+  f.out = wreck;
+  t.mesh.patch(f.whole.v0, looks(f, f.whole, !wreck));
+  t.mesh.patch(f.wreck.v0, looks(f, f.wreck, wreck));
+  t.glass.patch(f.glass.v0, looks(f, f.glass, !wreck));
+  for (int i = 0; i < f.nlight; i++) {
+    Light &l = t.lights[f.light0 + i] = f.light[i];
+    if (wreck) l.p.y = -1e5f;
+  }
+}
+void World::breakFit(Tile &t, Fitting &f, float at) {
+  if (f.down) return;
+  f.down = true;
+  f.at = at;
+  for (int i = 0; i < f.nsol; i++) {
+    Solid &s = sol[t.sol0 + f.sol0 + i];
+    f.solid.push_back(s);
+    s.y0 = 1e6f;
+    s.ya = s.yb = -1e6f;
+  }
+  for (int i = t.rail0; i < t.rail0 + t.nrail; i++) {
+    Rail &r = rails[i];
+    if (!std::all_of(r.p.begin(), r.p.end(), [&](vec3 p) { return fabsf(p.x - f.c.x) < f.h.x + .06f && fabsf(p.y - f.c.y) < f.h.y + .06f && fabsf(p.z - f.c.z) < f.h.z + .06f; })) continue;
+    f.rail.push_back({i, r});
+    for (vec3 &p : r.p) p.y = -1e6f;
+  }
+  showFit(t, f, true);
+}
+void World::mendFits() {
+  for (auto &t : tile) {
+    t->wrecks.clear();
+    for (Fitting &f : t->fits) {
+      if (!f.down) continue;
+      for (int i = 0; i < (int)f.solid.size(); i++) sol[t->sol0 + f.sol0 + i] = f.solid[i];
+      for (auto &r : f.rail) rails[r.first] = r.second;
+      f.solid.clear();
+      f.rail.clear();
+      f.down = false;
+      showFit(*t, f, false);
+    }
+  }
+}
 void World::place(const Kit &k, const Prop &q, std::vector<Solid> &so, std::vector<Rail> &ra,
                   std::vector<Emitter> *em) {  // a prototype's solids and edges, moved into place
   float c = cosf(q.yaw), s = sinf(q.yaw);
@@ -360,7 +432,10 @@ Kit *World::assemble(const Tile &t, const DamageSnapshot *mask, int after, std::
 // Everything a worker can do for a tile without touching the World.
 void World::prepare(Tile &t, const DamageSnapshot *mask) const {
   Kit *k = assemble(t, mask);
-  t.cm = cook(k->mesh, 16);
+  const auto part = addWrecks(*k);
+  t.cm = cook(k->mesh, 16, true, part);
+  for (const Fitting &f : k->fits)
+    for (size_t i = 0; i < f.wreck.mesh.v.size(); i++) t.cm.v[f.wreck.v0 + i].p = f.c;
   t.cg = cook(k->glass, 32);
   k->mesh = Mesh();
   k->glass = Mesh();
@@ -400,6 +475,7 @@ void World::commit(Tile &t) {
   }
   t.emit = k.emit;
   t.lights = k.lights;
+  t.fits = std::move(k.fits);
   if (len(vec3{k.fountain.x, 0, k.fountain.z}) > 0) {
   }
   t.mesh.commit(t.cm);
@@ -409,6 +485,11 @@ void World::commit(Tile &t) {
   delete t.kit;
   t.kit = nullptr;
   t.state = Tile::LIVE;
+  for (Fitting &f : t.fits) f.light.assign(t.lights.begin() + f.light0, t.lights.begin() + f.light0 + f.nlight);
+  t.wrecks.erase(std::remove_if(t.wrecks.begin(), t.wrecks.end(), [](const auto &w) { return gTime - w.second > WRECK_STAYS; }), t.wrecks.end());
+  for (const auto &w : t.wrecks)
+    for (Fitting &f : t.fits)
+      if (len(f.c - w.first) < .01f) breakFit(t, f, w.second);
   t.going = false;
   t.swap = -9;
   live++;
@@ -438,6 +519,7 @@ void World::drop(Tile &t) {
   t.glass.free();
   t.emit.clear();
   t.lights.clear();
+  t.fits.clear();
   t.state = Tile::EMPTY;
   live--;
   relist();
@@ -804,6 +886,9 @@ void World::draw(vec3 eye, vec3 fwd) {
     } else if (t->far.n)
       R.statics.push_back(&t->far);
     if (t->state != Tile::LIVE) continue;
+    if (!t->wrecks.empty())  // in a replay they stand until the moment they broke
+      for (Fitting &f : t->fits)
+        if (f.down && f.out != (gTime >= f.at)) showFit(*t, f, !f.out);
     const bool alwaysLit = t->kind == TK_TUNNEL || t->kind == TK_METRO;
     if (alwaysLit || gEnv.lamps())
       for (auto &l : t->lights) {

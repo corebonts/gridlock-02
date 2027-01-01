@@ -73,6 +73,7 @@ void DestructionMgr::bridgeStrike(Tile &t, vec3 p, float power) {
   noteMayhem(45000);
 }
 void DestructionMgr::strike(vec3 p, vec3 out, float power, int direct, int by) {
+  if (metro::inside(p)) return;  // the street above holds
   float range = std::max(2.f, power * 3.4f);
   if (fabsf(p.z - BR_Z) < 22 && p.x < BR_X0 && p.x > BR_X2) {
     for (auto &t : W.tile)
@@ -151,18 +152,18 @@ void DestructionMgr::stress() {
     }
   }
 }
-void DestructionMgr::spawnPiece(const FractureCut &c, int tile, Mesh &m, bool synthetic, float density, bool falling) {
-  if (m.i.empty()) return;
+bool DestructionMgr::spawnPiece(const FractureCut &c, int tile, Mesh &m, bool synthetic, float density, bool falling) {
+  if (m.i.empty()) return false;
   vec3 lo{1e6f, 1e6f, 1e6f}, hi = -lo;
   for (auto &v : m.v) {
     lo = {std::min(v.p.x, lo.x), std::min(v.p.y, lo.y), std::min(v.p.z, lo.z)};
     hi = {std::max(v.p.x, hi.x), std::max(v.p.y, hi.y), std::max(v.p.z, hi.z)};
   }
-  if (synthetic && len(hi - lo) < .35f) return;
+  if (synthetic && len(hi - lo) < .35f) return false;
   // Retain a replay window where possible. New live impacts take priority.
   if (pieces.size() >= MAX_PIECES) {
     auto it = std::find_if(pieces.begin(), pieces.end(), [](auto &a) { return !a.live(); });
-    if (it == pieces.end()) return;
+    if (it == pieces.end()) return false;
     it->mesh.free();
     pieces.erase(it);
   }
@@ -186,6 +187,7 @@ void DestructionMgr::spawnPiece(const FractureCut &c, int tile, Mesh &m, bool sy
   a.v = c.kick + r.dir() * .65f;
   a.w = r.dir() * (1.3f / std::max(1.f, len(a.h)));
   a.sample(gTime);
+  return true;
 }
 void DestructionMgr::release(const FractureCut &c, int tile, Mesh &skin) {
   vec3 center = (c.hi + c.lo) * .5f;
@@ -394,6 +396,8 @@ void DestructionMgr::stepPieces(float dt) {
       }
       continue;
     }
+    const bool below = underground(a.p) || a.p.y < terrainY(a.p.x, a.p.z) - 2.2f;  // over a flight of stairs is no room of its own
+    const float roof = below ? std::min(ceilingY(a.p) - std::min({a.h.x, a.h.y, a.h.z, .3f}), a.p.y + .02f) : 1e9f;
     float peak = 0;
     int solid = -1;
     vec3 hit{}, normal{};
@@ -402,13 +406,17 @@ void DestructionMgr::stepPieces(float dt) {
       vec3 v = a.p + qrot(a.q, a.h * vec3{k & 1 ? 1.f : -1.f, k & 2 ? 1.f : -1.f, k & 4 ? 1.f : -1.f});
       // A single broad-phase walk handles the ground and wall contacts.
       // Reject other storeys before evaluating convex footprint planes.
-      float floor = terrainY(v.x, v.z), depth = -1;
+      float floor = below ? -1e5f : terrainY(v.x, v.z), depth = -1;
       int si = -1;
       vec3 n;
       W.near(v.x, v.z, .045f, [&](int id, const Solid &s) {
         if (s.y0 > v.y + .85f || std::max(s.ya, s.yb) < v.y || W.cone(s)) return false;
         float u, z;
         if (!s.local(v.x, v.z, u, z, .045f)) return false;
+        if (below && s.y0 > a.p.y) {  // a ceiling or a beam: from under it there is no way onto it
+          if (v.y > s.y0 && s.local(v.x, v.z, u, z)) n = {0, -1, 0}, depth = std::min(.12f, v.y - s.y0), si = id;
+          return false;
+        }
         float slope = 0, top = s.top(u, &slope);
         if (top <= v.y + .85f) {
           if (top >= v.y && top > floor && s.local(v.x, v.z, u, z)) {
@@ -481,6 +489,7 @@ void DestructionMgr::stepPieces(float dt) {
         if (solid >= 0 && W.sol[solid].structure >= 0 && peak > 14500) strike(hit, normal, clampf(peak / 68000, .24f, 1.15f), solid, owned(a.tile) ? DR_PLAYER : DR_NONE);
       }
     }
+    if (a.p.y > roof) a.p.y = roof, a.v.y = std::min(a.v.y, 0.f);  // whatever it is wedged between, it stays in the room
     if (resting) {
       a.v *= .94f;
       a.w *= .93f;
@@ -494,12 +503,12 @@ void DestructionMgr::stepPieces(float dt) {
     if (a.sleep > .18f || gTime - a.birth > 14 || a.p.y < waterY(a.p)) {
       a.active = false;
       a.end = gTime;
-      if (resting && a.mass > 110 && !clearRoute(a.p)) addRubbleMound(a.p, {.57f, .51f, .46f}, clampf(len(a.h) * .4f, .8f, 1.3f));
+      if (resting && !a.stays && a.mass > 110 && !clearRoute(a.p)) addRubbleMound(a.p, {.57f, .51f, .46f}, clampf(len(a.h) * .4f, .8f, 1.3f));
     }
   }
   pieces.erase(std::remove_if(pieces.begin(), pieces.end(),
-                              [](auto &a) {
-                                if (a.live() || gTime - a.end < 31) return false;
+                              [&](auto &a) {
+                                if (a.live() || gTime - a.end < (a.stays && len(a.p - lastCamPos) < 150 ? 240 : 31)) return false;
                                 a.mesh.free();
                                 return true;
                               }),
@@ -507,8 +516,8 @@ void DestructionMgr::stepPieces(float dt) {
 }
 void DestructionMgr::drawPieces(bool replay, float time) {
   for (const auto &a : pieces) {
-    if (!replay && !a.live()) continue;
-    if (replay && (time >= a.end || (time < a.birth && a.synthetic))) continue;
+    if (!replay && !a.live() && !a.stays) continue;
+    if (replay && ((time >= a.end && !a.stays) || (time < a.birth && a.synthetic))) continue;
     auto pose = replay ? a.at(time) : Fracture::Pose{gTime, a.p, a.q};
     R.inst(&a.mesh, mTrans(pose.p) * mQuat(pose.q));
   }

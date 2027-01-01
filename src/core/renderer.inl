@@ -1044,6 +1044,7 @@ void main(){
     alb*=mix(1.,.72+.50*v,ty==2?.75:ty==5?.2:.28)*mix(vec3(1.),mix(vec3(1.05,1.,.93),vec3(.96,1.,1.05),v2),.7); if(ty==5){ float k=texture(uNoise,uv*7.).r; alb*=mix(1.,.72+.56*k,1.-smoothstep(.004,.03,fw)); }
     float run=up?smoothstep(.45,.75,ns(uv*.21+.6)):smoothstep(.50,.80,ns(uv*vec2(.9,.07)+.4))*smoothstep(.3,.7,ns(uv*.05+.2)),dirt=old*(.45*run+.35*smoothstep(.35,.8,q*.6+l*.5)); alb=mix(alb,alb*vec3(.42,.36,.27),dirt); alb*=1.-old*.25*(1.-l);
     float gone=step(1.-.03*old,mix(h21(c+5.),0.,far))*(ty==5?0.:1.); alb=mix(alb,vec3(.12,.11,.10)*(.7+.6*g),gone); alb=mix(alb,mix(vec3(.30,.29,.27),vec3(.085,.078,.068),old)*(ty==5?1.3:1.),j*.8);
+    vec4 hit=blastAt(vP,c); if(hit.w+hit.x>.02){ float lost=step(h21(c+2.3)*.8+.12,max(hit.w*1.25,hit.x*.8))*(1.-far); alb=mix(alb,vec3(.21,.195,.17)*(.55+.75*g)*(1.-.35*step(.8,h21(floor(b*vec2(3.,2.))))),lost); alb*=1.-.55*hit.w*smoothstep(.46,.5,abs(fract(dot(uv,vec2(2.1,1.3))+l*3.)-.5))*(1.-lost); gone=max(gone,lost); }
     rough=(up?mix(.34,.72,old*.6+.4*q):mix(.16,.42,old))+.10*(g-.5)+.4*max(j,gone)+.25*dirt; rough=clamp(rough,.12,.95); spec=up?.04:.05; if(hi&&fb.y<.8) N=bump(N,(v*.30*(1.-j)-j-gone)*(1.-far),ty==2?.0010:.0022);
   } else if(id==4){                                // apartment glass with a room behind it, set in a modelled frame
     vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02)))),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
@@ -1814,7 +1815,18 @@ static std::vector<uint8_t> partLevels(const Mesh &m) {
 }
 // Sorts triangles by family and cell, turns them to face along their normals, and adds the coarser levels, which use the same vertices. grain: cell size in
 // metres, 0 for a single cell; lod: false for meshes that are rebuilt every frame.
-static Cooked cook(const Mesh &m, float grain, bool lod = true) {
+// part: for each vertex the thing it belongs to (empty: all one), so that a coarser level never joins two things of which one may be taken away.
+static GVtx packed(const Vtx &a) {
+  auto q = [](float f) { return (uint32_t)((int)lrintf(clampf(f, -1, 1) * 511) & 1023); };
+  GVtx g;
+  g.p = a.p;
+  g.n = q(a.n.x) | q(a.n.y) << 10 | q(a.n.z) << 20;
+  g.uv = a.uv;
+  memcpy(g.c, a.c, 4);
+  memcpy(g.m, a.m, 4);
+  return g;
+}
+static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vector<uint32_t> &part = {}) {
   Cooked o;
   size_t nt = m.i.size() / 3;
   o.i.resize(nt * 3);
@@ -1822,16 +1834,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   o.lo = {1e9f, 1e9f, 1e9f};
   o.hi = {-1e9f, -1e9f, -1e9f};
   auto cell = [&](float v) { return (uint32_t)std::max(0, std::min(1023, (int)floorf((v + 4096) / grain))); };
-  for (size_t k = 0; k < m.v.size(); k++) {
-    const Vtx &a = m.v[k];
-    auto q = [](float f) { return (uint32_t)((int)lrintf(clampf(f, -1, 1) * 511) & 1023); };
-    GVtx &g = o.v[k];
-    g.p = a.p;
-    g.n = q(a.n.x) | q(a.n.y) << 10 | q(a.n.z) << 20;
-    g.uv = a.uv;
-    memcpy(g.c, a.c, 4);
-    memcpy(g.m, a.m, 4);
-  }
+  for (size_t k = 0; k < m.v.size(); k++) o.v[k] = packed(m.v[k]);
   std::vector<uint64_t> key(nt);
   for (size_t t = 0; t < nt; t++) {
     const Vtx &a = m.v[m.i[t * 3]];
@@ -1918,7 +1921,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
                (uint32_t)(v.m[2] >> 5) << 20;
     }
     auto rep = firstOf((uint32_t)m.v.size(), [&](uint32_t i) { return cl[i].mix() ^ tag[i] * 40503u; },
-                       [&](uint32_t a, uint32_t b) { return tag[a] == tag[b] && cl[a] == cl[b] && level(a, b) && near_(a, b); });
+                       [&](uint32_t a, uint32_t b) { return tag[a] == tag[b] && cl[a] == cl[b] && (part.empty() || part[a] == part[b]) && level(a, b) && near_(a, b); });
     for (auto &c : o.ch) {
       uint32_t f = (uint32_t)o.i.size();
       for (uint32_t k = c.first[0], e = k + c.n[0]; k < e; k += 3) {
@@ -2031,6 +2034,11 @@ struct GpuMesh {
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.i.size() * 4, m.i.data(), use);
     n = 0;
     for (auto &q : ch) n += (GLsizei)q.n[0];
+  }
+  void patch(uint32_t first, const std::vector<GVtx> &v) const {  // other vertices in place of some of those committed
+    if (!vb || v.empty()) return;
+    glBindBuffer(GL_ARRAY_BUFFER, vb);
+    glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)(first * sizeof(GVtx)), (GLsizeiptr)(v.size() * sizeof(GVtx)), v.data());
   }
   void upload(const Mesh &m, bool dyn = false) {
 #ifdef GRIDLOCK_GEOMETRY_AUDIT

@@ -221,6 +221,7 @@ struct GridlockGlesProcs {
   void (*BlitFramebuffer)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1,
                           GLbitfield mask, GLenum filter) = nullptr;
   void (*BufferData)(GLenum target, GLsizeiptr size, const void *data, GLenum usage) = nullptr;
+  void (*BufferSubData)(GLenum target, GLintptr offset, GLsizeiptr size, const void *data) = nullptr;
   GLenum (*CheckFramebufferStatus)(GLenum target) = nullptr;
   void (*Clear)(GLbitfield mask) = nullptr;
   void (*ClearColor)(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) = nullptr;
@@ -359,6 +360,7 @@ bool gridlockLoadGles3(void *(*getProc)(const char *)) {
   loadReq(gGles.BlendFuncSeparate, "glBlendFuncSeparate");
   loadReq(gGles.BlitFramebuffer, "glBlitFramebuffer");
   loadReq(gGles.BufferData, "glBufferData");
+  loadReq(gGles.BufferSubData, "glBufferSubData");
   loadReq(gGles.CheckFramebufferStatus, "glCheckFramebufferStatus");
   loadReq(gGles.Clear, "glClear");
   loadReq(gGles.ClearColor, "glClearColor");
@@ -469,6 +471,7 @@ static inline void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLin
 static inline void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {
   gGles.BufferData(target, size, data, usage);
 }
+static inline void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void *data) { gGles.BufferSubData(target, offset, size, data); }
 static inline GLenum glCheckFramebufferStatus(GLenum target) { return gGles.CheckFramebufferStatus(target); }
 static inline void glClear(GLbitfield mask) { gGles.Clear(mask); }
 static inline void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) { gGles.ClearColor(red, green, blue, alpha); }

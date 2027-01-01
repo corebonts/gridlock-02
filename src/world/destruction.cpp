@@ -178,6 +178,7 @@ void DestructionMgr::clear() {
   pendingBuildings = 0;
   bannerT = 0.f;
   pinnedTiles.clear();
+  W.mendFits();
   for (auto &t : W.tile) {
     t->pinned = false;
     if (!t->damage.empty()) W.enqueueRebuild(*t, {}, ++serial);
@@ -529,6 +530,14 @@ void DestructionMgr::onBullet(vec3 at, vec3 dir, int solidId, float dmg, int by)
   (void)by;
   if (solidId < 0 || solidId >= (int)W.sol.size()) return;
   const Solid &s = W.sol[solidId];
+  if (metro::inside(at - dir * .2f)) {  // tiles come off the walls
+    if (s.surf != SF_CONCRETE) return;
+    for (const BlastZone &b : blasts)
+      if (b.on && len(b.p - at) < b.r && (b.style < 1.5f || b.r > 1.2f)) return;
+    addBlastZone(at, .42f, 0.f, 2.f, .2f);
+    addRubble(RB_BRICK, at - dir * .12f, dir * -r.r(1.f, 3.f) + r.dir() * 1.1f + vec3{0, 1, 0}, r.dir() * 8.f, {.78f, .76f, .7f}, r.r(.12f, .22f));
+    return;
+  }
   if (!(s.bldFlags & 1)) return;
   vec3 tint = wallTintOf(s.wallCol);
   const bool curtain = (s.bldFlags & 2) != 0;
@@ -552,6 +561,7 @@ void DestructionMgr::onBullet(vec3 at, vec3 dir, int solidId, float dmg, int by)
 // Heavy vehicle slam into a building wall / storefront
 void DestructionMgr::onVehicleWallHit(vec3 at, vec3 away, float speed, float mass, int by) {
   (void)by;
+  if (ramFit(at, away, speed, mass, by)) return;
   const float energy = speed * sqrtf(clampf(mass / 1700.f, .4f, 3.5f));
   if (energy < 10.5f) return;
   // Find nearest building solid around impact
@@ -609,7 +619,8 @@ void DestructionMgr::onRocketHit(vec3 at, vec3 normal, int hitSol, float power, 
   const float rad = (fromJet ? 6.6f : 5.2f) * clampf(pwr * .72f, .85f, 1.55f);
   const float soot = fromJet ? 1.55f : 1.25f;
 
-  addBlastZone(at, rad, 1.0f, 0.f, soot);
+  addBlastZone(at, metro::inside(at) ? rad * .62f : rad, 1.0f, 0.f, soot);
+  blastFits(at, pwr, by);
 
   // Extra dramatic high-altitude skyscraper strike visuals (reads crisply from Viper cockpit!)
   const bool highWall = at.y > 6.0f && isBuilding;
@@ -698,6 +709,12 @@ void DestructionMgr::onBlast(vec3 at, float power, int by, vec3 dirHint, int hit
   }
 
   const float rad = (nearBuilding ? 5.6f : 4.2f) * clampf(pwr * .82f, .8f, 1.55f);
+  if (metro::inside(at + vec3{0, .3f, 0})) {  // no street, no house, no gas main: only what stands in the station
+    addBlastZone(at, rad * .7f, clampf(pwr * .75f, .65f, 1.f), 0.f, .9f);
+    blastFits(at, pwr, by);
+    addSmolder(at + vec3{0, .4f, 0}, {0, .3f, 0}, pwr * .45f, 14.f, true);
+    return;
+  }
   addBlastZone(at, rad, clampf(pwr * .75f, .65f, 1.f), 0.f, nearBuilding ? 1.35f : .9f);
   vec3 tint = wallTintOf(nearCol);
 

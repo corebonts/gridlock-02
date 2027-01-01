@@ -1082,6 +1082,7 @@ void Player::blow() {  // the moment a fist, boot or bat arrives
     shake = std::max(shake, .08f);
     return;
   }
+  if (gDestruct.shootFit(o, f, reach, bat ? .8f : .3f, 0)) shake = std::max(shake, .08f);
   if (W.ray(o, f, reach, true) < reach) {
     snd.play(SX_THUD, .4f, 0, 1.4f);
     gEvents.push(EV_PUNCH, o, .5f, -1, 0);
@@ -1248,7 +1249,8 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
     else
       fx.burst(at - d * .05f, d * -.8f, 6, .8f, {.62f, .58f, .52f}, .35f, .06f, Fx::VAPOUR, .2f, .6f);
     noiseAt(SX_RICO, at, .26f, r.r(.9f, 1.3f));
-    if (sol >= 0 && W.sol[sol].prop >= 0) {
+    if (gDestruct.shootFit(o, d, t, dmg, by)) {
+    } else if (sol >= 0 && W.sol[sol].prop >= 0) {
       int pi = W.sol[sol].prop;
       if (!W.props[pi].broken && (W.props[pi].kind == PR_GASPUMP || W.props[pi].kind == PR_WATER_TOWER))
         topple(pi, at, -d, 18.f, d * 6.f, by);

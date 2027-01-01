@@ -1,6 +1,6 @@
 # The metro
 
-How the metro is put together and how to extend it. State: **the map, and an engine that is ready for it** (steps 0 and 1 of the plan). No station or tunnel is built yet, so nothing of it shows in the game.
+How the metro is put together and how to extend it. State: **59 St, 50 St and the tunnel between them are in the game**, without trains. The rest is a map that nobody can see yet.
 
 ## The idea
 
@@ -37,12 +37,14 @@ These answer for the whole plan. The engine asks only about what is **built**, a
 
 ## What is built
 
-`builtDefs()` in `metro_map.inl` lists the finished stretches: `{line, from s, to s}`. It is empty now. A stretch in the list changes the game by itself:
+`builtDefs()` in `metro_map.inl` lists the finished stretches: `{line, from s, to s}`. A stretch in the list changes the game by itself:
 - the pavement gets a hole over each of its stairs, in the picture and in what one stands on, and bins, trees and paper boxes make room (`src/world/openings.inl`);
 - the land stops being solid in its rooms, and there is no river water in them;
-- street and metro become two layers that hide each other, except near the stairs.
+- street and metro become two layers that hide each other, except near the stairs;
+- it gets its tiles (`TK_METRO`, one for every 48 m or so), with walls, floors, tracks, rooms and lamps;
+- people on the pavement walk round the openings (`WalkNet::aroundStairs`), and the painted stairs at the corners close by disappear.
 
-So add a stretch only together with its floors and walls: without them people fall out of the world. The tiles for those are of the kind `TK_METRO`, which nothing creates yet.
+Let a stretch end about 60 m beyond its last platform. A wall closes the tunnel there by itself.
 
 | Question | Call |
 | --- | --- |
@@ -52,9 +54,23 @@ So add a stretch only together with its floors and walls: without them people fa
 | In a metro room? Which? | `metro::inside(p)`, `metro::room(p)` |
 | Which layers can this eye see? | `metro::layers(eye)`: `.street`, `.under` |
 
-What the layers do: `World::draw` leaves out the tiles of a hidden layer, `Game::renderWorld` its people, cars and lamps, the sound muffles it, and the crowd and the traffic above grow thin while the player is below (`life.below`). `SEE_UP` and `SEE_DOWN` say how near to the stairs both are there.
+What the layers do: `World::draw` leaves out the tiles of a hidden layer, `Game::renderWorld` its people, cars and lamps, the sound muffles it, and the crowd and the traffic above grow thin while the player is below (`life.below`). `SEE_DOWN` says from how far the stairs are looked into. From below the street is only drawn for who can look up a flight; `HEAR_UP` says how far it is heard.
 
 `tools/test_metro_layers.cpp` checks all this with the stretch from 59 St to 50 St taken as built.
+
+## How it is drawn
+
+`src/world/kit_metro.cpp` builds everything from the rooms of the map. Three layers, and only the last one knows one station from another:
+
+1. **`MetroDig::shell`**: walls, floor and ceiling of any `Space`, left open wherever another room or a flight of stairs touches it. Solid at the same time.
+2. **What belongs in each kind of room**: `tunnel`, `platform`, `hall`, `stair`, `entrance`, `gallery`, `plant`. They share parts: `column`, `lamp`, `railing`, `fence`, `turnstiles`, `booth`, `steps`, `bay` (things along a wall), `piece` (things in the middle of a hall).
+3. **How a station looks**: one row of `metroStyle()` in `src/world/metro_style.inl`, for each `Look`.
+
+**A new look** is a name at the end of `enum Look` and a row at the end of that table: tiles of wall, dado and floor, border and steel colours, mosaic pattern and emblem, column, ceiling, lamps, fence, dirt, and three strings of letters that say what comes one after the other on the platform walls, on the hall walls and in the middle of the hall. The letters are explained there. Two stations should differ in column or ceiling, in both main colours, and in what stands in the hall.
+
+**A new part** (another stall, another kind of column) is one more case in the function of its family, and from then on any row can use it. Keep faces 4 mm apart, thin strips side by side at heights of their own, and give everything one can bump into a `lump` or `block`.
+
+Cost: a tile with half a station has about 60,000 triangles and 25 to 35 lamps, one of tunnel 6,000 and 10. That is more than a landmark may have, but below ground the street is not drawn. Lamps are what is scarce: each 7 m patch of ground takes 16. `W.draw` leaves out those of the other storey.
 
 ## Extending it
 
@@ -85,6 +101,12 @@ Stairs need pavement under them, no kerb cut, shop stall, job marker or wall in 
 ```
 It reports rooms that cut into each other, rooms nobody can reach, platforms without a way from the street, anything above ground, in the river or in the Palisade Tunnel, and blocked stairs.
 
+**Walk through it**: `tools/test_metro_walk.cpp` floods everything that is built from one flight of stairs and names rooms nobody gets into, sends the player to all the other stairs, looks for people on the openings and prints what each tile costs.
+```sh
+./tools/run_game_test.sh tools/test_metro_walk.cpp --dev -- rooms      # or people, or cost
+python3 tools/gridlock_kit.py geometry --at X Z R
+```
+
 **Look at it** as a picture (SVG, north up): the whole network, or the rooms within R metres of a point. The program is there after the first test run.
 ```sh
 linux/build/tests/test_metro_map-dev draw > net.svg
@@ -93,6 +115,7 @@ linux/build/tests/test_metro_map-dev ground 616 1985                    # height
 ```
 
 ## Rules
+- No station gets code of its own: a part that only one of them uses is still a part.
 - Lines, stops and hubs will be saved by number: add at the end, never reorder or remove.
 - No coordinates outside `metro_map.inl` and `metro_ways.inc`.
 - Invented names and signs only.

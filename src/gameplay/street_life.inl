@@ -191,6 +191,7 @@ struct WalkNet {
   void loop(const Poly &pad, float in, float walk, float y, int id, int kind, const std::function<bool(vec3, vec3)> &skip = nullptr);
   static bool inside(const Poly &p, float x, float z);
   void crossings();
+  void aroundStairs();
   static int cellOf(vec3 p) {
     int a = std::max(0, std::min(CX - 1, (int)((p.x - MAP_X0) / CELL))), b = std::max(0, std::min(CZ - 1, (int)((p.z - MAP_Z0) / CELL)));
     return b * CX + a;

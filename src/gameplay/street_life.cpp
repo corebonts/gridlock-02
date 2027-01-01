@@ -699,6 +699,7 @@ void Life::steer(Npc &n, int i, float speed, bool keep) {
   me_ = len(me - n.p) < 4 && spd < 3 && hero.veh < 0;
   const auto *l = n.link >= 0 && keep ? &at(n.link) : nullptr;
   const bool edge = !l || l->kind == WalkNet::PLAZA || l->kind == WalkNet::PIER || l->kind == WalkNet::DECK || l->kind == WalkNet::PATH;
+  const bool pavement = fabsf(y - CURB) < .3f && !metro::openPavement(n.p.x, n.p.z);  // stairs to the metro are a wall to who walks past
   float bc = 1e9f, bf = 0;
   vec3 bd = g;
   for (float o : off) {
@@ -717,6 +718,7 @@ void Life::steer(Npc &n, int i, float speed, bool keep) {
         const vec3 h = car[k]->s().half;
         hit = fabsf(w.x) < h.x + pad && fabsf(w.z) < h.z + pad;
       }
+      if (!hit && pavement) hit = metro::openPavement(q.x, q.z);
       if (!hit && edge && t > .6f && t < 1.7f) hit = W.ground(q.x, q.z, y + .6f).y < y - .55f;
       if (hit) {
         fr = t - .2f;
@@ -1677,6 +1679,7 @@ void Life::pause(int i) {
   go(g, in, r.chance(.4f) ? AC_TEXT : r.chance(.5f) ? AC_CALL : AC_SMOKE, r.r(6, 18));
 }
 bool Life::blocked(vec3 p, float rad) {
+  if (fabsf(p.y - CURB) < .5f && metro::openPavement(p.x, p.z)) return true;  // stairs down to the metro
   return solidNear(p, rad, [&](const Solid &s) {
     float u, v;
     return std::max(s.ya, s.yb) > p.y + .3f && s.y0 < p.y + 1.7f && s.local(p.x, p.z, u, v, rad) && s.top(clampf(u, -s.hx, s.hx)) > p.y + .3f;
@@ -2911,7 +2914,7 @@ int Life::step(float dt, vec3 sp, vec3 sv, bool bailed) {
   bool fresh = jump > 30;
   if (fresh) reset();
   if (fresh || ((W.version != seenVer || len(flat(me - seenAt)) > 28) && tick % 12 == 0)) survey();
-  const bool deep = metro::inside(me) && !metro::layers(me + vec3{0, 1.6f, 0}).street;
+  const bool deep = metro::inside(me) && !metro::layers(me + vec3{0, 1.6f, 0}, true).street;
   if (fresh || deep != below || len(flat(me - poolAt)) > 14) {
     below = deep;
     poll();
@@ -3258,6 +3261,40 @@ void WalkNet::crossings() {
         }  // at the rotary they keep off the ring
     }
 }
+// Where stairs to the metro open in a pavement, people keep to the wider side of them: the walk is cut before and behind, and the piece between made narrow.
+void WalkNet::aroundStairs() {
+  const metro::Map &m = metro::map();
+  for (size_t w = 0; w < m.wayBuilt.size(); w++) {
+    if (!m.wayBuilt[w] || metro::wayDefs()[w].kind == metro::WAY_HATCH) continue;
+    const Poly hole = m.hole((int)w);
+    const float ROOM = .5f;  // the kerb, the railing and a shoulder
+    for (size_t i = 0, n = link.size(); i < n; i++) {
+      const Link l = link[i];
+      if ((int)i > l.rev || l.kind == CROSS) continue;
+      float s0 = 1e9f, s1 = -1e9f, o0 = 1e9f, o1 = -1e9f;
+      for (vec2 h : hole) {
+        const vec3 e = vec3{h.x, l.p.y, h.y} - l.p;
+        s0 = std::min(s0, dot(e, l.d)), s1 = std::max(s1, dot(e, l.d));
+        o0 = std::min(o0, dot(e, side(l.d))), o1 = std::max(o1, dot(e, side(l.d)));
+      }
+      s0 -= ROOM, s1 += ROOM, o0 -= ROOM, o1 += ROOM;
+      if (fabsf(l.p.y - CURB) > .5f || s1 <= 0 || s0 >= l.len || o1 <= l.lo || o0 >= l.hi) continue;
+      const int a = split((int)i, l.p + l.d * (s0 - 1.5f));
+      int j = (int)i;
+      for (int q : node[a].out)
+        if (dot(link[q].d, l.d) > .999f) j = q;
+      const int b = split(j, l.p + l.d * (s1 + 1.5f));
+      for (int q : node[a].out)
+        if (link[q].b == b) j = q;
+      Link &k = link[j];
+      const bool right = l.hi - o1 > o0 - l.lo;
+      k.lo = right ? std::max(k.lo, o1) : std::min(k.lo, o0 - .2f);
+      k.hi = right ? std::max(k.hi, o1 + .2f) : std::min(k.hi, o0);
+      link[k.rev].lo = -k.hi;
+      link[k.rev].hi = -k.lo;
+    }
+  }
+}
 void WalkNet::build() {
   // the city's own blocks; the pavements of 57th Street under the bridge approach belong to the viaduct
   for (auto &b : gMap.block) {
@@ -3471,6 +3508,7 @@ void WalkNet::build() {
     b = split(b, {x, CURB, 8.4f});
     join(a, b, PLAZA, -1.4f, 1.4f);
   }
+  aroundStairs();
   cell.assign(CX * CZ, {});
   for (int i = 0; i < (int)link.size(); i++)
     if (link[i].rev > i) {

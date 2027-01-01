@@ -52,7 +52,7 @@ inline const std::vector<StopDef> &stopDefs() {
   static const std::vector<StopDef> v = {
       {"70 St", "HAMILTON HEIGHTS", LN_A, {616, -1780}, 30, 0, ST_TERMINAL, LK_MOSAIC},
       {"63 St", "LINCOLN ARTS", LN_A, {264, -1212}, 30, 1, 0, LK_ARTS},
-      {"59 St", "COLUMBUS CIRCLE", LN_A, {bwayX(-836), -836}, 40, 2, 0, LK_CIRCLE},
+      {"59 St", "COLUMBUS CIRCLE", LN_A, {bwayX(-836), -836}, 42.5f, 2, 0, LK_CIRCLE},
       {"50 St", "THEATER DISTRICT", LN_A, {bwayX(-228), -228}, 30, 3, 0, LK_THEATER},
       {"42 St", "TIMES SQUARE", LN_A, {bwayX(270), 270}, 40, 4, 0, LK_TIMES},
       {"34 St", "HERALD SQUARE", LN_A, {bwayX(900), 900}, 40, 5, 0, LK_HERALD},
@@ -145,7 +145,9 @@ struct BuiltDef {
   float s0, s1;
 };
 inline std::vector<BuiltDef> &builtDefs() {  // a test may fill it before it first asks for map()
-  static std::vector<BuiltDef> v = {};
+  static std::vector<BuiltDef> v = {
+      {LN_A, 1290, 2110},  // 59 St to 50 St, with a stub of tunnel at both ends
+  };
   return v;
 }
 
@@ -528,6 +530,14 @@ inline const Space *room(vec3 p) {
 }
 inline bool inside(vec3 p) { return room(p) != nullptr; }
 inline bool openPavement(float x, float z) { return !builtDefs().empty() && map().openCut(x, z, true); }
+// Whether real stairs lead down close by.
+inline bool served(float x, float z) {
+  if (builtDefs().empty()) return false;
+  for (size_t i = 0; i < wayDefs().size(); i++)
+    if (const WayDef &w = wayDefs()[i]; map().wayBuilt[i] && w.kind != WAY_HATCH)
+      if (len(flat(map().world(w.line, w.s, w.o, 0) - vec3{x, 0, z})) < 70) return true;
+  return false;
+}
 // The ceiling above a point in a room.
 inline float ceiling(vec3 p) {
   const Space *q = room(p);
@@ -540,20 +550,25 @@ struct Layers {
   int key() const { return street * 2 + under; }
   bool shows(vec3 p) const { return p.y > -1.5f ? street : under || !inside(p); }
 };
-static const float SEE_DOWN = 90, SEE_UP = 16;  // metres from the stairs, from above and from below
-inline Layers layers(vec3 eye) {
+static const float SEE_DOWN = 90, HEAR_UP = 16;  // metres from the stairs: how far off one looks into them, and hears the street from below
+// `ears`: who listens instead of looking. Sound comes round corners; daylight is only seen by who stands at the foot of a flight and looks up.
+inline Layers layers(vec3 eye, bool ears = false) {
   Layers l;
   if (builtDefs().empty()) return l;
   const Map &m = map();
   float d = 1e9f;
+  bool up = false;
   for (size_t i = 0; i < wayDefs().size(); i++) {
     const WayDef &w = wayDefs()[i];
     if (!m.wayBuilt[i] || w.kind == WAY_HATCH) continue;
     const vec3 a = m.world(w.line, w.s, w.o, 0), e = m.world(w.line, w.s + w.down * WAY_RUN, w.o, 0) - a, q = flat(eye - a);
     d = std::min(d, len(q - e * sat(dot(q, e) / dot(e, e))));
+    // The line from the edge of the opening under the lowest edge of the shaft comes down at 23 degrees and spreads by a fourth to the sides.
+    const vec3 u = norm(flat(e));
+    up |= dot(q, u) > -1 && dot(q, u) < WAY_RUN + 7 && fabsf(u.x * q.z - u.z * q.x) < WAY_HW + 2.2f;
   }
   if (inside(eye))
-    l.street = d < SEE_UP && eye.y > MEZZ_Y - .5f;
+    l.street = (ears ? d < HEAR_UP : up) && eye.y > MEZZ_Y - .5f;
   else
     l.under = d < SEE_DOWN;
   return l;

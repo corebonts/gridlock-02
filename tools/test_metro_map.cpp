@@ -290,6 +290,9 @@ static void checkWays() {
   for (size_t i = 0; i < out.size(); i++) {
     const WayDef &w = wayDefs()[i];
     const vec3 p = metro::map().world(w.line, w.s, w.o, 0);
+    for (const Space &h : metro::map().space)  // whoever comes down needs room in front of the last step
+      if (const float foot = w.s + w.down * WAY_RUN; w.kind == WAY_STAIRS && h.kind == SP_MEZZ && h.line == w.line && foot > h.s0 - 2 && foot < h.s1 + 2)
+        if (const float left = w.down > 0 ? h.s1 - foot : foot - h.s0; left < 1.5f) fail(fmt("way %zu (line %s) ends %.1f m before the wall of the hall", i, lineDefs()[w.line].letter, left));
     if (!out[i].empty()) fail(fmt("way %zu (line %s, %.1f %.1f): %s", i, lineDefs()[w.line].letter, p.x, p.z, out[i].c_str()));
     if (w.kind != WAY_HATCH) {
       vec3 in = metro::map().world(w.line, w.s + w.down * 2.f, w.o, 0), off = metro::map().world(w.line, w.s - w.down * 1.f, w.o, 0);
@@ -417,6 +420,7 @@ static void draw(float x, float z, float r) {
 }
 
 int main(int argc, char **argv) {
+  metro::builtDefs().clear();  // the plan against the city as it is without a metro: what is built would be in its own way
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const std::string what = argc > 1 ? argv[1] : "";
   if (what == "draw") {

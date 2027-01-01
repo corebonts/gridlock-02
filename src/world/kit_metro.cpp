@@ -828,16 +828,20 @@ struct MetroDig {
     const int n = std::max(1, (int)ceilf(L / 1.5f));
     for (int i = 0; i <= n; i++) {
       const float s = lerp(s0 + .03f, s1 - .03f, (float)i / n);
-      bar(s - .03f, s + .03f, o - .03f, o + .03f, y, y + h, BELOW);
+      const vec3 p = at(s, o, y);
+      m.cyl(p, p + vec3{0, h, 0}, .036f, .036f, 7);
     }
-    for (float v : {.1f, h - .12f}) bar(s0, s1, o - .018f, o + .018f, y + v, y + v + .05f, BACK | AHEAD);
+    for (float v : {.1f, h - .12f}) bar(s0, s1, o - .03f, o + .03f, y + v, y + v + .05f, BACK | AHEAD);
     if (st.fence == MF_MESH) {
       m.st = S(0x8a8e90, M_FENCE, .5f);
       side(o, 1, s0, s1, y + .15f, y + h - .12f);
     } else
-      for (float s = s0 + .14f; s < s1 - .08f; s += .14f) {
-        const vec3 p = at(s, o, y + .15f);
-        m.cyl(p, p + vec3{0, h - .02f - .15f, 0}, .01f, .01f, 4, false);
+      for (int i = 0; i < n; i++) {
+        const int bars = std::max(2, (int)(L / n / .14f));
+        for (int j = 1; j < bars; j++) {
+          const vec3 p = at(lerp(s0 + .03f, s1 - .03f, (i + (float)j / bars) / n), o, y + .13f);
+          m.cyl(p, p + vec3{0, h - .17f, 0}, .01f, .01f, 4, false);
+        }
       }
     block(s0, s1, o - .04f, o + .04f, y, y + h, SF_METAL, true);
   }
@@ -846,7 +850,7 @@ struct MetroDig {
   void turnstiles(float s0, int n, float o, float y, float in, const MetroStyle &st) {  // in: the side (sign of o) where the paid part lies
     for (int i = 0; i <= n; i++) {
       MB q = spot(s0 + i * GATE_W, o, y, in < 0);
-      q.st = S(0xb8bcba, M_METAL, .42f, 0, .25f);
+      q.st = S(0xa2a7a6, M_PLAIN, .32f);
       q.bbox({-.1f, 0, -.55f}, {.1f, .98f, .55f}, 4);
       q.st = S(0x2a2c2e, M_METAL, .4f);
       q.bbox({-.11f, .98f, -.56f}, {.11f, 1.02f, .56f});
@@ -1043,7 +1047,8 @@ struct MetroDig {
         m.st = S(0xa88a2c, M_PAINT, .8f);
         level(1, r.u0, r.u1, std::min(i0 + e * .02f, i0 + e * .12f), std::max(i0 + e * .02f, i0 + e * .12f), top + .006f, top + .006f);
         m.st = S(0x7b7a72, M_METAL, .6f);
-        bar(r.u0, r.u1, std::min(i1 - e * .1f, i1 - e * .06f), std::max(i1 - e * .1f, i1 - e * .06f), top + .95f, top + .99f);
+        const auto c = cuts(r.u0, r.u1);
+        for (size_t i = 1; i < c.size(); i++) m.cyl(at(c[i - 1], i1 - e * .08f, top + .97f), at(c[i], i1 - e * .08f, top + .97f), .024f, .024f, 6, false);
       }
       for (const Rect &d : doors) {
         if (!mine((d.u0 + d.u1) / 2)) continue;
@@ -1186,9 +1191,9 @@ struct MetroDig {
   void doorFrame(float s, float o, float to, float y, unsigned col, vec4 name) {
     MB q = spot(s, o, y, to < 0);
     q.st = S(col, M_METAL, .5f);
-    for (float x : {-.68f, .6f}) q.bbox({x, 0, -.06f}, {x + .08f, 2.28f, .05f}, 4);
-    q.bbox({-.6f, 2.2f, -.06f}, {.6f, 2.28f, .05f});
-    q.bbox({.68f, .01f, .03f}, {1.84f, 2.18f, .075f}, 16);
+    for (float x : {-.68f, .585f}) q.bbox({x, 0, -.06f}, {x + .095f, 2.28f, .05f}, 4);
+    q.bbox({-.585f, 2.185f, -.06f}, {.585f, 2.28f, .05f}, 48);
+    q.bbox({.69f, .01f, .03f}, {1.84f, 2.18f, .075f}, 16);
     q.st = S(0xc8ccce, M_METAL, .25f, 0, .9f);
     q.bbox({1.66f, .98f, .075f}, {1.72f, 1.12f, .12f}, 16);
     Kit::decal(q, {.9f, 1.4f, .081f}, {.72f, 0, 0}, {0, .27f, 0}, name);
@@ -1332,7 +1337,7 @@ struct MetroDig {
         if (s > q.s0 + .8f && s < q.s1 - .8f) column(s, e * 4.1f, f, top + (y.roof == MR_VAULT ? vaultY(4.1f) - .05f : 0), y);
     }
     for (float s = from(std::max(q.s0, a), BAY) + BAY / 2; s < q.s1 - .6f; s += BAY)
-      if (s > q.s0 + .6f) lamp(s, 0, y.roof == MR_VAULT ? top + vaultY(0) : top - (y.roof == MR_JACK ? .17f : .01f), y, true, 1.15f);
+      if (s > q.s0 + .6f) lamp(s, 0, y.roof == MR_VAULT ? top + vaultY(0) : top - (y.roof == MR_JACK ? .17f : .01f), y, (int)floorf(s / BAY) % 2 == 0, 1.7f);
     if (y.roof == MR_VAULT || y.roof == MR_COFFER)  // bands of small stones in the floor, along the columns and across from one to the next
       for (float e : {-1.f, 1.f}) {
         const float s0 = std::max(q.s0 + .3f, a), s1 = std::min(q.s1 - .3f, b), o = e * 3.42f;
@@ -1397,7 +1402,7 @@ struct MetroDig {
       }
       case 'K':  // a round column for posters under a cap
         p.st = S(y.steel, M_METAL, .5f);
-        p.cyl({0, 0, 0}, {0, .3f, 0}, .68f, .62f, 20, false);
+        p.cyl({0, -.03f, 0}, {0, .3f, 0}, .68f, .62f, 20, false);
         p.cyl({0, 2.3f, 0}, {0, 2.42f, 0}, .7f, .74f, 20);
         p.cyl({0, 2.42f, 0}, {0, 2.6f, 0}, .74f, .1f, 20, false);
         p.st = S(0xb8a888, M_PLAIN, .9f);
@@ -1476,7 +1481,7 @@ struct MetroDig {
         lump(p, {-1.0f, .42f, -.55f}, {1.0f, 1.55f, .1f}, SF_WOOD);
         break;
       case 'V':  // the photo booth: curtain, stool, a strip of samples
-        p.st = S(0xd8d4e4, M_METAL, .4f);
+        p.st = S(0xd8d4e4, M_PLAIN, .4f);
         p.bbox({-.95f, 0, -.4f}, {-.25f, 2.0f, .4f}, 4);
         p.bbox({.85f, 0, -.4f}, {.95f, 2.0f, .4f}, 4);
         p.bbox({-.25f, 0, -.4f}, {.85f, 2.0f, -.34f}, 4);
@@ -1530,7 +1535,7 @@ struct MetroDig {
       bar(c[i - 1], c[i], q.o1 - .5f, q.o1 - .1f, top - .3f, top - .27f, BACK | AHEAD);
       for (int j = 0; j < 4; j++) {
         m.st = S(j == 1 ? 0x8a3a20 : 0x1d1e20, M_RUBBER, .8f);
-        bar(c[i - 1], c[i], q.o1 - .47f + j * .09f, q.o1 - .41f + j * .09f, top - .27f, top - .21f, BELOW | BACK | AHEAD);
+        bar(c[i - 1], c[i], q.o1 - .47f + j * .09f, q.o1 - .41f + j * .09f, top - .27f, top - .21f - j * .012f, BELOW | BACK | AHEAD);
       }
     }
     m.st = S(0x6a6d68, M_METAL, .6f);
@@ -1694,8 +1699,9 @@ struct MetroDig {
         for (int i = 0; i < 3; i++) k.prop(PR_CRATES, xform(p.X, {-hl + 1 + i * 1.3f, 0, .6f}), yaw(mid) + i);
         break;
     }
-    for (float x = -hl + std::min(hl, 2.f); x < hl; x += 4) tube(x, D * .55f);
-    for (float x = -hl + std::min(hl, 2.f); x < hl; x += 8) light(mid + (left ? x : -x), (q.o0 + q.o1) / 2, y + q.h - .4f, q.kind == metro::SP_STAFF ? warm : cool, 8);
+    const int lit = std::max(1, (int)roundf(hl / 3)), tubes = lit * 2;  // a light for every 6 m, two lamps to each
+    for (int i = 0; i < tubes; i++) tube(-hl + 2 * hl * (i + .5f) / tubes, D * .55f);
+    for (int i = 0; i < lit; i++) light(q.s0 + 2 * hl * (i + .5f) / lit, (q.o0 + q.o1) / 2, y + q.h - .4f, q.kind == metro::SP_STAFF ? warm : cool, 8);
     // its name beside the door, inside and out
     for (const Space *d : all)
       if (d->kind == metro::SP_ADIT && d->s0 > q.s0 - .1f && d->s1 < q.s1 + .1f && (left ? fabsf(d->o0 - q.o1) < .05f : fabsf(d->o1 - q.o0) < .05f)) {
@@ -1754,7 +1760,7 @@ void Kit::metroHead(int way) {
   for (float e : {-1.f, 1.f}) {  // green globes: this way is always open
     MB m = d.spot(w.s + w.down * .06f, w.o + e * hw, CURB);
     m.st = S(y.steel, M_METAL, .42f);
-    lathe(m, {0, 0, 0}, {0, 1, 0}, {{.13f, 0}, {.13f, .16f}, {.13f, .16f}, {.07f, .26f}, {.055f, .3f}, {.045f, 2.55f}, {.045f, 2.55f}, {.1f, 2.62f}, {.12f, 2.66f}, {.12f, 2.66f}, {0, 2.66f}}, 10);
+    lathe(m, {0, 0, 0}, {0, 1, 0}, {{.13f, 0}, {.13f, .20f}, {.13f, .20f}, {.07f, .29f}, {.055f, .33f}, {.045f, 2.55f}, {.045f, 2.55f}, {.1f, 2.62f}, {.12f, 2.66f}, {.12f, 2.66f}, {0, 2.66f}}, 10);
     m.st = S(0x5cff9a, M_GLOW, .4f, .10f);
     m.ball({0, 2.82f, 0}, {.17f, .17f, .17f}, 14, 9);
     m.st = S(0xf2f0e4, M_GLOW, .4f, .05f);

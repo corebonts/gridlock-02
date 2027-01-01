@@ -767,6 +767,12 @@ void World::stream(vec3 p, vec3 v, bool block, const std::function<void()> &pump
     std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
   }
 }
+// Light does not go through floors, and a place on the ground has room for few lamps: leave out those of the other storey, unless they shine down a stairwell nearby.
+static bool metroLit(vec3 eye, vec3 lamp) {
+  const float d = len(flat(lamp - eye));
+  if (!metro::inside(eye)) return lamp.y > metro::MEZZ_Y && d < 30;
+  return (eye.y > metro::MEZZ_Y) == (lamp.y > metro::MEZZ_Y) || d < 14;
+}
 // Hands this frame's static geometry and props to the renderer.
 void World::draw(vec3 eye, vec3 fwd) {
   R.statics.clear();
@@ -791,6 +797,7 @@ void World::draw(vec3 eye, vec3 fwd) {
       for (auto &l : t->lights) {
         const bool underground = alwaysLit || l.p.y < -1.5f;
         if (!underground && !gEnv.lamps()) continue;
+        if (t->kind == TK_METRO && !metroLit(eye, l.p)) continue;
         if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (underground ? .82f : gEnv.night() * .5f), l.r, l.d, l.cone);
       }
     for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {

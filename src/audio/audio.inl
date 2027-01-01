@@ -363,7 +363,7 @@ struct Ears {
     Scene &o = snd.post.put();
     o = Scene();
     eye = from;
-    ear = metro::layers(eye);
+    ear = metro::layers(eye, true);
     earIn = metro::inside(eye);
     vec3 f = norm(flat(look));
     right = {-f.z, 0, f.x};

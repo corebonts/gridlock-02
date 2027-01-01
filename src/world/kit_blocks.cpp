@@ -3006,7 +3006,7 @@ Kit::Street Kit::furnish(const Block &b, const std::vector<Lot> &lots) {
           int n = (e == 0) == (s.d.y > 0) ? b.n + 1 : b.n;
           if (stationAt(s.av, n) && (s.n.x < 0) == (n & 1)) {
             float d = e ? L - 9.4f : 9.4f;
-            o.item.push_back({IT_SUBWAY, at(d, .55f), yawTo(s.d) + (e ? 0 : PI)});
+            if (const vec3 q = at(d, .55f); !metro::served(q.x, q.z)) o.item.push_back({IT_SUBWAY, q, yawTo(s.d) + (e ? 0 : PI)});  // painted stairs where no metro runs
             busy.push_back({d - 3.4f, d + 3.4f});
             for (int k = 0; k < 3; k++) {
               float v = e ? L - 18.f - k * 3.4f : 18.f + k * 3.4f;

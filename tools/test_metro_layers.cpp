@@ -36,7 +36,7 @@ static float slab(const Kit &k, float x, float z) {
 
 int main() {
   setvbuf(stdout, nullptr, _IOLBF, 0);
-  const std::vector<BuiltDef> pilot = {{LN_A, 1345, 2060}};
+  const std::vector<BuiltDef> pilot = {{LN_A, 1290, 2110}};
   builtDefs() = pilot;
   const Map &M = map();
   std::vector<int> stairs;
@@ -59,7 +59,7 @@ int main() {
     const WayDef &d = wayDefs()[w];
     const vec3 mid = M.world(d.line, d.s + d.down * WAY_OPEN / 2, d.o, 0);
     for (auto &t : W.tile) {
-      if (t->kind == TK_WATER || mid.x < t->x0 - 4 || mid.x > t->x1 + 4 || mid.z < t->z0 - 4 || mid.z > t->z1 + 4) continue;
+      if (t->kind == TK_WATER || t->kind == TK_METRO || mid.x < t->x0 - 4 || mid.x > t->x1 + 4 || mid.z < t->z0 - 4 || mid.z > t->z1 + 4) continue;
       Kit now, was;
       W.buildNear(*t, now);
       builtDefs().clear();
@@ -101,7 +101,8 @@ int main() {
     const WayDef &d = wayDefs()[stairs[0]];
     const vec3 in = M.world(d.line, d.s + d.down * 2.f, d.o, 0), by = M.world(d.line, d.s - d.down * 1.f, d.o, 0);
     W.stream(in, {}, true);
-    CHECK(W.ground(in.x, in.z, 1).y < -100, "ground in the opening at %.2f", W.ground(in.x, in.z, 1).y);
+    const float y = W.ground(in.x, in.z, 1).y;
+    CHECK(y > -1.6f && y < -.6f, "two metres into the stairs the ground is at %.2f", y);
     CHECK(fabsf(W.ground(by.x, by.z, 1).y - CURB) < .02f, "no pavement in front of the stairs: %.2f", W.ground(by.x, by.z, 1).y);
   }
 
@@ -123,7 +124,12 @@ int main() {
   CHECK(!tube.street && tube.under, "in the tunnel");
   CHECK(far.street && !far.under, "far away in the street");
   W.draw(deep, {0, 0, 1});
-  CHECK(R.statics.empty() && R.lights.empty(), "%zu pieces of the city are drawn in the tunnel", R.statics.size());
+  int city = 0, lamps = 0;
+  for (auto &t : W.tile)
+    if (t->kind != TK_METRO)
+      for (const GpuMesh *m : R.statics) city += m == &t->mesh || m == &t->far;
+  for (const Light &l : R.lights) lamps += l.p.y > -1;
+  CHECK(!city && !lamps && !R.statics.empty(), "%d pieces of the city and %d of its lamps are drawn in the tunnel", city, lamps);
   const int ver = R.statVer;
   W.draw(street, {0, 0, 1});
   CHECK(R.statics.size() > 50 && R.statVer != ver, "the street is not drawn");

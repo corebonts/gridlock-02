@@ -180,7 +180,10 @@ def phone_play(label, out):
             if "# done" in text:
                 Path(out).write_text(text)
                 return out
-            if not adb("shell", "pidof", app).strip():
+            if "device" not in adb("get-state").split():  # the connection dropped, the app goes on
+                adb("reconnect", "offline")
+                continue
+            if not adb("shell", "pidof", app).strip() and phone_state():
                 log(f"{app} is gone")
                 return None
         log(f"{app} took too long")

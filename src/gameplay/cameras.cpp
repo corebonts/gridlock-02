@@ -48,6 +48,26 @@ float ChaseCam::fence(vec3 a, vec3 b) {
   }
   return best;
 }
+// How far along a..b (0..1) the first stair tread or landing over his head stands. They are thin, so rays go through them like through a rail, but from
+// above they hide him like a floor.
+float ChaseCam::treads(vec3 a, vec3 b) {
+  vec3 e = b - a;
+  float L = len(e), best = L;
+  if (L < .01f) return 1;
+  for (int si : W.list((a + b) * .5f, L * .5f + 1)) {
+    const Solid &s = W.sol[si];
+    if (s.thin && s.t == SOL_BOX && s.surf == SF_METAL && s.y0 > a.y && s.yb - s.y0 < .31f && std::min(s.hx, s.hz) > .15f && std::max(s.hx, s.hz) > .55f)
+      best = std::min(best, s.hit(a, e / L, best));
+  }
+  return best / L;
+}
+// The surface the lens must stay above: the highest one up to yMax that is not wholly over his head. A roof is not a floor, however close under it the
+// camera is; taking it for one put the camera on top of it.
+float ChaseCam::floorUnder(vec3 e, float yMax, float head) {
+  Ground g = W.ground(e.x, e.z, yMax);
+  while (g.id >= 0 && W.sol[g.id].y0 > head) g = W.ground(e.x, e.z, std::min(W.sol[g.id].y0, g.y) - .01f);
+  return g.y;
+}
 View ChaseCam::update(const Snap &s, const Skater &k, float dt, bool title) {
   float sp = len(flat(s.vel));
   bool bail = s.flags & SNF_BAIL;
@@ -140,7 +160,7 @@ View ChaseCam::update(const Snap &s, const Skater &k, float dt, bool title) {
   float need = 0;
   for (float u : {.3f, .45f, .6f, .75f, .9f, 1.f, 1.08f}) {
     vec3 p = lerp(o, e0, u);
-    need = std::max(need, o.y + (std::max(W.ground(p.x, p.z, o.y + 1.1f).y, carsGround(p, o.y + 1.1f, nullptr)) + .24f - o.y) / std::min(u, 1.f) - e0.y);
+    need = std::max(need, o.y + (std::max(floorUnder(p, o.y + 1.1f, o.y), carsGround(p, o.y + 1.1f, nullptr)) + .24f - o.y) / std::min(u, 1.f) - e0.y);
   }
   need = std::min(need, 2.3f);
   lift = init ? damp(lift, need, need > lift ? 9.f : 2.5f, dt) : need;
@@ -149,7 +169,7 @@ View ChaseCam::update(const Snap &s, const Skater &k, float dt, bool title) {
   boom = !init ? lim : lim < boom ? damp(boom, lim, 26, dt) : damp(boom, lim, boom < 2 ? 7.f : 3.2f, dt);
   boom = std::min(boom, lim + .12f);
   if (boom < L) e = o + d * (boom / L) + vec3{0, 1.05f * (1 - boom / L) * (1 - boom / L), 0};
-  e.y = std::max(e.y, W.ground(e.x, e.z, std::min(e.y + .4f, o.y + 1.1f)).y + .28f);
+  e.y = std::max(e.y, floorUnder(e, std::min(e.y + .4f, o.y + 1.1f), o.y) + .28f);
   init = true;
   aside(e, b, rt);
   {
@@ -219,6 +239,8 @@ float ModeCam::room(vec3 o, vec3 d, float L) {
     m = std::min(m, (W.ray(o, a / l, l + .22f) - .22f) / l * L);
   }
   float f = ChaseCam::fence(o, e);
+  if (f < 1) m = std::min(m, f * L - .25f);
+  f = ChaseCam::treads(o, e);
   if (f < 1) m = std::min(m, f * L - .25f);
   return std::max(m, .10f);
 }
@@ -544,7 +566,7 @@ View ModeCam::update(const Snap &s, float dt) {
     float L = std::min(dist, R);
     eye = p0 + d * L;
     const bool inTun = inUnderRiverTunnel(eye) || inTunnelOpenCut(eye.x, eye.z);
-    float land = inTun ? -1e9f : terrainY(eye.x, eye.z), g = std::max(W.ground(eye.x, eye.z, eye.y + .5f).y, land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
+    float land = inTun ? -1e9f : terrainY(eye.x, eye.z), g = std::max(ChaseCam::floorUnder(eye, eye.y + .5f, piv.y), land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
           w = waterY(eye) + .22f;
     ChaseCam::aside(eye, flat(d) * -1.f, rt);
     eye.y = std::max(eye.y, std::max(g, w));

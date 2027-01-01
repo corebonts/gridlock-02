@@ -864,7 +864,7 @@ void Missions::film(View &v) const {
         fov = f;
       }
     }
-    float g = W.ground(eye.x, eye.z, eye.y + .5f).y;
+    float g = ChaseCam::floorUnder(eye, eye.y + .5f, at.y);
     eye.y = std::max(eye.y, g + .3f);
     v = View();
     v.eye = eye;

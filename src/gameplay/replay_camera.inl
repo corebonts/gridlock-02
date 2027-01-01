@@ -225,6 +225,8 @@ struct ChaseCam {
   static void aside(vec3 &e, vec3 b, vec3 rt);
   static float traffic(vec3 o, vec3 d, float L, float pad, int skip = -1);
   static float fence(vec3 a, vec3 b);
+  static float treads(vec3 a, vec3 b);
+  static float floorUnder(vec3 e, float yMax, float head);
   View update(const Snap &s, const Skater &k, float dt, bool title);
 };
 SHARED ChaseCam cam;

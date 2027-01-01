@@ -2035,7 +2035,9 @@ void Kit::shore(int n, bool fine) {
       float xa = westShoreX(z), xb = westShoreX(zn);
       Poly q = {{xa, z}, {xk, z}, {xk, zn}, {xb, zn}};
       padPoly(q, CURB, S(0xb4aca0, M_SIDEWALK, .9f), S(0xa09a92, M_STONE, .8f, 0, 1), CURB);
-      if (fine) solidPoly(q, RIVERBED, CURB, SF_CONCRETE);
+      // Where the Palisade tunnel passes underneath, the slab's body stops at its ceiling instead of hanging into the bore.
+      const bool overTunnel = z < TUN_Z + TUN_HW + 1 && zn > TUN_Z - TUN_HW - 1;
+      if (fine) solidPoly(q, overTunnel ? std::max(RIVERBED, tunnelY(xk) + TUN_H + .85f) : RIVERBED, CURB, SF_CONCRETE);
       m.st = S(0x7c766a, M_STONE, .95f, 0, .6f);
       m.quad({xa, RIVERBED, z}, {xb, RIVERBED, zn}, {xb, 0, zn}, {xa, 0, z});  // the slab's own side covers the kerb
       if (n >= 60) {

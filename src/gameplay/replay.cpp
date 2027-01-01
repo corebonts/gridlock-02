@@ -320,7 +320,8 @@ void Replay::bake(Shot &s) const {
   up.v.resize(n);  // keep the lens above whatever it glides over
   for (int i = 0; i < n; i++) {
     vec3 e = s.eye.v[i];
-    up.v[i].y = std::max(0.f, std::max(W.ground(e.x, e.z, std::max(e.y, mo.body.at(s.eye.t0 + i * S).y) + .45f).y + .26f, waterY(e) + .45f) - e.y);
+    const float by = mo.body.at(s.eye.t0 + i * S).y;
+    up.v[i].y = std::max(0.f, std::max(ChaseCam::floorUnder(e, std::max(e.y, by) + .45f, by + 1.5f) + .26f, waterY(e) + .45f) - e.y);
   }
   Curve hi = up;
   for (int i = 0; i < n; i++)

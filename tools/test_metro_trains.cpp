@@ -146,7 +146,8 @@ static void doors() {
   const float s = t.now.s;
   float least = 1;
   frames(Metro::DWELL_END + 12, 60, [&](const View &) { return least = std::min(least, t.door[side(t)]), true; });
-  CHECK(t.now.stands && t.now.s == s, "it left with somebody in the door");
+  const vec3 l = t.car[1].local(hero.p);
+  CHECK(t.now.stands && t.now.s == s, "it left with somebody in the door: %.2f %.2f %.2f in the car, mode %d, act %d, dead %d", l.x, l.y, l.z, (int)hero.mode, (int)player.act, hero.dead);
   CHECK(least > .3f, "a door went through the one standing in it (%.2f open)", least);
   player.toFoot(away, 0);
   frames(9, 60, [&](const View &) { return t.now.stands; });

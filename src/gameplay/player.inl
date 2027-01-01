@@ -18,7 +18,7 @@ static Look crewOf(const Vehicle &c) {
 }  // the person seen at the controls, for when he is pulled out
 struct Player {
   // ---- state ----
-  enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
+  enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT, A_SIT };
   enum Stage { S_WALK, S_SMASH, S_OPEN, S_PULL, S_IN, S_OUT };
   struct Ledge {
     vec3 edge, n, land;
@@ -91,6 +91,8 @@ struct Player {
   void place(vec3 p, float yaw);
   void toFoot(vec3 p, float yaw);
   void toBoard();
+  void sit(vec3 seat, float yaw);  // on a bench, seat: its top. He stays until he is told to go somewhere
+  void standUp();
   void leaveBoard();
   void enter(int i);
   void takeWheel();

@@ -13,3 +13,4 @@
 GRIDLOCK_FEATURE(LostTapes, lostTapes)
 GRIDLOCK_FEATURE(Homes, homes)
 GRIDLOCK_FEATURE(FreeroamStunts, freeroam)
+GRIDLOCK_FEATURE(MetroRider, metroRider)

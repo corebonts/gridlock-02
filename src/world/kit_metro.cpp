@@ -845,7 +845,7 @@ struct MetroDig {
       }
     block(s0, s1, o - .04f, o + .04f, y, y + h, SF_METAL, true);
   }
-  // Four turnstiles and a gate for prams in a gap of the fence. They turn freely: the fare comes with the trains.
+  // Four turnstiles and a gate for prams in a gap of the fence. They turn for everybody: who has not paid is the business of ft_metro.inl.
   static constexpr float GATE_W = .86f;
   void turnstiles(float s0, int n, float o, float y, float in, const MetroStyle &st) {  // in: the side (sign of o) where the paid part lies
     for (int i = 0; i <= n; i++) {
@@ -1286,13 +1286,12 @@ struct MetroDig {
     }
   }
   // ---- the hall: a free aisle on each side where the stairs from the street end, a fence with turnstiles, and the paid part in the middle
-  static constexpr float FARE_O = 7.1f;
   void hall(const Space &q) {
     if (!fine || q.stop < 0 || metro::lineDefs()[line].form != metro::BOX) return;
     const MetroStyle &y = *styleOf(q);
     const float f = q.ya, top = f + q.h, mid = (q.s0 + q.s1) / 2;
     for (float e : {-1.f, 1.f}) {
-      const float lo = e > 0 ? FARE_O : q.o0, hi = e > 0 ? q.o1 : -FARE_O, wall = e > 0 ? q.o1 : q.o0;
+      const float lo = e > 0 ? metro::FARE_O : q.o0, hi = e > 0 ? q.o1 : -metro::FARE_O, wall = e > 0 ? q.o1 : q.o0;
       // What the gates have to stay clear of: the closed part of stairs on this side and the wells of those to the platform.
       std::vector<Rect> busy, feet;
       for (const Space *p : all) {
@@ -1316,8 +1315,8 @@ struct MetroDig {
         if (best < 1e8f && !hits(gates, where, width / 2 + .5f)) gates.push_back({where - width / 2, 0, where + width / 2, 1});
       }
       for (const Rect &g : gates)
-        if (mine((g.u0 + g.u1) / 2)) turnstiles(g.u0, n, e * FARE_O, f, -e, y);
-      for (const Rect &r : carve({std::max(q.s0, a), 0, std::min(q.s1, b), 1}, gates)) fence(r.u0 + (r.u0 > q.s0 + .01f && r.u0 > a + .01f ? .1f : 0), r.u1 - (r.u1 < q.s1 - .01f && r.u1 < b - .01f ? .1f : 0), e * FARE_O, f, y);
+        if (mine((g.u0 + g.u1) / 2)) turnstiles(g.u0, n, e * metro::FARE_O, f, -e, y);
+      for (const Rect &r : carve({std::max(q.s0, a), 0, std::min(q.s1, b), 1}, gates)) fence(r.u0 + (r.u0 > q.s0 + .01f && r.u0 > a + .01f ? .1f : 0), r.u1 - (r.u1 < q.s1 - .01f && r.u1 < b - .01f ? .1f : 0), e * metro::FARE_O, f, y);
       // The clerk sits near the first gate, where people can still walk by.
       std::vector<Rect> full = busy;
       if (!gates.empty()) {

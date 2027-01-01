@@ -90,6 +90,22 @@ Cost: a tile with half a station has about 60,000 triangles and 25 to 35 lamps, 
 python3 tools/sfx_lab.py render --set a1 --only train_
 ```
 
+## Passengers, fares, seats
+
+**Passengers** (`MetroPeople`, `src/gameplay/metro_people.inl`, `metro_people.cpp`): a fixed number for each side of each station and for each train goes round and round: hall, stairs, platform, car, platform, stairs, hall. Far from the player they are only a few numbers. Those closest to him (`SHOW`) get a body, a puppet of `Life`.
+- A new box station has passengers by itself: their ways come from the rooms of `metro::map()`. Stations in tubes (line C) have none yet, `init()` leaves them out.
+- Where one can sit or stand in a car is `TrainPlan::spots()`. Player and passengers use the same list.
+- They walk up only as far as the paid part of the hall, and do not use the turnstiles or the street.
+
+**The rider** (`MetroRider`, `src/gameplay/ext/ft_metro.inl`) is a feature, with its own save keys:
+- the fare is due at `metro::FARE_O`, the fence of the hall, and only on the way in: a card for 2 rides costs $3. Who jumps the turnstile or has no money is sometimes reported (one star);
+- `E` sits down on a bench of a car or a platform (`Player::sit`), any movement gets up again;
+- `T` goes on to 6 seconds before the next stop (`Metro::skip`) with everybody aboard.
+
+```sh
+./tools/run_game_test.sh tools/test_metro_people.cpp --dev -- crowd    # or fare, sit, skip, hurt
+```
+
 ## Extending it
 
 **A stop**: one row at the **end** of `stopDefs()`. The track must be straight and level for 40 m both ways. Stops with the same `hub` are one station. Then give it at least two ways in.

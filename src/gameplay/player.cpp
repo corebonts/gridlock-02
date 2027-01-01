@@ -48,6 +48,26 @@ void Player::toFoot(vec3 p, float yaw) {
   loc = solveBody(moveBody({0, 0, 0}, 0, Move(), look, clock));
   sk = world(loc);
 }
+void Player::sit(vec3 seat, float yaw) {
+  shift(seat);
+  hero.v = hv = {0, 0, 0};
+  slide += {0, visY, 0};
+  vy = visY = lean = acc = 0;
+  hero.yaw = wrapPi(yaw);
+  ground = true;
+  plat = -1;
+  aiming = false;
+  idleClip = -1;
+  idleT = 0;
+  go(A_SIT, 0, .45f);
+}
+void Player::standUp() {
+  if (act != A_SIT) return;
+  vec3 p = hero.p + yawDir(hero.yaw) * .62f;
+  p.y = floorAt(p, hero.p.y + .1f);
+  shift(p);
+  go(A_MOVE, 0, .4f);
+}
 void Player::toBoard() {
   float v = std::min(len(flat(hero.v)), 7.f);
   mode(PM_BOARD);
@@ -566,6 +586,14 @@ vec3 Player::wish(const Input &in) const {
   return l > 1 ? w / l : w;
 }
 void Player::onFoot(const Input &in, float dt) {
+  if (act == A_SIT) {
+    actT += dt;
+    hero.v = hv = {0, 0, 0};
+    hero.stamina = std::min(1.f, hero.stamina + dt / 5);
+    nearVeh = -1;
+    if (actT > .5f && (len(wish(in)) > .3f || in.hit[K_OLLIE] || in.hit[K_BOARD] || in.hit[K_ENTER] || in.hit[K_RESET])) standUp();
+    return;
+  }
   if (in.hit[K_RESET] && ground && act == A_MOVE && len(hv) < .6f && sinceMode > 1) {
     vec3 p = hero.p;
     float y = hero.yaw;
@@ -2626,7 +2654,7 @@ BodyIn Player::glider() const {  // seated slightly reclined in the harness, han
 }
 void Player::pose(float dt) {
   const bool busy =
-      hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || twoHandGun() || hero.busted || aimW > .2f;
+      hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || act == A_SIT || twoHandGun() || hero.busted || aimW > .2f;
   stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
   stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
   if (hero.mode == PM_RAGDOLL) {
@@ -2649,6 +2677,8 @@ void Player::pose(float dt) {
     t = sized(solveBody(glider()), base(), look.scale);
   else if (hero.mode == PM_SWIM && act != A_CLIMB && act != A_FENCE)
     t = sized(solveBody(swimmer()), base(), look.scale);
+  else if (act == A_SIT)
+    t = walkSkel(base(), hero.yaw, 0, 0, 0, 0, true, look, 7);
   else {
     BodyIn b = standing(dt);
     if (board && stow < .99f) hold(b);

@@ -18,6 +18,21 @@ const std::vector<vec2> &TrainPlan::poles() {
   return v;
 }
 
+const std::vector<TrainPlan::Spot> &TrainPlan::spots() {
+  static const std::vector<Spot> v = [] {
+    std::vector<Spot> s;
+    for (const Bench &b : benches()) {
+      const int n = std::max(1, (int)((b.x1 - b.x0) / .56f));
+      for (int i = 0; i < n; i++) s.push_back({{lerp(b.x0, b.x1, (i + .5f) / n), SEAT_Y, b.side * (IW - .22f)}, -b.side * PI / 2, true});
+    }
+    for (vec2 p : poles())
+      for (float x : {-.42f, .42f})
+        for (float z : {-.34f, .34f}) s.push_back({{p.x + x, FLOOR, z}, atan2f(-z, -x), false});
+    return s;
+  }();
+  return v;
+}
+
 // ---- the timetable -------------------------------------------------------------
 float Metro::Run::ride(float d) {
   const float k = .5f / ACC + .5f / DEC, full = VMAX * VMAX * k;
@@ -56,6 +71,7 @@ Metro::Run::At Metro::Run::at(float t) const {
       float x;
       glide(fabsf(b - a), t, x, q.v, q.a);
       const float way = b > a ? 1.f : -1.f;
+      q.togo = r - t;
       q.s = a + x * way;
       q.v *= way;
       q.a *= way;
@@ -267,6 +283,24 @@ void Metro::step(float dt) {
   aboard = in;
   aboardCar = inCar;
   place();
+  metroPeople.step(dt);
+}
+bool Metro::skip() {
+  static constexpr float BEFORE = 6;
+  if (aboard < 0) return false;
+  Train &t = train[aboard];
+  if (t.now.stands || t.now.togo < BEFORE + 1) return false;
+  const Run &r = run[t.run];
+  CarPose old[CARS];
+  std::copy(t.car, t.car + CARS, old);
+  gEnv.hour = fmodf(gEnv.hour + gEnv.rate * (t.now.togo - BEFORE) / 60, 24.f);
+  t.t += t.now.togo - BEFORE;
+  t.now = r.at(t.t);
+  for (int c = 0; c < CARS; c++) t.car[c] = pose(r.line, r.side, t.now.s, c);
+  carry(t, old);
+  W.stream(hero.p, {}, true);
+  place();
+  return true;
 }
 
 // ---- what is solid ---------------------------------------------------------------

@@ -21,6 +21,7 @@ GAME_UNITS=(
   "police:$ROOT_DIR/src/gameplay/police.cpp"
   "occupants:$ROOT_DIR/src/gameplay/occupants.cpp"
   "metro:$ROOT_DIR/src/gameplay/metro.cpp"
+  "metro_people:$ROOT_DIR/src/gameplay/metro_people.cpp"
   "train_art:$ROOT_DIR/src/gameplay/train_art.cpp"
   "traffic:$ROOT_DIR/src/gameplay/traffic.cpp"
   "player:$ROOT_DIR/src/gameplay/player.cpp"

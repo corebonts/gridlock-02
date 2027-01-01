@@ -18,6 +18,13 @@ struct TrainPlan {
   };
   static const std::vector<Bench> &benches();
   static const std::vector<vec2> &poles();  // (x, z)
+  // Where somebody can be in a car: seats (p: the top of the bench) and places to stand beside the poles.
+  struct Spot {
+    vec3 p;
+    float yaw;
+    bool seat;
+  };
+  static const std::vector<Spot> &spots();
 };
 // Where a car is: the middle of its floor plan at the height of the rails.
 struct CarPose {
@@ -66,6 +73,7 @@ struct Metro {
       bool stands = false;
       float since = 0, left = 0;   // seconds since it came in, and until it leaves
       int here = -1, next = -1;    // stops
+      float togo = 0;              // on the way: seconds until it stands
     };
     At at(float t) const;
     float dwell(size_t i) const { return i == 0 || i + 1 == stop.size() ? DWELL_END : DWELL; }
@@ -99,6 +107,7 @@ struct Metro {
 
   void init();
   void step(float dt);
+  bool skip();                  // on to shortly before the next stop, with everybody who is aboard. False: it is nearly there, or stands
   void place();                 // puts what is solid where the trains are
   void show(const Snap &s);     // the same for a replay
   void write(Snap &s) const;

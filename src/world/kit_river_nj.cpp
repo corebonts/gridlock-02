@@ -2027,6 +2027,7 @@ void Kit::shore(int n, bool fine) {
     if (z < b) fn(z, b);
   };
   const float RZ = RAMP_FOOT.z, G = RAMP_HW + 1.6f;
+  const std::vector<vec2> gates = openings(n);
   auto pad = [&](float a, float b) {
     if (b - a < .1f) return;
     const float step = n >= 60 ? 9.5f : (b - a);
@@ -2043,7 +2044,7 @@ void Kit::shore(int n, bool fine) {
       if (n >= 60) {
         float xm = std::max(xa, xb) + 3.5f;
         if (xm < bikeX((z + zn) * .5f) - 2.6f) lawn(xm, bikeX((z + zn) * .5f) - 2.6f, z, zn, CURB + .02f);
-        if (fine && std::none_of(openings(n).begin(), openings(n).end(), [&](vec2 o) { return zn > o.x && z < o.y; })) {
+        if (fine && std::none_of(gates.begin(), gates.end(), [&](vec2 o) { return zn > o.x && z < o.y; })) {
           for (float rz = z + 1.f; rz < zn; rz += 2.2f) {
             float s = r.r(.55f, 1.15f);
             m.st = S(rgb(0x726a60) * r.r(.75f, 1.15f), M_ROCK, .95f);
@@ -2071,7 +2072,6 @@ void Kit::shore(int n, bool fine) {
   Way bw(bp);
   ribbon(bw, 0, bp.size() - 1, -2, 2, CURB + .006f, S(0x46484a, M_ASPHALT, .9f));
   if (fine) stripe(bw, 0, bw.len_, 0, .1f, 0xd8a81c, 1.5f, 1.5f, CURB + .014f);
-  const std::vector<vec2> gates = openings(n);
   bool free_ = !(zb > BR_Z - 62 && za < BR_Z + 62) && n != 47 && n != 40 && n != 43;
   float ga = za + stHW(n + 1) + 6, gb = zb - stHW(n) - 6;
   if (n == 51) ga += 8;

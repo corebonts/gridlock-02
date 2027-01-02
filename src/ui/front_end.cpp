@@ -197,7 +197,7 @@ std::string Front::optValue(int i) const {
 std::vector<std::pair<const char *, int>> Front::items() const {
   if (!title) {
     std::vector<std::pair<const char *, int>> choices = {{"RESUME", 0}, {"MAP", 1}};
-    if (missions.flights || missions.lastFlight >= 0) choices.push_back({"FLIGHT SCHOOL", 9});
+    if (flights.done || flights.lastFlight >= 0) choices.push_back({"FLIGHT SCHOOL", 9});
     choices.insert(choices.end(), {{"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4}});
     if (missions.story && missions.cur >= 0 && !missions.talking() && !places.busy())
       choices.push_back({asked && sel == (int)choices.size() ? "CANCEL JOB?" : "CANCEL JOB", 8});
@@ -597,7 +597,7 @@ Front::Progress Front::progress() const {
   p.jobs = __builtin_popcount(missions.done);
   p.races = __builtin_popcount(missions.raced);
   p.spots = __builtin_popcount(missions.beaten);
-  p.flights = __builtin_popcount(missions.flights);
+  p.flights = flights.passed();
   p.bought = missions.bought;
   p.tapes = lostTapes.found();
   p.jumps = places.jumps;
@@ -711,14 +711,13 @@ void Front::stats(float x, float y, float w) {
     cell(0, 0, y + 96, 52, "Story jobs", fmt("%d / %d", p.jobs, DEF_N), (float)p.jobs / DEF_N, Ink::CAB);
     cell(1, 0, y + 96, 52, "Street races", fmt("%d / %d", p.races, RACE_N), (float)p.races / RACE_N, 0xff7a4a);
     cell(0, 1, y + 96, 52, "Skate spots", fmt("%d / %d", p.spots, SPOT_N), (float)p.spots / SPOT_N, 0xff8ad0);
-    cell(1, 1, y + 96, 52, "Flight courses", fmt("%d / %d", p.flights, FLIGHT_N), (float)p.flights / FLIGHT_N, 0x48c4ff);
-    cell(0, 2, y + 96, 52, "Murray's Motors", fmt("%d / %d", p.bought, STOCK_N), (float)p.bought / STOCK_N, Ink::CAB);
-    cell(1, 2, y + 96, 52, "Adoption list", p.adoptionOpen ? fmt("%d / %d", p.adoption, LIST_N) : "Locked",
+    cell(1, 1, y + 96, 52, "Murray's Motors", fmt("%d / %d", p.bought, STOCK_N), (float)p.bought / STOCK_N, Ink::CAB);
+    cell(0, 2, y + 96, 52, "Adoption list", p.adoptionOpen ? fmt("%d / %d", p.adoption, LIST_N) : "Locked",
          p.adoptionOpen ? (float)p.adoption / LIST_N : -1.f, 0x4aa8ff);
-    cell(0, 3, y + 96, 52, "Best race lap", missions.best > 0 ? fmt("%.1f s", missions.best) : "--");
-    cell(1, 3, y + 96, 52, "Air couriers", fmt("%d", missions.airJobs));
-    cell(0, 4, y + 96, 52, "Garage fleet", fmt("%d", (int)missions.owns.size()));
-    cell(1, 4, y + 96, 52, "Money spent", money(places.spent));
+    cell(1, 2, y + 96, 52, "Best race lap", missions.best > 0 ? fmt("%.1f s", missions.best) : "--");
+    cell(0, 3, y + 96, 52, "Air couriers", fmt("%d", missions.airJobs));
+    cell(1, 3, y + 96, 52, "Garage fleet", fmt("%d", (int)missions.owns.size()));
+    cell(0, 4, y + 96, 52, "Money spent", money(places.spent));
     std::string footMsg = "Available";
     for (int m = 0; m < DEF_N; ++m)
       if (missions.available(m)) footMsg += std::string("     ") + contactName(m);
@@ -801,7 +800,7 @@ void Front::credits(float t) {
   left("Stunt jumps", places.jumps, JUMP_N);
   left("Skate spots", __builtin_popcount(missions.beaten), SPOT_N);
   left("Street races", __builtin_popcount(missions.raced), RACE_N);
-  left("Flight courses", __builtin_popcount(missions.flights), FLIGHT_N);
+  left("Flight courses", flights.passed(), FLIGHT_N);
   left("Murray's Motors", missions.bought, STOCK_N);
   if (!missions.wanted.empty()) left("Adoption list", LIST_N - (int)missions.wanted.size(), LIST_N);
   if (missions.airJobs > 0) row("Air couriers", fmt("%d", missions.airJobs));

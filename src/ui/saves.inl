@@ -11,7 +11,7 @@
 // What the features keep (src/gameplay/ext/) comes with Features::Saved.
 struct SaveData : Features::Saved {
   PlayerOutfit outfit;
-  uint64_t jobs = 0, guns = 1, jumps = 0, races = 0, spots = 0, list = 0, known = 0, flights = 0;
+  uint64_t jobs = 0, guns = 1, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, spent = 0, damage = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, demolished = 0, airJobs = 0, told[Hud::L_N] = {}, coach[3] = {};
   std::vector<std::pair<int, unsigned>> rides;
@@ -23,9 +23,6 @@ struct SaveData : Features::Saved {
   bool music = true, shake = true, invert = false, mute = false, showFps = false, compass3d = true;
   int gain = 2, sky = 0, fpsLimit = 2, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited
   int rideMods[32] = {};
-  // Flight School records (append-only): older saves have none
-  uint64_t flightGold = 0;
-  float flightBest[32] = {};
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list.
   template <class V>
@@ -45,7 +42,6 @@ struct SaveData : Features::Saved {
     v.set("jumps", jumps, JUMP_N);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);
-    v.set("flights", flights, FLIGHT_N);
     v.num("air_jobs", airJobs, 0, 999999);
     v.num("lap", lap, 0, 3600);
     v.set("wanted", list, VK_N);
@@ -83,8 +79,6 @@ struct SaveData : Features::Saved {
     v.row("outfit_styles", outfit.style, 5, 0, 255);
     v.row("outfit_colors", outfit.color, 4, 0, 255);
     v.row("outfit_logos", outfit.logo, 4, 0, 255);
-    v.set("flight_gold", flightGold, FLIGHT_N);
-    v.row("flight_best", flightBest, FLIGHT_N, 0, 3600);
     v.num("compass_3d", compass3d, 0, 1);
     Features::Saved::each(v);
   }
@@ -96,11 +90,9 @@ struct SaveData : Features::Saved {
       if (!(guns >> i & 1)) ammo[i] = 0;
     if (!(guns >> weapon & 1)) weapon = WP_FISTS;
     if (pick >= (int)rides.size()) pick = 0;
-    flightGold &= flights;
     Features::Saved::mend();
   }
 };
-static_assert(FLIGHT_N <= 32, "Missions keeps a bit and a best time for each course");
 static_assert(JUMP_N <= 64, "a set has 64 places");
 
 // The order of the lines in the file, what matters most first. It is the one that players' files have had since these keys
@@ -222,7 +214,7 @@ struct Saves {
   std::string dir, last, lastIdle;
   SaveData held;
   float hour = -1, t = 0, due = -1, markT = 9;
-  std::array<long, 12> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
+  std::array<long, 10> seen{};  // off: nothing is read or written, as in every test that does not ask for it. on: a game is running. held: the last game that
                                 // is safe. ours: that is this one, or there was none. lost: the last try to write has failed
   std::thread pen;
   std::atomic<bool> busy{false};
@@ -325,7 +317,7 @@ struct Saves {
   void keep(SaveData &d) const;
   void options() const;
   void apply(const SaveData &d);
-  std::array<long, 12> marks() const;  // 83_progress.inc, once the menus are known
+  std::array<long, 10> marks() const;  // 83_progress.inc, once the menus are known
   void resume() {
     apply(held);
     start(true);

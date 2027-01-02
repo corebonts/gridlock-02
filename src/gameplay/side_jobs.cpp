@@ -549,7 +549,7 @@ void Missions::flightSchool(float dt) {
     num[0] = d.time;
     num[1] = 0;  // elapsed
     num[2] = 0;  // current ring index
-    lastFlight = cnt;
+    flights.lastFlight = cnt;
     gDash.say(d.name, d.brief, 0x48c4ff, 3.6f);
     gDash.talk("FLIGHT SCHOOL", d.brief);
   }
@@ -602,20 +602,20 @@ void Missions::flightSchool(float dt) {
     doneCourse = !c->airborne && fabsf(rel.x) < strip.hx && fabsf(rel.z) < strip.hz && fabsf(rel.y) < 3.5f && len(c->v) < 6.f;
   }
   if (doneCourse) {
-    bool first = !(flights >> cnt & 1);
+    bool first = !(flights.done >> cnt & 1);
     bool gold = num[1] <= d.goldTime;
-    flights |= 1u << cnt;
-    if (gold) flightGold |= 1u << cnt;
-    if (flightBest[cnt] <= 0 || num[1] < flightBest[cnt]) flightBest[cnt] = num[1];
+    flights.done |= 1ull << cnt;
+    if (gold) flights.gold |= 1ull << cnt;
+    if (flights.best[cnt] <= 0 || num[1] < flights.best[cnt]) flights.best[cnt] = num[1];
     long pay = first ? d.pay : d.pay / 3;
     if (gold) pay += 400;
     places.pay(pay, d.name);
     gDash.say(gold ? "GOLD WINGS" : "COURSE PASSED",
-              fmt("%s  %.1fs  %d/%d  $%s", d.name, num[1], __builtin_popcount(flights), FLIGHT_N, commas(pay).c_str()) +
+              fmt("%s  %.1fs  %d/%d  $%s", d.name, num[1], flights.passed(), FLIGHT_N, commas(pay).c_str()) +
                   (gold ? std::string() : fmt("  (gold: %.0fs)", d.goldTime)),
               0x48c4ff, 4.5f);
-    const uint32_t tier = cnt < 4 ? 0x0fu : 0xf0u;  // the four basic courses, or the four advanced ones
-    if (first && (flights & tier) == tier) {
+    const uint64_t tier = cnt < 4 ? 0x0full : 0xf0ull;  // the four basic courses, or the four advanced ones
+    if (first && (flights.done & tier) == tier) {
       places.pay(cnt < 4 ? 6000 : 12000, cnt < 4 ? "Ace Pilot: all Flight School courses cleared" : "Daredevil: all advanced courses cleared");
       gDash.talk("FLIGHT SCHOOL", cnt < 4 ? "Four for four! You've got your Two-State Wings, kid."
                                           : "Every advanced course, and the plane in one piece. I'm not even mad.");
@@ -898,9 +898,9 @@ void Missions::idle(float dt) {
   for (int field = 0; field < 2; field++) {
     bool allDone = true;
     for (int n = 0; n < FLIGHT_N; n++)
-      if (FLIGHTS[n].startField == field && !(flights >> n & 1)) allDone = false;
+      if (FLIGHTS[n].startField == field && !(flights.done >> n & 1)) allDone = false;
     if (spot(flightSchoolSpot(field), 0x48c4ff, BI_JOB, "FLIGHT SCHOOL", "choose a course", true, "", 10.f, allDone)) {
-      desk = field;
+      flights.desk = field;
       return;
     }
   }

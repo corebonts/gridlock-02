@@ -33,13 +33,13 @@ static bool fly(int course, float cruise) {
   Vehicle &c = cars.v[id];
   player.enter(id);
   run(10);
-  missions.flights = 0;
+  flights.done = 0;
   missions.sideBegin(Missions::FLIGHT_SCHOOL, course);
   const FlightStrip strip = d.landField >= 0 ? flightStrip(d.landField) : FlightStrip{};
   int idx = 0;
   bool linedUp = false;
   float t = 0;
-  for (; t < d.time + 5 && !c.wrecked && !(missions.flights >> course & 1) && missions.cur == Missions::FLIGHT_SCHOOL; t += DT) {
+  for (; t < d.time + 5 && !c.wrecked && !(flights.done >> course & 1) && missions.cur == Missions::FLIGHT_SCHOOL; t += DT) {
     idx = (int)missions.num[2];
     const int n = (int)d.rings.size();
     vec3 aim;
@@ -89,7 +89,7 @@ static bool fly(int course, float cruise) {
     run(1);
     assert(dot(c.p - hero.p, c.p - hero.p) < 100 || c.wrecked);
   }
-  const bool ok = (missions.flights >> course & 1) != 0 && !c.wrecked;
+  const bool ok = (flights.done >> course & 1) != 0 && !c.wrecked;
   printf("%s  %-22s %-7s %5.1f s (limit %.0f, gold %.0f), ring %d/%zu", ok ? "ok  " : "FAIL", d.name, vehSlug(kind), t, d.time, d.goldTime,
          (int)missions.num[2], d.rings.size());
   if (ok) printf("\n");

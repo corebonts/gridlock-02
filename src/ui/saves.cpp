@@ -39,9 +39,8 @@ void Saves::anew() {
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
   start(false);
 }
-std::array<long, 12> Saves::marks() const {
-  long w = 0, times = 0;
-  for (float q : missions.flightBest) times += (long)(q * 100);
+std::array<long, 10> Saves::marks() const {
+  long w = 0;
   for (int k : missions.wanted) w |= 1L << k;
   return {(long)missions.done,
           missions.bought,
@@ -52,9 +51,7 @@ std::array<long, 12> Saves::marks() const {
           w,
           places.jumps,
           (long)Features::mark(),
-          places.spent,
-          (long)(missions.flights | (uint64_t)missions.flightGold << 32),
-          times};
+          places.spent};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -79,9 +76,6 @@ SaveData Saves::take() const {
   for (int k : M.wanted) d.list |= 1ull << k;
   d.races = M.raced;
   d.spots = M.beaten;
-  d.flights = M.flights;
-  d.flightGold = M.flightGold;
-  std::copy(M.flightBest, M.flightBest + 32, d.flightBest);
   d.airJobs = M.airJobs;
   d.lap = M.best;
   for (int i = 0; i < JUMP_N; i++) d.jumps |= (uint64_t)places.jump[i] << i;
@@ -144,10 +138,6 @@ void Saves::apply(const SaveData &d) {
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;
   player.look = skaterLook(d.outfit);
-  M.flights = (uint32_t)d.flights;
-  M.flightGold = (uint32_t)d.flightGold;
-  std::copy(d.flightBest, d.flightBest + 32, M.flightBest);
-  M.lastFlight = M.desk = -1;
   M.airJobs = d.airJobs;
   M.best = d.lap;
   M.wanted.clear();

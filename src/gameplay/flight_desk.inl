@@ -44,7 +44,7 @@ inline void Missions::flyCourse(int n) {
     hero.hp = 1;
     hero.heat = 0;
     police.clear();
-    lastFlight = n;
+    flights.lastFlight = n;
   });
 }
 
@@ -57,8 +57,8 @@ static Selector flightSelector(int atField = -1) {
   const std::string barred = flightBarred();
   for (int n = 0; n < FLIGHT_N; n++) {
     const FlightDef &d = FLIGHTS[n];
-    const bool passed = missions.flights >> n & 1, gold = missions.flightGold >> n & 1;
-    const float best = missions.flightBest[n];
+    const bool passed = flights.done >> n & 1, gold = flights.gold >> n & 1;
+    const float best = flights.best[n];
     Selector::Row r;
     r.id = n;
     r.name = d.name;
@@ -69,7 +69,7 @@ static Selector flightSelector(int atField = -1) {
     r.best = best > 0 ? fmt("%.1f s", ceilf(best * 10 - .001f) / 10) : passed ? "--" : "";
     r.target = fmt("%.0f s", d.goldTime);
     r.locked = !barred.empty() ? barred
-               : passed || atField == d.startField || missions.lastFlight == n
+               : passed || atField == d.startField || flights.lastFlight == n
                    ? ""
                    : std::string("Fly it first: visit Flight School at ") + (d.startField ? "Palisade Airfield." : "Hudson Municipal.");
     s.rows.push_back(r);
@@ -77,7 +77,7 @@ static Selector flightSelector(int atField = -1) {
   // the course just flown if it still wants a gold, else the first one here that does
   int from = 0;
   if (atField >= 0) from = atField * 2;
-  if (missions.lastFlight >= 0 && (atField < 0 || FLIGHTS[missions.lastFlight].startField == atField)) from = missions.lastFlight;
+  if (flights.lastFlight >= 0 && (atField < 0 || FLIGHTS[flights.lastFlight].startField == atField)) from = flights.lastFlight;
   s.seek(from);
   s.start = [](int n) { missions.flyCourse(n); };
   return s;

@@ -118,10 +118,10 @@ int main() {
   CHECK(game.mode == Game::PLAY);
 
   // flown before: one golded (0), one only passed (1), one passed from the other field (2)
-  missions.flights = 0b111;
-  missions.flightGold = 0b001;
-  missions.flightBest[0] = 61.34f;
-  missions.flightBest[1] = 91.02f;
+  flights.done = 0b111;
+  flights.gold = 0b001;
+  flights.best[0] = 61.34f;
+  flights.best[1] = 91.02f;
   openFromPause();
   Selector &s = front.list;
   CHECK((int)s.rows.size() == FLIGHT_N && s.golds() == 1);
@@ -150,7 +150,7 @@ int main() {
   pick(1);
   run(100);
   checkLinedUp(1);
-  CHECK(missions.lastFlight == 1);
+  CHECK(flights.lastFlight == 1);
 
   // restart while flying it
   run(60);
@@ -162,20 +162,20 @@ int main() {
 
   // too slow for gold, then golded on a second go; the best time only ever gets better
   finish(FLIGHTS[1].goldTime + 5);
-  CHECK(missions.cur < 0 && !(missions.flightGold >> 1 & 1) && fabsf(missions.flightBest[1] - (FLIGHTS[1].goldTime + 5)) < .1f);
+  CHECK(missions.cur < 0 && !(flights.gold >> 1 & 1) && fabsf(flights.best[1] - (FLIGHTS[1].goldTime + 5)) < .1f);
   openFromPause();
   CHECK(front.list.sel == 1);  // straight back to the one just flown
   press(K_OK);
   run(100);
   checkLinedUp(1);
   finish(FLIGHTS[1].goldTime - 2);
-  CHECK((missions.flightGold >> 1 & 1) && fabsf(missions.flightBest[1] - (FLIGHTS[1].goldTime - 2)) < .1f);
+  CHECK((flights.gold >> 1 & 1) && fabsf(flights.best[1] - (FLIGHTS[1].goldTime - 2)) < .1f);
   openFromPause();
   CHECK(front.list.sel == 2 && front.list.rows[1].medal == Selector::GOLD);
   press(K_OK);
   run(100);
   finish(FLIGHTS[2].time - 1);
-  CHECK(missions.flightBest[1] < FLIGHTS[1].goldTime);
+  CHECK(flights.best[1] < FLIGHTS[1].goldTime);
 
   // barred by the police and by a story job
   hero.heat = 3;
@@ -189,9 +189,9 @@ int main() {
   police.clear();
 
   // at the school, on foot or in a car: E opens the same list, every course of that field is open, and Back returns to the street
-  missions.flights = missions.flightGold = 0;
-  missions.lastFlight = -1;
-  std::fill(missions.flightBest, missions.flightBest + 32, 0.f);
+  flights.done = flights.gold = 0;
+  flights.lastFlight = -1;
+  std::fill(flights.best, flights.best + 32, 0.f);
   for (int field = 0; field < 2; field++) {
     if (hero.veh >= 0) cars.remove(hero.veh);
     const vec3 at = flightSchoolSpot(field);
@@ -295,7 +295,7 @@ int main() {
   // a failed course is offered again: T lines up the same course again
   hero.heat = 0;
   police.clear();
-  missions.lastFlight = -1;
+  flights.lastFlight = -1;
   missions.flyCourse(5);
   run(100);
   checkLinedUp(5);
@@ -326,22 +326,22 @@ int main() {
   missions.quit("");
 
   // records live through a save, and a save from before them loads with none
-  missions.flights = 0b11;
-  missions.flightGold = 0b10;
-  missions.flightBest[0] = 77.25f;
-  missions.flightBest[1] = 70.5f;
+  flights.done = 0b11;
+  flights.gold = 0b10;
+  flights.best[0] = 77.25f;
+  flights.best[1] = 70.5f;
   const std::string text = Saves::text(saves.take());
   SaveData d;
-  CHECK(Saves::parse(text, d) && d.flightGold == 2 && d.flightBest[0] == 77.25f && d.flightBest[1] == 70.5f);
-  missions.flightGold = 0;
-  missions.flightBest[0] = missions.flightBest[1] = 0;
+  CHECK(Saves::parse(text, d) && d.flights.gold == 2 && d.flights.best[0] == 77.25f && d.flights.best[1] == 70.5f);
+  flights.gold = 0;
+  flights.best[0] = flights.best[1] = 0;
   saves.apply(d);
-  CHECK(missions.flightGold == 2 && missions.flightBest[0] == 77.25f && missions.lastFlight == -1);
+  CHECK(flights.gold == 2 && flights.best[0] == 77.25f && flights.lastFlight == -1);
   SaveData old;
-  CHECK(Saves::parse("GRIDLOCK 02 SAVE 1\njobs 0\ncash 40\nflights 0 1\nend\n", old) && old.flights == 3 && !old.flightGold && old.flightBest[0] == 0);
+  CHECK(Saves::parse("GRIDLOCK 02 SAVE 1\njobs 0\ncash 40\nflights 0 1\nend\n", old) && old.flights.done == 3 && !old.flights.gold && old.flights.best[0] == 0);
   old.mend();
   saves.apply(old);
-  CHECK(missions.flights == 3 && !missions.flightGold && missions.flightBest[1] == 0);
+  CHECK(flights.done == 3 && !flights.gold && flights.best[1] == 0);
 
   W.shut();
   egl.shutdown();

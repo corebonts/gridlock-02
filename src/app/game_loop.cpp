@@ -430,9 +430,9 @@ void Game::menu(float dt) {
       return;
     }
   }
-  if (mode == PLAY && missions.desk >= 0) {
-    const int desk = missions.desk;
-    missions.desk = -1;
+  if (mode == PLAY && flights.desk >= 0) {
+    const int desk = flights.desk;
+    flights.desk = -1;
     mode = PAUSE;
     front.openSelector(flightSelector(desk), true);
     memset(in.hit, 0, sizeof in.hit);

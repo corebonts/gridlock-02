@@ -3891,8 +3891,8 @@ struct Renderer {
   }
 
   // ---- shadows ---------------------------------------------------------------
-  // Cascade 0 hugs the player and is drawn afresh. The still parts of 1 and 2 are kept and only the moving things added; 3 covers the skyline and holds nothing
-  // that moves.
+  // Four maps, from cascade 0, which hugs the player, to 3, which covers the skyline. 0 and 1 are drawn in every picture and 2 in every other one, with what
+  // moves. 3 holds nothing that moves and is drawn only when the sun has stepped on, the camera has moved on or the city has changed (see WAIT in render()).
   bool farTurn = false;
   struct Casc {
     mat4 M;
@@ -4022,7 +4022,7 @@ struct Renderer {
     PROFILE_NEXT("render.pick");
     // which shadow maps need work: the sun moves in steps of a thirtieth of a degree, the big maps take turns
     static const float R[CASC] = {12, 48, 175, 760}, SNAP[CASC] = {0, 8, 24, 110};
-    static const int WAIT[CASC] = {0, 0, 14, 45};
+    static const int WAIT[CASC] = {0, 0, 14, 10};  // pictures at least between two drawings of a map, unless the camera has gone far
     vec3 ls = norm(vec3{sun.x, std::max(sun.y, .055f), sun.z});
     if (len(ls - shSun) > .0005f) shSun = ls;
     const bool lit = sunCol.y > .002f;

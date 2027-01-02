@@ -106,7 +106,7 @@ static void first() {
   CHECK(d.lostTapes.tapes == 0xa && d.lostTapes.secretTape && d.lostTapes.secretTapes == 1 && d.jumps == 0x81 && d.races == 2 && d.spots == 5);
   CHECK(d.lap == 88.5f && d.hour == 21.25f && d.score == 7000 && d.combo == 900 && d.way[3] == 40);
   CHECK(!d.music && !d.shake && d.invert && d.mute && d.showFps && d.fpsLimit == 4 && d.gain == 3 && d.view[1] == 2);
-  CHECK(!d.homes.deeds && !d.homes.lastHome && !d.freeroam.boardsMask && !d.flights.done && !d.flights.gold && d.compass3d);  // what came later has its default
+  CHECK(!d.homes.deeds && !d.homes.lastHome && !d.freeroam.boardsMask && !d.flights.done && !d.flights.gold && d.compass3d && d.fsrMode == 1 && !d.lowEffects);  // what came later has its default
   through("first version", d);
 }
 

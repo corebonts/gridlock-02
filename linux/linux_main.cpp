@@ -177,6 +177,7 @@ struct Options {
   int width = 0;
   int height = 0;
   float scaleOverride = -1.0f;
+  bool noFsr = false;
   float inspectHour = 14.5f;
   bool hasInspectPoint = false;
   vec3 inspectEye{0, 0, 0}, inspectLook{0, 0, 0};
@@ -447,6 +448,8 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
       const char *v = needVal(a);
       if (!v) return false;
       opt.scaleOverride = clampf((float)atof(v), 0.25f, 1.5f);
+    } else if (strcmp(a, "--no-fsr") == 0) {
+      opt.noFsr = true;
     } else if (strcmp(a, "--screenshot") == 0) {
       const char *v = needVal(a);
       if (!v) return false;
@@ -464,6 +467,7 @@ static bool parseArgs(int argc, char **argv, Options &opt) {
           "  --width W           Window / Pbuffer width (default: 1280 headed, 640 headless)\n"
           "  --height H          Window / Pbuffer height (default: 720 headed, 360 headless)\n"
           "  --scale S           Render scale override (e.g. 0.5)\n"
+          "  --no-fsr            Disable FSR 1 upscaling (use bilinear fallback)\n"
           "  --screenshot PATH   Save final headless frame as binary P6 .ppm\n"
           "  --verify-all-ext    Audit all registered extension landmarks, vehicles, vignettes\n"
           "  --verify-suite CSV  Run a subset of --verify-all-ext suites:\n"
@@ -2223,6 +2227,7 @@ static int runHeadless(const Options &opt) {
 
   gGlesCaps.init();
   saves.open(Saves::folder());
+  R.forceLite = false;
   game.profileInit = opt.profileInit;
   game.init([](float) {});
   game.warm(0, pw, ph, baseScale, [](float) {});
@@ -2961,7 +2966,7 @@ static int runHeaded(const Options &opt) {
   gSdl.glGetDrawableSize(win, &pw, &ph);
   pw = std::max(1, pw);
   ph = std::max(1, ph);
-  float baseScale = opt.scaleOverride > 0.0f ? opt.scaleOverride : std::min(1.0f, 1700.0f / pw);
+  float baseScale = opt.scaleOverride > 0.0f ? opt.scaleOverride : front.renderScale(pw);
 
   // Open any initially connected game controllers
   std::vector<SDL_GameController *> controllers;
@@ -2991,7 +2996,7 @@ static int runHeaded(const Options &opt) {
         gSdl.glGetDrawableSize(win, &pw, &ph);
         pw = std::max(1, pw);
         ph = std::max(1, ph);
-        if (opt.scaleOverride <= 0.0f) baseScale = std::min(1.0f, 1700.0f / pw);
+        if (opt.scaleOverride <= 0.0f) baseScale = front.renderScale(pw);
       }
     }
     const double nowT = nowSec();
@@ -3008,9 +3013,10 @@ static int runHeaded(const Options &opt) {
 
   gGlesCaps.init();
   saves.open(Saves::folder());
+  R.forceLite = false;
   game.profileInit = opt.profileInit;
   game.init([&](float k) { showLoading(k * 0.92f); });
-  if (!loadCancelled) game.warm(0, pw, ph, baseScale, [&](float k) { showLoading(0.92f + 0.08f * k); });
+  if (!loadCancelled) game.warm(0, pw, ph, opt.scaleOverride > 0.0f ? opt.scaleOverride : front.renderScale(pw), [&](float k) { showLoading(0.92f + 0.08f * k); });
   game.in = Input();
   if (!loadCancelled) snd.start();
 
@@ -3040,7 +3046,7 @@ static int runHeaded(const Options &opt) {
             gSdl.glGetDrawableSize(win, &pw, &ph);
             pw = std::max(1, pw);
             ph = std::max(1, ph);
-            if (opt.scaleOverride <= 0.0f) baseScale = std::min(1.0f, 1700.0f / pw);
+            if (opt.scaleOverride <= 0.0f) baseScale = front.renderScale(pw);
           } else if (ev.window.event == kSdlWindowEventFocusGained) {
             focused = true;
             gSdl.stopTextInput();
@@ -3174,7 +3180,8 @@ static int runHeaded(const Options &opt) {
     ears.away = false;
     R.dozing = false;
 
-    game.frame(dt, 0, pw, ph, baseScale * R.scale);
+    const float curBase = opt.scaleOverride > 0.0f ? opt.scaleOverride : front.renderScale(pw);
+    game.frame(dt, 0, pw, ph, curBase * R.scale);
 
     if (const double wake = pacer.end(t0, nowSec())) {
       glFlush();
@@ -3205,6 +3212,7 @@ static int runHeaded(const Options &opt) {
 int main(int argc, char **argv) {
   linux_host::Options opt;
   if (!linux_host::parseArgs(argc, argv, opt)) return 1;
+  if (opt.noFsr) R.fsr = false;
   return opt.headless ? linux_host::runHeadless(opt) : linux_host::runHeaded(opt);
 }
 

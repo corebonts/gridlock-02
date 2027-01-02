@@ -291,7 +291,7 @@ struct Engine {
     eglQuerySurface(display, surface, EGL_HEIGHT, &h);
     pw = std::max(1, (int)w);
     ph = std::max(1, (int)h);
-    scale = std::min(1.0f, 1700.0f / pw);
+    scale = front.renderScale(pw);
     pace.screen(refreshHz);
     R.budget = (float)std::min(13.5, 1000.0 / pace.hz * (pace.hz > 90 ? 1.62 : 0.82));
     __android_log_print(ANDROID_LOG_INFO, "Gridlock02", "EGL surface attached: %dx%d scale=%.3f hz=%.1f", pw, ph, scale, pace.hz);
@@ -622,7 +622,7 @@ struct Engine {
         };
         saves.open(Saves::folder());
         game.init([this](float k) { showLoading(k * 0.92f); });
-        game.warm(0, pw, ph, scale, [this](float k) { showLoading(0.92f + 0.08f * k); });
+        game.warm(0, pw, ph, front.renderScale(pw), [this](float k) { showLoading(0.92f + 0.08f * k); });
         game.in = Input();
         initialized = true;
 #ifndef GRIDLOCK_PROFILE  // a benchmark runs at night
@@ -662,7 +662,7 @@ struct Engine {
         if (sw > 0 && sh > 0 && (sw != pw || sh != ph)) {
           pw = (int)sw;
           ph = (int)sh;
-          scale = std::min(1.0f, 1700.0f / pw);
+          scale = front.renderScale(pw);
         }
 
         if (pacer.limitChanged()) eglSwapInterval(display, pacer.hz == 0 ? 0 : 1);
@@ -673,7 +673,7 @@ struct Engine {
         ears.away = paused;
         R.dozing = paused;
 
-        game.frame(dt, 0, pw, ph, scale * R.scale);
+        game.frame(dt, 0, pw, ph, front.renderScale(pw) * R.scale);
 
         // Invalidate MSAA depth after post pass to save Adreno TBDR writeback bandwidth
         if (R.msFb) {

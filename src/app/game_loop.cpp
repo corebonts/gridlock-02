@@ -684,6 +684,11 @@ void Game::ensureFrozen(int w, int h) {
   frozenH = h;
 }
 void Game::renderWorld(const View &v, GLuint fb, int pw, int ph, float scale) {
+#ifdef GRIDLOCK_TUNE
+  const float fsrTune = TUNE("fsr.on", -1.f);
+  if (fsrTune >= 0.f) R.fsr = fsrTune > .5f;
+  R.fsrSharp = TUNE("fsr.sharp", .2f);
+#endif
   R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
   R.insts.clear();
   R.lights.clear();
@@ -740,7 +745,7 @@ void Game::draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale)
   } else if (mode == PAUSE) {
     // The pause menu leaves the world frozen. Render it once and reuse that frame until the menu closes.
     const bool changed = fabsf(gEnv.hour - frozenHour) > .001f || fabsf(gEnv.rain - frozenRain) > .001f || fabsf(gEnv.wet - frozenWet) > .001f ||
-                         fabsf(gEnv.fog - frozenFog) > .001f || front.shake != frozenShake;
+                         fabsf(gEnv.fog - frozenFog) > .001f || front.shake != frozenShake || fabsf(scale - frozenScale) > .001f || R.lowFx() != frozenLite;
     if (!frozenValid || frozenW != pw || frozenH != ph || changed) {
       ensureFrozen(pw, ph);
       renderWorld(v, frozenFb, pw, ph, scale);
@@ -749,6 +754,8 @@ void Game::draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale)
       frozenWet = gEnv.wet;
       frozenFog = gEnv.fog;
       frozenShake = front.shake;
+      frozenScale = scale;
+      frozenLite = R.lowFx();
       frozenValid = true;
     }
     R.present(frozenTex, fb, pw, ph);

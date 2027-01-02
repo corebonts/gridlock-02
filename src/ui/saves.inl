@@ -20,8 +20,8 @@ struct SaveData : Features::Saved {
   float armor = 0, hour = 17.1f, lap = 0, air = 0, top = 0, pin[2] = {};
   double secs = 0, way[4] = {};
   bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
-  bool music = true, shake = true, invert = false, mute = false, showFps = false, compass3d = true;
-  int gain = 2, sky = 0, fpsLimit = 2, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited
+  bool music = true, shake = true, invert = false, mute = false, showFps = false, compass3d = true, lowEffects = false;
+  int gain = 2, sky = 0, fpsLimit = 2, fsrMode = 1, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras; fpsLimit: 0=30,1=40,2=60,3=90,4=120,5=unlimited; fsrMode: 0=native,1=auto,2=performance
   int rideMods[32] = {};
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list.
@@ -80,6 +80,8 @@ struct SaveData : Features::Saved {
     v.row("outfit_colors", outfit.color, 4, 0, 255);
     v.row("outfit_logos", outfit.logo, 4, 0, 255);
     v.num("compass_3d", compass3d, 0, 1);
+    v.num("fsr_mode", fsrMode, 0, 2);
+    v.num("low_effects", lowEffects, 0, 1);
     Features::Saved::each(v);
   }
   // What fits by itself but not together.

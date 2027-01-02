@@ -20,6 +20,8 @@ struct Game {
   int frozenW = 0, frozenH = 0;
   float frozenHour = 0, frozenRain = 0, frozenWet = 0, frozenFog = 0;
   bool frozenShake = true;
+  float frozenScale = 0;
+  bool frozenLite = false;
   bool frozenValid = false;  // the paused menu reuses one world frame instead of redrawing the frozen street every frame
   bool mixedPaused = false;
   void init(const std::function<void(float)> &show = [](float) {});

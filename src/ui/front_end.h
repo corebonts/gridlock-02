@@ -76,8 +76,8 @@ struct Front {
   float t = 0, pageT = 0;
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
-  bool shake = true, invert = false, showFps = false, compass3d = true;
-  int gain = 2, sky = 0, fpsLimit = 2;
+  bool shake = true, invert = false, showFps = false, compass3d = true, lowEffects = false;
+  int gain = 2, sky = 0, fpsLimit = 2, fsrMode = 1;  // fsrMode: 0=native, 1=auto, 2=performance
   enum Wx { WX_CLEAR, WX_DRIZZLE, WX_RAIN, WX_FOG, WX_N };
   Wx wx = WX_CLEAR;
   float wxT = -1, wxRain = 0, wxWet = 0, wxFog = 0;  // dynamic weather ("AS IT COMES")
@@ -85,6 +85,11 @@ struct Front {
   Rng wxRng{20021015u};
   float fpsNow = 0, frameMsNow = 0;
   static int fpsLimitHz(int i);
+  float renderScale(int pw) const {
+    if (fsrMode == 0) return 1.0f;
+    if (fsrMode == 2) return clampf(1360.0f / std::max(1, pw), 0.50f, 0.67f);
+    return std::min(1.0f, 1700.0f / std::max(1, pw));
+  }
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false;
@@ -112,7 +117,7 @@ struct Front {
   void apply(float dt, bool playing = true);
   static int dayPart(float h);
   void option(int i, int d);
-  static const int OPT_N = 9;
+  static const int OPT_N = 11;
   std::string optValue(int i) const;
 
   // ---- handling. Returns what the game should do ----

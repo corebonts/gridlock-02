@@ -179,11 +179,25 @@ void Front::option(int i, int d) {
     case 8:
       compass3d = !compass3d;
       break;
+    case 9:
+      fsrMode = (fsrMode + d + 3) % 3;
+      R.scale = 1;
+      R.gpuMs = 0;
+      R.calm = 0;
+      break;
+    case 10:
+      lowEffects = !lowEffects;
+      R.forceLite = lowEffects;
+      if (!lowEffects) R.lite = false;
+      R.gpuMs = 0;
+      R.calm = 0;
+      break;
   }
 }
 std::string Front::optValue(int i) const {
   static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
-                    *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"}, *F[] = {"30 FPS", "40 FPS", "60 FPS", "90 FPS", "120 FPS", "UNLIMITED"};
+                    *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"}, *F[] = {"30 FPS", "40 FPS", "60 FPS", "90 FPS", "120 FPS", "UNLIMITED"},
+                    *M[] = {"NATIVE", "AUTO", "PERFORMANCE"};
   return i == 0   ? snd.music ? "ON" : "OFF"
          : i == 1 ? shake ? "ON" : "OFF"
          : i == 2 ? invert ? "ON" : "OFF"
@@ -192,7 +206,9 @@ std::string Front::optValue(int i) const {
          : i == 5 ? S[sky]
          : i == 6 ? showFps ? "ON" : "OFF"
          : i == 7 ? F[fpsLimit]
-                  : compass3d ? "ON" : "OFF";
+         : i == 8 ? compass3d ? "ON" : "OFF"
+         : i == 9 ? M[fsrMode]
+                  : lowEffects ? "LOW" : "HIGH";
 }
 std::vector<std::pair<const char *, int>> Front::items() const {
   if (!title) {
@@ -495,8 +511,8 @@ void Front::draw(const Snap &s, float dt) {
     ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .40f));
     ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
   }
-  const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? (page == OPTIONS ? 204.f : 262.f) : (page == OPTIONS ? 132.f : 160.f),
-              bh = std::min(H - by - 74, page == OPTIONS ? 86 + OPT_N * 39 - 8.f
+  const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? (page == OPTIONS ? 164.f : 262.f) : (page == OPTIONS ? 126.f : 160.f),
+              bh = std::min(H - by - 74, page == OPTIONS ? 74 + OPT_N * 34.f
                                          : page == STATS ? 446.f
                                                          : 999.f);
   if (title) {
@@ -570,22 +586,22 @@ void Front::keys(float x, float y, float w, float h) {
 }
 void Front::options(float x, float y, float w) {
   const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", gGamepadActive ? "Look speed" : "Mouse speed", "Time of day", "Weather", "Show FPS",
-                          "FPS limit", "3D compass"};
-  static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TAPE, IC_WRENCH, IC_ARROW};
-  ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
-  ink.checkRow(x + 22, y + 54, w - 44, 3.6f, .85f);
+                          "FPS limit", "3D compass", "FSR", "Effects"};
+  static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TAPE, IC_WRENCH, IC_ARROW, IC_CHARGE, IC_STAR};
+  ink.text(FN_STEN, 25, x + 28, y + 30, C(Ink::CAB), "HOW YOU LIKE IT");
+  ink.checkRow(x + 22, y + 50, w - 44, 3.6f, .85f);
   const float vw = 236, vx = x + w - vw - 30;
   valueX = vx + vw * .5f;
   for (int i = 0; i < OPT_N; i++) {
-    float yy = y + 84 + i * 39;
+    float yy = y + 76 + i * 34;
     bool on = i == opt;
-    if (on) ink.box(x + 18, yy - 17.5f, w - 36, 35, 8, C(0x34313b));
-    ink.icon(I[i], x + 46, yy, 20, C(on ? Ink::CAB : Ink::PAPER));
-    ink.text(FN_BODY, 19.5f, x + 74, yy, C(Ink::PAPER), N[i]);
-    ink.box(vx, yy - 13.5f, vw, 27, 6, C(on ? Ink::CAB : 0x24222a));
-    ink.text(FN_CAPS, 15.5f, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
+    if (on) ink.box(x + 18, yy - 15.5f, w - 36, 31, 8, C(0x34313b));
+    ink.icon(I[i], x + 46, yy, 19, C(on ? Ink::CAB : Ink::PAPER));
+    ink.text(FN_BODY, 18.5f, x + 74, yy, C(Ink::PAPER), N[i]);
+    ink.box(vx, yy - 12.5f, vw, 25, 6, C(on ? Ink::CAB : 0x24222a));
+    ink.text(FN_CAPS, 15.f, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
     for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 11, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-    spots.push_back({x + 18, yy - 19.5f, w - 36, 39, 200 + i});
+    spots.push_back({x + 18, yy - 17.f, w - 36, 34, 200 + i});
   }
 }
 std::string Front::clockFmt(double secs) {

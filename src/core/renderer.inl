@@ -3,7 +3,7 @@
 //  2. RENDERER
 //     One vertex format, one "uber" material shader with procedural surfaces.
 //     Frame: sun shadow cascades -> mirrored scene (puddles, water) -> HDR MSAA
-//     scene -> ambient occlusion, bloom, sun shafts -> grade (or VHS look).
+//     scene -> ambient occlusion, bloom, sun shafts -> grade -> FSR 1 upscale (or VHS look).
 // ============================================================================
 
 enum Mat : uint8_t {
@@ -1454,7 +1454,7 @@ static const char *FS_UP = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ vec2 e=1./vec2(textureSize(uTex,0)); vec3 c=texture(uTex,q).rgb*4.; c+=(texture(uTex,q+vec2(e.x,0)).rgb+texture(uTex,q-vec2(e.x,0)).rgb+texture(uTex,q+vec2(0,e.y)).rgb+texture(uTex,q-vec2(0,e.y)).rgb)*2.; c+=texture(uTex,q+e).rgb+texture(uTex,q-e).rgb+texture(uTex,q+vec2(e.x,-e.y)).rgb+texture(uTex,q+vec2(-e.x,e.y)).rgb; o=vec4(c/16.,1.); }
 )GLSL";
 static const char *FS_POST = R"GLSL(
-in vec2 q; out vec4 o; uniform sampler2D uTex,uBloom,uAO,uZ,uMeter; uniform sampler2DMS uDepth; uniform vec3 uSunS; uniform float uVhs,uDof,uFocus,uFade,uSat,uNear,uFar;
+in vec2 q; out vec4 o; uniform sampler2D uTex,uBloom,uAO,uZ,uMeter; uniform sampler2DMS uDepth; uniform vec3 uSunS; uniform float uVhs,uDof,uFocus,uFade,uSat,uNear,uFar,uFinal;
 float lin(vec2 u){ ivec2 sz=textureSize(uDepth); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r;
 #ifdef REVERSED_Z
   return uNear*uFar/(uNear+z*(uFar-uNear)); }
@@ -1473,9 +1473,80 @@ void main(){ vec2 u=q; float t=uTime;
   c+=min(uSunCol*vec3(.35,.34,.31),vec3(1.))*texture(uAO,u).g*.32*uSunS.z;
   c=aces(c*uExp*texelFetch(uMeter,ivec2(0),0).r*(1.+.16*uVhs)); c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,uSat*mix(.86,1.,uNight)*mix(1.,.45+.55*smoothstep(.02,.32,l),uNight)); c=mix(c,c*c*(3.-2.*c),mix(.36,.13,uNight)); c*=mix(mix(vec3(.965,.990,1.032),vec3(.97,1.,1.05),uNight),mix(vec3(1.032,1.012,.978),vec3(1.035,1.0,.945),uNight),smoothstep(.10,.82,l));
-  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(.50+.22*uVhs); 
-  if(uVhs>.01){ float ln=.5+.5*sin(q.y*uRes.y*PI*.5); c*=1.-.05*uVhs*ln; c=mix(c,c*vec3(1.03,1.,.95)+vec3(.012,.010,.022),uVhs); c+=(h21(gl_FragCoord.xy+floor(t*30.)*7.)-.5)*.045*uVhs; }
-  c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.012; o=vec4(c*uFade,1.); }
+  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(.50+.22*uVhs);
+  if(uFinal>.5){
+    if(uVhs>.01){ float ln=.5+.5*sin(q.y*uRes.y*PI*.5); c*=1.-.05*uVhs*ln; c=mix(c,c*vec3(1.03,1.,.95)+vec3(.012,.010,.022),uVhs); c+=(h21(gl_FragCoord.xy+floor(t*30.)*7.)-.5)*.045*uVhs; }
+    c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.012; o=vec4(clamp(c,0.,1.)*uFade,1.);
+  } else { vec3 cl=clamp(c,0.,1.); o=vec4(cl,dot(cl,vec3(.299,.587,.114))); } }
+)GLSL";
+// Single-pass FP16 spatial upscaler: AMD FSR 1.0 EASU (12-tap luma + central RGB via textureGather)
+// fused with RCAS-bounded contrast-adaptive sharpening + native-res VHS/film grain finish.
+static const char *FS_FSR1 = R"GLSL(
+in vec2 q; out vec4 o; uniform sampler2D uTex; uniform float uSharp,uVhs,uFade;
+void easuSet(inout mediump vec2 dir,inout mediump float ln,mediump float w,mediump float lA,mediump float lB,mediump float lC,mediump float lD,mediump float lE){
+  mediump float dc=lD-lC, cb=lC-lB, lx=max(abs(dc),abs(cb)), dx=lD-lB;
+  dir.x+=dx*w; lx=lx>1e-4?clamp(abs(dx)/lx,0.,1.):0.; ln+=lx*lx*w;
+  mediump float ec=lE-lC, ca=lC-lA, ly=max(abs(ec),abs(ca)), dy=lE-lA;
+  dir.y+=dy*w; ly=ly>1e-4?clamp(abs(dy)/ly,0.,1.):0.; ln+=ly*ly*w;
+}
+mediump float easuW(mediump vec2 off,mediump vec2 dir,mediump vec2 len2,mediump float lob,mediump float clp){
+  mediump vec2 v=vec2(off.x*dir.x+off.y*dir.y, off.x*(-dir.y)+off.y*dir.x)*len2;
+  mediump float d2=min(dot(v,v),clp), wB=.4*d2-1., wA=lob*d2-1.;
+  wB*=wB; wA*=wA; return (1.5625*wB-.5625)*wA;
+}
+void main(){
+  highp vec2 sz=vec2(textureSize(uTex,0)), invSz=1./sz;
+  highp vec2 pp=gl_FragCoord.xy*(sz/uRes)-.5, fp=floor(pp);
+  mediump vec2 pl=pp-fp;
+  highp vec2 uvC=(fp+1.)*invSz;
+  // 3 gathers for central 2x2 RGB (f,g,j,k) + 4 gathers for 12-tap luma (.a = Rec.601 luma)
+  mediump vec4 cR=textureGather(uTex,uvC,0), cG=textureGather(uTex,uvC,1), cB=textureGather(uTex,uvC,2);
+  mediump vec3 f=vec3(cR.w,cG.w,cB.w), g=vec3(cR.z,cG.z,cB.z), j=vec3(cR.x,cG.x,cB.x), k=vec3(cR.y,cG.y,cB.y);
+  mediump vec4 qL=textureGather(uTex,(fp+vec2(0.,1.))*invSz,3), qR=textureGather(uTex,(fp+vec2(2.,1.))*invSz,3);
+  mediump vec4 qB=textureGather(uTex,(fp+vec2(1.,0.))*invSz,3), qT=textureGather(uTex,(fp+vec2(1.,2.))*invSz,3);
+  mediump float bL=qB.w, cL=qB.z, eL=qL.w, fL=qL.z, gL=qR.w, hL=qR.z, iL=qL.x, jL=qL.y, kL=qR.x, lL=qR.y, nL=qT.x, mL=qT.y;
+  mediump vec2 dir=vec2(0.); mediump float ln=0.;
+  easuSet(dir,ln,(1.-pl.x)*(1.-pl.y),bL,eL,fL,gL,jL);
+  easuSet(dir,ln,    pl.x *(1.-pl.y),cL,fL,gL,hL,kL);
+  easuSet(dir,ln,(1.-pl.x)*    pl.y ,fL,iL,jL,kL,nL);
+  easuSet(dir,ln,    pl.x *    pl.y ,gL,jL,kL,lL,mL);
+  mediump float dirR=dot(dir,dir);
+  dir=dirR<1e-4?vec2(1.,0.):dir*inversesqrt(dirR);
+  ln*=.5; ln*=ln;
+  mediump float stretch=dot(dir,dir)/max(abs(dir.x),abs(dir.y));
+  mediump vec2 len2=vec2(1.+(stretch-1.)*ln, 1.-.5*ln);
+  mediump float lob=.5-.29*ln, clp=1./lob;
+  mediump float wb=easuW(vec2( 0.,-1.)-pl,dir,len2,lob,clp), wc=easuW(vec2( 1.,-1.)-pl,dir,len2,lob,clp);
+  mediump float we=easuW(vec2(-1., 0.)-pl,dir,len2,lob,clp), wf=easuW(vec2( 0., 0.)-pl,dir,len2,lob,clp);
+  mediump float wg=easuW(vec2( 1., 0.)-pl,dir,len2,lob,clp), wh=easuW(vec2( 2., 0.)-pl,dir,len2,lob,clp);
+  mediump float wi=easuW(vec2(-1., 1.)-pl,dir,len2,lob,clp), wj=easuW(vec2( 0., 1.)-pl,dir,len2,lob,clp);
+  mediump float wk=easuW(vec2( 1., 1.)-pl,dir,len2,lob,clp), wl=easuW(vec2( 2., 1.)-pl,dir,len2,lob,clp);
+  mediump float wn=easuW(vec2( 0., 2.)-pl,dir,len2,lob,clp), wm=easuW(vec2( 1., 2.)-pl,dir,len2,lob,clp);
+  mediump float aW=wb+wc+we+wf+wg+wh+wi+wj+wk+wl+wn+wm;
+  mediump float min4L=min(min(fL,gL),min(jL,kL)), max4L=max(max(fL,gL),max(jL,kL));
+  mediump float easuL=clamp((wb*bL+wc*cL+we*eL+wf*fL+wg*gL+wh*hL+wi*iL+wj*jL+wk*kL+wl*lL+wn*nL+wm*mL)/max(aW,1e-3),min4L,max4L);
+  mediump vec4 w4=max(vec4(wf,wg,wj,wk),0.); w4/=max(w4.x+w4.y+w4.z+w4.w,1e-3);
+  mediump vec3 min4=min(min(f,g),min(j,k)), max4=max(max(f,g),max(j,k));
+  mediump vec3 c=f*w4.x+g*w4.y+j*w4.z+k*w4.w;
+  mediump float baseL=fL*w4.x+gL*w4.y+jL*w4.z+kL*w4.w;
+  c=clamp(c+(easuL-baseL),min4,max4);
+  // Inline contrast-adaptive sharpening (RCAS-bounded, denoise-attenuated, chroma-safe)
+  mediump float af=.25*(bL+eL+gL+jL), ag=.25*(cL+fL+hL+kL), aj=.25*(fL+iL+kL+nL), ak=.25*(gL+jL+lL+mL);
+  mediump float ringL=af*w4.x+ag*w4.y+aj*w4.z+ak*w4.w, hp=easuL-ringL;
+  mediump float mxL=max(max(max4L,max(bL,cL)),max(max(eL,hL),max(max(iL,lL),max(nL,mL))));
+  mediump float mnL=min(min(min4L,min(bL,cL)),min(min(eL,hL),min(min(iL,lL),min(nL,mL))));
+  mediump float nz=1.-.5*clamp(abs(hp)/max(mxL-mnL,1e-3),0.,1.);
+  mediump vec3 hitMin=min(min4,c)/max(4.*max4,vec3(1e-3));
+  mediump vec3 hitMax=(1.-max(max4,c))/min(4.*min4-4.,vec3(-1e-3));
+  mediump vec3 lobeRGB=max(-hitMin,hitMax);
+  mediump float sharp=uSharp;
+  mediump float lobe=max(-.125,min(max(lobeRGB.r,max(lobeRGB.g,lobeRGB.b)),0.))*sharp*nz;
+  mediump float boost=(-4.*lobe)/(1.+4.*lobe);
+  vec3 col=clamp(vec3(c)+float(boost*hp)*min(vec3(1.),vec3(max4-min4)*6.+.15),0.,1.);
+  if(uVhs>.01){ float ln2=.5+.5*sin(q.y*uRes.y*PI*.5); col*=1.-.05*uVhs*ln2; col=mix(col,col*vec3(1.03,1.,.95)+vec3(.012,.010,.022),uVhs); col+=(h21(gl_FragCoord.xy+floor(uTime*30.)*7.)-.5)*.045*uVhs; }
+  col+=(h21(gl_FragCoord.xy+fract(uTime)*91.)-.5)*.012;
+  o=vec4(clamp(col,0.,1.)*uFade,1.);
+}
 )GLSL";
 
 static const char *VS_UI = R"GLSL(
@@ -2387,7 +2458,7 @@ struct FrameU {
 struct Renderer {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
-  Prog scene[FM_N], low[FM_N], solid, depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], solid, depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, fsrUp, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   // What lies on the other side of the pavement (the metro for an eye in the street, the street for one in the metro). It only shows through the holes of the
@@ -2438,12 +2509,14 @@ struct Renderer {
   int W = 0, H = 0;
   GLuint msFb = 0, msCol = 0, msDep = 0;
   static const int BL = 5;
-  Target hdr, refl, zT, ssrT, aoT, aoB, airT, eyeT, bloom[BL];
+  Target hdr, refl, zT, ssrT, aoT, aoB, airT, eyeT, ldrT, bloom[BL];
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
+  bool fsr = true;
+  float fsrSharp = .2f;  // RCAS attenuation in stops (0 = sharpest, 2 = softest)
   std::vector<Puddle> pud;
   vec4 rip[8];
   vec4 blastP[FrameU::BLAST_MAX] = {}, blastI[FrameU::BLAST_MAX] = {};
@@ -2520,7 +2593,7 @@ struct Renderer {
     fromFolder(FS_SCENE, "scene.frag");
 #endif
     std::vector<Spec> specs;
-    specs.reserve(28);
+    specs.reserve(29);
     static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE", "P_WORN"};
     for (int f = 0; f < FM_N; f++) {
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
@@ -2544,6 +2617,7 @@ struct Renderer {
     specs.push_back({&down, "down", VS_FULL, FS_DOWN, "", false, true});
     specs.push_back({&up, "up", VS_FULL, FS_UP, "", false, true});
     specs.push_back({&post, "post", VS_FULL, FS_POST, "", false, true});
+    specs.push_back({&fsrUp, "fsr", VS_FULL, FS_FSR1, "", false, true});
     specs.push_back({&ui, "ui", VS_UI, FS_UI, "", false, false});
 
     // Compute per-program source hash and driver fingerprint for GLES 3.0 program binary cache
@@ -3441,6 +3515,9 @@ struct Renderer {
     } else if (fmt == GL_RG8) {
       srcFmt = GL_RG;
       srcType = GL_UNSIGNED_BYTE;
+    } else if (fmt == GL_RGBA8) {
+      srcFmt = GL_RGBA;
+      srcType = GL_UNSIGNED_BYTE;
     }
     t.tex = makeTex(w, h, fmt, srcFmt, srcType, nullptr);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex, 0);
@@ -3478,7 +3555,7 @@ struct Renderer {
     glTexStorage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_DEPTH_COMPONENT32F, w, h, GL_TRUE);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, msDep,
                            0);  // a texture, so the post passes can read depth without a resolve
-    for (Target *t : {&hdr, &refl, &zT, &ssrT, &aoT, &aoB, &airT}) freeTarget(*t);
+    for (Target *t : {&hdr, &refl, &zT, &ssrT, &aoT, &aoB, &airT, &ldrT}) freeTarget(*t);
     for (auto &b : bloom) freeTarget(b);
     int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
     hdr = makeTarget(w, h, GL_RGBA16F, false);
@@ -3979,6 +4056,8 @@ struct Renderer {
   }
   bool lite =
       false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
+  bool forceLite = false;
+  bool lowFx() const { return lite || forceLite; }
   void pace() {
     if (dozing) calm = 0;
     if (++calm < 12) return;
@@ -3986,7 +4065,7 @@ struct Renderer {
     if (gpuMs > budget) {
       if (scale > .55f)
         s = std::max(.55f, scale * .88f);
-      else if (!lite && gpuMs > budget * 1.1f) {
+      else if (!lowFx() && gpuMs > budget * 1.1f) {
         lite = true;
         calm = 0;
       }
@@ -4058,7 +4137,7 @@ struct Renderer {
     }
     const float plane = mirrorPlane(v.eye, fwd);
     int rc[4];
-    const bool mirror = mirrorRect(VP, v.eye, rc) && !lite;
+    const bool mirror = mirrorRect(VP, v.eye, rc) && !lowFx();
     mat4 M;
     M.m[5] = -1;
     M.m[13] = 2 * plane;
@@ -4074,7 +4153,7 @@ struct Renderer {
     Vr.m[12] = Vr.m[13] = Vr.m[14] = 0;
     flip.m[5] = -1;
     const mat4 VPd = Pd * Vm, RVPd = Pd * Vm * M, VPeye = Pd * Vr, RVPeye = Pd * Vr * flip;
-    const float px = 2 * tanf(v.fov * .5f) / H * (lite ? 2.8f : 1.6f), crude = lite ? 6.f : 3.f;
+    const float px = 2 * tanf(v.fov * .5f) / H * (lowFx() ? 2.8f : 1.6f), crude = lowFx() ? 6.f : 3.f;
     auto TX = [crude](int c) { return R[c] / SM * crude; };
     const Cull view(VP, true);
     hang(view, VP, v.eye);
@@ -4315,7 +4394,7 @@ struct Renderer {
       p.v3("uUp", top);
     };
     // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
-    const bool mirrors = raining || ((river || fr.envA.x > .05f) && !lite), hazy = !air_.empty() && !lite;
+    const bool mirrors = raining || ((river || fr.envA.x > .05f) && !lowFx()), hazy = !air_.empty() && !lowFx();
     if (mirrors) {
       GPU_PASS("reflection mips");
       glGenerateMipmap(GL_TEXTURE_2D);
@@ -4395,8 +4474,20 @@ struct Renderer {
       tri();
     }
     glDisable(GL_BLEND);
-    pass("final", outFb, outW, outH, Load::Drop);
-    common(post, v.eye, (float)outW, (float)outH);
+    const bool useFsr = fsr && (W < outW || H < outH);
+    if (useFsr) {
+      if (ldrT.w != W || ldrT.h != H) {
+        freeTarget(ldrT);
+        ldrT = makeTarget(W, H, GL_RGBA8, false);
+      }
+      pass("final", ldrT, Load::Drop);
+      common(post, v.eye, (float)W, (float)H);
+      post.f("uFinal", 0.f);
+    } else {
+      pass("final", outFb, outW, outH, Load::Drop);
+      common(post, v.eye, (float)outW, (float)outH);
+      post.f("uFinal", 1.f);
+    }
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
@@ -4409,6 +4500,15 @@ struct Renderer {
     post.f("uNear", nearZ);
     post.f("uFar", farZ);
     tri();
+    if (useFsr) {
+      pass("fsr", outFb, outW, outH, Load::Drop);
+      common(fsrUp, v.eye, (float)outW, (float)outH);
+      tex(TU_A, GL_TEXTURE_2D, ldrT.tex);
+      fsrUp.f("uSharp", exp2f(-clampf(fsrSharp, 0.f, 2.f)));
+      fsrUp.f("uVhs", v.vhs);
+      fsrUp.f("uFade", v.fade);
+      tri();
+    }
     clockStop();
   }
   vec3 roofAt{1e9f, 0, 0};

@@ -13,6 +13,8 @@ void Saves::keep(SaveData &d) const {
   d.showFps = front.showFps;
   d.fpsLimit = front.fpsLimit;
   d.compass3d = front.compass3d;
+  d.fsrMode = front.fsrMode;
+  d.lowEffects = front.lowEffects;
   d.mute = ears.mute;
   d.view[0] = cam.mode;
   d.view[1] = mcam.mode;
@@ -27,6 +29,9 @@ void Saves::options() const {
   front.showFps = d.showFps;
   front.fpsLimit = d.fpsLimit;
   front.compass3d = d.compass3d;
+  front.fsrMode = d.fsrMode;
+  front.lowEffects = d.lowEffects;
+  R.forceLite = d.lowEffects;
   ears.mute = d.mute;
   cam.mode = d.view[0];
   mcam.mode = d.view[1];

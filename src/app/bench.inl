@@ -159,6 +159,7 @@ static void hold(const Scene &q) {
   hero.dead = hero.busted = false;
   R.scale = 1;
   R.lite = false;
+  R.forceLite = false;
 }
 static void begin(const Scene &q) {
   game.mode = Game::PLAY;

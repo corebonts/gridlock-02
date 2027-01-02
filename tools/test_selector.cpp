@@ -57,9 +57,16 @@ static void openFromPause() {
   press(K_OK);
   CHECK(front.page == Front::SELECT);
 }
-// Picks course n in the open list and presses the button.
-static void pick(int n) {
-  while (front.list.sel != n) press(K_DOWN);
+// Picks course with id `courseId` in the open list and presses the button.
+static int rowOf(int courseId) {
+  for (int i = 0; i < (int)front.list.rows.size(); i++)
+    if (front.list.rows[i].id == courseId) return i;
+  return -1;
+}
+static void pick(int courseId) {
+  const int r = rowOf(courseId);
+  CHECK(r >= 0);
+  while (front.list.sel != r) press(K_DOWN);
   press(K_OK);
 }
 static void onFoot(vec3 p) {
@@ -68,12 +75,15 @@ static void onFoot(vec3 p) {
 }
 static void checkLinedUp(int course) {
   const FlightDef &d = FLIGHTS[course];
+  const bool heli = d.plane == VK_HELI;
+  const vec3 startP = heli ? helipadSpot(d.startField) : AIRFIELD[d.startField];
+  const float wantYaw = heli ? atan2f(d.rings[0].z - startP.z, d.rings[0].x - startP.x) : (d.rings[0].z > startP.z ? PI / 2 : -PI / 2);
   CHECK(game.mode == Game::PLAY && missions.cur == Missions::FLIGHT_SCHOOL && missions.cnt == course);
   const Vehicle *c = missions.mine();
   CHECK(c && c->kind == d.plane);
   if (!c) return;
-  CHECK(len(flat(c->p - AIRFIELD[d.startField])) < 4);
-  CHECK(fabsf(wrapPi(c->yaw() - (d.rings[0].z > AIRFIELD[d.startField].z ? PI / 2 : -PI / 2))) < .05f);
+  CHECK(len(flat(c->p - startP)) < 4);
+  CHECK(fabsf(wrapPi(c->yaw() - wantYaw)) < .05f);
   CHECK(!c->wrecked && (int)missions.num[2] == 0 && missions.num[1] < 2);
   int planes = 0;  // the one flown before was taken away, not left on the runway
   for (auto &q : cars.v) planes += q.on && q.s().cls == VC_AIRCRAFT && q.driver == DR_PLAYER;
@@ -125,20 +135,18 @@ int main() {
   openFromPause();
   Selector &s = front.list;
   CHECK((int)s.rows.size() == FLIGHT_N && s.golds() == 1);
-  CHECK(s.rows[0].medal == Selector::GOLD && s.rows[1].medal == Selector::DONE && s.rows[3].medal == Selector::NOT_DONE);
-  CHECK(s.rows[1].best == "91.1 s" && s.rows[2].best == "--" && s.rows[3].best.empty());
-  CHECK(s.rows[0].locked.empty() && s.rows[2].locked.empty() && !s.rows[3].locked.empty());
-  CHECK(s.sel == 1);  // the first that still wants a gold
+  const int r0 = rowOf(0), r1 = rowOf(1), r2 = rowOf(2), r3 = rowOf(3);
+  CHECK(r0 >= 0 && r1 >= 0 && r2 >= 0 && r3 >= 0);
+  CHECK(s.rows[r0].medal == Selector::GOLD && s.rows[r1].medal == Selector::DONE && s.rows[r3].medal == Selector::NOT_DONE);
+  CHECK(s.rows[r1].best == "91.1 s" && s.rows[r2].best == "--" && s.rows[r3].best.empty());
+  CHECK(s.rows[r0].locked.empty() && s.rows[r2].locked.empty() && !s.rows[r3].locked.empty());
+  CHECK(s.sel == r1);  // the first that still wants a gold
   shot("menu");
   shot("menu_narrow", 960, 720);
   pick(3);  // not flown: stays on the list
   CHECK(game.mode == Game::PAUSE && front.page == Front::SELECT && missions.cur < 0);
   shot("locked");
-  press(K_DOWN);
-  press(K_DOWN);
-  press(K_DOWN);
-  press(K_DOWN);
-  press(K_DOWN);  // wraps from the eighth course round to the first
+  for (int i = 0; i < FLIGHT_N - r3; i++) press(K_DOWN);  // wraps from the last course round to the first
   CHECK(s.sel == 0);
   press(K_PAUSE);
   CHECK(front.page == Front::HOME && front.sel == item(9));
@@ -155,7 +163,7 @@ int main() {
   // restart while flying it
   run(60);
   openFromPause();
-  CHECK(front.list.sel == 1);
+  CHECK(front.list.rows[front.list.sel].id == 1);
   press(K_OK);
   run(100);
   checkLinedUp(1);
@@ -164,14 +172,14 @@ int main() {
   finish(FLIGHTS[1].goldTime + 5);
   CHECK(missions.cur < 0 && !(flights.gold >> 1 & 1) && fabsf(flights.best[1] - (FLIGHTS[1].goldTime + 5)) < .1f);
   openFromPause();
-  CHECK(front.list.sel == 1);  // straight back to the one just flown
+  CHECK(front.list.rows[front.list.sel].id == 1);  // straight back to the one just flown
   press(K_OK);
   run(100);
   checkLinedUp(1);
   finish(FLIGHTS[1].goldTime - 2);
   CHECK((flights.gold >> 1 & 1) && fabsf(flights.best[1] - (FLIGHTS[1].goldTime - 2)) < .1f);
   openFromPause();
-  CHECK(front.list.sel == 2 && front.list.rows[1].medal == Selector::GOLD);
+  CHECK(front.list.rows[front.list.sel].id == 2 && front.list.rows[rowOf(1)].medal == Selector::GOLD);
   press(K_OK);
   run(100);
   finish(FLIGHTS[2].time - 1);
@@ -202,8 +210,8 @@ int main() {
     press(K_ACT);
     run(2);
     CHECK(game.mode == Game::PAUSE && front.page == Front::SELECT && front.direct);
-    CHECK(front.list.sel == field * 2);
-    for (int n = 0; n < FLIGHT_N; n++) CHECK(front.list.rows[n].locked.empty() == (FLIGHTS[n].startField == field));
+    CHECK(front.list.sel == 0 && FLIGHTS[front.list.rows[0].id].startField == field);
+    for (int i = 0; i < FLIGHT_N; i++) CHECK(front.list.rows[i].locked.empty() == (FLIGHTS[front.list.rows[i].id].startField == field));
     if (field == 0) shot("school", 1600, 720);
     press(K_PAUSE);
     CHECK(game.mode == Game::PLAY && missions.cur < 0);
@@ -231,6 +239,35 @@ int main() {
     CHECK(!hud.tipSet.empty() && !hud.tipSet[0].empty() && hud.tipSet[0][0].s == "RB");
     gGamepadActive = prevPad;
   }
+  press(K_ACT);
+  run(2);
+  pick(11);  // helicopter course at Palisade: spawns on the helipad, rotor ready
+  run(100);
+  checkLinedUp(11);
+  CHECK(gDash.nextGoalOn && gDash.nextGoalN == 3 && beacons.rings.size() == 4);
+  {
+    // Capture live gameplay view showing the 4 rings ahead and 4 radar waypoint blips.
+    const FlightDef &d = FLIGHTS[11];
+    game.shown = game.cur;
+    const vec3 p = cars.v[hero.veh].p;
+    const vec3 fwd = norm(flat(d.rings[0] - p));
+    View v;
+    v.eye = p - fwd * 18.f + vec3{0, 6.f, 0};
+    v.at = d.rings[0];
+    game.frozenValid = false;
+    game.draw(v, DT, 0, 1280, 720, 1);
+    glFinish();
+    mkdir("linux/build/selector", 0755);
+    CHECK(linux_host::writePpmScreenshot("linux/build/selector/rings_4.ppm", 1280, 720));
+    CHECK(!linux_host::drainGlErrors("rings_4"));
+  }
+
+  // Return to the Palisade school beacon and start a jet course (6) from there
+  missions.quit("");
+  if (hero.veh >= 0) cars.remove(hero.veh);
+  onFoot(flightSchoolSpot(1));
+  missions.restT = 0;
+  run(30);
   press(K_ACT);
   run(2);
   pick(6);

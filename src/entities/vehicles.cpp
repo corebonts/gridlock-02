@@ -623,6 +623,7 @@ void Fx::emitQuads(const View &v) {  // everything translucent, sorted back to f
 void Dash::clearJob() {
   goalOn = false;
   nextGoalOn = false;
+  nextGoalN = 0;
   goalCol = 0xffc531;
   goalAerial = false;
   goalDirect = false;

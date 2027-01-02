@@ -185,6 +185,7 @@ void Missions::goal(vec3 p, const std::string &s, float R, bool light, unsigned 
   gDash.goal = p;
   gDash.goalCol = col;
   gDash.nextGoalOn = false;
+  gDash.nextGoalN = 0;
   gDash.goalAerial = false;
   gDash.goalDirect = false;
   gDash.blip(p, col, BI_GOAL, true);
@@ -194,6 +195,7 @@ void Missions::noGoal(const std::string &s) {
   gDash.task = s;
   gDash.goalOn = false;
   gDash.nextGoalOn = false;
+  gDash.nextGoalN = 0;
   gDash.goalAerial = false;
   gDash.goalDirect = false;
 }

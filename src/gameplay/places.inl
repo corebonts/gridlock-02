@@ -27,15 +27,16 @@ struct AerialRing {
   vec3 p, dir;
   float r;
   vec3 col;
+  float glow = 1.f;
 };
 struct Beacons {
   static constexpr float TAG = 777;
   std::vector<Beacon> list;
   std::vector<AerialRing> rings;
   void add(vec3 p, float r, unsigned col, bool arrow = true) { list.push_back({p, r, rgb(col), arrow}); }  // emptied before every tick
-  void addRing(vec3 p, float r, vec3 dir, unsigned col) {
+  void addRing(vec3 p, float r, vec3 dir, unsigned col, float glow = 1.f) {
     vec3 d = len2(dir) > 1e-4f ? norm(dir) : vec3{0, 0, -1};
-    rings.push_back({p, d, r, rgb(col)});
+    rings.push_back({p, d, r, rgb(col), glow});
   }
   // The light itself is additive, so it goes through the particles: put in for one frame, taken out at the start of the next.
   void clear() const {

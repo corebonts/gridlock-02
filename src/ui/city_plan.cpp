@@ -1224,7 +1224,19 @@ void Chart::routing(float dt, vec3 from, vec3 head, bool foot) {
     p.swap(q);
   }
   vb.clear();
-  if (np.size() > 1) {
+  if (gDash.goalOn && gDash.nextGoalOn && direct && gDash.nextGoalN > 1) {
+    unsigned ncol = gDash.goalCol == 0x48c4ff ? 0x3b9cd8u : 0xc89a38u;
+    static const float LA[3] = {.90f, .56f, .32f};
+    static const float LW[3] = {1.8f, 1.5f, 1.2f};
+    vec2 prev{gDash.goal.x, gDash.goal.z};
+    for (int k = 0; k < gDash.nextGoalN && k < 3; k++) {
+      vec2 cur{gDash.nextGoals[k].x, gDash.nextGoals[k].z};
+      std::vector<vec2> seg = {prev, cur};
+      dashedBand(seg, 16.f, 10.f, LW[k] + 1.0f, LW[k] + .7f, Ink::C(0x1b1403, LA[k]));
+      dashedBand(seg, 16.f, 10.f, LW[k], LW[k] - .3f, Ink::C(ncol, LA[k]));
+      prev = cur;
+    }
+  } else if (np.size() > 1) {
     unsigned ncol = gDash.goalCol == 0x48c4ff ? 0x3b9cd8u : 0xc89a38u;
     dashedBand(np, 16.f, 10.f, 2.9f, 2.6f, Ink::C(0x1b1403, .92f));
     dashedBand(np, 16.f, 10.f, 1.8f, 1.5f, Ink::C(ncol, .92f));
@@ -1497,11 +1509,20 @@ void Chart::radar(const Snap &s, const View &v, float dt, float cx, float cy, fl
   for (auto &b : gDash.blips)
     if (b.initials) show(b, true, 22);
   if (gDash.goalOn && gDash.nextGoalOn) {
-    vec2 q = e.to({gDash.nextGoal.x, gDash.nextGoal.z}), d = q - e.mid;
-    float L = len(d), R_ = r - 14.f * .34f;
-    bool rimmed = L > R_;
-    if (rimmed) q = e.mid + d * (R_ / L);
-    nextGoalBlip(q.x, q.y, gDash.goalCol ? gDash.goalCol : 0xffc531u, rimmed ? 12.5f : 14.f, rimmed ? 0 : gDash.nextGoal.y - s.pos.y, rimmed ? .86f : 1.f);
+    const int nNext = gDash.nextGoalN > 0 ? std::min(gDash.nextGoalN, Dash::NEXT_GOAL_MAX) : 1;
+    static const float SZ[3] = {14.0f, 12.0f, 10.2f};
+    static const float RZ[3] = {12.5f, 10.8f, 9.2f};
+    static const float AL[3] = {.92f, .60f, .34f};
+    static const float RA[3] = {.80f, .50f, .28f};
+    const unsigned col = gDash.goalCol ? gDash.goalCol : 0xffc531u;
+    for (int k = nNext - 1; k >= 0; k--) {
+      const vec3 wp = gDash.nextGoalN > 0 ? gDash.nextGoals[k] : gDash.nextGoal;
+      vec2 q = e.to({wp.x, wp.z}), d = q - e.mid;
+      float L = len(d), R_ = r - SZ[k] * .34f;
+      bool rimmed = L > R_;
+      if (rimmed) q = e.mid + d * (R_ / L);
+      nextGoalBlip(q.x, q.y, col, rimmed ? RZ[k] : SZ[k], rimmed ? 0 : wp.y - s.pos.y, rimmed ? RA[k] : AL[k]);
+    }
   }
   if (gDash.goalOn) show({gDash.goal, gDash.goalCol ? gDash.goalCol : 0xffc531u, BI_GOAL, true, nullptr}, true, 18);
   vec2 n_ = norm(vec2{-cosf(-PI / 2 - e.a), sinf(-PI / 2 - e.a)});
@@ -2026,13 +2047,19 @@ void Chart::big(const Snap &s, float dt) {
   const Blip curGoalB{gDash.goal, gDash.goalCol ? gDash.goalCol : 0xffc531u, BI_GOAL, true, showNextLeg ? "CHECKPOINT" : "DESTINATION"};
   const Blip nextGoalB{gDash.nextGoal, gDash.goalCol ? gDash.goalCol : 0xffc531u, BI_GOAL, true, "NEXT CHECKPOINT"};
   if (showNextLeg) {
-    vec2 q = eye.to({gDash.nextGoal.x, gDash.nextGoal.z});
-    if (q.x >= -20 && q.y >= -20 && q.x <= W_ + 20 && q.y <= H + 20) {
-      nextGoalBlip(q.x, q.y, nextGoalB.col, 16);
-      float d = len(q - cur);
-      if (!onPanel && d < hd) {
-        hd = d;
-        hover = &nextGoalB;
+    const int nNext = gDash.nextGoalN > 0 ? std::min(gDash.nextGoalN, Dash::NEXT_GOAL_MAX) : 1;
+    static const float BSZ[3] = {16.f, 13.5f, 11.2f};
+    static const float BAL[3] = {.95f, .62f, .36f};
+    for (int k = nNext - 1; k >= 0; k--) {
+      const vec3 wp = gDash.nextGoalN > 0 ? gDash.nextGoals[k] : gDash.nextGoal;
+      vec2 q = eye.to({wp.x, wp.z});
+      if (q.x >= -20 && q.y >= -20 && q.x <= W_ + 20 && q.y <= H + 20) {
+        nextGoalBlip(q.x, q.y, nextGoalB.col, BSZ[k], 0, BAL[k]);
+        float d = len(q - cur);
+        if (k == 0 && !onPanel && d < hd) {
+          hd = d;
+          hover = &nextGoalB;
+        }
       }
     }
   }

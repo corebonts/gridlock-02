@@ -347,8 +347,18 @@ struct Dash {
   }  // the list is emptied before every tick: add yours in step()
   bool goalOn = false;
   vec3 goal;
+  static constexpr int NEXT_GOAL_MAX = 3;  // up to 3 preview waypoints after goal (4 waypoints shown total)
   bool nextGoalOn = false;
   vec3 nextGoal{0, 0, 0};
+  int nextGoalN = 0;
+  vec3 nextGoals[NEXT_GOAL_MAX]{};
+  void addNextGoal(vec3 p) {
+    if (!nextGoalOn) {
+      nextGoalOn = true;
+      nextGoal = p;
+    }
+    if (nextGoalN < NEXT_GOAL_MAX) nextGoals[nextGoalN++] = p;
+  }
   unsigned goalCol = 0xffc531;  // active target accent (cab gold default, flight cyan, runway green)
   bool goalAerial = false;      // true for aerial hoops / flight courses (enables 3D vertical pitch)
   bool goalDirect = false;      // true for off-road / aerial courses (direct bearing & dashed map leg)

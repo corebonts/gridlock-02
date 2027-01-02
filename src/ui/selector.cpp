@@ -52,7 +52,7 @@ void Front::selectorScreen() {
   ink.plate(bx, by, bw, bh, .9f, 12);
 
   // the columns, from the right: what gold takes, the player's best
-  const float xGold = bx + bw - 30, xBest = xGold - 104, xTag = xBest - 210;
+  const float xGold = bx + bw - 30, xBest = xGold - 104, tagW = std::min(255.f, std::max(140.f, bw - 590.f)), xTag = xBest - tagW - 70;
   ink.text(FN_CAPS, 14, xBest, by + 24, C(Ink::DUST), "BEST", 1);
   ink.text(FN_CAPS, 14, xGold, by + 24, C(Ink::CAB), "GOLD", 1);
   ink.checkRow(bx + 22, by + 38, bw - 44, 3.6f, .85f);
@@ -69,7 +69,7 @@ void Front::selectorScreen() {
     else
       ink.icon(IC_STAR, bx + 42, y, r.medal == Selector::GOLD ? 24 : 19, C(r.medal == Selector::GOLD ? Ink::CAB : 0x8d9096));
     ink.fit(FN_STEN, 22, bx + 68, y, C(on ? Ink::CAB : Ink::PAPER, open ? 1 : .45f), r.name, xTag - bx - 80);
-    ink.fit(FN_CAPS, 13, xTag, y, C(Ink::DUST, open ? 1 : .6f), r.tag, 140);
+    ink.fit(FN_CAPS, 13, xTag, y, C(Ink::DUST, open ? 1 : .6f), r.tag, tagW);
     ink.text(FN_BODY, 18, xBest, y, C(Ink::PAPER, open ? 1 : .5f), r.best, 1);
     ink.text(FN_BODY, 18, xGold, y, C(r.medal == Selector::GOLD ? Ink::CAB : Ink::PAPER, open ? 1 : .5f), r.target, 1);
     spots.push_back({bx + 14, y - 21, bw - 28, 42, LIST_ROW + i});

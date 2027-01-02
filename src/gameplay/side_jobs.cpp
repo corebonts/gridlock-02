@@ -535,10 +535,11 @@ void Missions::airCourier(float dt) {
 
 void Missions::flightSchool(float dt) {
   const FlightDef &d = FLIGHTS[cnt];
+  const bool heli = d.plane == VK_HELI;
   Vehicle *c = mine();
   if (!c || c->kind != d.plane || c->wrecked) {
     if ((num[7] += dt) > 8) {
-      fail("You left the school's plane.");
+      fail(heli ? "You left the school's helicopter." : "You left the school's plane.");
       return;
     }
     noGoal(fmt("Get back into the %s!", VEH[d.plane].name));
@@ -565,24 +566,27 @@ void Missions::flightSchool(float dt) {
     return;
   }
   if (idx < totalRings) {
-    vec3 curP = d.rings[idx];
-    vec3 prevP = idx > 0 ? d.rings[idx - 1] : c->p;
-    vec3 nextP = idx + 1 < totalRings ? d.rings[idx + 1] : (d.landField >= 0 ? flightStrip(d.landField).at : curP + (curP - prevP));
-    vec3 dir = norm(nextP - prevP);
-    beacons.addRing(curP, d.gate * .8f, dir, 0x48c4ff);
-    if (idx + 1 < totalRings) {
-      vec3 dir2 = idx + 2 < totalRings ? norm(d.rings[idx + 2] - curP) : norm(nextP - curP);
-      beacons.addRing(d.rings[idx + 1], d.gate * .65f, dir2, 0x265a78);
+    // Show up to 4 rings ahead with decreasing size and luminosity so turns read clearly against daylight sky.
+    static const unsigned RING_COL[4] = {0x52d4ffu, 0x36a4dbu, 0x2579a8u, 0x1a567au};
+    static const float RING_SCALE[4] = {.82f, .74f, .66f, .58f};
+    static const float RING_GLOW[4] = {1.25f, .85f, .55f, .32f};
+    const vec3 curP = d.rings[idx];
+    for (int k = 0; k < 4 && idx + k < totalRings; k++) {
+      const int ri = idx + k;
+      const vec3 p = d.rings[ri];
+      const vec3 prevP = ri > 0 ? d.rings[ri - 1] : c->p;
+      const vec3 nextP = ri + 1 < totalRings ? d.rings[ri + 1] : (d.landField >= 0 ? flightStrip(d.landField).at : p + (p - prevP));
+      beacons.addRing(p, d.gate * RING_SCALE[k], norm(nextP - prevP), RING_COL[k], RING_GLOW[k]);
     }
+    if (d.landField >= 0 && totalRings - idx <= 3) beacons.add(flightStrip(d.landField).at, 10.f, 0x2f8a4c, false);
     goal(curP, fmt("%s: fly through ring %d/%d", d.name, idx + 1, totalRings), 16, false, 0x48c4ff);
     gDash.goalAerial = true;
     gDash.goalDirect = true;
-    if (idx + 1 < totalRings) {
-      gDash.nextGoalOn = true;
-      gDash.nextGoal = d.rings[idx + 1];
-    } else if (d.landField >= 0) {
-      gDash.nextGoalOn = true;
-      gDash.nextGoal = flightStrip(d.landField).at;
+    for (int k = 1; k <= Dash::NEXT_GOAL_MAX; k++) {
+      if (idx + k < totalRings)
+        gDash.addNextGoal(d.rings[idx + k]);
+      else if (idx + k == totalRings && d.landField >= 0)
+        gDash.addNextGoal(flightStrip(d.landField).at);
     }
     if (len(c->p - curP) < d.gate) {
       num[2] = (float)(idx + 1);
@@ -594,7 +598,11 @@ void Missions::flightSchool(float dt) {
   bool doneCourse = (int)num[2] >= totalRings;
   if (doneCourse && d.landField >= 0) {
     const FlightStrip strip = flightStrip(d.landField);
-    beacons.add(strip.at, 12.f, 0x5fe07a);
+    // Keep target helipads clear of parked stand helicopters when landing back at an airfield.
+    if (d.landField >= 3)
+      for (auto &q : cars.v)
+        if (q.on && !q.mission && q.id != c->id && q.driver < 0 && len(flat(q.p - strip.at)) < 14.f) cars.remove(q.id);
+    beacons.add(strip.at, d.landField >= 3 ? 7.f : 12.f, 0x5fe07a);
     goal(strip.at, fmt("Touch down and stop on %s", strip.name), 12, false, 0x5fe07a);
     gDash.goalAerial = true;
     gDash.goalDirect = true;
@@ -614,11 +622,25 @@ void Missions::flightSchool(float dt) {
               fmt("%s  %.1fs  %d/%d  $%s", d.name, num[1], flights.passed(), FLIGHT_N, commas(pay).c_str()) +
                   (gold ? std::string() : fmt("  (gold: %.0fs)", d.goldTime)),
               0x48c4ff, 4.5f);
-    const uint64_t tier = cnt < 4 ? 0x0full : 0xf0ull;  // the four basic courses, or the four advanced ones
-    if (first && (flights.done & tier) == tier) {
-      places.pay(cnt < 4 ? 6000 : 12000, cnt < 4 ? "Ace Pilot: all Flight School courses cleared" : "Daredevil: all advanced courses cleared");
-      gDash.talk("FLIGHT SCHOOL", cnt < 4 ? "Four for four! You've got your Two-State Wings, kid."
-                                          : "Every advanced course, and the plane in one piece. I'm not even mad.");
+    if (first) {
+      uint64_t fieldMask = 0, heliMask = 0, allMask = 0;
+      for (int i = 0; i < FLIGHT_N; i++) {
+        allMask |= 1ull << i;
+        if (FLIGHTS[i].startField == d.startField) fieldMask |= 1ull << i;
+        if (FLIGHTS[i].plane == VK_HELI) heliMask |= 1ull << i;
+      }
+      if ((flights.done & allMask) == allMask) {
+        places.pay(15000, "Master Aviator: every Flight School course cleared");
+        gDash.talk("FLIGHT SCHOOL", "Every course on both sides of the river, fixed-wing and rotor. The sky is yours.");
+      } else if (heli && (flights.done & heliMask) == heliMask) {
+        places.pay(8000, "Rotor Certified: all helicopter courses cleared");
+        gDash.talk("FLIGHT SCHOOL", "Every helicopter course in the book. Smooth hands on the collective, kid.");
+      } else if ((flights.done & fieldMask) == fieldMask) {
+        places.pay(8000, d.startField ? "Palisade Wings: all Palisade Airfield courses cleared"
+                                      : "Hudson Wings: all Hudson Municipal courses cleared");
+        gDash.talk("FLIGHT SCHOOL", d.startField ? "Every course out of Palisade Airfield, cleared and signed."
+                                                 : "Every course out of Hudson Municipal, cleared and signed.");
+      }
     }
     snd.play(SX_CHEER, .85f);
     quit("");

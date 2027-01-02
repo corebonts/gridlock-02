@@ -37,6 +37,7 @@ struct AirTraffic {
     for (int j = 0; j < STANDS; j++) {
       if (used[j]) continue;
       if (j >= 12) {
+        if (missions.cur == Missions::FLIGHT_SCHOOL && (j == 12 || j == 13)) continue;  // keep school helipads free during courses
         const Pad h = pad(j - 12);
         if (len(flat(h.p - hero.p)) > 200) continue;
         const int id = cars.spawn(VK_HELI, h.p, h.yaw, VM_PARKED, rgb(h.col));

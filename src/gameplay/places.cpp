@@ -2,14 +2,15 @@
 void Beacons::draw(MB &b, const View &v, float t) const {
   for (auto &q : rings) {
     float d = len(q.p - v.eye);
-    if (d > 1450) continue;
+    if (d > 1900) continue;
     float beat = .5f + .5f * sinf(t * 4.2f);
     vec3 up0 = fabsf(q.dir.y) > .9f ? vec3{1, 0, 0} : vec3{0, 1, 0};
     vec3 rt = norm(cross(up0, q.dir)), up = cross(q.dir, rt);
     const int N = d < 320 ? 28 : 16;
-    float r0 = q.r, r1 = q.r + std::max(.65f, q.r * .10f);
+    float g = std::max(0.f, q.glow);
+    float r0 = q.r, r1 = q.r + std::max(.60f, q.r * (.058f + .048f * std::min(g, 1.25f)));
     b.X = mat4();
-    b.st = S(q.col, M_GLOW, .4f, .72f + .22f * beat);
+    b.st = S(q.col, M_GLOW, .4f, (.18f + .64f * g) + (.04f + .16f * std::min(g, 1.f)) * beat);
     for (int i = 0; i < N; i++) {
       float a0 = TAU * i / N, a1 = TAU * (i + 1) / N;
       vec3 u0 = rt * cosf(a0) + up * sinf(a0), u1 = rt * cosf(a1) + up * sinf(a1);

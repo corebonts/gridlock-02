@@ -259,6 +259,62 @@ static void again() {
   CHECK(worst < .03f, "in the replay the player slides %.3f m through the car", worst);
   printf("  replay of %d pictures: %.4f m apart, the train moves at most %.2f m a picture\n", n, worst, step);
 }
+// Skitching behind a metro train: grab the rear anticlimber on the trackbed, get pulled into the tunnel, balance, and release cleanly.
+static void skitch(int i) {
+  Metro::Train &t = train(i);
+  arrive(t, 0);
+  const Metro::Run &r = metroTrains.run[t.run];
+  // Advance to 1.5s before departure so doors are closing and the train is about to pull out.
+  t.t = fmodf(t.t + std::max(0.f, t.now.left - 1.5f), r.round);
+  t.now = r.at(t.t);
+  t.door[0] = t.door[1] = 0;
+  for (int c = 0; c < TP::CARS; c++) t.car[c] = Metro::pose(r.line, t.now.side, t.now.s, c);
+  const int dir = t.now.next >= 0 && metro::map().stop[t.now.next].s < t.now.s ? -1 : 1;
+  const int tail = dir > 0 ? TP::CARS - 1 : 0;
+  const CarPose &c = t.car[tail];
+  const vec3 behind = c.world({TP::HL + 1.2f, -.25f, 0});
+  const float tyaw = wrapPi(c.yaw + PI);
+  stand(behind, tyaw);
+  player.toBoard();
+  sk8.vel = {};
+  sk8.stopped = true;
+  game.tick(true);
+  CHECK(hero.mode == PM_BOARD && sk8.st == SK_GROUND, "not on board behind train %d", i);
+  CHECK(sk8.towCan >= 0, "cannot grab rear of train %d (pos=%.1f %.1f %.1f car=%.1f %.1f %.1f)", i, sk8.pos.x, sk8.pos.y, sk8.pos.z, c.p.x, c.p.y, c.p.z);
+  // Press E to grab on.
+  game.in = Input();
+  game.in.hit[K_ACT] = game.in.down[K_ACT] = true;
+  game.tick(true);
+  game.in = Input();
+  CHECK(sk8.tow >= 0, "failed to grab rear of train %d", i);
+  // Ride behind the train for 14 seconds while counter-steering to stay centered.
+  float peakV = 0, maxErr = 0;
+  bool kept = true, bailed = false;
+  frames(14, 60, [&](const View &) {
+    game.in = Input();
+    if (sk8.towU > .12f) game.in.down[K_LEFT] = true;
+    else if (sk8.towU < -.12f) game.in.down[K_RIGHT] = true;
+    if (sk8.tow < 0) kept = false;
+    if (sk8.st == SK_BAIL) bailed = true;
+    peakV = std::max(peakV, len(flat(sk8.vel)));
+    const vec3 goal = t.car[tail].world({TP::HL + .90f, 0, -sk8.towU});
+    maxErr = std::max(maxErr, len(flat(goal - sk8.pos)));
+    return kept && !bailed;
+  });
+  CHECK(kept && !bailed, "lost train %d while skitching (kept=%d bailed=%d st=%d tow=%d)", i, kept, bailed, sk8.st, sk8.tow);
+  CHECK(peakV > 10.f, "train %d did not pull skater up to speed (peak %.2f m/s)", i, peakV);
+  CHECK(sk8.towD > 50.f, "train %d skitch distance too short (%.1f m)", i, sk8.towD);
+  CHECK(sk8.cb.on && sk8.cb.base > 200.f, "train %d skitch did not score combo (on=%d base=%.1f)", i, sk8.cb.on, sk8.cb.base);
+  // Release with E and verify clean coasting.
+  game.in = Input();
+  game.in.hit[K_ACT] = game.in.down[K_ACT] = true;
+  game.tick(true);
+  game.in = Input();
+  CHECK(sk8.tow < 0, "did not release train %d on K_ACT", i);
+  frames(1.5f, 60, [&](const View &) { return sk8.st != SK_BAIL; });
+  CHECK(sk8.st != SK_BAIL, "bailed right after releasing train %d", i);
+  printf("  skitch train %d (line %s): peak %.1f m/s, pulled %.1f m, maxErr %.2f m, combo %.0f\n", i, metro::lineDefs()[r.line].letter, peakV, sk8.towD, maxErr, sk8.cb.base);
+}
 
 int main(int c, char **v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -292,6 +348,14 @@ int main(int c, char **v) {
   if (want("board", 3)) board();
   if (want("hit", 1)) hit();
   if (want("replay", 4)) again();
+  if (want("skitch", 4)) {
+    skitch(0);
+    for (int i = 0; i < (int)metroTrains.train.size(); i++)
+      if (metro::lineDefs()[metroTrains.run[metroTrains.train[i].run].line].form == metro::TUBES) {
+        skitch(i);
+        break;
+      }
+  }
   printf(bad ? "metro trains: %d problems\n" : "metro trains: all good\n", bad);
   fflush(stdout);
   if (bad) _exit(1);

@@ -1153,8 +1153,27 @@ void Skater::land(const Ground &g) {
   fx.burst(pos + vec3{0, .03f, 0}, vel * .15f, (int)(8 * landAmt) + 2, .7f, {.7f, .66f, .6f}, .12f, .06f, 1, -.1f, .7f);
   if (g.surf == SF_WOOD) snd.play(SX_CURB, .4f, 0, .7f);
 }
-// ---- skitching: a hand on somebody's bumper ----
-// The car whose rear is within reach and not much faster or slower than the board.
+// ---- skitching: a hand on somebody's bumper (or the rear of a metro train) ----
+// Train tow handles live above any vehicle index so `tow >= 0` and `towCan >= 0` work identically in HUD/touch/map code.
+static constexpr int TOW_TRAIN = 100000;
+static bool isTrainTow(int id) { return id >= TOW_TRAIN; }
+static int trainTowIdx(int id) { return (id - TOW_TRAIN) / TrainPlan::CARS; }
+static int trainTowCar(int id) { return (id - TOW_TRAIN) % TrainPlan::CARS; }
+static int trainTailDir(const Metro::Train &t) {
+  if (fabsf(t.now.v) > .05f) return t.now.v > 0 ? 1 : -1;
+  return t.now.next >= 0 && metro::map().stop[t.now.next].s < t.now.s ? -1 : 1;
+}
+static std::string trainTowName(const Metro::Train &t) {
+  const Metro::Run &r = metroTrains.run[t.run];
+  return fmt("%s Train Skitch", metro::lineDefs()[r.line].letter);
+}
+static const struct {
+  float d;
+  const char *n;
+  float p;
+} TOW_MILE[] = {{120, "Free Ride", 200}, {300, "Crosstown Express", 500}, {700, "Rush Hour Royalty", 1200}};
+
+// The car or train whose rear is within reach and not much faster or slower than the board.
 int Skater::bumper() const {
   int b = -1;
   float bd = 9;
@@ -1169,6 +1188,22 @@ int Skater::bumper() const {
     if (d < bd) {
       bd = d;
       b = c.id;
+    }
+  }
+  if (pos.y < -3.f) {
+    for (size_t ti = 0; ti < metroTrains.train.size(); ti++) {
+      const Metro::Train &t = metroTrains.train[ti];
+      const int ci = trainTailDir(t) > 0 ? TrainPlan::CARS - 1 : 0;
+      const CarPose &c = t.car[ci];
+      if (fabsf(c.p.x - pos.x) > 14 || fabsf(c.p.z - pos.z) > 14) continue;
+      const vec3 l = c.local(pos), tfwd = c.turn({-1, 0, 0}), tv = tfwd * fabsf(t.now.v);
+      const float gap = l.x - TrainPlan::HL, off = std::max(0.f, fabsf(l.z) - TrainPlan::HW);
+      if (gap < -.2f || gap > 2.8f || off > .8f || l.y < -.8f || l.y > .7f || len(flat(tv - vel)) > 8.f || dot(fwd(), tfwd) < .3f) continue;
+      const float d = gap + off * 2;
+      if (d < bd) {
+        bd = d;
+        b = TOW_TRAIN + (int)ti * TrainPlan::CARS + ci;
+      }
     }
   }
   return b;
@@ -1192,19 +1227,32 @@ const char *Skater::towName(int kind) {
   }
 }
 void Skater::grabOn(int i) {
-  const Vehicle &c = cars.v[i];
   beginRec();
   tow = i;
   towCan = -1;
   stopped = false;
-  towGen = c.gen;
   towT = towV = towA = towD = towBuf = 0;
   towN = 0;
+  pushT = -1;
+  bare = 0;
+  if (isTrainTow(i)) {
+    const int ti = trainTowIdx(i), ci = trainTowCar(i);
+    const Metro::Train &t = metroTrains.train[ti];
+    const CarPose &c = t.car[ci];
+    towGen = (uint32_t)ti;
+    towU = clampf(-c.local(pos).z, -1.22f, 1.22f);
+    towYaw = wrapPi(c.yaw + PI);
+    if (dot(yawDir(yaw), c.turn({-1, 0, 0})) < 0) fakie();
+    trick(trainTowName(t), 300.f);
+    event(2);
+    snd.play(SX_CLANK, .55f, 0, .72f);
+    return;
+  }
+  const Vehicle &c = cars.v[i];
+  towGen = c.gen;
   towU = clampf(c.local(pos).z, -c.s().half.z, c.s().half.z);
   towYaw = c.yaw();
   if (dot(yawDir(yaw), c.fwd()) < 0) fakie();
-  pushT = -1;
-  bare = 0;
   trick(towName(c.kind), c.kind == VK_POLICE ? 400.f : c.kind == VK_BUS || c.kind == VK_LIMO ? 200.f : 150.f);
   event(2);
   snd.play(SX_CLANK, .5f, 0, .8f);
@@ -1235,8 +1283,71 @@ void Skater::letGo(const char *why) {
   snd.play(SX_CATCH, .4f);
   if (why) popup(why, {1, .7f, .3f, 1}, 20, 1.2f);
 }
-// The car does the work. A and D swing across its tail, every bend throws outwards, and past the corner of the bumper the hand slips.
+// The car or train does the work. A and D swing across its tail, every bend throws outwards, and past the corner of the bumper the hand slips.
 void Skater::towed(bool release) {
+  if (isTrainTow(tow)) {
+    const int ti = trainTowIdx(tow), ci = trainTowCar(tow);
+    if (ti < 0 || ti >= (int)metroTrains.train.size()) {
+      letGo("Lost the train");
+      return;
+    }
+    const Metro::Train &t = metroTrains.train[ti];
+    const CarPose &c = t.car[ci];
+    const float sv = ci == 0 ? -t.now.v : t.now.v;
+    if (sv < -.2f) {
+      letGo("Lost the train");
+      return;
+    }
+    if (release) {
+      letGo();
+      return;
+    }
+    const vec3 tfwd = c.turn({-1, 0, 0}), tright = c.turn({0, 0, -1}), tv = tfwd * sv;
+    const float tyaw = wrapPi(c.yaw + PI), hw = 1.22f, lim = 1.32f, v = std::max(0.f, sv), rate = wrapPi(tyaw - towYaw) / DT;
+    towYaw = tyaw;
+    towT += DT;
+    towV += (steer * 4.8f + towU / lim * 1.5f * sat(v / 8) + sinf(towT * 1.9f + (float)(towGen & 7)) * .9f * sat(v / 10) - clampf(rate * v, -9, 9) * .62f -
+             towV * 2.4f) *
+            DT;
+    towU += towV * DT;
+    if (v < 1.5f) towU = clampf(towU, -hw, hw);
+    bal = clampf(towU / lim, -1.05f, 1.05f);
+    if (fabsf(bal) > 1) {
+      vel += tright * towV;
+      letGo("Lost the train");
+      return;
+    }
+    const vec3 goal = c.world({TrainPlan::HL + .90f, 0, -towU}), er = flat(goal - pos);
+    const float l = len(er);
+    if (l > 3.2f || (towT > 1.2f && l > 1.7f)) {
+      letGo("Lost the train");
+      return;
+    }
+    towA = damp(towA, l < .7f ? 1.f : .25f, 10, DT);
+    const vec3 vw = flat(tv) + er * (std::min(l * 7, 5.5f) / std::max(l, .01f));
+    vel = damp(vel, vw, 16, DT);
+    if (len(flat(vel)) > 1)
+      yaw += wrapPi(atan2f(vel.z, vel.x) - yaw) * (1 - expf(-9 * DT));
+    else
+      yaw += wrapPi(tyaw - yaw) * (1 - expf(-3 * DT));
+    towP = c.world({TrainPlan::HL + .11f, TrainPlan::SKIRT - .08f, -clampf(towU, -hw, hw)});
+    towD += v * DT;
+    if (v > 2) {
+      if (!cb.on) {
+        beginRec();
+        trick(trainTowName(t), 150);
+        event(2);
+      }
+      cb.base += (30 + 9 * std::min(v, 16.f)) / (1 + towT * .07f) * DT;
+      cb.timer = COMBO_T;
+      tired = 0;
+    }
+    if (towN < 3 && towD > TOW_MILE[towN].d) {
+      trick(TOW_MILE[towN].n, TOW_MILE[towN].p);
+      towN++;
+    }
+    return;
+  }
   const Vehicle &c = cars.v[tow];
   const vec3 h = c.s().half;
   if (!c.on || c.gen != towGen || c.wrecked || c.up().y < .8f || c.speed() < -.8f) {
@@ -1301,13 +1412,8 @@ void Skater::towed(bool release) {
     gDash.talk(isTaxiKind(c.kind) ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
     noiseAt(SX_HORN, c.p + vec3{0, 1, 0}, .6f, 1);
   }
-  static const struct {
-    float d;
-    const char *n;
-    float p;
-  } MILE[] = {{120, "Free Ride", 200}, {300, "Crosstown Express", 500}, {700, "Rush Hour Royalty", 1200}};
-  if (towN < 3 && towD > MILE[towN].d) {
-    trick(MILE[towN].n, MILE[towN].p);
+  if (towN < 3 && towD > TOW_MILE[towN].d) {
+    trick(TOW_MILE[towN].n, TOW_MILE[towN].p);
     towN++;
   }
 }

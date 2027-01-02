@@ -19,7 +19,7 @@ float dangerT = -99, kerbT = -99;
 uint32_t kerbGen = 0;
 
 bool scenic(const Npc &n) const {  // in a new scene, or on his way back into it
-  return (n.mode >= M_OWNER && n.mode <= M_ERRAND) || (n.act >= AC_FISH && n.act <= AC_BUSK) || n.role || skates(n);
+  return (n.mode >= M_OWNER && n.mode <= M_ERRAND) || (n.act >= AC_FISH && n.act <= AC_GOLF) || n.role || skates(n);
 }
 int scenes() const;
 int players(int role) const;

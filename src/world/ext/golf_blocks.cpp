@@ -66,7 +66,7 @@ enum { GA_PAVE, GA_PATH, GA_SAND, GA_GREEN, GA_FRINGE, GA_TEE, GA_FAIR, GA_N };
 struct GolfV {
   vec3 p, n;
   vec2 uv;
-  float a[GA_N];
+  float a[GA_N];  // above 0 inside; GA_PATH: metres to the left or right of its middle
 };
 GolfV mixV(const GolfV &a, const GolfV &b, float t) {
   GolfV o;
@@ -138,7 +138,7 @@ void Kit::golfGround(const Rect &t, bool fine) {
       q.n = norm(vec3{H(i * g - 1, j * g) - H(i * g + 1, j * g), 2 * e, H(i * g, j * g - 1) - H(i * g, j * g + 1)});
       q.uv = x > Golf::CLUB.y ? vec2{z, x} : std::max(L.fair[k], std::max(L.green[k], L.tee[k])) > -6 ? L.mown(x, z) : vec2{x, z};
       q.a[GA_PAVE] = L.pave[k];
-      q.a[GA_PATH] = fine ? Golf::PATH_W - L.path[k] : -1;
+      q.a[GA_PATH] = fine ? L.lane[k] : 60;
       q.a[GA_SAND] = L.sand[k];
       q.a[GA_GREEN] = L.green[k];
       q.a[GA_FRINGE] = L.green[k] + Golf::Land::FRINGE;
@@ -168,8 +168,10 @@ void Kit::golfGround(const Rect &t, bool fine) {
         const int q[3] = {c[0], h ? c[3] : c[2], h ? c[2] : c[1]};
         int layer = GA_N;
         bool mixed = cut;
+        const float e0 = v[q[0]].a[GA_PATH], e1 = v[q[1]].a[GA_PATH], e2 = v[q[2]].a[GA_PATH], pw = Golf::PATH_W;
+        const bool lane = Golf::Land::lanes(e0, e1, e2) && std::min(e0, std::min(e1, e2)) < pw && std::max(e0, std::max(e1, e2)) > -pw;
         for (int a = 0; a < GA_N && !mixed; a++) {
-          const int up = (v[q[0]].a[a] > 0) + (v[q[1]].a[a] > 0) + (v[q[2]].a[a] > 0);
+          const int up = a != GA_PATH ? (v[q[0]].a[a] > 0) + (v[q[1]].a[a] > 0) + (v[q[2]].a[a] > 0) : !lane ? 0 : fabsf(e0) < pw && fabsf(e1) < pw && fabsf(e2) < pw ? 3 : 1;
           if (up == 3) {
             layer = a;
             break;
@@ -196,12 +198,29 @@ void Kit::golfGround(const Rect &t, bool fine) {
           split(p, [&](const GolfV &a) { return a.p.z - t.z0; }, in, out), p = in;
           split(p, [&](const GolfV &a) { return t.z1 - a.p.z; }, in, out), p = in;
         }
-        for (int a = 0; a < GA_N && !p.empty(); a++) {
-          split(p, [&](const GolfV &b) { return b.a[a]; }, in, out);
-          if (!in.empty()) emit(in, a);
+        auto rest = [&](int from) {  // the kinds from this one on
+          for (int a = from; a < GA_N && !p.empty(); a++) {
+            split(p, [&](const GolfV &b) { return b.a[a]; }, in, out);
+            if (!in.empty()) emit(in, a);
+            p = out;
+          }
+          if (!p.empty()) emit(p, GA_N);
+        };
+        static_assert(GA_PAVE == 0 && GA_PATH == 1, "the path is cut by hand");
+        split(p, [&](const GolfV &b) { return b.a[GA_PAVE]; }, in, out);
+        if (!in.empty()) emit(in, GA_PAVE);
+        p = out;
+        if (lane && !p.empty()) {  // one side of the path, the path, and the other side
+          split(p, [&](const GolfV &b) { return b.a[GA_PATH] - pw; }, in, out);
+          const std::vector<GolfV> right = in;
           p = out;
+          split(p, [&](const GolfV &b) { return b.a[GA_PATH] + pw; }, in, out);
+          p = out;
+          if (!in.empty()) emit(in, GA_PATH);
+          rest(GA_PATH + 1);
+          p = right;
         }
-        if (!p.empty()) emit(p, GA_N);
+        rest(GA_PATH + 1);
       }
     }
   if (fine) return;
@@ -716,7 +735,14 @@ void Kit::golfClub(bool fine) {
   };
   for (vec2 q : {vec2{TX0, -2480.6f}, vec2{-2475.4f, -2462.6f}, vec2{-2457.4f, -2444.6f}, vec2{-2439.4f, TX1}}) low({q.x, Y + B, wz - .2f}, {q.y, Y + B + .62f, wz + .2f});
   for (float x : {TX0 + .2f, TX1 - .2f}) low({x - .2f, Y + B, wz + .2f}, {x + .2f, Y + B + .62f, TZ1});
-  for (vec2 q : {vec2{-2482, -898.5f}, vec2{-2472.5f, -899}, vec2{-2466, -898}, vec2{-2454.5f, -899}, vec2{-2448, -898.3f}, vec2{-2437.5f, -898.8f}}) prop(PR_CAFE_TABLE, {q.x, Y + B, q.y}, q.x);
+  for (int i = 0; i < 6; i++) {
+    const vec2 q = Golf::TERRACE[i];
+    prop(PR_CAFE_TABLE, {q.x, Golf::TERRACE_Y, q.y}, q.x);
+    for (int k = 0; k < 2; k++) {
+      const float a = Golf::terraceSeat(i, k);
+      prop(PR_CHAIR, {q.x + cosf(a) * .85f, Golf::TERRACE_Y, q.y + sinf(a) * .85f}, a + PI / 2);
+    }
+  }
   for (float x : {-2489.5f, -2430.5f})
     for (float z : {-897.f, -884.f, -874.f}) prop(PR_PLANTER, {x, Y + B, z}, PI / 2);
   for (float x : {-2469.f, -2451.f}) prop(PR_BENCH, {x, Y + B, Z1 + .6f}, PI);

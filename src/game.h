@@ -17,6 +17,7 @@
 #include "gameplay/ai_drivers.inl"
 #include <deque>
 #include "gameplay/life/crowd_mesh.inl"
+#include "gameplay/golf_ball.h"
 #include "gameplay/street_life.inl"
 #include "gameplay/faces.inl"
 #include "gameplay/police.inl"

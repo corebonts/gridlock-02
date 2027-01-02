@@ -29,9 +29,11 @@ static Skel planted(const NpcS &n, const Look &L, BodyIn b, float knee) {
 #include "pastime_poses.inl"
 #include "skater_spots.inl"
 #include "skater_poses.inl"
+#include "golf_poses.inl"
 static void scenePose(const NpcS &n, const Look &L, const Snap &s, Skel &k, vec3 &lk) {  // lk: which way the head is turned
   if (n.hold < HD_ROD || n.phone < .01f) return;
   const float w = smooth(0, 1, n.phone), sc = L.scale, t = s.t;
+  if (n.hold == HD_GOLF) return golferPose(n, L, k, lk, w);
   if (pastimePose(n, L, s, k, lk, w)) return;
   const vec3 F = yawDir(n.yaw), U{0, 1, 0}, Rt{-F.z, 0, F.x};
   const bool left = n.kit & KT_LEFT, busy = L.hold;

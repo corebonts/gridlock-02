@@ -49,6 +49,9 @@ static constexpr vec2 LAKE{-2665, -1085}, POND5{-2548, -1420};
 static constexpr vec4 CLUB{-2528, -2378, -928, -796};  // level ground of the clubhouse and its yard: x0, x1, z0, z1
 static constexpr vec2 PRACTICE{-2418, -846};           // the practice green; its three cups are in Land::practice()
 static constexpr float MAT_X = -2373, MAT_Z0 = -882, MAT_Z1 = -806;  // where one stands on the range, hitting east
+static constexpr vec2 TERRACE[] = {{-2482, -898.5f}, {-2472.5f, -899}, {-2466, -898}, {-2454.5f, -899}, {-2448, -898.3f}, {-2437.5f, -898.8f}};  // its tables
+static constexpr float TERRACE_Y = 40.45f;             // the floor there
+static inline float terraceSeat(int table, int seat) { return table * 1.3f + seat * (PI - .5f); }  // a chair stands .85 m from the table in this direction
 static constexpr float PATH_W = 1.35f;                 // half width of the cart paths
 struct Tree {
   float x, z, h;
@@ -77,7 +80,7 @@ static inline float lakeD(float x, float z) {  // a long body with two bays
 static inline float pondD(float x, float z) { return oval(x - POND5.x, z - POND5.y, 30, 17) + 3 * (landNoise(x * .09f, z * .09f) - .5f); }
 
 struct Land {
-  std::vector<float> h, fair, green, tee, sand, path, lake, pave, stream;  // stream: height of the brook near it. heights, and distances that are above 0 inside (path: from its middle)
+  std::vector<float> h, fair, green, tee, sand, path, lane, lake, pave, stream;  // lane: like path, but below 0 on its left. stream: height of the brook near it. heights, and distances that are above 0 inside (path: from its middle)
   std::vector<vec2> mid[HOLES];                              // the line of play
   float len[HOLES] = {};
   std::vector<std::vector<vec2>> way;  // cart paths
@@ -124,7 +127,7 @@ struct Land {
     if (!inside(x, z)) return L_OUT;
     if (water(x, z) > y(x, z)) return L_WATER;
     if (read(pave, x, z) > 0) return L_PAVED;
-    if (read(path, x, z) < PATH_W) return L_PATH;
+    if (fabsf(read(lane, x, z)) < PATH_W && onLane(x, z)) return L_PATH;
     if (read(sand, x, z) > 0) return L_SAND;
     const float g = read(green, x, z);
     if (g > 0) return L_GREEN;
@@ -133,6 +136,14 @@ struct Land {
     return read(fair, x, z) > 0 ? L_FAIRWAY : L_ROUGH;
   }
   static constexpr float FRINGE = 1.8f;
+  // The sign of `lane` also changes halfway between two stretches of path: there it jumps, by more than the corners of a triangle are apart.
+  static bool lanes(float a, float b, float c) { return std::max(a, std::max(b, c)) - std::min(a, std::min(b, c)) < 3.1f; }
+  bool onLane(float x, float z) const {  // the same triangles as in NjLand::tri()
+    const float u = (x - X0) / STEP, v = (z - Z0) / STEP;
+    const int i = std::max(0, std::min(NX - 2, (int)floorf(u))), j = std::max(0, std::min(NZ - 2, (int)floorf(v)));
+    const int k = j * NX + i;
+    return lanes(lane[k], lane[u - i > v - j ? k + 1 : k + NX], lane[k + NX + 1]);
+  }
   // Water at (x, z), or far below.
   float water(float x, float z) const {
     if (read(lake, x, z) > -3.5f) return x > -2590 && x < -2500 && z < -1380 ? POND_Y5 : LAKE_Y;
@@ -216,6 +227,7 @@ struct Land {
     for (auto *g : {&fair, &green, &tee, &sand, &lake, &pave}) g->assign(NX * NZ, -60.f);
     stream.assign(NX * NZ, -1e7f);
     path.assign(NX * NZ, 60.f);
+    lane = path;
     for (int k = 0; k < HOLES; k++) {
       mid[k] = bend(HOLE[k].p[0], HOLE[k].p[1], HOLE[k].p[2], 22);
       for (size_t i = 0; i + 1 < mid[k].size(); i++) len[k] += sqrtf(len2(mid[k][i + 1] - mid[k][i]));
@@ -407,7 +419,10 @@ struct Land {
       for (size_t i = 0; i + 1 < w.size(); i++) {
         const vec2 a = w[i], b = w[i + 1];
         over(std::min(a.x, b.x) - 8, std::max(a.x, b.x) + 8, std::min(a.y, b.y) - 8, std::max(a.y, b.y) + 8,
-             [&](int q, float x, float z) { path[q] = std::min(path[q], along({a, b}, {x, z})); });
+             [&](int q, float x, float z) {
+               const float o = along({a, b}, {x, z});
+               if (o < path[q]) path[q] = o, lane[q] = (b.x - a.x) * (z - a.y) < (b.y - a.y) * (x - a.x) ? -o : o;
+             });
       }
   }
   void plant() {

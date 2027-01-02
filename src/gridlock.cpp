@@ -42,6 +42,7 @@
 #include "gameplay/life/reactions.cpp"
 #include "gameplay/life/pastimes.cpp"
 #include "gameplay/life/skaters.cpp"
+#include "gameplay/life/golfers.cpp"
 #include "gameplay/missions.cpp"
 #include "gameplay/story.cpp"
 #include "gameplay/cold_front.cpp"

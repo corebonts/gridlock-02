@@ -116,6 +116,7 @@ static void parked() {
 static void drive() {
   int id = -1;
   float top = 0;
+  gEnv.hour = 4;  // without the members' carts in front
   for (size_t k = 0; k < G().way.size(); k++) {
     const auto &p = G().way[k];
     if (p.size() < 4) continue;
@@ -421,6 +422,123 @@ static void range() {
   golf.end();
 }
 
+// The others on the course: they arrive, play their holes to the end, and nobody swims.
+static void people(const char *name, vec3 at, float seconds) {
+  Life &L = life;
+    gEnv.hour = 11;
+    onFoot({at.x, terrainY(at.x, at.z), at.z});
+    wait(1);
+    int jobs[7] = {}, most = 0, wet = 0, broken = 0, pics = 0, strokes = L.golfStrokes, holes = L.golfHoles, carts_ = 0;
+    bool seenJob[7] = {};
+    for (int s = 0; s < (int)(seconds * 2); s++) {
+      run(.5f);
+      most = std::max(most, L.golfers());
+      int c = 0;
+      for (const Vehicle &v : cars.v) c += v.on && v.stand >= Life::GOLF_STAND && v.stand < Life::GOLF_STAND + 2;
+      carts_ = std::max(carts_, c);
+      for (int i = 0; i < NPC_N; i++) {
+        const auto *g = L.golferOf(i);
+        if (!g || !g->job) continue;
+        const Life::Npc &n = L.npc[i];
+        if (!seenJob[g->job]) seenJob[g->job] = true;
+        jobs[g->job]++;
+        broken += !std::isfinite(n.p.x + n.p.y + n.yaw + g->ball.x + g->ball.y + g->aim);
+        if (Golf::land().water(n.p.x, n.p.z) > n.p.y + .1f) {
+          if (!wet++) printf("  WET job %d at %.0f %.0f stage %d\n", g->job, n.p.x, n.p.z, g->stage);
+        }
+        if (!dir.empty() && g->job != Life::GJ_STARTER && pics < 14) {
+          static int shotOf[7][6];
+          int &k = shotOf[g->job][g->stage];
+          if (k < 2 && (k == 0 || s > 60)) {
+            k++, pics++;
+            char nm[64];
+            snprintf(nm, sizeof nm, "p_%s_%d_%d_%d", name, g->job, g->stage, k);
+            const vec3 F = yawDir(n.yaw), R_ = vec3{-F.z, 0, F.x};
+            look(nm, n.p + F * 3.6f + R_ * 2.6f + vec3{0, 1.9f, 0}, n.p + vec3{0, .85f, 0}, .7f);
+          }
+        }
+      }
+    }
+    printf("  %s: most %d, play %d range %d putt %d starter %d barn %d mower %d, strokes %d, holes %d, carts %d\n", name, most, jobs[1], jobs[2], jobs[3], jobs[4], jobs[5], jobs[6], L.golfStrokes - strokes,
+           L.golfHoles - holes, carts_);
+    for (const auto &p : L.golfParty)
+      if (p.on) {
+        printf("   party hole %d, %d people, turn %d teeing %d held %.0f:", p.hole + 1, p.n, p.turn, p.teeing, p.held);
+        for (int j = 0; j < p.n; j++) printf(" [st %d, %d strokes, holed %d, to cup %.0f]", L.golfer[p.who[j]].stage, L.golfer[p.who[j]].strokes, L.golfer[p.who[j]].holed, sqrtf(Golf::Land::len2(Golf::land().cup(p.hole) - vec2{L.golfer[p.who[j]].ball.x, L.golfer[p.who[j]].ball.z})));
+        printf("\n");
+      }
+    for (int i = 0; i < NPC_N; i++)
+    if (const auto *g = L.golferOf(i); g && g->job == Life::GJ_MOWER) look("x_mower", L.npc[i].p + vec3{3.4f, .9f, 2.6f}, L.npc[i].p, .8f);
+  for (const Vehicle &v : cars.v)
+    if (v.on && v.stand >= Life::GOLF_STAND && v.stand < Life::GOLF_STAND + 2) {
+      const vec3 F = yawDir(v.yaw());
+      look(v.mate ? "x_cart2" : "x_cart1", v.p + F * 4.f + vec3{-F.z, .6f, F.x} * 2.4f, v.p, .9f);
+    }
+  if (!strcmp(name, "club")) {
+    look("x_terrace", {-2468, 43.5f, -907}, {-2461, 40.8f, -897}, .9f);
+    look("x_barnpath", {-2405, 43.5f, -893}, {-2425, 40, -880}, 1.f);
+  }
+  CHECK(most >= 3, "%s: only %d golfers", name, most);
+    CHECK(!wet, "%s: %d times in the water", name, wet);
+    CHECK(!broken, "%s: %d times not finite", name, broken);
+    CHECK(L.golfStrokes - strokes >= 8, "%s: only %d strokes", name, L.golfStrokes - strokes);
+}
+static void club() { people("club", {-2446, 41, -893}, 75); }
+static void hole1() { people("hole1", {G().cup(0).x + 22, 41, G().cup(0).y + 18}, 150); }
+static void hole4() { people("hole4", {G().teeAt(3).x + 20, 41, G().teeAt(3).y + 24}, 150); }
+// A ball that strikes one of them, a fright and the way back, a member's cart that is taken, and nobody there at night.
+static void upset() {
+  Life &L = life;
+  gEnv.hour = 11;
+  onFoot({-2392, 41, -858});
+  wait(3);
+  int who = -1;
+  for (int i = 0; i < NPC_N; i++)
+    if (const auto *g = L.golferOf(i); g && g->job == Life::GJ_RANGE) who = i;
+  CHECK(who >= 0, "nobody on the range");
+  if (who < 0) return;
+  const int id = L.npc[who].id;
+  GolfBall b;
+  b.fly = true;
+  b.p = L.npc[who].p + vec3{-.1f, 1.2f, 0};
+  b.v = {28, -3, 0};
+  const float hp = L.npc[who].hp;
+  L.golfDanger(b, -1);
+  CHECK(len(b.v) < 10, "the ball went through somebody");
+  CHECK(L.npc[who].hp > hp - .2f, "a golf ball took %.2f", hp - L.npc[who].hp);
+  L.flee(who, L.npc[who].p + vec3{0, 0, 2}, 4);
+  wait(2);
+  int left = 0;
+  for (const auto &o : L.left_) left += o.hold == HD_GOLF;
+  CHECK(left >= 1, "the bag vanished");
+  look("y_left", L.golfer[who].bag + vec3{-3, 1.6f, 2.5f}, L.golfer[who].bag + vec3{0, .5f, 0}, .8f);
+  float t = 0;
+  for (; t < 60 && L.npc[who].on && L.npc[who].id == id && !Life::golfs(L.npc[who]); t += .5f) run(.5f);
+  printf("  back after %.0f s: on %d mode %d act %d\n", t, L.npc[who].on, L.npc[who].mode, L.npc[who].act);
+  CHECK(t < 60, "he never came back");
+  // a cart
+  for (int k = 0; k < 120; k++) {
+    run(.5f);
+    for (Vehicle &v : cars.v)
+      if (v.on && v.stand >= Life::GOLF_STAND && v.stand < Life::GOLF_STAND + 2 && k < 200) {
+        const int c = v.id;
+        k = 200;
+        onFoot(v.p + vec3{3, 0, 3});
+        player.enter(c);
+        run(2);
+        CHECK(cars.v[c].on && hero.veh == c, "the cart is gone");
+        CHECK(cars.v[c].stand < Life::GOLF_STAND, "it still drives by itself");
+      }
+  }
+  onFoot({-2446, 41, -893});
+  gEnv.hour = 23;
+  wait(1);
+  onFoot({-1700, 41, -700});
+  wait(1);
+  onFoot({-2446, 41, -893});
+  wait(5);
+  CHECK(!L.golfers(), "%d golfers at night", L.golfers());
+}
 int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   if (argc > 1 && strcmp(argv[1], "-")) dir = argv[1];
@@ -436,7 +554,7 @@ int main(int argc, char **argv) {
   gEnv.hour = 15;
   gEnv.rate = gEnv.rain = gEnv.wet = gEnv.fog = 0;
   const std::string only = argc > 2 ? argv[2] : "";
-  static const std::pair<const char *, void (*)()> PARTS[] = {{"ground", ground}, {"clear", clear}, {"parked", parked}, {"drive", drive}, {"clubs", clubs}, {"same", same}, {"bot", bot}, {"duffer", duffer}, {"range", range}, {"swing", swing}};
+  static const std::pair<const char *, void (*)()> PARTS[] = {{"ground", ground}, {"clear", clear}, {"parked", parked}, {"drive", drive}, {"clubs", clubs}, {"same", same}, {"bot", bot}, {"duffer", duffer}, {"range", range}, {"swing", swing}, {"club", club}, {"hole1", hole1}, {"hole4", hole4}, {"upset", upset}};
   for (auto &q : PARTS)
     if (only.empty() || only == q.first) {
       const auto t0 = std::chrono::steady_clock::now();

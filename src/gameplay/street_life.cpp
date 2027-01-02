@@ -20,6 +20,8 @@ float Life::bustle(vec3 p) {
     a = hourly(h, .97f, 1.1f, .55f);
   else if (p.x > -96 && p.x < 80 && fabsf(p.z) < 75)
     a = hourly(h, .74f, .74f, .40f);
+  else if (Golf::inside(p.x, p.z))
+    a = hourly(h, .62f, .10f, 0);
   else
     switch (districtAt(p)) {
       case DS_LANTERN:
@@ -541,6 +543,7 @@ void Life::staff(bool now) {
   }
   sceneStaff(now);
   skaterStaff(now);
+  golfStaff(now);
 }
 // ---- walking ----
 int Life::carAt(vec3 p, float pad) const {
@@ -1956,7 +1959,7 @@ bool Life::person(int i, float dt, bool bailed) {
       float D = len(flat(h - n.p));
       if (D > (stand ? .14f : .35f) && n.stun <= 0 && n.cool < .3f && n.want > 0) {
         n.goal = h;
-        speed = std::min(1.3f, D * 1.9f);
+        speed = std::min(n.act == AC_GOLF ? 1.65f : 1.3f, D * 1.9f);
       }
       turnTo = speed < .3f;
       arm = 1;
@@ -2863,7 +2866,7 @@ bool Life::makeRoom() {
 }
 int Life::tally() {
   count = 0;
-  for (auto &n : folk()) count += n.on && !pastime(n) && !skates(n);  // they come on top of the usual crowd
+  for (auto &n : folk()) count += n.on && !pastime(n) && !skates(n) && !golfs(n);  // they come on top of the usual crowd
   return count;
 }
 void Life::fill() {
@@ -2886,7 +2889,7 @@ void Life::populate(float dt) {
   }
   int i = (int)(tick % NPC_N);
   Npc &n = npc[i];
-  if (n.on && !n.puppet && !(n.owns >= 0 && n.keeps) && !(n.role && len(n.p - me) < 60)) {  // who has left a car standing is the traffic's to take away
+  if (n.on && !n.puppet && !(n.owns >= 0 && n.keeps) && !(n.role && len(n.p - me) < 60) && !golfs(n)) {  // who has left a car standing is the traffic's to take away
     vec3 d = n.p - me;
     float L = len(flat(d));
     const bool hid = L > 24 && !seen(n.p);

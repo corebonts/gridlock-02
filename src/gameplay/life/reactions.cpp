@@ -884,6 +884,7 @@ void Life::sceneHear(const Event &e) {  // every event of the tick, after hear()
 void Life::sceneStep(float dt) {
   pastimeStep(dt);
   skaterStep(dt);
+  golfStep(dt);
   for (int i = 0; i < NPC_N; i++) {
     Npc &n = npc[i];
     if (!n.on) continue;

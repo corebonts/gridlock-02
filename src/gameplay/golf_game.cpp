@@ -160,7 +160,7 @@ GolfBall::End GolfBall::step(float dt) {
   }
   if (!flat) {
     trees(from);
-    if (solids(from) && still > 2) return REST;
+    if (!dream && solids(from) && still > 2) return REST;
   }
   const float y = flat ? 0 : terrainY(p.x, p.z);
   // the cup
@@ -270,6 +270,32 @@ float GolfGame::speedFor(int c, float m) {
     if (m <= d[i]) return lerp(Table::speed(i - 1), Table::speed(i), (m - d[i - 1]) / (d[i] - d[i - 1]));
   return Table::speed(N - 1);
 }
+GolfBall GolfGame::launch(vec3 from, float aim, int club, float metres, float m, Golf::Lie l, vec3 wind, int hole, vec2 cup) {
+  const GolfClubDef &c = GOLF_CLUB[club];
+  const float s = speedFor(club, metres), up = c.loft * PI / 180;
+  GolfBall b;
+  b.p = b.dry = from;
+  b.wind = wind;
+  b.hole = hole;
+  b.cup = cup;
+  if (club == GOLF_PUTTER) {
+    const vec3 n = links().normal(from.x, from.z), d = yawDir(aim);
+    b.v = norm(d - n * dot(d, n)) * s;
+    return b;
+  }
+  const float a = aim + m * c.wild * .055f;
+  b.fly = true;
+  b.v = (yawDir(a) * cosf(up) + vec3{0, sinf(up), 0}) * s;
+  golfSpin(b, club);
+  b.curve = m * c.wild * .0011f;
+  if (l == Golf::L_ROUGH) b.stop *= .4f;
+  return b;
+}
+int GolfGame::clubFor(Golf::Lie l, float d, float skill) {  // not the putter
+  int k = GOLF_PUTTER - 1;
+  while (k > (l == Golf::L_TEE ? 0 : 1) && GOLF_CLUB[k].reach * lieFactor(l, k) * skill < d) k--;
+  return l == Golf::L_SAND ? std::max(k, GOLF_PUTTER - 2) : k;
+}
 vec2 GolfGame::pin() const {
   if (kind == RANGE) return {MARK[3], MARK[4]};
   if (kind == GREEN) return Golf::Land::practice(hole % 3);
@@ -295,6 +321,23 @@ float GolfGame::need() const {
   if (club != GOLF_PUTTER) return std::max(0.f, d + up) / reach(club);
   const float mu = turf(lie()).roll;  // from the fringe the first stretch costs more; he aims half a metre past the hole
   return std::max(.3f, (d + .5f) * lerp(1.f, mu / PUTT_MU, lie() == Golf::L_GREEN ? 0.f : .25f) + up * ROLL / PUTT_MU) / scale;
+}
+
+void golfBallHeard(GolfBall &b) {
+  if (!b.heard) return;
+  const float q = sat(b.hard / 18);
+  if (b.heard & GolfBall::H_BOUNCE && b.hard > 1) snd.at(SX_STEP_SOFT, b.p, .25f + .5f * q, 1.3f);
+  if (b.heard & GolfBall::H_SAND) {
+    snd.at(SX_GOLF_SAND, b.p, .3f + .4f * q, 1.1f);
+    fx.burst(b.p, {0, 1.8f, 0}, 12, 1, rgb(0xe2cf9c), .8f, .045f, Fx::CRUMBS, 9.8f, .7f);
+  }
+  if (b.heard & GolfBall::H_TRUNK) snd.at(SX_STEP_WOOD, b.p, .7f + .5f * q, 1.25f);
+  if (b.heard & GolfBall::H_SOLID) snd.at(SX_STEP, b.p, .5f + .5f * q, 1.5f);
+  if (b.heard & GolfBall::H_PIN) snd.at(SX_STEP_METAL, b.p, .8f, 1.4f);
+  if (b.heard & GolfBall::H_LIP) snd.at(SX_GOLF_CUP, b.p, .4f, 1.25f);
+  if (b.heard & GolfBall::H_LEAVES && fabsf(fmodf(b.t, .12f)) < DT)
+    fx.burst(b.p, {0, -.4f, 0}, 3, .7f, rgb(0xb0702a), .9f, .05f, Fx::LEAF, 1.2f, 2.2f);
+  b.heard = 0, b.hard = 0;
 }
 
 // ---- the course of the game --------------------------------------------------
@@ -401,24 +444,10 @@ void GolfGame::strike() {
   const float bad_ = l == Golf::L_ROUGH ? 1.35f : l == Golf::L_SAND ? 1.25f : 1, over_ = std::max(0.f, power - 1) * 5;
   const float m = perfect ? 0 : clampf(miss * bad_ + (miss < 0 ? -over_ : over_), -2, 2);
   const float far_ = reach(club) * power * (1 - .11f * std::min(1.5f, fabsf(m)));
-  const float s = speedFor(club, far_), up = c.loft * PI / 180;
+  const float s = speedFor(club, far_);
   const float a = aim + (putt ? 0 : m * c.wild * .055f);
   from = ball;
-  shot = GolfBall();
-  shot.p = shot.dry = ball;
-  shot.wind = wind;
-  shot.hole = kind == RANGE ? -1 : hole;
-  shot.cup = pin();
-  if (putt) {
-    const vec3 n = links().normal(ball.x, ball.z), d = yawDir(a);
-    shot.v = norm(d - n * dot(d, n)) * s;
-  } else {
-    shot.fly = true;
-    shot.v = (yawDir(a) * cosf(up) + vec3{0, sinf(up), 0}) * s;
-    golfSpin(shot, club);
-    shot.curve = m * c.wild * .0011f;
-    if (l == Golf::L_ROUGH) shot.stop *= .4f;
-  }
+  shot = launch(ball, aim, club, far_, m, l, wind, kind == RANGE ? -1 : hole, pin());
   strokes++;
   if (kind == RANGE) balls--;
   struck = true;
@@ -491,6 +520,7 @@ void GolfGame::came(GolfBall::End e) {
     if (!best[hole] || strokes < best[hole]) best[hole] = strokes;
     if (strokes == 1) aces++;
     if (d <= 0) snd.at(SX_APPLAUSE, ball + vec3{6, 1, 4}, d < 0 ? .8f : .5f);
+    life.golfClap(ball, d <= 0);
     return;
   }
   if (e == GolfBall::WET || e == GolfBall::LOST) {
@@ -755,21 +785,7 @@ void GolfGame::over(float dt) {
       swing = std::min(3.f, 2 + t / (putt ? .6f : .48f));
       for (int k = in.down[K_OLLIE] && t > .6f ? 4 : 1; k-- > 0;) {
         const GolfBall::End e = shot.step(dt);
-        if (shot.heard) {
-          const float q = sat(shot.hard / 18);
-          if (shot.heard & GolfBall::H_BOUNCE && shot.hard > 1) snd.at(SX_STEP_SOFT, shot.p, .25f + .5f * q, 1.3f);
-          if (shot.heard & GolfBall::H_SAND) {
-            snd.at(SX_GOLF_SAND, shot.p, .3f + .4f * q, 1.1f);
-            fx.burst(shot.p, {0, 1.8f, 0}, 12, 1, rgb(0xe2cf9c), .8f, .045f, Fx::CRUMBS, 9.8f, .7f);
-          }
-          if (shot.heard & GolfBall::H_TRUNK) snd.at(SX_STEP_WOOD, shot.p, .7f + .5f * q, 1.25f);
-          if (shot.heard & GolfBall::H_SOLID) snd.at(SX_STEP, shot.p, .5f + .5f * q, 1.5f);
-          if (shot.heard & GolfBall::H_PIN) snd.at(SX_STEP_METAL, shot.p, .8f, 1.4f);
-          if (shot.heard & GolfBall::H_LIP) snd.at(SX_GOLF_CUP, shot.p, .4f, 1.25f);
-          if (shot.heard & GolfBall::H_LEAVES && fabsf(fmodf(shot.t, .12f)) < dt)
-            fx.burst(shot.p, {0, -.4f, 0}, 3, .7f, rgb(0xb0702a), .9f, .05f, Fx::LEAF, 1.2f, 2.2f);
-          shot.heard = 0, shot.hard = 0;
-        }
+        golfBallHeard(shot);
         if (e != GolfBall::MOVING) {
           came(e);
           break;
@@ -849,16 +865,21 @@ bool GolfGame::film(View &v) const {
   v.eye = eye, v.at = at, v.fov = fov, v.fade = fade;
   return true;
 }
+void golfBallArt(MB &b, vec3 p, const View &v) {  // larger than it is when far away, or nobody would see it
+  const vec3 U{0, 1, 0};
+  const float d = len(p - v.eye), r = std::max(BALL_R, std::min(.6f, d * .0017f * v.fov));
+  b.X = mat4();
+  b.st = S(0xf6f6f2, M_PLAIN, .35f, d > 30 ? .25f : .05f);
+  b.ball(p + U * r, {r, r, r}, d < 8 ? 16 : 8, d < 8 ? 10 : 6);
+  if (d < 25) fx.shade(p + U * .01f, {r * .8f, 0, 0}, {0, 0, r * .8f}, r * .8f, .5f);
+}
 void GolfGame::draw(MB &b, const Snap &s, const View &v) const {
   if (s.golf.w <= 0) return;
   const vec3 p{s.golf.x, s.golf.y, s.golf.z}, U{0, 1, 0};
   const float d = len(p - v.eye);
   if (d > 600) return;
+  golfBallArt(b, p, v);
   const float r = std::max(BALL_R, std::min(.6f, d * .0017f * v.fov));
-  b.X = mat4();
-  b.st = S(0xf6f6f2, M_PLAIN, .35f, d > 30 ? .25f : .05f);
-  b.ball(p + U * r, {r, r, r}, d < 8 ? 16 : 8, d < 8 ? 10 : 6);
-  if (d < 25) fx.shade(p + U * .01f, {r * .8f, 0, 0}, {0, 0, r * .8f}, r * .8f, .5f);
   if (replay.on || !playing()) return;
   // the line it draws in the air
   if (phase == FLY && club != GOLF_PUTTER) {

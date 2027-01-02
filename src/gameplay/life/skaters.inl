@@ -105,9 +105,11 @@ void skateWrite(const Npc &n, NpcS &o) const;
 void sceneWrite(const Npc &n, NpcS &o) const {  // the last word on what the snapshot says of him
   pastimeWrite(n, o);
   skateWrite(n, o);
+  golfWrite(n, o);
 }
 void sceneDraw(MB &b, const Snap &s, const View &v) {  // what draw() does not: the boards
   pastimeDraw(b, s, v);
   boardsDraw(s, v);
+  golfDraw(b, s, v);
 }
 void boardsDraw(const Snap &s, const View &v);

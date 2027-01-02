@@ -243,7 +243,8 @@ enum Hold {
   HD_STEADY,
   HD_TUG,
   HD_BOARD,
-  HD_DECK
+  HD_DECK,
+  HD_GOLF
 };                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
 enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_PRAM = 4, KT_LEFT = 8 };  // LEFT: the right hand is loaded, so gestures use the left
 
@@ -798,7 +799,8 @@ struct Life {
     AC_CRUMBS,
     AC_STRETCH,
     AC_TAICHI,
-    AC_BUSK
+    AC_BUSK,
+    AC_GOLF
   };
   struct Npc {
     bool on = false;
@@ -1030,6 +1032,7 @@ struct Life {
 #include "life/reactions.inl"
 #include "life/pastimes.inl"
 #include "life/skaters.inl"
+#include "life/golfers.inl"
 #include "life/errands.inl"
 #include "life/buskers.inl"
 

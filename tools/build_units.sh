@@ -33,6 +33,7 @@ GAME_UNITS=(
   "reactions:$ROOT_DIR/src/gameplay/life/reactions.cpp"
   "pastimes:$ROOT_DIR/src/gameplay/life/pastimes.cpp"
   "skaters:$ROOT_DIR/src/gameplay/life/skaters.cpp"
+  "golfers:$ROOT_DIR/src/gameplay/life/golfers.cpp"
   "missions:$ROOT_DIR/src/gameplay/missions.cpp"
   "story:$ROOT_DIR/src/gameplay/story.cpp"
   "cold_front:$ROOT_DIR/src/gameplay/cold_front.cpp"

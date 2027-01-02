@@ -40,6 +40,12 @@ vec3 Life::taiSpot(int g, int j) {  // the leader in front, the others behind hi
   return {p.x, W.ground(p.x, p.z, terrainY(p.x, p.z) + .7f).y, p.z};
 }
 void Life::sceneSpots(float R) {  // places at fixed coordinates
+  if (Golf::inside(me.x, me.z))
+    for (int k = 0; k < 12; k++) {  // the chairs on the terrace of the golf club
+      const float a = Golf::terraceSeat(k / 2, k & 1);
+      const vec3 p{Golf::TERRACE[k / 2].x + cosf(a) * .85f, Golf::TERRACE_Y + .452f, Golf::TERRACE[k / 2].y + sinf(a) * .85f};
+      if (len(p - me) < R && liveAt(p)) sites.push_back({ST_SEAT, p, wrapPi(a + PI)});
+    }
   auto near_ = [&](const PastimeSpot &s) { return len(vec3{s.x - me.x, 0, s.z - me.z}) < R && liveAt({s.x, 0, s.z}); };
   for (const PastimeSpot &s : ANGLER_SPOTS)
     if (near_(s)) {
@@ -766,6 +772,7 @@ void Life::taichi(int i, float dt, float &face, float &arm) {
 // ---- for all of them ----
 void Life::sceneAct(int i, float dt, float &face, float &arm, float &talk) {  // somebody standing or sitting somewhere with an act of his own
   Npc &n = npc[i];
+  if (golfs(n)) return golfAct(i, dt, face, arm, talk);
   if (!pastime(n)) return;
   n.hold = holdFor(n.act);
   switch (n.act) {

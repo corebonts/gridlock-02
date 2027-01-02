@@ -43,6 +43,10 @@
   "area": 23.0,
   "reason": "backlog: present when the gate was added; a narrow gap that few rays find"
  },
+ "seethrough src/world/kit_blocks.cpp[m.bbox({x0 + .004f, 0, -.3f}, {x0 + .28f, sg, .08f}, 16 | 4 | 8); // 4 mm short ]": {
+  "area": 6.0,
+  "reason": "old shop pillar without a back face, seen from the metro stairs; adding the face z-fought at other shops; accepted by the owner"
+ },
  "seethrough src/world/kit_blocks.cpp[m.bbox({x0 + .004f, 0, -.6f}, {x0 + .45f, top, .06f}, 16 | 12);]": {
   "area": 133.0,
   "reason": "backlog: present when the gate was added; not yet fixed"
@@ -984,7 +988,7 @@
   "reason": "corner or end overlap, under 5 m2 over the whole city"
  },
  "zfight src/world/kit_blocks.cpp[m.quad(P(Q(a, ks), CURB), P(Q(b, ks), CURB), P(Q(b, rim), CURB), P(Q(a, rim), CU] src/world/kit_blocks.cpp[uint32_t w = m.vert(P(e, CURB), {0, 1, 0}, e);]": {
-  "area": 11.150,
+  "area": 11.15,
   "reason": "backlog: flares of the kerb cuts against the kerb stones, seen from afar; the metro stairs at the corners added to it, accepted by the user 2027-01-01"
  },
  "zfight src/world/kit_blocks.cpp[m.quad(c - e + n, c + e + n, c + e - n, c - e - n);]": {

@@ -59,9 +59,9 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | V1 | `[DONE]` **Metro Post Mail Van** (`mailvan`, `VK_MAILVAN`) | `van` | **Easy** | Crisp white boxy postal step-van with navy & crimson horizontal stripes, `"METRO POST * US MAIL"` decals, right-side sliding door look, work-hours boost. |
 | V2 | **Channel 9 Live News Van** (`newsvan`) | `van` | **Easy** | White/navy/gold `"CITY NEWS 9 * LIVE TRUCK"` van with roof-mounted parabolic satellite dish, telescoping mast, and rooftop amber beacon. |
 | V3 | **Chiller's Ice Cream Truck** (`icecream`) | `van` | **Easy** | Cream & sky-blue striped vending truck with side serving window awning, giant rooftop soft-serve cone sculpture, `"CHILLER'S SOFT SERVE"` sign. |
-| V4 | **Checker Classic Cab** (`classic_cab`) | `sedan` | **Easy** | Retro 1980s yellow cab with classic black-and-white checkered waist band, chrome bumpers, vintage roof medallion, rare nostalgic Midtown spawn. |
+| V4 | `[DONE]` **Checker Classic Cab** (`oldcab`, `VK_OLDCAB`) | `sedan` | **Easy** | Retro 1980s yellow cab with classic black-and-white checkered waist band, chrome bumpers, vintage roof medallion, rare nostalgic Midtown spawn. |
 | V5 | `[DONE]` **Suburban Woodie Wagon** (`wagon`, `VK_WAGON`) | `suv` | **Easy** | Long-roof 1990s family station wagon with warm woodgrain side panels (`M_WOOD`), roof luggage rack, boosted spawn in Palisade Heights NJ & bridge. |
-| V6 | **Metro Fire Engine (Engine 48 Pumper)** (`firetruck`) | `truck` | **Medium** | Glossy FDNY-style red pumper truck (`0xb3141b`) with white cab roof, chrome bumper, side hose reels, rooftop aluminum ladder, red/white lightbar, `hasSiren = true`. |
+| V6 | `[DONE]` **Metro Fire Engine (Engine 48 Pumper)** (`firetruck`, `VK_FIRETRUCK`) | `truck` | **Medium** | Glossy FDNY-style red pumper truck (`0xb3141b`) with white cab roof, chrome bumper, side hose reels, rooftop aluminum ladder, red/white lightbar, `hasSiren = true`. |
 | V7 | **Armored Bullion Truck** (`armored`) | `truck` | **Medium** | Heavy dark-navy & steel riveted cash-transit truck (`"ATLAS ARMORED"`), barred slit windows, rear step, high mass (`6800 kg`), Midtown/Bank District boost. |
 | V8 | **Midtown Tow Truck** (`towtruck`) | `truck` | **Medium** | Yellow/black `"BOROUGH TOWING 24HR"` flatbed/boom wrecker with amber roof lightbar, rear A-frame boom, and twin work floodlamps. |
 | V9 | `[DONE]` **Con-Power Utility Bucket Truck** (`bucket_truck`, `VK_BUCKET_TRUCK`) | `truck` | **Medium** | Bright safety-orange & blue NYC utility truck with folded fiberglass cherry-picker boom on roof, side tool lockers, and amber beacon. |
@@ -69,11 +69,11 @@ Copy the **Prompt** from any item below and paste it to your AI model. Because `
 | V11 | `[DONE]` **Worksite Pickup Truck** (`pickup`, `VK_PICKUP`) | `suv` | **Medium** | Classic boxy 90s pickup with open rear cargo bed, wooden bed crates & toolbox, rugged bumper, boosted in NJ, Piers, and Garment District. |
 | V12 | **City Sanitation Compactor** (`garbagetruck`) | `truck` | **Hard** | White & forest-green `"DEPT. OF SANITATION"` heavy rear-loader compactor truck with angled hopper tail, boosted at night & early morning (`nightMult = 2.5f`). |
 
-*Other completed extension vehicles in `src/entities/ext/vehicles_registry.inc`: `ambulance` (`VK_AMBULANCE`), `hudson` (`VK_HUDSON`), `falcon` (`VK_FALCON`), `viper` (`VK_VIPER`), `jetski` (`VK_JETSKI`), `runabout` (`VK_RUNABOUT`), `skiff` (`VK_SKIFF`), `sailboat` (`VK_SAILBOAT`), `rowboat` (`VK_ROWBOAT`), `fueltruck` (`VK_FUELTRUCK`), `airtug` (`VK_AIRTUG`), and `heli` (`VK_HELI`).*
+*Other completed extension vehicles in `src/entities/ext/vehicles_registry.inc`: `ambulance` (`VK_AMBULANCE`), `hudson` (`VK_HUDSON`), `falcon` (`VK_FALCON`), `viper` (`VK_VIPER`), `jetski` (`VK_JETSKI`), `runabout` (`VK_RUNABOUT`), `skiff` (`VK_SKIFF`), `sailboat` (`VK_SAILBOAT`), `rowboat` (`VK_ROWBOAT`), `fueltruck` (`VK_FUELTRUCK`), `airtug` (`VK_AIRTUG`), `parks` (`VK_PARKS`), `meter` (`VK_METER`), `inspector` (`VK_INSPECTOR`), `trike` (`VK_TRIKE`), `boxsedan` (`VK_BOXSEDAN`), `hothatch` (`VK_HOTHATCH`), `roadster` (`VK_ROADSTER`), `roadster_ht` (`VK_ROADSTER_HT`), `heli` (`VK_HELI`), and `golfcart` (`VK_GOLFCART`).*
 
 ### Ready-to-Paste Prompts (Vehicles)
 - **Easy (`V2`)**: *"Follow `.agents/skills/gridlock-add-vehicle/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to add **Channel 9 Live News Van** (`newsvan`, base `van`): white body with navy/yellow `"CITY NEWS 9 — EYEWITNESS LIVE"` decals, a roof-mounted white satellite dish + folded mast, and balanced Midtown/Theater traffic weights. Run `python3 tools/gridlock_kit.py verify --vehicle newsvan --asan`."*
-- **Medium (`V6`)**: *"Follow `.agents/skills/gridlock-add-vehicle/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to add **Metro Fire Engine** (`firetruck`, base `truck`): Fall 2002 NYC crimson pumper truck with white cab top, chrome grille & bumper, side compartment hatches, rooftop aluminum extension ladder, `"ENGINE 48"` decals, and flashing siren lightbar (`hasSiren = true`). Run `python3 tools/gridlock_kit.py verify --vehicle firetruck --asan`."*
+- **Medium (`V7`)**: *"Follow `.agents/skills/gridlock-add-vehicle/SKILL.md` and `docs/ATMOSPHERE_AND_STYLE.md` to add **Armored Bullion Truck** (`armored`, base `truck`): heavy dark-navy & steel riveted cash-transit truck (`"ATLAS ARMORED"`), barred slit windows, rear step, high mass (`6800 kg`), and Midtown/Bank District traffic weights. Run `python3 tools/gridlock_kit.py verify --vehicle armored --asan`."*
 
 ---
 
@@ -159,7 +159,7 @@ All five sites are built. Delivery jobs and patient transport remain proposals f
 - **Midtown** — Add an Art Deco cinema with changing marquees, a department store, a classical courthouse, an accessible grand hotel lobby and a rooftop restaurant. Use the existing East Side Clocktower as a navigation and photo landmark. Explore a climbable construction crane.
 - **Central Park** — Build on G1 and G2 with a carousel, carriage rides, a zoo entrance, bronze statues with named plaques, a stone underpass and leaf piles that scatter under wheels.
 - **Waterfront and airfields** — Playable small watercraft (`jetski`, `runabout`, `skiff`, `sailboat`, `rowboat`), Hudson/NJ marinas, upgraded airfields with hangars, ground support vehicles (`fueltruck`, `airtug`), flight side quests, **Liberty Island** (`vig_liberty_island.inl`), and **Ocean City Boardwalk** (`vig_ocean_city_boardwalk.inl`) are **`[DONE]`**. Next: expand G4 with a fishing pier, seafood restaurant, lighthouse, dry dock, boat repair yard, and coin binoculars; detail the old rail gantries.
-- **Completed district expansions** — **`[DONE]`** North Manhattan (`DS_HAMILTON`, `DS_NORTHWOOD`, Hamilton Hall, north vignettes), South Manhattan to 24th St & Battery Point (`DS_LANTERN`, `DS_FREIGHT`, `DS_SOUTH`, `DS_BATTERY`, Jade Court, South Banks Plaza, Battery skatepark), **Palisade under-river tunnel** (`kit_tunnel.inl`, `lm_jersey_tunnel.inl`, `vig_palisade_shaft.inl`), and **Casino City on the Palisades** (`casino_city.inl`, `casino_blocks.inl`, `casino_hotel.inl`).
+- **Completed district expansions** — **`[DONE]`** North Manhattan (`DS_HAMILTON`, `DS_NORTHWOOD`, Hamilton Hall, north vignettes), South Manhattan to 24th St & Battery Point (`DS_LANTERN`, `DS_FREIGHT`, `DS_SOUTH`, `DS_BATTERY`, Jade Court, South Banks Plaza, Battery skatepark), **Palisade under-river tunnel** (`kit_tunnel.inl`, `lm_jersey_tunnel.inl`, `vig_palisade_shaft.inl`), **Casino City on the Palisades** (`casino_city.inl`, `casino_blocks.inl`, `casino_hotel.inl`), **Palisade Heights Golf Club** (9-hole course west of Casino City, clubhouse, driving range, practice green, electric golf cart `VK_GOLFCART`, golf game `ft_golf.inl`, and populated golfers), and **Metro / Subway** (Line A Broadway Local & Line B 42 St Crosstown, `docs/METRO.md`, `ft_metro.inl`).
 
 ### Palisade industrial waterfront
 
@@ -229,11 +229,11 @@ Prioritize twelve additions. Reuse section 2 designs where indicated.
 
 | Group | Vehicles | Suggested behavior |
 | --- | --- | --- |
-| Public services | Fire pumper V6, sanitation truck V12, postal van V1 `[DONE]`, school bus | Emergency response, dawn collection, mail rounds and school hours |
+| Public services | Fire pumper V6 `[DONE]`, sanitation truck V12, postal van V1 `[DONE]`, school bus | Emergency response, dawn collection, mail rounds and school hours |
 | Commercial | Tow truck V8, delivery step van, armored truck V7, news van V2 | Breakdown calls, loading zones, bank stops and major incidents |
 | Neighborhood | Pickup V11 `[DONE]`, wagon V5 `[DONE]`, minivan, ice cream truck V3 | Worksites, NJ family traffic and occasional vendor stops |
 
-Later candidates include a forklift, riding mower, stretch SUV limousine, street sweeper, cement mixer, dump truck, car transporter, bulldozer, golf cart, police and passenger helicopters, drivable tugboat and passenger ferry. Hide rare parked vehicles at particular locations and times.
+Later candidates include a forklift, riding mower, stretch SUV limousine, street sweeper, cement mixer, dump truck, car transporter, bulldozer, police and passenger helicopters, drivable tugboat and passenger ferry (`heli` and `golfcart` are `[DONE]`). Hide rare parked vehicles at particular locations and times.
 
 ### Everyday details
 
@@ -253,11 +253,10 @@ Extend existing prop reactions such as hydrant geysers, glass shards and electri
 
 ## 8. Transit and crossings
 
-### Subway
+### Subway (`[PARTIAL — Lines A & B DONE]`)
 
-1. Open four to six existing entrances into tiled mezzanines with turnstiles, ticket booths, station-specific ads and musicians. Charge a period fare of $1.50. Show trains arriving and departing and offer station-to-station travel.
-2. Add rideable trains with walkable interiors, maintenance tunnels, abandoned platforms and hidden tokens.
-3. Connect stations to courier jobs, underground pursuits and exploration challenges.
+- **`[DONE]` Lines A & B**: Broadway Local (yard to Battery Point) and 42 St Crosstown (12 Av to 1 Av) are built with tiled mezzanines, street stairs, rideable trains with walkable interiors, destructible train fittings/panes, and underground passenger life (`docs/METRO.md`, `src/core/metro_map.inl`, `src/gameplay/ext/ft_metro.inl`).
+- **Open**: Line C (Lexington), station-to-station courier jobs, underground pursuits, and lost-token exploration challenges.
 
 ### Hudson tunnel `[DONE]` and future bridge
 

@@ -23,13 +23,13 @@ On Linux, make the file executable and start it: `chmod +x gridlock-02-linux-x86
 
 ## The game
 
-**The city.** Manhattan runs from Battery Point to the northern headland, with Times Square, Central Park and the Hudson piers in between. Take the bridge or the Palisade Tunnel to New Jersey for its docks, an airfield, the casinos and the Ocean City Boardwalk.
+**The city.** Manhattan runs from Battery Point to the northern headland, with Times Square, Central Park, the Hudson piers and a working underground metro in between. Take the bridge or the Palisade Tunnel to New Jersey for its docks, an airfield, the casinos, the Ocean City Boardwalk and the Palisade Heights Golf Club.
 
-**Any set of wheels.** Drive cabs, muscle cars, buses, fire engines, motorcycles and a BMX. There are planes and boats out there too. Jump off a skyscraper and you can open a paraglider.
+**Any set of wheels.** Drive cabs, muscle cars, buses, fire engines, motorcycles, golf carts and a BMX. There are planes, helicopters and boats out there too. Jump off a skyscraper and you can open a paraglider.
 
 **Skateboarding.** Flip tricks, grabs, grinds, manuals and combos, on the street and in the skate parks. Grab the bumper of a passing car and let it tow you.
 
-**Things to do.** Story jobs, street races, taxi fares, deliveries, fires to put out and suspects to chase. Between them, look for stunt jumps, speed traps, smash boards and hidden tapes. Spend the money on a new home or a faster car, and change your clothes and your deck at home.
+**Things to do.** Story jobs, street races, taxi fares, deliveries, fires to put out, suspects to chase, nine holes of golf and metro rides under Manhattan. Between them, look for stunt jumps, speed traps, smash boards and hidden tapes. Spend the money on a new home or a faster car, and change your clothes and your deck at home.
 
 **Trouble.** Get noticed and the police come after you with patrol cars, roadblocks and a helicopter. Rockets and explosives punch holes in buildings, and enough damage brings parts of them down. Replay your best tricks, crashes and collapses from new camera angles.
 

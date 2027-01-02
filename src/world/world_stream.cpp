@@ -77,7 +77,7 @@ float World::ray(vec3 o, vec3 d, float maxT, bool all,
       if (mark[i] != now) {
         mark[i] = now;
         const Solid &s = sol[i];
-        if ((s.thin && !all) || s.yb < s.y0) continue;
+        if ((s.thin && !all) || s.yb < s.y0 || (noTrains && (s.bldFlags & SOL_TRAIN))) continue;
         float h = s.hit(o, d, best);
         if (h < best) {
           best = h;

@@ -51,6 +51,7 @@ struct MetroPeople {
   void step(float dt);
   bool taken(int train, int car, int spot) const;
   int bodies() const;
+  void scare(int train, int car);  // everybody in this car
   void forget();  // sends all bodies away
 
  private:

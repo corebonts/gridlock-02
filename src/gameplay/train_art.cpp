@@ -1,4 +1,5 @@
 #include "game.h"
+#include <map>
 // A metro car of the late eighties: ribbed stainless steel, bucket seats, maps over the doors. Everything is made from the measures in TrainPlan, which is also
 // what one bumps into. Two kinds of insides; the line's letter, colour and stops come from metro::map().
 using P = TrainPlan;
@@ -17,7 +18,7 @@ vec4 sAd[6], sDoor, sSeat, sWay, sCab;
 
 struct Art {
   bool ready = false;
-  GpuMesh body[2], leaf[2][2], head, tail;  // leaf: [side][which of the two], all of a car at once
+  GpuMesh body[2], leaf[2][2], head, tail, one[2][2], pane[2][2], rim[2][2], hole, star;  // leaf: [side][which of the two], all of a car at once
   std::vector<GpuMesh> sign;                // by line
   GpuMesh stairs;                           // all steps of an escalator, from its foot along +x; they move on by less than one
 } art;
@@ -52,17 +53,25 @@ const Finish dark() { return S(0x23252a, M_METAL, .7f); }
 const Finish pane() { return S(0xa8b4b8, M_PANE, .05f, 0, .04f); }
 
 constexpr int STRIP_AT[2] = {4, 2};  // over which windows the diagram of the line hangs, on each side: an index into `cut`
-constexpr float SKIRT = P::FLOOR - .24f, WIN0 = P::FLOOR + .92f, WIN1 = P::FLOOR + 1.72f;
-std::vector<vec4> windows(int side) {  // side 0: z < 0
-  std::vector<vec4> v;
-  v.push_back({-P::HL + .25f, WIN0, P::DOOR_X[0] - P::DOOR_HW - P::SLIDE - .08f, WIN1});
-  for (int i = 0; i + 1 < P::DOORS; i++) v.push_back({P::DOOR_X[i] + P::DOOR_HW + P::SLIDE + .08f, WIN0, P::DOOR_X[i + 1] - P::DOOR_HW - P::SLIDE - .08f, WIN1});
-  const float x0 = P::DOOR_X[P::DOORS - 1] + P::DOOR_HW + P::SLIDE + .08f;
-  v.push_back({side ? x0 + .1f : x0, WIN0, P::HL - .25f, WIN1});
-  return v;
-}
+constexpr float SKIRT = P::SKIRT, WIN0 = P::WIN0, WIN1 = P::WIN1;
+// What of a mesh belongs to a part that can come off: everything built during the life of an Of.
+struct Range {
+  int part;
+  size_t i0, i1;
+};
+std::vector<Range> *sRanges = nullptr;
+struct Of {
+  const Mesh &m;
+  int part;
+  size_t i0;
+  Of(const MB &b, int id) : m(*b.out), part(id), i0(b.out->i.size()) {}
+  ~Of() {
+    if (sRanges) sRanges->push_back({part, i0, m.i.size()});
+  }
+};
 std::vector<vec4> holes(int side) {
-  std::vector<vec4> v = windows(side);
+  std::vector<vec4> v = P::windows(side);
+  for (int i = 1; i < P::DOORS; i++) v[i].y = P::PANEL_Y;  // here a panel closes what is under the window
   for (float x : P::DOOR_X) v.push_back({x - P::DOOR_HW, SKIRT, x + P::DOOR_HW, P::DOOR_TOP});
   std::sort(v.begin(), v.end(), [](const vec4 &a, const vec4 &b) { return a.x < b.x; });
   return v;
@@ -76,10 +85,12 @@ void shell(MB &m) {
     const float e = k ? 1.f : -1.f, z = e * P::HW;
     m.st = steel();
     wall(m, z, e, -L, L, SKIRT, P::CEIL, holes(k));
-    for (const vec4 &q : windows(k)) {
+    int pane = k * (P::DOORS + 1);
+    for (const vec4 &q : P::windows(k)) {
       m.st = S(0x3a3d40, M_RUBBER, .7f);
       edges(m, q, std::min(z, e * P::IW), std::max(z, e * P::IW), true);
-      m.st = pane();
+      Of part(m, pane++);
+      m.st = ::pane();
       const float g = e * (P::HW - .03f);
       m.quadFacing({q.x, q.y, g}, {q.z, q.y, g}, {q.z, q.w, g}, {q.x, q.w, g}, {0, 0, e});
     }
@@ -99,7 +110,25 @@ void shell(MB &m) {
     cut.push_back(L);
     m.st = S(0xc2c6ca, M_METAL, .3f, 0, .35f);
     for (size_t i = 0; i + 1 < cut.size(); i += 2)
-      for (float y : {1.08f, 1.24f, 1.40f, 1.56f, 1.72f, 2.96f}) m.bbox({cut[i] + .01f, y, k ? z : z - .016f}, {cut[i + 1] - .01f, y + .055f, k ? z + .016f : z}, k ? 16 : 32);
+      for (float y : P::RIB_Y) {
+        auto rib = [&](float a, float b) { m.bbox({a, y, k ? z : z - .016f}, {b, y + .055f, k ? z + .016f : z}, k ? 16 : 32); };
+        const int bay = (int)i / 2;
+        if (bay < 1 || bay >= P::DOORS || y < P::PANEL_Y || y > WIN0) {
+          rib(cut[i] + .01f, cut[i + 1] - .01f);
+          continue;
+        }
+        const vec4 w = P::windows(k)[bay];
+        rib(cut[i] + .01f, w.x - .002f);
+        rib(w.z + .002f, cut[i + 1] - .01f);
+        Of part(m, P::PANEL0 + k * (P::DOORS - 1) + bay - 1);
+        rib(w.x + .002f, w.z - .002f);
+      }
+    for (int i = 1; i < P::DOORS; i++) {
+      const vec4 w = P::windows(k)[i];
+      Of part(m, P::PANEL0 + k * (P::DOORS - 1) + i - 1);
+      m.st = steel();
+      wall(m, z, e, w.x, w.z, P::PANEL_Y, WIN0, {});
+    }
   }
   m.st = S(0x9a9ea0, M_METAL, .55f, 0, .2f);
   const int n = sizeof ROOF / sizeof *ROOF;
@@ -117,14 +146,18 @@ void shell(MB &m) {
     m.tri(v, v + 3, v + 2);
   }
   m.st = S(0x6c6f70, M_METAL, .7f);
-  for (float x : {-4.6f, 4.6f}) m.bbox({x - 1.3f, 3.57f, -.62f}, {x + 1.3f, 3.70f, .62f}, 4);  // ventilators
+  for (int i = 0; i < 2; i++) {  // ventilators
+    Of part(m, P::BENCH0 + (int)P::benches().size() + i);
+    m.bbox({P::VENT_X[i] - 1.3f, 3.57f, -.62f}, {P::VENT_X[i] + 1.3f, 3.70f, .62f}, 4);
+  }
   // The ends, with a door in the middle and a window on either side.
   for (float e : {-1.f, 1.f}) {
     const float x = e * L, in = e * (L - .08f);
     MB q = m;
     q.X = m.X * mAt({0, 0, 0}, e > 0 ? -PI / 2 : PI / 2);  // turned so that its z looks out of the end of the car
     (void)x;
-    const std::vector<vec4> open = {{-1.26f, WIN0 + .05f, -.58f, WIN1 + .02f}, {-.27f, WIN0, .27f, WIN1 + .06f}, {.58f, WIN0 + .05f, 1.26f, WIN1 + .02f}};
+    const std::vector<vec4> open = P::endWindows();
+    int pane = 2 * (P::DOORS + 1) + (e > 0 ? 3 : 0);
     q.st = steel();
     wall(q, L, 1, -P::HW, P::HW, SKIRT, P::CEIL, open);
     for (int i = 0; i + 1 < n; i++) {  // the gable under the roof
@@ -136,7 +169,8 @@ void shell(MB &m) {
     for (const vec4 &w : open) {
       q.st = S(0x3a3d40, M_RUBBER, .7f);
       edges(q, w, L - .08f, L, true);
-      q.st = pane();
+      Of part(q, pane++);
+      q.st = ::pane();
       q.quadFacing({w.x, w.y, L - .03f}, {w.z, w.y, L - .03f}, {w.z, w.w, L - .03f}, {w.x, w.w, L - .03f}, {0, 0, 1});
     }
     q.st = S(0x7c8084, M_METAL, .5f);  // the frame of the end door, its handle, and bars to hold on to
@@ -189,6 +223,11 @@ void room(MB &m, const Inside &y) {
     for (vec4 &q : open)
       if (q.y < F) q.y = F;
     wall(m, z, -e, -L, L, F, C, open);
+    for (int i = 1; i < P::DOORS; i++) {
+      const vec4 w = P::windows(k)[i];
+      Of part(m, P::PANEL0 + k * (P::DOORS - 1) + i - 1);
+      wall(m, z, -e, w.x, w.z, P::PANEL_Y, WIN0, {});
+    }
     m.st = S(y.trim, M_PLAIN, .6f);  // a kick strip, and the sloping cove with the advertisements
     std::vector<float> cut{-L};
     for (float x : P::DOOR_X) cut.push_back(x - P::DOOR_HW), cut.push_back(x + P::DOOR_HW);
@@ -210,7 +249,10 @@ void room(MB &m, const Inside &y) {
   }
   for (float z : {-.62f, .62f}) {  // two rows of tubes behind a diffuser
     m.st = S(vec3{.96f, 1.f, .93f}, M_GLOW, .5f, .62f);
-    m.bbox({-L + .3f, C - .035f, z - .10f}, {P::CAB_X - .1f, C, z + .10f}, 8);
+    for (int i = 0; i < 3; i++) {
+      Of part(m, P::LAMP0 + i);
+      m.bbox({P::LAMP_X[i] + .003f, C - .035f, z - .10f}, {P::LAMP_X[i + 1] - .003f, C, z + .10f}, 8);
+    }
     m.st = S(y.trim, M_METAL, .5f);
     for (float d : {-.125f, .105f}) m.bbox({-L + .3f, C - .045f, z + d}, {P::CAB_X - .1f, C, z + d + .02f}, 8);
   }
@@ -218,7 +260,7 @@ void room(MB &m, const Inside &y) {
   for (float e : {-1.f, 1.f}) {
     MB q = m;
     q.X = m.X * mAt({0, 0, 0}, e > 0 ? -PI / 2 : PI / 2);
-    std::vector<vec4> open = {{-1.26f, WIN0 + .05f, -.58f, WIN1 + .02f}, {-.27f, WIN0, .27f, WIN1 + .06f}, {.58f, WIN0 + .05f, 1.26f, WIN1 + .02f}};
+    const std::vector<vec4> open = P::endWindows();
     q.st = S(y.wall, M_PLAIN, .55f);
     wall(q, L, -1, -W, W, F, C, open);
     q.st = S(y.trim, M_PLAIN, .6f);
@@ -239,12 +281,14 @@ void room(MB &m, const Inside &y) {
   decal(m, {x0 + .84f, F + 1.5f, z0 - .006f}, {-.42f, 0, 0}, {0, .14f, 0}, sCab, .1f);
   decal(m, {x0 - .006f, F + 1.05f, z0 + .12f}, {0, 0, .72f}, {0, .72f, 0}, sWay, .12f);
   // Benches of separate bucket seats.
+  int bench = P::BENCH0;
   for (const P::Bench &b : P::benches()) {
     const int n = std::max(1, (int)((b.x1 - b.x0) / .45f));
     const float w = (b.x1 - b.x0) / n, e = b.side, back = e * W;
     m.st = S(0x6f7274, M_METAL, .5f);
     m.bbox({b.x0, F + .06f, std::min(back, back - e * .34f)}, {b.x1, F + .26f, std::max(back, back - e * .34f)}, e > 0 ? 32 : 16);
     for (int i = 0; i < n; i++) {
+      Of part(m, bench);
       const float u0 = b.x0 + w * i + .012f, u1 = u0 + w - .024f, f = back - e * P::SEAT_D, y0 = P::SEAT_Y;
       m.st = S(i % 3 == 1 ? y.seatB : y.seatA, M_PLAIN, .35f);
       const vec3 a{u0, y0, f}, b1{u1, y0, f}, c{u1, y0 - .035f, back - e * .14f}, d{u0, y0 - .035f, back - e * .14f};
@@ -257,6 +301,7 @@ void room(MB &m, const Inside &y) {
         m.quadFacing({u, y0 - .19f, f + e * .05f}, {u, y0, f}, {u, y0 - .035f, back - e * .14f}, {u, y0 - .19f, back - e * .14f}, {g, 0, 0});
       }
     }
+    bench++;
     m.st = S(0xc4c8ca, M_METAL, .22f, 0, .5f);
     const float z = back - e * (P::SEAT_D + .03f);
     for (float x : {b.x0 - .03f, b.x1 + .03f}) {  // a pole at each end that is next to a door, with a low panel
@@ -271,11 +316,19 @@ void room(MB &m, const Inside &y) {
   for (vec2 p : P::poles()) m.cyl({p.x, F, p.y}, {p.x, C, p.y}, .02f, .02f, 8, false);
 }
 // The leaves of a side that slide towards `way`, all at once. They run between the two skins of the wall.
-void leaves(MB &m, int k, float way) {
+enum { LEAF_ALL = 0, LEAF_ONE, LEAF_PANE };  // all doors of a side; one leaf without its pane, or only that, at x = 0
+void leaves(MB &m, int k, float way, int what = LEAF_ALL) {
   const float e = k ? 1.f : -1.f, out = e * (P::HW - .022f), in = e * (P::IW + .018f), F = P::FLOOR + .008f;
   for (float x : P::DOOR_X) {
+    if (what) x = 0;
     const float a = x, b = x + way * (P::DOOR_HW - .004f), lo = std::min(a, b), hi = std::max(a, b);
     const vec4 w{lo + .13f, WIN0 - .12f, hi - .13f, WIN1};
+    if (what == LEAF_PANE) {
+      const float g = (in + out) / 2;
+      m.st = pane();
+      m.quadFacing({w.x, w.y, g}, {w.z, w.y, g}, {w.z, w.w, g}, {w.x, w.w, g}, {0, 0, e});
+      return;
+    }
     m.st = S(0xa9adb1, M_METAL, .36f, 0, .35f);
     wall(m, out, e, lo, hi, F, P::DOOR_TOP, {w});
     m.st = S(0xb0b2b2, M_METAL, .5f, 0, .2f);
@@ -283,13 +336,124 @@ void leaves(MB &m, int k, float way) {
     m.st = S(0x1f2022, M_RUBBER, .8f);
     edges(m, w, std::min(in, out), std::max(in, out), true);
     m.quadFacing({x, F, in}, {x, F, out}, {x, P::DOOR_TOP, out}, {x, P::DOOR_TOP, in}, {-way, 0, 0});  // the rubber where they meet
+    if (what == LEAF_ONE) {
+      m.st = S(0x8e9296, M_METAL, .5f);  // its other edges, seen once it lies somewhere
+      edges(m, {lo + (way > 0 ? .004f : 0), F, hi - (way < 0 ? .004f : 0), P::DOOR_TOP}, std::min(in, out), std::max(in, out), true);
+      for (size_t j = m.out->v.size() - 16; j < m.out->v.size(); j++) m.out->v[j].n = -m.out->v[j].n;
+      for (size_t j = m.out->i.size() - 24; j < m.out->i.size(); j += 3) std::swap(m.out->i[j], m.out->i[j + 1]);
+      decal(m, {k ? w.z : w.x, w.y - .22f, in - e * .003f}, {(w.z - w.x) * (k ? -1.f : 1.f), 0, 0}, {0, .15f, 0}, sSeat, .1f);
+      return;
+    }
     m.st = pane();
     const float g = (in + out) / 2;
     m.quadFacing({w.x, w.y, g}, {w.z, w.y, g}, {w.z, w.w, g}, {w.x, w.w, g}, {0, 0, e});
     decal(m, {k ? w.z : w.x, w.y - .22f, in - e * .003f}, {(w.z - w.x) * (k ? -1.f : 1.f), 0, 0}, {0, .15f, 0}, sSeat, .1f);
   }
 }
+// A pane that fell out leaves its splinters in the frame. x and y along the glass, lying at p(x, y).
+template <class F>
+void splinters(MB &m, const vec4 &w, Rng &r, F &&p) {
+  m.st = S(0xc4d0d2, M_PANE, .1f, 0, .1f);
+  const vec2 c[4] = {{w.x, w.y}, {w.z, w.y}, {w.z, w.w}, {w.x, w.w}};
+  for (int j = 0; j < 4; j++) {
+    const vec2 a = c[j], b = c[(j + 1) % 4], d = b - a, in{j == 1 ? -1.f : j == 3 ? 1.f : 0.f, j == 0 ? 1.f : j == 2 ? -1.f : 0.f};
+    const float L = sqrtf(d.x * d.x + d.y * d.y);
+    for (float u = 0; u < L - .03f;) {
+      const float v = std::min(L, u + r.r(.05f, .22f)), t = lerp(u, v, r.r(.2f, .8f));
+      if (r.chance(.8f)) {
+        const vec3 A = p(a + d * (u / L)), B = p(a + d * (v / L)), T = p(a + d * (t / L) + in * (r.chance(.2f) ? r.r(.12f, .26f) : r.r(.03f, .11f)));
+        const vec3 mid = (A + B) * .5f, n = norm(cross(B - A, T - A));
+        m.quadFacing(A, B, lerp(B, T, .98f), T, n);
+        m.quadFacing(A, B, lerp(B, T, .98f), T, -n);
+        (void)mid;
+      }
+      u = v;
+    }
+  }
+}
+// A car as one mesh, which of it is which part, and what is left of each part once it is gone.
+struct CarMesh {
+  Mesh m;
+  std::vector<Range> part;
+  std::vector<Mesh> torn;
+};
+const CarMesh &carMesh(int paint) {
+  static CarMesh car[2];
+  CarMesh &c = car[paint];
+  if (!c.m.v.empty()) return c;
+  MB m(&c.m);
+  sRanges = &c.part;
+  shell(m);
+  below(m);
+  room(m, INSIDE[paint]);
+  sRanges = nullptr;
+  c.torn.resize(P::parts().size());
+  Rng r(31);
+  for (size_t i = 0; i < c.torn.size(); i++) {
+    const P::Part &q = P::parts()[i];
+    MB w(&c.torn[i]);
+    const float e = q.side & 1 ? 1.f : -1.f;
+    if (q.kind == P::PANE && q.leaf < 0) {
+      if (q.side < 2) splinters(w, {q.lo.x, q.lo.y, q.hi.x, q.hi.y}, r, [&](vec2 p) { return vec3{p.x, p.y, e * (P::HW - .03f)}; });
+      else splinters(w, {q.lo.z, q.lo.y, q.hi.z, q.hi.y}, r, [&](vec2 p) { return vec3{e * (P::HL - .03f), p.y, p.x}; });
+    } else if (q.kind == P::PANEL) {  // the posts of the frame, and shreds of sheet
+      w.st = S(0x6c6f70, M_METAL, .7f);
+      edges(w, {q.lo.x, q.lo.y, q.hi.x, q.hi.y}, q.lo.z + .002f, q.hi.z - .002f, true);
+      for (float u : {.3f, .7f}) {
+        const float x = lerp(q.lo.x, q.hi.x, u);
+        w.bbox({x - .03f, q.lo.y, q.lo.z + .02f}, {x + .03f, q.hi.y, q.hi.z - .02f}, 4 | 8);
+      }
+      w.bbox({q.lo.x, q.hi.y - .05f, q.lo.z + .01f}, {q.hi.x, q.hi.y - .002f, q.hi.z - .01f}, 1 | 2);
+      w.st = steel();
+      for (int j = 0; j < 9; j++) {
+        const float x = lerp(q.lo.x, q.hi.x - .2f, r.f()), d = r.r(.08f, .2f), z = e * P::HW;
+        const bool low = j & 1;
+        const float y = low ? q.lo.y : q.hi.y - .05f, s = low ? 1.f : -1.f;
+        const vec3 a{x, y, z}, b{x + d, y, z}, t{x + d * r.f(), y + s * r.r(.06f, .2f), z + e * r.r(.03f, .14f)};
+        for (float f : {1.f, -1.f}) w.quadFacing(a, b, lerp(b, t, .97f), t, {0, 0, f * e});
+      }
+    } else if (q.kind == P::LAMP)
+      for (float z : {-.62f, .62f}) {
+        w.st = S(0x55585a, M_PLAIN, .8f);
+        w.bbox({q.lo.x + .01f, P::CEIL - .034f, z - .1f}, {q.hi.x - .01f, P::CEIL - .03f, z + .1f}, 8);
+        for (float a = q.lo.x + .2f; a < q.hi.x - 1; a += 1.3f) {
+          if (r.chance(.35f)) continue;
+          const float b = a + (r.chance(.4f) ? r.r(.2f, .7f) : 1.15f), dip = r.chance(.3f) ? .22f : 0;
+          w.st = S(0xa8aaa6, M_PLAIN, .3f);
+          w.cyl({a, P::CEIL - .055f, z}, {b, P::CEIL - .055f - dip, z}, .016f, .016f, 7);
+        }
+      }
+  }
+  auto cut = [&](int part, float y0, float y1) {
+    Mesh whole;
+    for (const Range &q : c.part)
+      if (q.part == part)
+        for (size_t j = q.i0; j < q.i1; j++) whole.i.push_back((uint32_t)whole.v.size()), whole.v.push_back(c.m.v[c.m.i[j]]);
+    return slabOf(whole, y0, y1, true);
+  };
+  for (size_t i = 0; i < P::benches().size(); i++) c.torn[P::BENCH0 + i] = cut(P::BENCH0 + (int)i, P::FLOOR, P::SEAT_Y - .09f);
+  return c;
+}
 }  // namespace
+
+Mesh trainPart(int paint, int part) {
+  const P::Part &q = P::parts()[part];
+  Mesh o;
+  if (q.kind == P::LEAF) {
+    const int j = part & 1, d = ((part - P::leaf(0, 0, 0)) / 2) % P::DOORS;
+    MB m(&o);
+    m.X = mTrans({P::DOOR_X[d], 0, 0});
+    leaves(m, q.side, j ? 1.f : -1.f, LEAF_ONE);
+    return o;
+  }
+  const CarMesh &c = carMesh(paint);
+  for (const Range &g : c.part)
+    if (g.part == part)
+      for (size_t j = g.i0; j < g.i1; j++) o.i.push_back((uint32_t)o.v.size()), o.v.push_back(c.m.v[c.m.i[j]]);
+  for (Vtx &v : o.v)  // it does not shine any more
+    if (v.m[0] == M_GLOW) v.m[0] = M_PLAIN, v.m[2] = 0;
+  return o;
+}
 
 void paintTrains() {
   auto &A = gAtlas;
@@ -349,6 +513,54 @@ void paintTrains() {
   });
 }
 
+// A car without what has come off. Made anew only when something else does.
+struct Torn {
+  std::vector<uint8_t> up;
+  GpuMesh mesh;
+};
+static std::map<int, Torn> sTorn;
+static const GpuMesh *tornCar(int key, int paint) {
+  const auto &part = P::parts();
+  std::vector<uint8_t> up(part.size());
+  bool all = true;
+  for (size_t i = 0; i < part.size(); i++) up[i] = part[i].leaf >= 0 || metroTrains.stands(key, (int)i), all &= up[i] != 0;
+  if (all) return &art.body[paint];
+  Torn &t = sTorn[key];
+  if (t.up == up) return &t.mesh;
+  t.up = up;
+  const CarMesh &c = carMesh(paint);
+  Mesh m;
+  m.v = c.m.v;
+  std::vector<uint8_t> off(c.m.i.size());
+  for (const Range &q : c.part)
+    if (!up[q.part]) std::fill(off.begin() + (long)q.i0, off.begin() + (long)q.i1, 1);
+  for (size_t j = 0; j < off.size(); j++)
+    if (!off[j]) m.i.push_back(c.m.i[j]);
+  for (size_t i = 0; i < part.size(); i++) {
+    if (up[i]) continue;
+    const uint32_t v0 = (uint32_t)m.v.size();
+    m.v.insert(m.v.end(), c.torn[i].v.begin(), c.torn[i].v.end());
+    for (uint32_t j : c.torn[i].i) m.i.push_back(v0 + j);
+  }
+  t.mesh.upload(m);
+  return &t.mesh;
+}
+static void drawMarks(const CarHurt &h, int key, const CarPose &q, const mat4 &X, const float open[2]) {
+  for (const CarHurt::Mark &a : h.mark) {
+    if (gTime < a.at || (a.part >= 0 && !metroTrains.stands(key, a.part))) continue;
+    vec3 p = a.p;
+    if (a.leaf >= 0) {
+      const int j = a.leaf - P::leaf(0, 0, 0);
+      p.x += (j & 1 ? 1.f : -1.f) * open[j / (2 * P::DOORS)];
+    }
+    const vec3 s = norm(cross(fabsf(a.n.y) > .9f ? vec3{1, 0, 0} : vec3{0, 1, 0}, a.n)), t = cross(a.n, s), u = s * cosf(a.turn) + t * sinf(a.turn), v = cross(a.n, u);
+    mat4 m;
+    const vec3 c[4] = {u * a.size, v * a.size, a.n, p};
+    for (int i = 0; i < 4; i++) m.m[i * 4] = c[i].x, m.m[i * 4 + 1] = c[i].y, m.m[i * 4 + 2] = c[i].z;
+    R.inst(a.glass ? &art.star : &art.hole, X * m);
+  }
+}
+
 static void buildTrains() {
   art.ready = true;
   Mesh w;
@@ -359,13 +571,47 @@ static void buildTrains() {
     g.upload(w);
   };
   for (int i = 0; i < 2; i++)
-    upload(art.body[i], [&](MB &m) {
-      shell(m);
-      below(m);
-      room(m, INSIDE[i]);
-    });
+    art.body[i].upload(carMesh(i).m);
   for (int k = 0; k < 2; k++)
-    for (int j = 0; j < 2; j++) upload(art.leaf[k][j], [&](MB &m) { leaves(m, k, j ? 1.f : -1.f); });
+    for (int j = 0; j < 2; j++) {
+      upload(art.leaf[k][j], [&](MB &m) { leaves(m, k, j ? 1.f : -1.f); });
+      upload(art.one[k][j], [&](MB &m) { leaves(m, k, j ? 1.f : -1.f, LEAF_ONE); });
+      upload(art.pane[k][j], [&](MB &m) { leaves(m, k, j ? 1.f : -1.f, LEAF_PANE); });
+      upload(art.rim[k][j], [&](MB &m) {
+        Rng r(k * 2 + j + 5);
+        splinters(m, P::leafWindow(j), r, [&](vec2 p) { return vec3{p.x, p.y, (k ? 1.f : -1.f) * (P::IW + P::HW - .004f) / 2}; });
+      });
+    }
+  auto disc = [](MB &m, float r0, float r1, int n, float jag, float z0, float z1) {
+    Rng r(9);
+    std::vector<float> w;
+    for (int i = 0; i < n; i++) w.push_back(r.r(1 - jag, 1 + jag));
+    for (int i = 0; i < n; i++) {
+      const float a = TAU * i / n, b = TAU * (i + 1) / n, p = r1 * w[i], q = r1 * w[(i + 1) % n];
+      m.quadFacing({cosf(a) * r0, sinf(a) * r0, z0}, {cosf(a) * p, sinf(a) * p, z1}, {cosf(b) * q, sinf(b) * q, z1}, {cosf(b) * r0, sinf(b) * r0, z0}, {0, 0, 1});
+    }
+  };
+  upload(art.hole, [&](MB &m) {  // black inside, a bright bent rim, bare metal round it
+    m.st = S(0x050506, M_PLAIN, .95f);
+    disc(m, .0005f, .016f, 9, .12f, .001f, .001f);
+    m.st = S(0xe8ecee, M_METAL, .25f, 0, .5f);
+    disc(m, .015f, .027f, 9, .2f, .007f, .002f);
+    m.st = S(0x8a8c8e, M_METAL, .6f);
+    disc(m, .026f, .042f, 11, .3f, .0015f, .0005f);
+  });
+  upload(art.star, [&](MB &m) {
+    m.st = S(0x101214, M_PLAIN, .8f);
+    disc(m, .0005f, .013f, 8, .2f, .002f, .002f);
+    m.st = S(0xe6eef0, M_PLAIN, .35f);
+    disc(m, .013f, .034f, 10, .4f, .0015f, .001f);
+    Rng r(4);
+    for (int i = 0; i < 11; i++) {  // cracks that run off in all directions, each with a bend
+      const float a = TAU * (i + r.r(-.3f, .3f)) / 11, b = a + r.r(-.25f, .25f), l = r.r(.09f, .30f), w = .0026f;
+      const vec3 p{cosf(a) * .02f, sinf(a) * .02f, .001f}, q = p + vec3{cosf(a), sinf(a), 0} * (l * .5f), t = q + vec3{cosf(b), sinf(b), 0} * (l * .5f), n{-sinf(a) * w, cosf(a) * w, 0};
+      m.quadFacing(p - n, p + n, q + n, q - n, {0, 0, 1});
+      m.quadFacing(q - n, q + n, t + n * .2f, t - n * .2f, {0, 0, 1});
+    }
+  });
   auto lamps = [&](MB &m, vec3 c, float y, float r) {
     for (float z : {-1.08f, 1.08f}) {
       m.st = S(0x2a2c2e, M_METAL, .5f);
@@ -413,6 +659,9 @@ static void buildTrains() {
 void Metro::draw(const Snap &s, const View &v) {
   if (train.empty() || !metro::layers(v.eye).under) return;
   if (!art.ready) buildTrains();
+  for (auto i = sTorn.begin(); i != sTorn.end();)
+    if (i->first >= (int)hurt.size() || hurt[i->first].part.empty()) i->second.mesh.free(), i = sTorn.erase(i);
+    else ++i;
   const metro::Map &M = metro::map();
   for (const metro::Parked &q : metro::parked()) {  // dark and shut, in the yard
     const float y = M.frame(metro::LN_A, q.s).p.y, o = metro::YARD_TRACK[q.track];
@@ -442,12 +691,25 @@ void Metro::draw(const Snap &s, const View &v) {
       const float d = len(q.p - v.eye);
       if (d > 330) continue;
       const mat4 X = mTrans(q.p) * mQuat(qaxis({0, 1, 0}, -q.yaw));
-      R.inst(&art.body[t.paint & 1], X);
-      for (int k = 0; k < 2; k++)
+      const int key = t.id * CARS + c;
+      const CarHurt *h = key < (int)hurt.size() && !hurt[key].part.empty() ? &hurt[key] : nullptr;
+      const float open[2] = {smooth(0, 1, t.door[c & 1]) * P::SLIDE, smooth(0, 1, t.door[~c & 1]) * P::SLIDE};
+      R.inst(h ? tornCar(key, t.paint & 1) : &art.body[t.paint & 1], X);
+      for (int k = 0; k < 2; k++) {
+        bool all = true;
+        for (int i = P::leaf(k, 0, 0); i < P::leaf(k, P::DOORS, 0) && h; i++) all &= stands(key, i) && stands(key, i + 4 * P::DOORS);
         for (int j = 0; j < 2; j++) {
-          const float open = smooth(0, 1, t.door[k ^ (c & 1)]) * P::SLIDE;
-          R.inst(&art.leaf[k][j], X * mTrans({j ? open : -open, 0, 0}));
+          const float x = j ? open[k] : -open[k];
+          if (all) R.inst(&art.leaf[k][j], X * mTrans({x, 0, 0}));
+          for (int w = 0; w < P::DOORS && !all; w++) {
+            if (!stands(key, P::leaf(k, w, j))) continue;
+            const mat4 Y = X * mTrans({P::DOOR_X[w] + x, 0, 0});
+            R.inst(&art.one[k][j], Y);
+            R.inst(stands(key, P::leafPane(k, w, j)) ? &art.pane[k][j] : &art.rim[k][j], Y);
+          }
         }
+      }
+      if (h && d < 50) drawMarks(*h, key, q, X, open);
       if (d < 120 && art.sign[t.line].n) R.inst(&art.sign[t.line], X);
       const bool first = c == (t.ahead > 0 ? 0 : CARS - 1), last = c == (t.ahead > 0 ? CARS - 1 : 0);
       if (first) R.inst(&art.head, X);
@@ -457,7 +719,8 @@ void Metro::draw(const Snap &s, const View &v) {
         R.lights.back().deep = true;
       };
       if (d < 46)
-        for (float x : {-6.f, 0.f, 6.f}) light({x, P::CEIL - .5f, 0}, vec3{.96f, 1.f, .90f} * 1.15f, 6.2f);
+        for (int i = 0; i < 3; i++)
+          if (const float x = (i - 1) * 6.f; stands(key, P::LAMP0 + i)) light({x, P::CEIL - .5f, 0}, vec3{.96f, 1.f, .90f} * 1.15f, 6.2f);
       else if (d < 110)
         light({0, P::CEIL - .5f, 0}, vec3{.96f, 1.f, .90f} * 1.2f, 9);
       if (first && d < 200) light({P::HL + .4f, 1.5f, 0}, vec3{1.f, .94f, .80f} * 2.6f, 42, {1, -.05f, 0}, .88f);

@@ -92,10 +92,14 @@ int MetroPeople::freeSpot(int train, int car) {
   for (int k = 0; k < 24; k++) {
     const int i = r.i((int)v.size());
     if ((!v[i].seat && r.chance(.7f)) || taken(train, car, i)) continue;  // most would rather sit
-    if (len(metroTrains.train[train].car[car].world(v[i].p) - hero.p) < .6f) continue;
+    if (!metroTrains.bench(train * Metro::CARS + car, v[i]) || len(metroTrains.train[train].car[car].world(v[i].p) - hero.p) < .6f) continue;
     return i;
   }
   return -1;
+}
+void MetroPeople::scare(int train, int car) {
+  for (Rider &q : who)
+    if (q.inCar() && q.train == train && q.car == car) q.fear = std::max(q.fear, r.r(5, 9));
 }
 int MetroPeople::bodies() const {
   int n = 0;
@@ -290,8 +294,10 @@ void MetroPeople::aboard(Rider &q, float dt) {
   const bool up = t.now.stands && t.now.here == q.off && opened(t) && t.now.left > Metro::CLOSE + 6.5f && t.now.since > 2 + q.t;
   q.sp = 0;
   q.yaw = lerpAng(q.yaw, p.yaw, 1 - expf(-6 * dt));
-  if (p.seat) {
-    q.sit = clampf(q.sit + (up ? -dt : dt) / .8f, 0, 1);
+  if (q.npc < 0 && q.fear > 0) q.fear -= dt;
+  if (p.seat) {  // off the bench and down between the seats when there is shooting, or when there is no bench any more
+    const bool off = q.fear > .5f || !metroTrains.bench(q.train * Metro::CARS + q.car, p);
+    q.sit = clampf(q.sit + (up ? -dt / .8f : off ? -dt / .35f : dt / .8f), 0, 1);
     q.at = {p.p.x, q.sit > 0 ? p.p.y : TrainPlan::FLOOR, p.p.z - (q.sit > 0 ? 0 : sgn(p.p.z) * .55f)};
   }
   if (!up || q.sit > 0) return;

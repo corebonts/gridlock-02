@@ -18,12 +18,21 @@ const std::vector<vec2> &TrainPlan::poles() {
   return v;
 }
 
+std::vector<vec4> TrainPlan::windows(int side) {
+  std::vector<vec4> v;
+  v.push_back({-HL + .25f, WIN0, DOOR_X[0] - DOOR_HW - SLIDE - .08f, WIN1});
+  for (int i = 0; i + 1 < DOORS; i++) v.push_back({DOOR_X[i] + DOOR_HW + SLIDE + .08f, WIN0, DOOR_X[i + 1] - DOOR_HW - SLIDE - .08f, WIN1});
+  const float x0 = DOOR_X[DOORS - 1] + DOOR_HW + SLIDE + .08f;
+  v.push_back({side ? x0 + .1f : x0, WIN0, HL - .25f, WIN1});
+  return v;
+}
+std::vector<vec4> TrainPlan::endWindows() { return {{-1.26f, WIN0 + .05f, -.58f, WIN1 + .02f}, {-.27f, WIN0, .27f, WIN1 + .06f}, {.58f, WIN0 + .05f, 1.26f, WIN1 + .02f}}; }
 const std::vector<TrainPlan::Spot> &TrainPlan::spots() {
   static const std::vector<Spot> v = [] {
     std::vector<Spot> s;
     for (const Bench &b : benches()) {
-      const int n = std::max(1, (int)((b.x1 - b.x0) / .56f));
-      for (int i = 0; i < n; i++) s.push_back({{lerp(b.x0, b.x1, (i + .5f) / n), SEAT_Y, b.side * (IW - .22f)}, -b.side * PI / 2, true});
+      const int n = std::max(1, (int)((b.x1 - b.x0) / .56f)), at = (int)(&b - benches().data());
+      for (int i = 0; i < n; i++) s.push_back({{lerp(b.x0, b.x1, (i + .5f) / n), SEAT_Y, b.side * (IW - .22f)}, -b.side * PI / 2, true, at});
     }
     for (vec2 p : poles())
       for (float x : {-.42f, .42f})
@@ -216,6 +225,14 @@ void Metro::carry(const Train &t, const CarPose *old) {
         v.w = k.dir(v.w);
         v.q = k.spin(v.q);
       }
+    for (auto &v : gDestruct.pieces)  // what has come off and lies on the floor
+      if (a.holds(v.p)) {
+        v.p = k.point(v.p);
+        v.v = k.dir(v.v);
+        v.w = k.dir(v.w);
+        v.q = k.spin(v.q);
+        v.sample(gTime);
+      }
   }
 }
 // Nobody stops a train by standing in front of it.
@@ -302,6 +319,7 @@ void Metro::step(float dt) {
       hero.p.y = std::max(hero.p.y, W.ground(hero.p.x, hero.p.z, hero.p.y + .4f).y);
     }
   }
+  if ((int)gTime != (int)(gTime - dt)) workshop();
   place();
   metroPeople.step(dt);
 }
@@ -325,7 +343,7 @@ bool Metro::skip() {
 
 // ---- what is solid ---------------------------------------------------------------
 // One car, in its own measures. door[0] is the side with z < 0. Always the same number of pieces: an open door is a piece that is out of the way.
-void Metro::parts(std::vector<Solid> &out, const float door[2]) {
+void Metro::parts(std::vector<Solid> &out, const float door[2], int gone) {
   using P = TrainPlan;
   auto add = [&](SolidType t, float x0, float x1, float z0, float z1, float y0, float y1, int surf, bool thin = false, bool there = true) {
     Solid s{};
@@ -348,7 +366,8 @@ void Metro::parts(std::vector<Solid> &out, const float door[2]) {
     const float z0 = k ? P::IW : -P::HW, z1 = k ? P::HW : -P::IW;
     for (int i = 0; i <= P::DOORS; i++)
       add(SOL_BOX, i ? P::DOOR_X[i - 1] + P::DOOR_HW : -P::HL, i < P::DOORS ? P::DOOR_X[i] - P::DOOR_HW : P::HL, z0, z1, P::FLOOR, P::CEIL, SF_METAL);
-    for (float x : P::DOOR_X) add(SOL_BOX, x - P::DOOR_HW, x + P::DOOR_HW, z0, z1, P::FLOOR, P::CEIL, SF_METAL, false, door[k] < .62f);
+    for (int d = 0; d < P::DOORS; d++)
+      add(SOL_BOX, P::DOOR_X[d] - P::DOOR_HW, P::DOOR_X[d] + P::DOOR_HW, z0, z1, P::FLOOR, P::CEIL, SF_METAL, false, door[k] < .62f && !(gone >> (k * P::DOORS + d) & 1));
   }
   for (float e : {-1.f, 1.f}) add(SOL_BOX, e < 0 ? -P::HL : P::HL - .1f, e < 0 ? -P::HL + .1f : P::HL, -P::IW, P::IW, P::FLOOR, P::CEIL, SF_METAL);
   add(SOL_BOX, P::CAB_X, P::HL - .1f, P::CAB_Z, P::IW, P::FLOOR, P::CEIL, SF_METAL);
@@ -368,15 +387,16 @@ void Metro::set(Hull &h, const Want *w, bool whole) {
     h.key = -1;
     return;
   }
-  if (h.key == w->key && h.at.p.x == w->at.p.x && h.at.p.z == w->at.p.z && h.at.yaw == w->at.yaw && h.door[0] == w->door[0] && h.door[1] == w->door[1]) return;
+  if (h.key == w->key && h.at.p.x == w->at.p.x && h.at.p.z == w->at.p.z && h.at.yaw == w->at.yaw && h.door[0] == w->door[0] && h.door[1] == w->door[1] && h.gone == w->gone) return;
   h.key = w->key;
   h.at = w->at;
   h.door[0] = w->door[0];
   h.door[1] = w->door[1];
+  h.gone = w->gone;
   static std::vector<Solid> v;
   v.clear();
   if (whole)
-    parts(v, w->door);
+    parts(v, w->door, w->gone);
   else {
     Solid s{};
     s.t = SOL_BOX;
@@ -395,6 +415,7 @@ void Metro::set(Hull &h, const Want *w, bool whole) {
     s.cz = p.z;
     s.cs = h.at.c;
     s.sn = h.at.s;
+    s.bldFlags = SOL_TRAIN;
     s.y0 += p.y;
     s.ya += p.y;
     s.yb += p.y;
@@ -435,7 +456,7 @@ void Metro::place() {
     for (size_t i = 0; i < train.size(); i++)
       for (int c = 0; c < CARS; c++) {
         const Train &t = train[i];
-        if (len(flat(t.car[c].p - hero.p)) < 90) v.push_back({(int)i * CARS + c, t.car[c], {t.door[c & 1], t.door[~c & 1]}});
+        if (len(flat(t.car[c].p - hero.p)) < 90) v.push_back({(int)i * CARS + c, t.car[c], {t.door[c & 1], t.door[~c & 1]}, gaps((int)i * CARS + c)});
       }
   solids(v, hero.p);
 }
@@ -444,7 +465,7 @@ void Metro::show(const Snap &s) {
   if (s.pos.y < -3)
     for (const TrainS &t : s.train)
       for (int c = 0; c < CARS && t.id >= 0; c++)
-        if (const CarPose q = pose(t, c); len(flat(q.p - s.pos)) < 90) v.push_back({t.id * CARS + c, q, {t.door[c & 1], t.door[~c & 1]}});
+        if (const CarPose q = pose(t, c); len(flat(q.p - s.pos)) < 90) v.push_back({t.id * CARS + c, q, {t.door[c & 1], t.door[~c & 1]}, gaps(t.id * CARS + c)});
   solids(v, s.pos);
 }
 void Metro::write(Snap &s) const {

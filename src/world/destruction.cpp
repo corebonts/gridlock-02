@@ -179,6 +179,7 @@ void DestructionMgr::clear() {
   bannerT = 0.f;
   pinnedTiles.clear();
   W.mendFits();
+  metroTrains.mend();
   for (auto &t : W.tile) {
     t->pinned = false;
     if (!t->damage.empty()) W.enqueueRebuild(*t, {}, ++serial);

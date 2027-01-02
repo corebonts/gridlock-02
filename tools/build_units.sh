@@ -26,6 +26,7 @@ GAME_UNITS=(
   "metro_people:$ROOT_DIR/src/gameplay/metro_people.cpp"
   "transit:$ROOT_DIR/src/gameplay/transit.cpp"
   "train_art:$ROOT_DIR/src/gameplay/train_art.cpp"
+  "train_wreck:$ROOT_DIR/src/gameplay/train_wreck.cpp"
   "traffic:$ROOT_DIR/src/gameplay/traffic.cpp"
   "player:$ROOT_DIR/src/gameplay/player.cpp"
   "skating:$ROOT_DIR/src/gameplay/skating.cpp"

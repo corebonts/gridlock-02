@@ -123,7 +123,7 @@ struct MetroRider : Feature, MetroRiderSaved {
       const CarPose &car = metroTrains.train[i].car[c];
       const auto &v = TrainPlan::spots();
       for (size_t k = 0; k < v.size(); k++) {
-        if (!v[k].seat) continue;
+        if (!v[k].seat || !metroTrains.bench(i * Metro::CARS + c, v[k])) continue;
         const vec3 w = car.world(v[k].p);
         if (const float L = len(flat(w - hero.p)); L < best && !metroPeople.taken(i, c, (int)k)) best = L, p = w, yaw = car.yaw + v[k].yaw, found = true;
       }

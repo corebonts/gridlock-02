@@ -52,6 +52,7 @@
 #include "gameplay/metro_people.cpp"
 #include "gameplay/transit.cpp"
 #include "gameplay/train_art.cpp"
+#include "gameplay/train_wreck.cpp"
 #include "ui/ink.cpp"
 #include "ui/hud.cpp"
 #include "ui/city_plan.cpp"

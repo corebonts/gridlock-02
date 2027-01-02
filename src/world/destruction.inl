@@ -181,6 +181,7 @@ struct DestructionMgr {
   // ---- Gameplay impact hooks ------------------------------------------------
 
   void noteMayhem(long dollars, bool building = false);
+  bool throwOff(Mesh &m, vec3 kick, float density);  // something that came off and stays lying about; m in the world
 
   void addMainJet(vec3 p, bool isFire);
 

@@ -1102,6 +1102,7 @@ struct MetroDig {
   }
   void fenceBay(float s0, float s1, float o, float y, const MetroStyle &st) {
     Wreckable one(*this, FIT_FENCE, st.fence == MF_HALF ? st.dado.col : st.steel);
+    s0 += .005f, s1 -= .005f;  // clear of the next one and of the wall at the end
     const float L = s1 - s0;
     if (st.fence == MF_HALF) {
       m.st = tile(st.dado, st.wear);
@@ -2294,8 +2295,8 @@ struct MetroDig {
       case 'I': {  // where am I, and how do I get away: the maps on both sides of a stand
         p.st = S(y.steel, M_METAL, .45f);
         for (float x : {-.78f, .78f}) {
-          p.cyl({x, 0, 0}, {x, 2.78f, 0}, .045f, .045f, 10);
-          p.cyl({x, 0, 0}, {x, .05f, 0}, .16f, .11f, 12);
+          p.cyl({x, -.03f, 0}, {x, 2.78f, 0}, .045f, .045f, 10);
+          p.cyl({x, -.03f, 0}, {x, .05f, 0}, .16f, .11f, 12);
         }
         p.bbox({-.735f, .5f, -.05f}, {.735f, 2.72f, .05f});
         p.st = S(y.trim, M_METAL, .4f, 0, .5f);

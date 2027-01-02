@@ -160,6 +160,7 @@ bool DestructionMgr::shootFit(vec3 o, vec3 d, float t, float dmg, int by) {
   return true;
 }
 void DestructionMgr::blastFits(vec3 at, float power, int by) {
+  metroTrains.blast(at, power, by);
   const float R = 4.4f * sqrtf(power) + .6f;
   eachFit(at, R + 2, [&](Tile &t, Fitting &f) {
     const float d = away(f, at);
@@ -176,6 +177,15 @@ void DestructionMgr::blastFits(vec3 at, float power, int by) {
     f.hp -= power * 24 * k * k + (k > .1f ? .6f : 0);
     if (f.hp <= 0) breakFit(t, f, norm(flat(to) + vec3{0, .15f, 0}) * ((f.kind == FIT_COLUMN || f.kind == FIT_POST ? 2.5f : 6.5f) * (.35f + k) * sqrtf(power)), by);
   });
+}
+bool DestructionMgr::throwOff(Mesh &m, vec3 kick, float density) {
+  FractureCut c;
+  c.structure = -1;
+  c.id = ++serial;
+  c.kick = kick;
+  if (!spawnPiece(c, -1, m, true, density)) return false;
+  pieces.back().stays = true;
+  return true;
 }
 bool DestructionMgr::ramFit(vec3 at, vec3 away_, float speed, float mass, int by) {
   if (!metro::inside(at + vec3{0, .5f, 0})) return false;

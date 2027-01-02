@@ -10,6 +10,7 @@ enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_D
 inline bool softGround(int s) { return s == SF_GRASS || s == SF_DIRT || s == SF_SAND; }
 enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
 constexpr uint8_t SOL_TRIM = 4;  // in Solid::bldFlags
+constexpr uint8_t SOL_TRAIN = 8;  // a car of the metro
 struct Solid {
   SolidType t;
   float cx, cz, hx, hz, cs, sn, y0, ya, yb, R;

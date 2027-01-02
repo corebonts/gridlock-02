@@ -13,6 +13,24 @@ struct TrainPlan {
   static constexpr float DOOR_X[DOORS] = {-6.6f, -2.2f, 2.2f, 6.6f}, DOOR_HW = .65f, DOOR_TOP = FLOOR + 1.98f, SLIDE = .61f;
   static constexpr float CAB_X = 7.55f, CAB_Z = .46f;  // the cab takes the right front corner; beside it one can look out ahead
   static constexpr float SEAT_Y = FLOOR + .45f, SEAT_D = .5f, ARM_D = .74f;  // ARM_D: from the middle of a door to where the bench begins
+  static constexpr float SKIRT = FLOOR - .24f, WIN0 = FLOOR + .92f, WIN1 = FLOOR + 1.72f;  // lower edge of the walls; the windows
+  static constexpr float PANEL_Y = FLOOR + .11f, LAMP_X[4] = {-8.62f, -3, 3, 7.45f}, VENT_X[2] = {-4.6f, 4.6f};
+  static constexpr float RIB_Y[6] = {1.08f, 1.24f, 1.40f, 1.56f, 1.72f, 2.96f};
+  // Openings, as (x0, y0, x1, y1). side 0: z < 0.
+  static std::vector<vec4> windows(int side);
+  static std::vector<vec4> endWindows();  // x: from left to right, seen from outside
+  static vec4 leafWindow(int j) { return {(j ? 0 : -DOOR_HW) + .13f, WIN0 - .12f, (j ? DOOR_HW : 0) - .13f, WIN1}; }  // x from the middle of the doorway; j: 0 the leaf towards -x, 1 towards +x
+  // What can break off a car. side: 0 and 1 the walls, 2 and 3 the ends; leaf: the part that is the leaf it belongs to and slides with, or -1.
+  enum Kind : uint8_t { PANE, LEAF, PANEL, LAMP, BENCH, VENT, KINDS };
+  struct Part {
+    Kind kind;
+    int side, leaf;
+    vec3 lo, hi;
+  };
+  static const std::vector<Part> &parts();
+  static constexpr int leaf(int side, int door, int j) { return 16 + (side * DOORS + door) * 2 + j; }  // places in parts()
+  static constexpr int leafPane(int side, int door, int j) { return leaf(side, door, j) + 4 * DOORS; }
+  static constexpr int PANEL0 = 16 + 8 * DOORS, LAMP0 = PANEL0 + 6, BENCH0 = LAMP0 + 3;
   struct Bench {
     float x0, x1, side;
   };
@@ -23,6 +41,7 @@ struct TrainPlan {
     vec3 p;
     float yaw;
     bool seat;
+    int bench = -1;  // its place in benches()
   };
   static const std::vector<Spot> &spots();
 };
@@ -42,6 +61,23 @@ struct CarPose {
     return fabsf(l.x) < TrainPlan::HL + pad && fabsf(l.z) < TrainPlan::HW + pad && l.y > TrainPlan::FLOOR - .3f && l.y < TrainPlan::ROOF - .1f;
   }
 };
+// What a car has had to take. Empty for one that is as new.
+struct CarHurt {
+  static constexpr float WHOLE = 1e9f;
+  struct Part {
+    float hp, at;  // at: when it broke
+  };
+  struct Mark {    // a hole in the steel or a star in the glass
+    vec3 p, n;     // in the measures of the car with its doors shut
+    float at, turn, size;
+    int16_t part, leaf;
+    bool glass;
+  };
+  std::vector<Part> part;  // as TrainPlan::parts()
+  std::vector<Mark> mark;
+  float last = 0;
+};
+Mesh trainPart(int paint, int part);  // one part by itself, in the measures of the car (train_art.cpp)
 // Everything that was fixed to a car at one moment and is fixed to it still at the next.
 struct Carry {
   CarPose a, b;
@@ -119,6 +155,24 @@ struct Metro {
   void write(Snap &s) const;
   void draw(const Snap &s, const View &v);
 
+  // ---- what breaks (train_wreck.cpp). key: 4 * train + car
+  enum What : uint8_t { GLASS, STEEL, SEAT, LIGHT, STOP };  // STOP: no bullet goes on behind it
+  struct Cross {
+    float t;
+    int key;
+    int what, part;  // part: place in TrainPlan::parts(), or -1
+    vec3 p, n;       // in the measures of the car; n towards where it came from
+  };
+  std::vector<CarHurt> hurt;
+  bool stands(int key, int part) const;
+  bool bench(int key, const TrainPlan::Spot &p) const { return p.bench < 0 || stands(key, TrainPlan::BENCH0 + p.bench); }  // whether one can still sit there
+  std::vector<Cross> path(vec3 o, vec3 d, float t) const;
+  float pierce(const std::vector<Cross> &v, vec3 o, vec3 d, float t, float dmg, int by);
+  bool bash(vec3 o, vec3 d, float reach, float dmg, int by);
+  void blast(vec3 at, float power, int by);
+  void breakPart(int key, int part, vec3 push, int by);
+  void mend();
+
  private:
   // What is solid of a car, in full for the few that are near somebody and as one block for the others.
   struct Hull {
@@ -126,6 +180,7 @@ struct Metro {
     std::vector<int> id;
     CarPose at;
     float door[2] = {-1, -1};
+    int gone = 0;
   };
   static constexpr int NEAR_N = 4;
   Hull full[NEAR_N], block[TRAIN_N * CARS];
@@ -133,9 +188,10 @@ struct Metro {
     int key;
     CarPose at;
     float door[2];
+    int gone;  // gaps()
   };
   void solids(std::vector<Want> &cars, vec3 who);
-  static void parts(std::vector<Solid> &out, const float door[2]);
+  static void parts(std::vector<Solid> &out, const float door[2], int gone);
   void set(Hull &h, const Want *w, bool whole);
   bool blocked(const Train &t) const;
   bool clear(const Train &t) const;  // nobody between it and the next stop, or standing there
@@ -143,5 +199,11 @@ struct Metro {
   void strike(Train &t);
   vec3 doorNear(const Train &t, int side) const;
   void tell(const Train &t) const;
+  Rng hurtR{77};
+  CarHurt *hurtOf(int key, bool make);
+  uint8_t gaps(int key) const;
+  void mark(int key, const Cross &c, vec3 dir, bool glass);
+  void harm(int key, int part, float dmg, vec3 push, int by);
+  void workshop();
 };
 SHARED Metro metroTrains;

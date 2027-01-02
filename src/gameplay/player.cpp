@@ -1109,6 +1109,11 @@ void Player::blow() {  // the moment a fist, boot or bat arrives
     shake = std::max(shake, .08f);
     return;
   }
+  if (metroTrains.bash(o, f, reach, bat ? .8f : .3f, 0)) {
+    gEvents.push(EV_PUNCH, o, .5f, -1, 0);
+    shake = std::max(shake, .08f);
+    return;
+  }
   if (gDestruct.shootFit(o, f, reach, bat ? .8f : .3f, 0)) shake = std::max(shake, .08f);
   if (W.ray(o, f, reach, true) < reach) {
     snd.play(SX_THUD, .4f, 0, 1.4f);
@@ -1192,8 +1197,12 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
   const bool heavy = by == DR_PLAYER && dmg > 1;  // from the rifle: through doors, and far enough to meet those who have no body yet
   hitNpc = -1;
   int sol = -1, car = -1, npc = -1;
+  W.noTrains = true;
   float t = W.sight(o, d, range, true);
   t = std::min(t, W.ray(o, d, t, true, &sol));
+  W.noTrains = false;
+  const auto train = metroTrains.path(o, d, t);  // through glass and thin steel it goes on
+  if (!train.empty() && train.back().what == Metro::STOP) t = train.back().t, sol = -1;
   int c = -1;
   float u = carsRay(o, d, t, &c);
   if (c >= 0) {
@@ -1240,6 +1249,7 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
     }
   }
   bool me = by != 0 && hero.mode != PM_CAR && person(hero.p, hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
+  if (!train.empty()) dmg = metroTrains.pierce(train, o, d, me ? std::min(t, person(hero.p, 1.8f)) : t, dmg, by);
   if (me) {
     t = person(hero.p, 1.8f);
     if (t > 1e8f) t = 1;
@@ -1269,6 +1279,7 @@ float Player::bullet(vec3 o, vec3 d, float range, float dmg, int by, int self) {
     if (by == 0) softSpot(car, at, d);
     fx.sparks(at, d * -3, 7);
     noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
+  } else if (!train.empty() && train.back().what == Metro::STOP && train.back().t <= t) {
   } else if (t < range - .1f) {
     bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
     if (hard)

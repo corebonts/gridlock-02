@@ -77,7 +77,7 @@ What the layers do: `World::draw` leaves out the tiles of a hidden layer, `R.dro
 **What can be broken**: a `Wreckable w(*this, FIT_STAND, colour);` at the top of the code that builds a thing makes everything built until the end of that scope one `Fitting`: mesh, glass, solids, lamps and edges. That is all a new part needs; `w.keep = true` takes it back. What is left of it comes from `MetroDig::wreck`, one case for each `FitKind`; what it stands is `FIT_HP`; the pieces, noise and dust are in `src/world/fittings.cpp`. Whole and wreck both lie in the mesh of the tile, one of them shrunk to a point, so breaking something costs no new tile. It stays broken for four minutes (`WRECK_STAYS`), also if the tile was away in between. Tiles come off walls and columns in the shader, from the list of blasts and bullet marks.
 
 ```sh
-./tools/run_game_test.sh tools/test_metro_wrecks.cpp --dev -- shots    # or blast, maps
+./tools/run_game_test.sh tools/test_metro_wrecks.cpp --dev -- shots    # or blast, maps, train
 ```
 
 Cost: a tile with half a station has about 60,000 triangles and 25 to 43 lamps, one of tunnel 6,000 and 10. That is more than a landmark may have, but below ground the street is not drawn. Lamps are what is scarce: each 7 m patch of ground takes 16. `W.draw` leaves out those of the other storey.
@@ -92,6 +92,7 @@ Cost: a tile with half a station has about 60,000 triangles and 25 to 43 lamps, 
 - **The place of a train follows from its own clock** (`Metro::Run::at(t)`). Speeds, stops and waiting times are the constants at the top of `Metro`. The clock stands still while somebody blocks a door.
 - **The measures of a car are in `TrainPlan`**: what is drawn and what is solid both come from it. Change a bench or a pole there and nowhere else.
 - **Whoever is aboard is moved along first in every tick** (`Metro::carry`), then physics runs as on solid ground. Anything new that can be inside a car and keeps a place in the world from one tick to the next must be moved in `carry()`; a camera does it with a `RideAlong`.
+- **What breaks** (`train_wreck.cpp`): `TrainPlan::parts()` lists the panes, door leaves, panels under the windows, lamps, benches and ventilators of a car; `CAR_HP` says what each stands. A bullet goes through glass and, with less force, through steel (`Metro::path` finds what it meets, `Metro::pierce` marks it), so people behind are hit. A car that has lost something gets a mesh of its own (`tornCar`); all others share one. `CarHurt` keeps it by train and car, and the workshop mends it after four minutes out of sight. For a new part: a `Kind`, a place in `parts()` (add at the end), an `Of` round the code that draws it, and what is left of it in `carMesh`.
 - **`TrainS` in the `Snap`** is what pictures, sounds and replays use. `Metro::carAt(snap, p)` says which car a point is in.
 - **Sounds**: `TrainVoice` in `audio_dsp.cpp` (rolling, joints, motors, brakes), fed by `Ears::trains`; doors, chime and horn are in `foley.inl`.
 

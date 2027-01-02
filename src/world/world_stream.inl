@@ -105,6 +105,7 @@ struct World {
     return s.prop >= 0 && props[s.prop].kind == PR_CONE;
   }  // only cars feel traffic cones; whoever walks or rolls into one kicks it over
   bool collide(vec3 &p, float r, float step, float height, vec3 &nOut, int ignore = -1, int *who = nullptr) const;
+  mutable bool noTrains = false;  // rays go through the cars of the metro meanwhile: what a bullet does to them Metro::path knows
   float ray(vec3 o, vec3 d, float maxT, bool all = false,
             int *who = nullptr) const;
   float sight(vec3 o, vec3 d, float maxT, bool all = false) const;

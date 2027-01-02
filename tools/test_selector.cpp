@@ -194,7 +194,7 @@ int main() {
   std::fill(missions.flightBest, missions.flightBest + 32, 0.f);
   for (int field = 0; field < 2; field++) {
     if (hero.veh >= 0) cars.remove(hero.veh);
-    const vec3 at = flightSchoolSpot(field, 1);
+    const vec3 at = flightSchoolSpot(field);
     onFoot(at);
     if (field == 1) player.enter(cars.spawn(VK_CAB, onLand(at), 0, VM_SIM));
     missions.restT = 0;
@@ -202,16 +202,38 @@ int main() {
     press(K_ACT);
     run(2);
     CHECK(game.mode == Game::PAUSE && front.page == Front::SELECT && front.direct);
-    CHECK(front.list.sel == 4 + field * 2);
+    CHECK(front.list.sel == field * 2);
     for (int n = 0; n < FLIGHT_N; n++) CHECK(front.list.rows[n].locked.empty() == (FLIGHTS[n].startField == field));
     if (field == 0) shot("school", 1600, 720);
     press(K_PAUSE);
     CHECK(game.mode == Game::PLAY && missions.cur < 0);
     run(5);
   }
+  // Stepping out of a car at the beacon on a gamepad must swap the cached prompt from X to RB
+  {
+    const bool prevPad = gGamepadActive;
+    gGamepadActive = true;
+    auto drawHud = [&] {
+      game.shown = game.cur;
+      View v;
+      v.eye = hero.p + vec3{-12, 6, -12};
+      v.at = hero.p;
+      game.draw(v, DT, 0, 1280, 720, 1);
+    };
+    run(2);
+    drawHud();
+    CHECK(!hud.tipSet.empty() && !hud.tipSet[0].empty() && hud.tipSet[0][0].s == "X");
+    const vec3 at = flightSchoolSpot(1);
+    if (hero.veh >= 0) cars.remove(hero.veh);
+    onFoot(at);
+    run(2);
+    drawHud();
+    CHECK(!hud.tipSet.empty() && !hud.tipSet[0].empty() && hud.tipSet[0][0].s == "RB");
+    gGamepadActive = prevPad;
+  }
   press(K_ACT);
   run(2);
-  press(K_OK);
+  pick(6);
   run(100);
   checkLinedUp(6);
 

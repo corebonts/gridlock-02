@@ -434,7 +434,7 @@ void Game::menu(float dt) {
     const int desk = missions.desk;
     missions.desk = -1;
     mode = PAUSE;
-    front.openSelector(flightSelector(desk / 2, desk % 2), true);
+    front.openSelector(flightSelector(desk), true);
     memset(in.hit, 0, sizeof in.hit);
     return;
   }

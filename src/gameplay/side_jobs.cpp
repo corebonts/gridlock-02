@@ -894,25 +894,14 @@ void Missions::idle(float dt) {
       return;
     }
   }
-  // Airfield Flight Dispatch (Air Courier) & Flight School beacons at both airfields
+  // Flight School beacon beside Hangar 2 at both airfields: opens the list of courses
   for (int field = 0; field < 2; field++) {
-    vec3 disp = airfieldDispatch(field);
-    bool inPlane = c && c->s().cls == VC_AIRCRAFT && !c->wrecked;
-    if (spot(disp, 0xffc030, BI_JOB, field ? "PALISADE DISPATCH" : "HUDSON DISPATCH",
-             fmt("start Air Courier charter (%d completed)", airJobs), inPlane,
-             "grab a plane from the stands, then press E", 9.f, airJobs > 0)) {
-      sideBegin(AIR_COURIER, field);
+    bool allDone = true;
+    for (int n = 0; n < FLIGHT_N; n++)
+      if (FLIGHTS[n].startField == field && !(flights >> n & 1)) allDone = false;
+    if (spot(flightSchoolSpot(field), 0x48c4ff, BI_JOB, "FLIGHT SCHOOL", "choose a course", true, "", 10.f, allDone)) {
+      desk = field;
       return;
-    }
-    // Flight School beacons beside Hangar 2, basic and advanced: either opens the list of courses
-    for (int tier = 0; tier < 2; tier++) {
-      int c0 = tier * 4 + field * 2, c1 = c0 + 1;
-      bool bothDone = ((flights >> c0 & 1) && (flights >> c1 & 1));
-      if (spot(flightSchoolSpot(field, tier), tier ? 0xff5a78 : 0x48c4ff, BI_JOB, tier ? "ADVANCED FLIGHT SCHOOL" : "FLIGHT SCHOOL",
-               "choose a course", true, "", 10.f, bothDone)) {
-        desk = field * 2 + tier;
-        return;
-      }
     }
   }
   int job = c && !c->wrecked ? vehicleJob(*c) : -1;

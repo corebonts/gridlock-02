@@ -1107,9 +1107,13 @@ float Hud::task(float y, float dt) {
 }
 // A line of advice with the keys drawn in it. done: ticks it off.
 float Hud::tip(float y, float dt, const std::string &s, float left, bool done) {
-  if (s != tipSeen && !s.empty()) {
+  const bool touchCar = gTouchOsdAlpha > .25f && hero.mode == PM_CAR && hero.veh >= 0 && cars.v[hero.veh].s().cls == VC_CAR;
+  const bool bikeAir = hero.mode == PM_BIKE && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL;
+  const int ctx = (hero.mode & 15) | ((gGamepadActive ? 1 : 0) << 4) | ((touchCar ? 1 : 0) << 5) | ((bikeAir ? 1 : 0) << 6) | ((gun() ? 1 : 0) << 7);
+  if (!s.empty() && (s != tipSeen || ctx != tipCtx)) {
+    if (s != tipSeen) tipIn = 0;
     tipSeen = s;
-    tipIn = 0;
+    tipCtx = ctx;
     tipSet = set(18, s, 268);
   }
   tipIn += dt;

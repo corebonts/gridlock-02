@@ -48,9 +48,9 @@ inline void Missions::flyCourse(int n) {
   });
 }
 
-// atField, atTier: the school the player is standing at, or -1 when the list was opened from the menu. There any course of
+// atField: the airfield the player is standing at, or -1 when the list was opened from the menu. There any course of
 // that field can be started; elsewhere only one he has flown before.
-static Selector flightSelector(int atField = -1, int atTier = 0) {
+static Selector flightSelector(int atField = -1) {
   Selector s;
   s.title = "FLIGHT SCHOOL";
   s.verb = "FLY";
@@ -76,7 +76,7 @@ static Selector flightSelector(int atField = -1, int atTier = 0) {
   }
   // the course just flown if it still wants a gold, else the first one here that does
   int from = 0;
-  if (atField >= 0) from = atTier * 4 + atField * 2;
+  if (atField >= 0) from = atField * 2;
   if (missions.lastFlight >= 0 && (atField < 0 || FLIGHTS[missions.lastFlight].startField == atField)) from = missions.lastFlight;
   s.seek(from);
   s.start = [](int n) { missions.flyCourse(n); };

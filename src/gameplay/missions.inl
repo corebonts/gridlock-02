@@ -556,7 +556,7 @@ struct Missions {
   uint32_t flightGold = 0;    // a bit for each course flown within its gold time
   float flightBest[32] = {};  // seconds; 0: none on record
   int lastFlight = -1;        // the course flown last, since the game was started
-  int desk = -1;              // set while he asks at a Flight School: field * 2 + tier, for Game::menu
+  int desk = -1;              // set while he asks at a Flight School: field (0 or 1), for Game::menu
   void flyCourse(int n);
   // A failed course is offered again while failT runs.
   int againCourse = -1;

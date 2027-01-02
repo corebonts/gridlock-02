@@ -102,6 +102,7 @@ struct Hud {
 
   // ---- the job: task and hints at the left, figures at the top, titles and talk in the middle ----
   std::string taskSeen, tipSeen;
+  int tipCtx = -1;
   float taskT = 9, taskA = 0, tipA = 0, tipIn = 0;
   std::vector<std::vector<Tok>> tipSet;
   float task(float y, float dt);

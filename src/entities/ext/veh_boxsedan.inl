@@ -35,11 +35,11 @@ inline VehExtMeta meta() {
   m.cornering = .92f;
   m.hasRearDoors = m.hasTrunk = true;
   m.towLabel = "Ashford Skitch";
-  m.spawn.cityWeight = 4.0f;
-  m.spawn.hellsWeight = 6.0f;
-  m.spawn.njWeight = 7.0f;
-  m.spawn.parkedWeight = .10f;
-  m.spawn.poshMult = .7f;
+  m.spawn.cityWeight = 6.5f;
+  m.spawn.hellsWeight = 9.0f;
+  m.spawn.njWeight = 11.0f;
+  m.spawn.parkedWeight = 0.18f;
+  m.spawn.poshMult = 0.75f;
   return m;
 }
 

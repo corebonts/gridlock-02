@@ -75,10 +75,10 @@ enum VehWheelPreset : uint8_t {
 };
 
 struct VehSpawnRule {
-  float cityWeight = 2.0f;     // Midtown / Theater / East rolling traffic weight
-  float hellsWeight = 2.0f;    // Hell's Kitchen / Piers / Bridge / Turtle Bay weight
-  float njWeight = 2.0f;       // Palisade Heights NJ rolling traffic weight
-  float parkedWeight = 0.02f;  // kerb parking weight (normal civilian sedan is 0.40)
+  float cityWeight = 5.0f;     // Midtown / Theater / East rolling traffic weight (normalized within category)
+  float hellsWeight = 6.0f;    // Hell's Kitchen / Piers / Freight / Hamilton / South Village weight
+  float njWeight = 7.5f;       // Palisade Heights NJ rolling traffic weight
+  float parkedWeight = 0.12f;  // kerb & lot parking weight (built-in sedan is 0.26)
   bool allowBridge = true;
   bool allowEastRiverDr = true;
   bool workHoursOnly = false;
@@ -102,6 +102,7 @@ struct VehExtMeta {
   float hornPitch = 1.0f;
   float cornering = 0.95f;  // traffic cornering briskness (HANDS[])
   bool hasSiren = false;
+  bool isBeacon = false;  // amber work/airport roof strobe: toggles via K_HORN without siren audio or emergency traffic yielding
   bool isHeavy = false;     // louder distant engine falloff, heavier crash yield
   bool isTall = false;      // upright box/van roofline for softbody tuck
   bool isTaxi = false;   // takes fares: taxi shifts, passengers in the back, roof lamp (LT_ROOF) lit while free
@@ -119,6 +120,9 @@ struct VehExtMeta {
 // registered metadata for VK_EXT_FIRST..VK_N-1).
 const VehExtMeta &vehMeta(int kind);
 inline bool isTaxiKind(int kind) { return kind == VK_CAB || (kind >= VK_EXT_FIRST && kind < VK_N && vehMeta(kind).isTaxi); }
+inline bool isEmergencySirenKind(int kind) {
+  return kind == VK_POLICE || (kind >= VK_EXT_FIRST && kind < VK_N && vehMeta(kind).hasSiren && !vehMeta(kind).isBeacon);
+}
 int audioKindOf(int kind);
 const char *vehSlug(int kind);
 int vehKindBySlug(const char *slug);

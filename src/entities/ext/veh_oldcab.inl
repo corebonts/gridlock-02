@@ -34,10 +34,10 @@ inline VehExtMeta meta() {
   m.cornering = .90f;
   m.isTaxi = m.hasRearDoors = m.hasTrunk = true;
   m.towLabel = "Old Cab Skitch";
-  m.spawn.cityWeight = 5.0f;
-  m.spawn.hellsWeight = 4.5f;
-  m.spawn.njWeight = .3f;
-  m.spawn.parkedWeight = .015f;
+  m.spawn.cityWeight = 6.0f;
+  m.spawn.hellsWeight = 5.5f;
+  m.spawn.njWeight = 0.4f;
+  m.spawn.parkedWeight = 0.030f;
   m.spawn.nightMult = 1.3f;
   return m;
 }

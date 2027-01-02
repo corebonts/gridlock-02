@@ -60,10 +60,10 @@ inline VehExtMeta meta() {
   m.hasTrunk = false;
   m.hasBackBeep = true;
   m.towLabel = "Ambulance Skitch";
-  m.spawn.cityWeight = 1.6f;
-  m.spawn.hellsWeight = 1.5f;
-  m.spawn.njWeight = 1.1f;
-  m.spawn.parkedWeight = 0.012f;
+  m.spawn.cityWeight = 1.8f;
+  m.spawn.hellsWeight = 1.7f;
+  m.spawn.njWeight = 1.2f;
+  m.spawn.parkedWeight = 0.015f;
   m.spawn.allowBridge = true;
   m.spawn.allowEastRiverDr = true;
   m.spawn.nightMult = 1.15f;

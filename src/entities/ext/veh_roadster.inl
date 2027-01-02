@@ -43,10 +43,10 @@ inline VehExtMeta meta() {
   m.cornering = 1.10f;
   m.hasTrunk = true;
   m.towLabel = "Roadster Skitch";
-  m.spawn.cityWeight = .9f;
-  m.spawn.hellsWeight = .5f;
-  m.spawn.njWeight = .8f;
-  m.spawn.parkedWeight = .012f;
+  m.spawn.cityWeight = 1.4f;
+  m.spawn.hellsWeight = 0.8f;
+  m.spawn.njWeight = 1.3f;
+  m.spawn.parkedWeight = 0.025f;
   m.spawn.nightMult = .5f;  // October nights
   m.spawn.poshMult = 1.6f;
   return m;

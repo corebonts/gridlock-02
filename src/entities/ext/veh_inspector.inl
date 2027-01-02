@@ -16,10 +16,10 @@ inline VehExtMeta meta() {
   m.wheels[0] = WPR_POLICE;
   m.hasRearDoors = m.hasTrunk = true;
   m.towLabel = "Inspector Skitch";
-  m.spawn.cityWeight = 1.65f;
+  m.spawn.cityWeight = 1.6f;
   m.spawn.hellsWeight = 1.8f;
-  m.spawn.njWeight = .75f;
-  m.spawn.parkedWeight = .016f;
+  m.spawn.njWeight = 0.8f;
+  m.spawn.parkedWeight = 0.018f;
   m.spawn.workHoursOnly = true;
   m.spawn.nightMult = .35f;
   return m;

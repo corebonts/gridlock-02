@@ -624,8 +624,12 @@ struct Ears {
     }  // a pack of cars at his bumper never covers his own engine
     int sb[3] = {-1, -1, -1};
     for (int n = 0; n < 3; n++)
-      for (int i = 0; i < VEH_MAX; i++)
-        if (tr[i].seen && s.veh_[i].lights & VL_SIREN && i != sb[0] && i != sb[1] && (sb[n] < 0 || tr[i].d < tr[sb[n]].d)) sb[n] = i;
+      for (int i = 0; i < VEH_MAX; i++) {
+        const auto &ov = s.veh_[i];
+        if (tr[i].seen && (ov.lights & VL_SIREN) && !(ov.kind >= VK_EXT_FIRST && vehMeta(ov.kind).isBeacon) && i != sb[0] && i != sb[1] &&
+            (sb[n] < 0 || tr[i].d < tr[sb[n]].d))
+          sb[n] = i;
+      }
     static uint32_t wail[3] = {};
     for (uint32_t &w : wail) {
       bool in = false;

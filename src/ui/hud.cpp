@@ -1589,9 +1589,11 @@ void Hud::live(const Skater &k, const Snap &s, const View &v, float dt, bool res
           if (hero.weapon == WP_RIFLE) row.insert(row.begin() + (long)i + 2, {gGamepadActive ? "R3" : "V", "Scope"});
           break;
         }
-    if (g == GU_CAR && s.veh >= 0 && (cars.v[s.veh].isPolice() || vehMeta(cars.v[s.veh].kind).hasSiren))
+    if (g == GU_CAR && s.veh >= 0 && (cars.v[s.veh].isPolice() || vehMeta(cars.v[s.veh].kind).hasSiren)) {
+      const bool beacon = cars.v[s.veh].kind >= VK_EXT_FIRST && vehMeta(cars.v[s.veh].kind).isBeacon;
       for (auto &r : row)
-        if (!strcmp(r.d, "Horn")) r.d = "Siren";
+        if (!strcmp(r.d, "Horn")) r.d = beacon ? "Strobe" : "Siren";
+    }
     strip((x0 + x1) * .5f, yb - 15 + 20 * (1 - stripA), x1 - x0, row);
     yb -= 38 * stripA;
   }

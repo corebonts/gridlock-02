@@ -1958,7 +1958,15 @@ void Player::driving(const Input &in, float dt) {
     k.steer = axis(in, K_RIGHT, K_LEFT);
     k.hand |= in.down[K_OLLIE];
     k.horn = in.down[K_HORN];
-    if (k.horn && in.hit[K_HORN] && c.kind != VK_SAILBOAT && c.kind != VK_ROWBOAT) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
+    hornEmitT = std::max(0.f, hornEmitT - dt);
+    if (k.horn && c.kind != VK_SAILBOAT && c.kind != VK_ROWBOAT) {
+      if (in.hit[K_HORN] || hornEmitT <= 0.f) {
+        gEvents.push(EV_HORN, c.p, 1, c.id, 0);
+        hornEmitT = .75f;
+      }
+    } else {
+      hornEmitT = 0.f;
+    }
     c.in = k;
     hero.p = c.p;
     hero.v = c.v;
@@ -1999,7 +2007,15 @@ void Player::driving(const Input &in, float dt) {
   const bool sirenCar = c.isPolice() || vehMeta(c.kind).hasSiren;
   k.horn = in.down[K_HORN] && !sirenCar;
   if (in.hit[K_HORN] && sirenCar) c.siren = !c.siren;
-  if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
+  hornEmitT = std::max(0.f, hornEmitT - dt);
+  if (k.horn) {
+    if (in.hit[K_HORN] || hornEmitT <= 0.f) {
+      gEvents.push(EV_HORN, c.p, 1, c.id, 0);
+      hornEmitT = .75f;
+    }
+  } else {
+    hornEmitT = 0.f;
+  }
   k.lean = two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
   if (in.hit[K_RESET] && len(c.v) < 3 && c.up().y < .7f) {
     vec3 f = flat(c.fwd());
@@ -3427,14 +3443,14 @@ void Harbor::draw(MB &b, const View &v) {
 }
 void Lots::init() {
   const float Y = NJ_Y + 2, L = NJ_LOW + 2, q = PI / 2;
-  spot = {{VK_SEDAN, -1531.5f, -863.3f, Y, -q, 3},
+  spot = {{VK_BOXSEDAN, -1531.5f, -863.3f, Y, -q, 3},
           {VK_CHOPPER, -1513.5f, -863.3f, Y, -q, 3},
           {VK_VAN, -1451.5f, -796, Y, 0, 0},
           {VK_MUSCLE, -1531.6f, -688, Y, q, 2.75f},
-          {VK_COMPACT, -1482.1f, -702, Y, -q, 2.75f},
-          {VK_SEDAN, -1700.6f, -849.5f, Y, q, 2.75f},
-          {VK_SUV, -1651.1f, -819.5f, Y, -q, 2.75f},
-          {VK_COMPACT, -1615.4f, -807.5f, Y, q, 2.75f},
+          {VK_HOTHATCH, -1482.1f, -702, Y, -q, 2.75f},
+          {VK_WAGON, -1700.6f, -849.5f, Y, q, 2.75f},
+          {VK_PICKUP, -1651.1f, -819.5f, Y, -q, 2.75f},
+          {VK_COUPE, -1615.4f, -807.5f, Y, q, 2.75f},
           {VK_SPORT, -1588, 80, Y, 0, 0},
           {VK_MUSCLE, -1588, 86, Y, 0, 0},
           {VK_SPORTBIKE, -1650, 84, Y, q, 2},
@@ -3444,7 +3460,7 @@ void Lots::init() {
           {VK_BMX, -1602, -339, Y, 0, 1.2f},
           {VK_SCOOTER, -1400, -536, Y, 0, 1.4f},
           {VK_MUSCLE, -1540, -440, Y, 0, 0},
-          {VK_SPORT, -1806, -440, Y, -q, 0},
+          {VK_ROADSTER, -1806, -440, Y, -q, 0},
           {VK_LIMO, -1238, 612, L, 0, 0},
           {VK_VAN, -1190, 584, L, q, 3.2f},
           {VK_COMPACT, -1284, -286, L, q, 0},

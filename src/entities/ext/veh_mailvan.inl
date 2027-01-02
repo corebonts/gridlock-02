@@ -61,10 +61,10 @@ inline VehExtMeta meta() {
   m.hasTrunk = true;
   m.hasBackBeep = true;
   m.towLabel = "Mail Van Skitch";
-  m.spawn.cityWeight = 2.2f;
-  m.spawn.hellsWeight = 2.0f;
-  m.spawn.njWeight = 2.4f;
-  m.spawn.parkedWeight = 0.030f;
+  m.spawn.cityWeight = 2.6f;
+  m.spawn.hellsWeight = 2.4f;
+  m.spawn.njWeight = 3.0f;
+  m.spawn.parkedWeight = 0.045f;
   m.spawn.allowBridge = true;
   m.spawn.allowEastRiverDr = true;
   m.spawn.nightMult = 0.35f;  // Primarily daytime postal rounds

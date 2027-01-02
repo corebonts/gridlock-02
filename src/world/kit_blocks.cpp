@@ -584,12 +584,21 @@ void Kit::signalHeads(int node, std::vector<SignalHead> &out) {
     else
       in[2 + (d.x > 0)] = true;
   }  // traffic heading -z, +z, -x, +x
-  auto add = [&](const Corner &c, vec3 at, float face, bool walk, bool arm = false) {
-    mat4 X = mAt(c.p, c.yaw);
+  auto add = [&](vec3 pole, float pyaw, vec3 at, float face, bool walk, bool arm = false) {
+    mat4 X = mAt(pole, pyaw);
+    vec3 hp = xform(X, at);
+    for (const auto &e : out)
+      if (len(e.p - hp) < .2f && e.walk == walk) return;
     vec3 n = norm(flat(xdir(X, yawDir(face))));
     int ph = fabsf(n.z) > .7f ? 0 : 1;
     bool live = ph == 0 ? in[n.z < 0] : in[2 + (n.x < 0)];
-    if (live || walk || arm) out.push_back({xform(X, at), n, ph, walk, c.p});
+    if (live || walk || arm) out.push_back({hp, n, ph, walk, pole});
+  };
+  auto addMast = [&](vec3 pole, float pyaw) {
+    add(pole, pyaw, {6.1f, 5.05f, .2f}, PI / 2, false, true);
+    add(pole, pyaw, {3.3f, 5.05f, .2f}, PI / 2, false, true);
+    add(pole, pyaw, {.24f, 3.55f, 0}, 0, false);
+    add(pole, pyaw, {0, 2.55f, .2f}, PI / 2, true);
   };
   std::vector<int> seen;
   for (int dz = -1; dz <= 0; dz++)
@@ -602,17 +611,52 @@ void Kit::signalHeads(int node, std::vector<SignalHead> &out) {
         if (c.node != node) continue;
         if (c.kind == 1 || c.kind == 2) {
           float s = c.kind == 1 ? PI / 2 : -PI / 2, z = c.kind == 1 ? .2f : -.2f;
-          add(c, {6.1f, 5.05f, z}, s, false, true);
-          add(c, {3.3f, 5.05f, z}, s, false, true);
-          add(c, {.24f, 3.55f, 0}, 0, false);
-          add(c, {0, 2.55f, z}, s, true);
+          add(c.p, c.yaw, {6.1f, 5.05f, z}, s, false, true);
+          add(c.p, c.yaw, {3.3f, 5.05f, z}, s, false, true);
+          add(c.p, c.yaw, {.24f, 3.55f, 0}, 0, false);
+          add(c.p, c.yaw, {0, 2.55f, z}, s, true);
         }
         if (c.kind == 3) {
-          add(c, {.2f, 3.0f, 0}, 0, false);
-          add(c, {.2f, 2.2f, 0}, 0, true);
+          add(c.p, c.yaw, {.2f, 3.0f, 0}, 0, false);
+          add(c.p, c.yaw, {.2f, 2.2f, 0}, 0, true);
         }
       }
     }
+  // Non-Manhattan PR_SIGNAL mast-arm poles placed by kit_river_nj.cpp and casino_blocks.cpp.
+  if (fabsf(j.p.x - avX(A12)) < 1.f) {
+    const int n1 = (int)roundf(47.f - j.p.z / ST_P);
+    if (n1 >= 34 && n1 <= 65 && fabsf(j.p.z - stZ(n1)) < 1.f) {
+      const float z = stZ(n1) + stHW(n1) + 1.f;
+      if (fabsf(z - BR_Z) > 16.f && fabsf(z - RAMP_FOOT.z) > 9.f) addMast({KERB12 - .5f, 0, z}, 0);
+    }
+  }
+  if (fabsf(j.p.x - EDR_X) < 1.f) {
+    for (int n : {34, 42, 59, 65})
+      if (fabsf(j.p.z - stZ(n)) < 1.f) {
+        addMast({EDR_X - EDR_HW - .8f, 0, j.p.z - stHW(n) - .8f}, PI / 2);
+        addMast({EDR_X + EDR_HW + .6f, 0, j.p.z + .1f - stHW(n)}, PI);
+      }
+  }
+  for (int i = 0; i < 3; i++)
+    for (int k = 0; k < 10; k++) {
+      if (!((i == 0 && (k == 2 || k == 8)) || (i == 1 && k == 2) || (i == 2 && (k == 2 || k == 5)))) continue;
+      if (len(flat(j.p - vec3{NJ_AV[i], 0, NJ_ST[k]})) < 1.f) {
+        const float e = k != 2 ? NJ_HW + 5 : i == 0 ? 19 : i == 1 ? TOLL_HW : NJ_HW + 5;
+        const float w = k == 2 && i == 0 ? TOLL_HW : k == 2 && i == 2 ? 8 : NJ_HW;
+        addMast({j.p.x + NJ_HW + .8f, NJ_Y, j.p.z + e + .8f}, PI);
+        addMast({j.p.x - NJ_HW - .8f, NJ_Y, j.p.z - w - .8f}, 0);
+      }
+    }
+  if (len(flat(j.p - vec3{AIRPORT_RD, 0, BR_Z})) < 1.f) {
+    addMast({AIRPORT_RD + NJ_HW + .8f, NJ_Y, BR_Z + 9.2f}, PI);
+    addMast({AIRPORT_RD - NJ_HW - .8f, NJ_Y, BR_Z - 9.2f}, 0);
+  }
+  for (int jj = 0; jj <= CasinoCity::NZ; ++jj)
+    for (int ii = 0; ii <= CasinoCity::NX; ++ii)
+      if (CasinoCity::signal(ii, jj) && len(flat(j.p - vec3{CasinoCity::X[ii], 0, CasinoCity::Z[jj]})) < 1.f) {
+        addMast({j.p.x + NJ_HW + .8f, NJ_Y, j.p.z + NJ_HW + .8f}, PI);
+        addMast({j.p.x - NJ_HW - .8f, NJ_Y, j.p.z - NJ_HW - .8f}, 0);
+      }
 }
 void Kit::housing(MB &m, vec3 c, float yaw, bool walk) {  // yellow three-lamp signal, or a WALK box, facing yaw
   mat4 X = m.X;

@@ -573,6 +573,7 @@ bool Life::roadClear(const WalkNet::Link &l, float need) const {
           (gap < 0 || (fabsf(dot(e, rt)) < 5 && dot(e, l.d) > 0 && dot(e, l.d) < l.len && o * dot(gMap.node[l.nd].p - l.p, rt) > 0)))
         return false;
     }
+    if (c.siren && (c.isPolice() || isEmergencySirenKind(c.kind)) && gap < 36.f && v > .3f && (gap < 14.f || gap / v < std::max(need, 5.5f))) return false;
     if (gap < 0 && gap > -2 * c.s().half.x) continue;
     if (v > .8f && gap / v < need) return false;
   }
@@ -1088,12 +1089,33 @@ void Life::hear(float dt, bool bailed) {
           struck(e);
           break;
         case EV_HORN: {
+          const Vehicle *hv = e.who >= 0 && e.who < VEH_MAX && cars.v[e.who].on ? &cars.v[e.who] : nullptr;
+          const vec3 hf = hv ? norm(flat(hv->fwd())) : vec3{1, 0, 0};
+          const vec3 hrt = side(hf);
           int c = 0;
-          for (auto &n : folk())
-            if (up(n) && !upset(n) && len(n.p - e.p) < 9 && ++c < 5) {
-              startle(n, e.p, len(n.p - e.p) < 5 ? .6f : .2f);
-              if (n.link >= 0 && at(n.link).kind == WalkNet::CROSS && r.chance(.3f)) speak(n, L_HORN);
+          for (auto &n : folk()) {
+            if (!up(n) || upset(n) || fabsf(n.p.y - e.p.y) > 3.5f) continue;
+            const float d = len(flat(n.p - e.p));
+            if (d > 14.f || ++c > 8) continue;
+            startle(n, e.p, d < 5.5f ? .65f : .25f);
+            const bool inCross = n.link >= 0 && at(n.link).kind == WalkNet::CROSS;
+            const bool inRoad = n.p.y < CURB * .6f;
+            if (inCross || inRoad) {
+              n.want = std::max(n.want, 2.7f);
+              if (r.chance(.45f)) speak(n, L_HORN);
+              if (hv && d < 6.5f && n.cool <= 0 && n.mode != M_SIT) {
+                const vec3 rel = flat(n.p - hv->p);
+                const float ah = dot(rel, hf), o = dot(rel, hrt);
+                if (ah > -1.f && ah < hv->s().half.x + 6.5f && fabsf(o) < hv->s().half.z + 1.8f) {
+                  const vec3 out = hrt * (fabsf(o) > .1f ? sgn(o) : (n.id & 1 ? 1.f : -1.f));
+                  if (W.ray(n.p + vec3{0, .8f, 0}, out, 1.5f, true) > 1.2f) {
+                    n.slide = out * 3.2f;
+                    n.cool = 1.0f;
+                  }
+                }
+              }
             }
+          }
           break;
         }
         case EV_TRICK:
@@ -1306,7 +1328,7 @@ const Lines &Life::robbed(int car) {
   if (car >= 0 && cars.v[car].isPolice()) return L_JACKCOP;
   const int k = car >= 0 ? cars.v[car].kind : 0;
   if (isBikeKind(k)) return L_JACKBIKE;
-  if (k >= VK_EXT_FIRST) return vehMeta(k).hasSiren ? L_JACKCOP : vehMeta(k).isHeavy ? L_JACKTRUCK : L_JACKED;
+  if (k >= VK_EXT_FIRST) return isEmergencySirenKind(k) ? L_JACKCOP : vehMeta(k).isHeavy ? L_JACKTRUCK : L_JACKED;
   return k == VK_BUS ? L_JACKBUS : k == VK_TRUCK || k == VK_VAN ? L_JACKTRUCK : L_JACKED;
 }
 // Puts somebody on the ground here who was somewhere else until now: a driver pulled out of his car. from: his pose this instant; car: what he fell out of.
@@ -1460,12 +1482,17 @@ void Life::threats(float dt) {
     if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
     vec3 f = flat(c.v) / v, rt = side(f);
     const float hx = c.s().half.x, w = c.s().half.z + .38f;
-    const bool wild = c.driver == DR_PLAYER || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;
+    const bool siren = c.siren && (c.isPolice() || isEmergencySirenKind(c.kind));
+    const bool wild = c.driver == DR_PLAYER || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP || siren;
     for (int i = 0; i < NPC_N; i++) {
       Npc &n = npc[i];
       if (!up(n) || fabsf(n.p.y - c.p.y) > 2.5f) continue;
       vec3 d = flat(n.p - c.p);
       float ah = dot(d, f) - hx, o = dot(d, rt);
+      if (siren && ah > -1.f && ah < 26.f && fabsf(o) < w + 6.f && n.link >= 0 && at(n.link).kind == WalkNet::CROSS) {
+        n.want = std::max(n.want, 2.8f);
+        look(n, c.p, 1.5f);
+      }
       if (ah < -.6f || ah > v * 1.5f + 2 || fabsf(o) > w + 2.2f) continue;
       float t = std::max(0.f, ah) / v;
       const bool on = fabsf(o) < w;

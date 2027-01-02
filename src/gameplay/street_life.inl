@@ -1068,7 +1068,7 @@ struct Traffic {
                                                             // right of the lane's middle, latT: where it should be
     float pace = 1, head = 1.2f, s0 = 2, A = 2, off = 1,
           rude = 0;  // share of the speed limit, headway, standing gap, acceleration, distance kept from the stop line, 0 polite .. 1 cab driver on a bad day
-    float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
+    float wait = 0, slow = 0, clear = 0, give = 0, honk = 0, urged = 0, panic = 0, way = 0, haltT = 0, haltS = 0, haltLat = 0, mindT = 0, sigT = 0, dive = 0, diveV = 0,
           roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, calm = 0,
           called = 0;  // calm: until when (gTime) he will not get out again, called: seconds until he gets out because the other driver has
     int askLane = -1, haltLane = -1, sig = 0,
@@ -1079,7 +1079,7 @@ struct Traffic {
     uint32_t ticket = 0;
     long at = 0;
     int lights = 0;
-    bool shut = false, run = false, limp = false, late = false, vacant = false;
+    bool shut = false, run = false, limp = false, late = false, vacant = false, code = false;
     vec3 fear;  // at: tick of the last move    // ticket: order of entering the junction; run: going through on this yellow; late: the brakes are on
     float cd[3] = {};
     char why = 0;  // why: what the junction in front makes him wait for: l the light, x no room beyond it, c somebody crossing, y right of way (for tests).

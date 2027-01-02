@@ -43,11 +43,11 @@ inline VehExtMeta meta() {
   m.cornering = 1.16f;
   m.hasTrunk = true;
   m.towLabel = "Jackal Skitch";
-  m.spawn.cityWeight = 2.0f;
-  m.spawn.hellsWeight = 2.8f;
-  m.spawn.njWeight = 4.2f;
-  m.spawn.parkedWeight = .05f;
-  m.spawn.nightMult = 1.3f;
+  m.spawn.cityWeight = 4.5f;
+  m.spawn.hellsWeight = 5.5f;
+  m.spawn.njWeight = 7.5f;
+  m.spawn.parkedWeight = 0.11f;
+  m.spawn.nightMult = 1.25f;
   return m;
 }
 

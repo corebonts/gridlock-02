@@ -58,10 +58,10 @@ inline VehExtMeta meta() {
   m.hasTrunk = false;
   m.hasBackBeep = false;
   m.towLabel = "Pickup Skitch";
-  m.spawn.cityWeight = 1.6f;
-  m.spawn.hellsWeight = 2.8f;
-  m.spawn.njWeight = 3.8f;
-  m.spawn.parkedWeight = 0.055f;
+  m.spawn.cityWeight = 3.5f;
+  m.spawn.hellsWeight = 6.0f;
+  m.spawn.njWeight = 9.5f;
+  m.spawn.parkedWeight = 0.11f;
   m.spawn.allowBridge = true;
   m.spawn.allowEastRiverDr = true;
   m.spawn.nightMult = 0.95f;

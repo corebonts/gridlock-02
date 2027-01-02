@@ -629,9 +629,11 @@ void Garage::draw(const Snap &s, const View &vw) {
     if (L & VL_SIREN && strobe) lit(fl < .5f ? LT_RED : LT_BLUE, row);
     if (L & VL_SIREN && (k == VK_POLICE || vehMeta(k).hasSiren) && flashes < 5) {
       flashes++;
-      if (strobe)
-        R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (fl < .5f ? -.35f : .35f), (fl < .5f ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1}) * lerp(1.2f, 5.f, night),
-                17);
+      if (strobe) {
+        const bool beacon = k >= VK_EXT_FIRST && vehMeta(k).isBeacon;
+        const vec3 scol = beacon ? vec3{1.f, .62f, .06f} : (fl < .5f ? vec3{1, .08f, .06f} : vec3{.10f, .22f, 1});
+        R.light(o.p + up * (sp.cy * 2 + .35f) + rt * (beacon ? 0.f : (fl < .5f ? -.35f : .35f)), scol * lerp(1.2f, 5.f, night), 17);
+      }
     }
     if (night > .15f && D < 220 && beams < 24 && L & VL_HEAD && (lampL || lampR)) {
       const vec3 beamMid = o.p + fwd * 14 - vw.eye;

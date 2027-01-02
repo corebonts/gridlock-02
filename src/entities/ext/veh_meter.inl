@@ -23,7 +23,7 @@ inline VehExtMeta meta() {
   m.spawn.cityWeight = 2.2f;
   m.spawn.hellsWeight = 1.5f;
   m.spawn.njWeight = .25f;
-  m.spawn.parkedWeight = .018f;
+  m.spawn.parkedWeight = 0.020f;
   m.spawn.allowBridge = m.spawn.allowEastRiverDr = false;
   m.spawn.workHoursOnly = true;
   m.spawn.nightMult = .20f;

@@ -46,7 +46,7 @@ struct Player {
   float ignoreT = 0;
   Stage stage = S_WALK;
   int target = -1;
-  float stT = 0, side = 1, wire = 0, sitD = .48f;
+  float stT = 0, side = 1, wire = 0, sitD = .48f, hornEmitT = 0;
   vec3 st0;
   bool jacked = false;
   uint8_t deadCarPose = 0;

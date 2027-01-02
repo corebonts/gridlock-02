@@ -21,10 +21,10 @@ inline VehExtMeta meta() {
   m.hornPitch = .89f;
   m.isTall = m.hasRearDoors = m.hasTrunk = true;
   m.towLabel = "Ranger Skitch";
-  m.spawn.cityWeight = 1.3f;
-  m.spawn.hellsWeight = .65f;
-  m.spawn.njWeight = .35f;
-  m.spawn.parkedWeight = .012f;
+  m.spawn.cityWeight = 0.7f;
+  m.spawn.hellsWeight = 0.5f;
+  m.spawn.njWeight = 0.4f;
+  m.spawn.parkedWeight = 0.012f;
   m.spawn.nightMult = .55f;
   return m;
 }

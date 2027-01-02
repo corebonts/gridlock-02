@@ -54,6 +54,7 @@ inline VehExtMeta meta() {
   m.hornPitch = 0.72f;
   m.cornering = 0.78f;
   m.hasSiren = true;  // Toggles amber work-zone roof strobe bar!
+  m.isBeacon = true;
   m.isHeavy = true;
   m.isTall = true;
   m.hasRearDoors = false;
@@ -61,10 +62,10 @@ inline VehExtMeta meta() {
   m.hasTrunk = false;
   m.hasBackBeep = true;
   m.towLabel = "Utility Truck Skitch";
-  m.spawn.cityWeight = 1.2f;
-  m.spawn.hellsWeight = 1.8f;
-  m.spawn.njWeight = 1.6f;
-  m.spawn.parkedWeight = 0.015f;
+  m.spawn.cityWeight = 1.3f;
+  m.spawn.hellsWeight = 2.0f;
+  m.spawn.njWeight = 1.8f;
+  m.spawn.parkedWeight = 0.018f;
   m.spawn.allowBridge = true;
   m.spawn.allowEastRiverDr = false;
   m.spawn.nightMult = 0.85f;

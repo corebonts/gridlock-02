@@ -24,9 +24,9 @@ inline VehExtMeta meta() {
   m.hasSiren = m.isHeavy = m.isTall = m.hasBackBeep = true;
   m.hasHood = false;
   m.towLabel = "Fire Engine Skitch";
-  m.spawn.cityWeight = .85f;
-  m.spawn.hellsWeight = 1.35f;
-  m.spawn.njWeight = .38f;
+  m.spawn.cityWeight = 0.9f;
+  m.spawn.hellsWeight = 1.4f;
+  m.spawn.njWeight = 0.45f;
   m.spawn.parkedWeight = 0;  // too long for normal curb spaces
   return m;
 }

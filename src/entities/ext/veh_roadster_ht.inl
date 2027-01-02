@@ -19,10 +19,10 @@ inline VehExtMeta meta() {
   VehExtMeta m = veh_ext_roadster::meta();
   m.slug = "roadster_ht";
   m.towLabel = "Hardtop Skitch";
-  m.spawn.cityWeight = 1.1f;
-  m.spawn.hellsWeight = .6f;
-  m.spawn.njWeight = 1.0f;
-  m.spawn.parkedWeight = .016f;
+  m.spawn.cityWeight = 1.6f;
+  m.spawn.hellsWeight = 1.0f;
+  m.spawn.njWeight = 1.6f;
+  m.spawn.parkedWeight = 0.032f;
   m.spawn.nightMult = 1.2f;
   return m;
 }

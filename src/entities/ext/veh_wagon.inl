@@ -58,10 +58,10 @@ inline VehExtMeta meta() {
   m.hasTrunk = true;
   m.hasBackBeep = false;
   m.towLabel = "Wagon Skitch";
-  m.spawn.cityWeight = 1.8f;
-  m.spawn.hellsWeight = 2.0f;
-  m.spawn.njWeight = 3.5f;
-  m.spawn.parkedWeight = 0.06f;
+  m.spawn.cityWeight = 4.0f;
+  m.spawn.hellsWeight = 4.5f;
+  m.spawn.njWeight = 8.0f;
+  m.spawn.parkedWeight = 0.12f;
   m.spawn.allowBridge = true;
   m.spawn.allowEastRiverDr = true;
   m.spawn.nightMult = 0.9f;

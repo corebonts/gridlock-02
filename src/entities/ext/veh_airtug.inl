@@ -54,6 +54,7 @@ inline VehExtMeta meta() {
   m.hornPitch = 1.18f;
   m.cornering = 1.08f;
   m.hasSiren = true;
+  m.isBeacon = true;
   m.isHeavy = false;
   m.isTall = false;
   m.hasRearDoors = false;

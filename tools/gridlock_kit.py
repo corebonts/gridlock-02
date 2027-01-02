@@ -709,10 +709,12 @@ inline VehExtMeta meta() {{
   m.suspTravel = 0.24f;
   m.hornPitch = 1.0f;
   m.towLabel = "{args.name} Skitch";
-  m.spawn.cityWeight = 2.0f;
-  m.spawn.hellsWeight = 2.0f;
-  m.spawn.njWeight = 2.0f;
-  m.spawn.parkedWeight = 0.02f;
+  // Rolling weights are normalized inside each category (civilian/taxi/work/emergency)
+  // and parkedWeight also drives NJ/pier/Casino parking lots automatically.
+  m.spawn.cityWeight = 5.0f;
+  m.spawn.hellsWeight = 6.0f;
+  m.spawn.njWeight = 7.5f;
+  m.spawn.parkedWeight = 0.12f;
   return m;
 }}
 

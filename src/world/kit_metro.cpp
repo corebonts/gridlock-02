@@ -1497,7 +1497,7 @@ struct MetroDig {
     const bool box = metro::lineDefs()[line].form == metro::BOX, station = q.stop >= 0;
     if (box)
       for (float e : {-1.f, 1.f}) track(s0, s1, e * metro::BOX_TRACK, y, -e);
-    else track(s0, s1, (q.o0 + q.o1) / 2, y, q.o0 > 0 ? -1.f : 1.f);
+    else track(s0, s1, q.o0 > 0 ? metro::TUBE_TRACK : -metro::TUBE_TRACK, y, q.o0 > 0 ? -1.f : 1.f);  // not the middle of the space: beside a platform it is wider on one side
     if (box) crossing(s0, s1, y);
     if (!box && !station) lining(q, s0, s1);
     if (!fine) return;
@@ -1742,6 +1742,7 @@ struct MetroDig {
         bar(p->s0 - T, p->s1 + T, p->o0 - T, p->o1 + T, f, f + 1.1f, ABOVE | BELOW);
         m.st = tile(y.wall, y.wear);
         bar(p->s0 - T, p->s1 + T, p->o0 - T, p->o1 + T, f + 1.1f, h, BELOW);
+        block(p->s0 - T, p->s1 + T, p->o0 - T, p->o1 + T, f, h);  // its own walls are open towards the platform, so this is what stops one
         for (float e : {-1.f, 1.f}) picture(e * (p->o1 + T), e, (p->s0 + p->s1) / 2, f + 1.45f, .9f, .34f, Kit::tMtStaff);
       }
   }

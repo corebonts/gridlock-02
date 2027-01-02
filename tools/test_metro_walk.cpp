@@ -96,6 +96,7 @@ static void rooms(float from, float to) {
     for (const Space &q : M.space) {
       const float s = (q.s0 + q.s1) / 2, f = q.floor(s);
       if (!q.built || q.line != b.line || q.kind == SP_HATCH || s < lo || s > hi) continue;
+      if (q.kind == SP_STAFF && lineDefs()[q.line].form == TUBES && fabsf(q.o0) < TUBE_EDGE) continue;  // a closed cabin in the middle of a platform
       bool in = false;
       float s_, o_;
       for (const Node &n : node)

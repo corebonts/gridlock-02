@@ -156,6 +156,7 @@ struct Hud {
   long promptOf = -1, hushed = -1;
   std::string rideName;
   bool stealing = false;
+  bool given = false;  // a feature has the whole screen
   void live(const Skater &k, const Snap &s, const View &v, float dt, bool reserveCompass = false);
   void ending();
   void tape(const Replay &r, float dt);

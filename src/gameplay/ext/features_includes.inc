@@ -4,3 +4,4 @@
 #include "gameplay/ext/ft_stunts.inl"
 #include "gameplay/ext/ft_metro.inl"
 #include "gameplay/ext/ft_relics.inl"
+#include "gameplay/ext/ft_golf.inl"

@@ -153,6 +153,19 @@ struct TouchOsd {
     const bool gunOut = (heroMode == PM_FOOT && weapon >= WP_PISTOL);
     const bool canGlide = (heroMode == PM_FOOT && player.canDeployGlide());
 
+    if (golf.over()) {  // over a golf ball: the stick aims, the big button swings
+      btns.push_back({OSD_PAUSE, 56.f, 42.f, 28.f, 28.f, false, "", Ink::PAPER, IC_PAUSE, false, 0xd8cdb0, Ink::NIGHT, -.035f});
+      btns.push_back({OSD_A, W - 104.f, H - 124.f, 64.f, 64.f, true, golf.phase == GolfGame::FLY ? "FASTER" : golf.phase == GolfGame::TOLD ? "NEXT" : "SWING", Ink::GO});
+      if (golf.phase == GolfGame::AIM) {
+        btns.push_back({OSD_RB, W - 104.f, H - 244.f, 52.f, 24.f, false, "CLUB +", Ink::CAB});
+        btns.push_back({OSD_X, W - 104.f, H - 306.f, 52.f, 24.f, false, "CLUB -", Ink::CAB});
+        btns.push_back({OSD_LB, W - 232.f, H - 86.f, 44.f, 24.f, false, "LOOK", Ink::PAPER});
+        btns.push_back({OSD_Y, W - 232.f, H - 152.f, 44.f, 24.f, false, "LEAVE", Ink::PAPER});
+        btns.push_back({OSD_UTIL, W - 232.f, H - 218.f, 44.f, 24.f, false, "QUIT", Ink::STOP});
+      }
+      return;
+    }
+
     // Top left: a row of stickers. The top center stays free for the FPS counter and the compass
     auto sticker = [&](int id, int slot, int icon, float tilt, unsigned face, unsigned shadeFace, unsigned mark = Ink::NIGHT) {
       btns.push_back({id, 56.f + slot * 72.f, 52.f, 28.f, 28.f, false, "", face, icon, false, shadeFace, mark, tilt});
@@ -211,9 +224,9 @@ struct TouchOsd {
     if (!plane) btns.push_back({OSD_B, W - 208.f, H - 204.f, 40.f, 40.f, true, bLbl, Ink::PAPER});
     if (plane) rbLbl = "FIRE";
     if (!plane || cars.v[vehIdx].kind == VK_VIPER) btns.push_back({OSD_RB, W - 282.f, H - 274.f, 46.f, 24.f, false, rbLbl, Ink::PAPER});
-    const bool retry = missions.canRetry();
-    if (retry || onBoard || heroMode == PM_SWIM)
-      btns.push_back({OSD_UTIL, W - 98.f, H - 316.f, 44.f, 22.f, false, retry ? "RETRY" : "RST", Ink::PAPER});
+    const bool retry = missions.canRetry(), skip = !retry && golf.playing() && !onBoard;
+    if (retry || skip || onBoard || heroMode == PM_SWIM)
+      btns.push_back({OSD_UTIL, W - 98.f, H - 316.f, 44.f, 22.f, false, retry ? "RETRY" : skip ? "SKIP" : "RST", Ink::PAPER});
   }
 
   int hitButton(float x, float y) const {

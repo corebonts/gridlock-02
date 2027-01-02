@@ -312,6 +312,7 @@ void Game::tick(bool control) {
   cur.hour = gEnv.hour;
   if (hero.mode == PM_BOARD) sk8.write(cur);
   player.write(cur);
+  featuresShow(cur);
   cars.write(cur);
   life.write(cur);
   police.write(cur);
@@ -619,6 +620,7 @@ View Game::advance(float dt, bool fixed) {
   W.projectileFocus.clear();
   if (mode == PLAY) {
     if (player.scope) W.projectileFocus.push_back(player.aimAt);  // walls and ground where the rifle looks
+    if (golf.phase == GolfGame::FLY) W.projectileFocus.push_back(golf.shot.p);
     for (auto &r : aviation.rounds)
       if (r.ticks > 0) {
         W.projectileFocus.push_back(r.p + r.d * 64);

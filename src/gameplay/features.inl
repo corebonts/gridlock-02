@@ -108,3 +108,11 @@ static bool featuresFilm(View &v) {
   Features::all([&](auto &f) { r = r || f.film(v); });
   return r;
 }
+static bool featuresHud(const Snap &s, float dt) {
+  bool r = false;
+  Features::all([&](auto &f) { r |= f.hud(s, dt); });
+  return r;
+}
+static void featuresShow(Snap &s) {
+  Features::all([&](auto &f) { f.show(s); });
+}

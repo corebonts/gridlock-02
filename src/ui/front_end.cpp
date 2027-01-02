@@ -929,7 +929,7 @@ void Front::paint(bool play, bool tape, const Snap &s, const View &v, float dt, 
     const bool reserveComp = compass3d && (gDash.goalOn || gDash.pinOn) && !(hero.dead || hero.busted) && !missions.talking() && !homes.touring();
     hud.live(sk8, s, v, dt, reserveComp);
     hud.take(20, ink.H - 206, 184, 206);
-    const float liveA = (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA);
+    const float liveA = (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA) * !hud.given;
     Ink::Dim d(ink, liveA);
     chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
     const float compTop = std::max(hud.topEndY, (showFps && fpsNow > .5f) ? 46.f : 14.f);

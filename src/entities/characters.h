@@ -248,6 +248,12 @@ Skel clipSkel(vec3 p, float yaw, const Clip &c, float t, const Look &L, float gr
 void reachTo(BodyIn &b, int q, vec3 target, vec3 pole, float w, vec3 palm = {0, 0, 0});
 void gripAlong(BodyIn &b, int q, vec3 t);
 void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick, bool rifle = false);
+// A golfer, right-handed: the ball lies straight ahead of him and flies to his left.
+enum ClubKind { CLUB_WOOD, CLUB_IRON, CLUB_PUTTER, CLUB_KINDS };
+static constexpr float CLUB_BALL[CLUB_KINDS] = {.80f, .66f, .46f};  // from his feet to the ball, for somebody of scale 1
+// s: 0 standing over the ball .. 1 the top of the backswing .. 2 the ball is hit .. 3 the end; size: how far back he goes, 1 for a full swing.
+// shaft: which way the club points from his hands.
+BodyIn golfBody(vec3 p, float yaw, ClubKind club, float s, float size, const Look &L, vec3 &shaft);
 Skel blendSkel(const Skel &a, const Skel &b, float t);
 Skel moved(Skel k, vec3 from, float y0, vec3 to, float y1);
 inline mat4 frame(vec3 x, vec3 y, vec3 z, vec3 p, float s = 1) {

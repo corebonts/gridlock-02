@@ -1218,7 +1218,8 @@ static void driveCar(Shell &b, float dt) {
   const bool hasTurbo = (c.modBits & MOD_TURBO) != 0;
   const bool hasTires = (c.modBits & MOD_TIRES) != 0;
   const bool hasSusp = (c.modBits & MOD_SUSP) != 0;
-  const float turboTop = hasTurbo ? 1.15f : 1.0f;
+  // members of the golf club get a cart without the governor
+  const float turboTop = hasTurbo ? 1.15f : c.kind == VK_GOLFCART && c.driver == DR_PLAYER && golf.member ? 1.25f : 1.0f;
   const float turboPull = hasTurbo ? 1.18f : 1.0f;
   const float tireGrip = hasTires ? 1.14f : 1.0f;
   const float suspLean = hasSusp ? f.lean * 0.65f : f.lean;

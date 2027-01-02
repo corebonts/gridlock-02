@@ -31,6 +31,8 @@ struct Feature : NothingSaved {
   void draw(MB &, const Snap &, const View &) const {}
   bool busy() const { return false; }        // it has taken over the keys, nobody drives just now
   bool film(View &) const { return false; }  // true: it holds the camera
+  void show(Snap &) const {}                 // writes what replays need of it into the picture of this tick
+  bool hud(const Snap &, float) const { return false; }  // drawn with `ink` after the world; true: it has the whole screen, nothing else of the HUD shows
   std::vector<FeatureStat> stats() const { return {}; }
   void loaded() {}  // the saved fields have just been set (a save, or the defaults of a new game): count again, drop what was under way
 };
@@ -39,3 +41,5 @@ struct Feature : NothingSaved {
 static void featuresPaint();
 static bool featuresBusy();
 static bool featuresFilm(View &v);
+static bool featuresHud(const Snap &s, float dt);
+static void featuresShow(Snap &s);

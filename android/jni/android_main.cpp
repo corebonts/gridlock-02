@@ -487,6 +487,14 @@ struct Engine {
       if (inReplay) {
         if (oOn(OSD_REP_BACK)) nextDown[K_PAUSE] = true;
         if (oHit(OSD_REP_ANGLE)) extraHits.push_back(K_CAM);
+      } else if (golf.over()) {
+        if (oOn(OSD_PAUSE)) nextDown[K_PAUSE] = true;
+        if (oOn(OSD_A)) nextDown[K_OLLIE] = true;
+        if (oOn(OSD_Y)) nextDown[K_ENTER] = true;
+        if (oOn(OSD_LB)) nextDown[K_T] = true;
+        if (oHit(OSD_RB)) extraHits.push_back(K_UP);
+        if (oHit(OSD_X)) extraHits.push_back(K_DOWN);
+        if (oHit(OSD_UTIL)) extraHits.push_back(K_RESET);
       } else {
         if (oOn(OSD_PAUSE)) nextDown[K_PAUSE] = true;
         if (oOn(OSD_MAP)) nextDown[K_METHOD] = true;
@@ -495,7 +503,7 @@ struct Engine {
         if (oOn(OSD_A)) nextDown[K_OLLIE] = true;
         if (oHit(OSD_WPN) && hero.mode == PM_FOOT) InputMap::cycleWeapon(+1, extraHits);
         if (oHit(OSD_RADIO)) extraHits.push_back(K_MUSIC);
-        if (oHit(OSD_UTIL)) extraHits.push_back(missions.canRetry() ? K_T : K_RESET);
+        if (oHit(OSD_UTIL)) extraHits.push_back(missions.canRetry() || (golf.playing() && hero.mode != PM_BOARD) ? K_T : K_RESET);
 
         if (onBoard) {
           if (oOn(OSD_RB)) nextDown[K_MANUAL] = true;

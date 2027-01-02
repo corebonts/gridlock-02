@@ -4865,6 +4865,57 @@ void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick, bool rifle) {
           smg ? up * .1f + r * .05f : r * .112f);
 }
 
+// The hands go round on a circle about the chest and the club hinges at the wrists, both in the slanting plane through the ball.
+BodyIn golfBody(vec3 p, float yaw, ClubKind club, float s, float size, const Look &L, vec3 &shaft) {
+  const vec3 F = yawDir(yaw), U{0, 1, 0}, R_ = cross(F, U);
+  const bool putt = club == CLUB_PUTTER;
+  const float A = putt ? .62f : club == CLUB_WOOD ? 2.35f : 2.15f, H = putt ? 0 : club == CLUB_WOOD ? 1.65f : 1.50f;
+  float a, hinge;  // of the arms and of the wrists, above 0 away from the target
+  if (s < 1) {
+    a = smooth(0, 1, s), hinge = smooth(.15f, .9f, s);
+  } else if (s < 2) {  // the wrists let go late
+    const float u = s - 1;
+    a = 1 - u * u * (1.6f - .6f * u), hinge = 1 - smooth(.35f, 1, u);
+  } else {
+    const float u = sat(s - 2), e = u * (2 - u);
+    a = -e * (putt ? .9f : 1.08f), hinge = -smooth(.25f, .85f, u);
+  }
+  const float turn = a * size, on = putt ? 0 : smooth(1.1f, 2.4f, s) * size;  // on: his weight goes over to the left foot
+  PoseKey k = {};
+  float *q = k.v;
+  const float wide = putt ? .15f : club == CLUB_WOOD ? .25f : .20f;
+  q[KP_X] = lerp(-.13f, -.03f, smooth(2.2f, 3, s) * size);
+  q[KP_Y] = putt ? .90f : .875f + .035f * on;
+  q[KP_TILT] = .10f;
+  q[KP_BEND] = lerp(putt ? .58f : .46f, .10f, smooth(2.1f, 3, s) * size);
+  q[KP_SIDE] = putt ? 0 : .05f - .06f * on;
+  q[KP_HTW] = putt ? 0 : turn > 0 ? -.62f * turn + .45f * smooth(1.2f, 2, s) * size : .45f * size - 1.05f * turn;
+  q[KP_STW] = putt ? -.20f * turn : -1.30f * turn;
+  q[KP_LZ] = wide, q[KP_RZ] = wide;
+  q[KP_RP] = -.95f * smooth(2.1f, 3, s) * (putt ? 0 : size);  // up on the right toe at the end
+  q[KP_RY] = .07f * smooth(2.1f, 3, s) * (putt ? 0 : size);
+  q[KP_RX] = .05f * smooth(2.1f, 3, s) * (putt ? 0 : size);
+  BodyIn b = poseBody(p, yaw, k, L);
+  b.pelvis -= R_ * (.14f * on);
+  const vec3 S = (shoulderAt(b, 0) + shoulderAt(b, 1)) * .5f, ball = p + F * CLUB_BALL[club] + U * .03f - R_ * (putt ? .02f : .06f);
+  PoseKey k0 = k;  // where the chest was before he moved: the circle does not wander with him
+  k0.v[KP_X] = -.13f, k0.v[KP_BEND] = putt ? .58f : .46f, k0.v[KP_STW] = 0, k0.v[KP_Y] = putt ? .90f : .875f, k0.v[KP_SIDE] = .05f * !putt;
+  const BodyIn b0 = poseBody(p, yaw, k0, L);
+  const vec3 S0 = (shoulderAt(b0, 0) + shoulderAt(b0, 1)) * .5f, H0 = S0 + F * (putt ? .10f : .15f) - U * (putt ? .50f : .51f);
+  const vec3 d0 = norm(H0 - S0), c0 = norm(ball - H0);
+  const float an = turn * A, cl = an + hinge * H * (s < 1 || size > .5f ? size : size * .6f), reach = len(H0 - S0) - .09f * sat(fabsf(an) / 2.2f);
+  const vec3 arm = d0 * cosf(an) + R_ * sinf(an), hand = S + arm * reach;
+  shaft = norm(c0 * cosf(cl) + R_ * sinf(cl));
+  for (int i = 0; i < 2; i++) {  // the left hand is at the end of the grip, the right one below it
+    const vec3 g = hand + shaft * (i ? .085f : 0), sh = shoulderAt(b, i), fd = norm(g - sh);
+    reachTo(b, i, g - fd * .07f, -U * .8f + R_ * (i ? .5f : -.5f) - F * .25f, 1);
+    gripAlong(b, i, shaft);
+  }
+  const vec3 head = b.pelvis + b.spine * .72f;
+  b.look = norm(lerp(norm(ball - head), norm(-R_ + U * .12f), smooth(putt ? 2.3f : 2.15f, 2.9f, s)));
+  return b;
+}
+
 // ---- working with finished skeletons ---------------------------------------------
 Skel blendSkel(const Skel &a, const Skel &b, float t) {
   if (t <= 0) return a;

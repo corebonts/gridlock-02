@@ -1457,6 +1457,7 @@ void Hud::live(const Skater &k, const Snap &s, const View &v, float dt, bool res
   modeT += dt;
   stillT = len(s.vel) > .4f ? 0 : stillT + dt;
   // while people talk to him or a newly bought house is shown there is only the picture, the bars of a film and the words
+  given = false;
   const bool cine = missions.talking() || homes.touring();
   sceneA = damp(sceneA, cine ? 1.f : 0.f, cine ? 12 : 7, dt);
   if (sceneA > .01f) {
@@ -1489,6 +1490,8 @@ void Hud::live(const Skater &k, const Snap &s, const View &v, float dt, bool res
       return;
     }
   }
+  given = featuresHud(s, dt);
+  if (given) return;
   bubbles(s, v);
   bool over = hero.dead || hero.busted;
   Ink::Dim all(ink, over ? sat(1 - hero.deadT * 2.5f) : 1);

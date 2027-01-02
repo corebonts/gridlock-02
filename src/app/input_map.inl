@@ -115,6 +115,18 @@ struct InputMap {
       if (gOn(GP_DRIGHT)) nextDown[K_RIGHT] = true;
       if (gOn(GP_Y)) nextDown[K_RESET] = true;
       if (lt > 0.35f) nextDown[K_MANUAL] = true;
+    } else if (golf.over()) {
+      // Over a golf ball: one button swings, the sticks and the D-pad aim and pick the club
+      if (gOn(GP_START)) nextDown[K_PAUSE] = true;
+      if (gOn(GP_SELECT)) nextDown[K_METHOD] = true;
+      if (gOn(GP_A)) nextDown[K_OLLIE] = true;
+      if (gOn(GP_B)) nextDown[K_ENTER] = true;
+      if (gOn(GP_X) || gOn(GP_L1)) nextDown[K_T] = true;
+      if (gOn(GP_L3)) nextDown[K_RESET] = true;
+      if (gOn(GP_DUP) || ly > .75f) nextDown[K_UP] = true;
+      if (gOn(GP_DDOWN) || ly < -.75f) nextDown[K_DOWN] = true;
+      if (gOn(GP_DLEFT)) nextDown[K_LEFT] = true;
+      if (gOn(GP_DRIGHT)) nextDown[K_RIGHT] = true;
     } else {
       // Gameplay (PLAY)
       if (gOn(GP_START)) nextDown[K_PAUSE] = true;
@@ -146,7 +158,7 @@ struct InputMap {
           extraHits.push_back(K_MUSIC);
       }
       if (gHit(GP_DRIGHT)) {
-        if (missions.canRetry())
+        if (missions.canRetry() || golf.playing())
           extraHits.push_back(K_T);
         else if (hero.mode == PM_FOOT)
           extraHits.push_back(K_CAM);

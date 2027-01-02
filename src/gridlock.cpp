@@ -33,6 +33,7 @@
 #include "gameplay/cameras.cpp"
 #include "gameplay/moments.cpp"
 #include "gameplay/places.cpp"
+#include "gameplay/golf_game.cpp"
 #include "gameplay/police.cpp"
 #include "gameplay/traffic.cpp"
 #include "gameplay/player.cpp"

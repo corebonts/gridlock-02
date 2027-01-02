@@ -18,7 +18,7 @@ static Look crewOf(const Vehicle &c) {
 }  // the person seen at the controls, for when he is pulled out
 struct Player {
   // ---- state ----
-  enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT, A_SIT };
+  enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT, A_SIT, A_GOLF };
   enum Stage { S_WALK, S_SMASH, S_OPEN, S_PULL, S_IN, S_OUT };
   struct Ledge {
     vec3 edge, n, land;
@@ -70,7 +70,7 @@ struct Player {
   void zoom(bool held);
   bool inScope(vec3 p, float r) const;
   void scopeView() const;
-  GpuMesh gun[WP_N], glideWing;
+  GpuMesh gun[WP_N], clubs[CLUB_KINDS], glideWing;
   float glideT = 0, glideOpen = 0, glideBank = 0, glidePitch = 0, glideSpeed = 0;
   bool glidePopped = false;
   float turn = 0,
@@ -93,6 +93,12 @@ struct Player {
   void toBoard();
   void sit(vec3 seat, float yaw);  // on a bench, seat: its top. He stays until he is told to go somewhere
   void standUp();
+  // Over a golf ball, or swinging at it, until golfDone(); who calls it says where he stands and how far the swing is, see golfBody().
+  void golf(vec3 p, float yaw, ClubKind club, float s, float size);
+  void golfDone();
+  ClubKind golfClub = CLUB_IRON;
+  float golfS = 0, golfSize = 1;
+  vec3 golfShaft{0, -1, 0};
   void leaveBoard();
   void enter(int i);
   void takeWheel();
@@ -238,6 +244,9 @@ struct Player {
 
   void makeGuns();
   void drawItem(const Skel &k, int item, vec3 aim = {0, 0, 0});
+  static constexpr int ITEM_CLUB = 8;  // Snap::item from here on: a golf club, a ClubKind; aim is the way its shaft points
+  void makeClubs();
+  void drawClub(const Skel &k, ClubKind club, vec3 shaft);
   void makeGlideWing();
   void drawGlide(MB &b, const Snap &s);
   void draw(MB &b, const Snap &s, const View &v);

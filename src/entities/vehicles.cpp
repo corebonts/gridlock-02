@@ -981,6 +981,11 @@ void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   o.item = n.item;
   o.aim = lerp(a.aim, b.aim, t);
   o.glide = lerp(a.glide, b.glide, t);
+  o.golf = n.golf;
+  if (a.golf.w > 0 && b.golf.w > 0) {
+    const vec3 p{a.golf.x, a.golf.y, a.golf.z}, q{b.golf.x, b.golf.y, b.golf.z}, m = len(p - q) > 3 ? q : lerp(p, q, t);
+    o.golf = {m.x, m.y, m.z, n.golf.w};
+  }
   for (int i = 0; i < TRAIN_N; i++) {
     const TrainS &x = a.train[i], &y = b.train[i];
     TrainS &z = o.train[i];

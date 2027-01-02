@@ -68,6 +68,26 @@ void Player::standUp() {
   shift(p);
   go(A_MOVE, 0, .4f);
 }
+void Player::golf(vec3 p, float yaw, ClubKind club, float s, float size) {
+  if (act != A_GOLF) {
+    shift(p);
+    slide += {0, visY, 0};
+    vy = visY = lean = acc = 0;
+    ground = true;
+    plat = -1;
+    aiming = false;
+    idleClip = -1;
+    idleT = 0;
+    go(A_GOLF, 0, .45f);
+  }
+  hero.p = p;
+  hero.v = hv = {0, 0, 0};
+  hero.yaw = wrapPi(yaw);
+  golfClub = club, golfS = s, golfSize = size;
+}
+void Player::golfDone() {
+  if (act == A_GOLF) go(A_MOVE, 0, .35f);
+}
 void Player::toBoard() {
   float v = std::min(len(flat(hero.v)), 7.f);
   mode(PM_BOARD);
@@ -586,6 +606,12 @@ vec3 Player::wish(const Input &in) const {
   return l > 1 ? w / l : w;
 }
 void Player::onFoot(const Input &in, float dt) {
+  if (act == A_GOLF) {
+    actT += dt;
+    hero.v = hv = {0, 0, 0};
+    nearVeh = -1;
+    return;
+  }
   if (act == A_SIT) {
     actT += dt;
     hero.v = hv = {0, 0, 0};
@@ -2501,6 +2527,7 @@ BodyIn Player::standing(float dt) {  // everything he does on his own two feet, 
     return o;
   }
   if (act == A_ROLL) return poseBody(b, hero.yaw, keyAt(CL_ROLL, actT), look);
+  if (act == A_GOLF) return golfBody(b, hero.yaw, golfClub, golfS, golfSize, look, golfShaft);
   if (act == A_LAND) {
     PoseKey k = keyAt(CL_LAND, actT / actD * CL_LAND.len());
     return poseBody(b, hero.yaw, k, look, grip);
@@ -2657,7 +2684,7 @@ BodyIn Player::glider() const {  // seated slightly reclined in the harness, han
 }
 void Player::pose(float dt) {
   const bool busy =
-      hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || act == A_SIT || twoHandGun() || hero.busted || aimW > .2f;
+      hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || act == A_SIT || act == A_GOLF || twoHandGun() || hero.busted || aimW > .2f;
   stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
   stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
   if (hero.mode == PM_RAGDOLL) {
@@ -2866,6 +2893,7 @@ void Player::makeGuns() {
 void Player::drawItem(const Skel &k, int item, vec3 aim) {  // whatever anyone holds in the right fist: Weapon in the low bits, 16 for the muzzle flash.
                                                                 // aim: where a gun points, else along the forearm. Police use it too
   int w = item & 15;
+  if (w >= ITEM_CLUB && w < ITEM_CLUB + CLUB_KINDS) return drawClub(k, (ClubKind)(w - ITEM_CLUB), aim);
   if (w <= 0 || w >= WP_N) return;
   if (!gun[w].n) makeGuns();
   vec3 h = k.j[J_HAR], fd = norm(h - k.j[J_ELR]), pm = k.j[J_PMR] - h;
@@ -2886,6 +2914,44 @@ void Player::drawItem(const Skel &k, int item, vec3 aim) {  // whatever anyone h
     vec3 m = xform(X, w == WP_LAUNCHER ? vec3{.5f, 0, .12f} : vec3{w == WP_RIFLE ? 1.03f : w == WP_SMG ? .40f : .20f, 0, .075f});
     R.light(m, vec3{1, .72f, .35f} * 4.f, 3.6f);
   }
+}
+void Player::makeClubs() {  // along x from the end of the grip, the toe towards y
+  static const float L[] = {1.10f, .97f, .90f};
+  static_assert(sizeof L / sizeof *L == CLUB_KINDS, "a length for each");
+  for (int i = 0; i < CLUB_KINDS; i++) {
+    Mesh m;
+    MB b(&m);
+    const float l = L[i];
+    b.st = S(0x17181a, M_RUBBER, .8f);
+    b.cyl({0, 0, 0}, {.27f, 0, 0}, .0135f, .010f, 8);
+    b.st = S(0xb9bec4, M_METAL, .22f, 0, .8f);
+    b.cyl({.27f, 0, 0}, {l, 0, 0}, .0075f, .0055f, 6);
+    if (i == CLUB_WOOD) {
+      b.st = S(0x24262c, M_METAL, .25f, 0, .7f);
+      b.ball({l + .012f, .045f, -.022f}, {.030f, .060f, .050f}, 12, 8);
+      b.st = S(0xc22a20, M_PLAIN, .4f);
+      b.box({l + .012f, .045f, .0265f}, {.013f, .022f, .003f});
+    } else if (i == CLUB_IRON) {
+      b.st = S(0xc4c8cc, M_METAL, .25f, 0, .8f);
+      b.X = mTrans({l, .036f, 0}) * mQuat(qaxis({0, 1, 0}, .5f));
+      b.roundBox({0, 0, 0}, {.026f, .040f, .006f}, .004f);
+      b.X = mat4();
+    } else {
+      b.st = S(0xb08a3c, M_METAL, .3f, 0, .7f);
+      b.roundBox({l + .006f, .030f, 0}, {.012f, .055f, .012f}, .004f);
+    }
+    clubs[i].upload(m);
+  }
+}
+void Player::drawClub(const Skel &k, ClubKind club, vec3 shaft) {
+  if (len(shaft) < .1f) return;
+  if (!clubs[club].n) makeClubs();
+  const vec3 x = norm(shaft), U{0, 1, 0}, rt = norm(flat(k.j[J_ANR] - k.j[J_ANL])), F = cross(U, rt);
+  const vec3 h = k.j[J_HAL], o = h + norm(h - k.j[J_ELL]) * .07f + norm(k.j[J_PML] - h) * .024f - x * .05f;
+  vec3 y = projPlane(F * .6f + U * .8f, x);  // out of the plane he swings in, which is where the toe points
+  if (len(y) < .05f) y = projPlane(F, x);
+  y = norm(y);
+  R.inst(&clubs[club], frame(x, y, cross(x, y), o));
 }
 void Player::makeGlideWing() {
   Mesh m;
@@ -3057,6 +3123,7 @@ void Player::write(Snap &s) const {
   if (hero.mode == PM_RAGDOLL && rag.upT < 0) s.flags |= SNF_BAIL;
   s.item = hero.mode == PM_FOOT && act != A_CLIMB && act != A_VAULT && act != A_FENCE ? hero.weapon | (flashT > 0 ? 16 : 0) : 0;
   s.aim = hero.mode == PM_FOOT && gunOut() ? aimDir * aimW : vec3{0, 0, 0};
+  if (hero.mode == PM_FOOT && act == A_GOLF) s.item = ITEM_CLUB + golfClub, s.aim = golfShaft;
   s.glide = hero.mode == PM_GLIDE ? vec3{glideOpen, glideBank, glidePitch} : vec3{0, 0, 0};
   s.boardP = hero.p;
   if (carried(s.boardP, s.boardQ)) s.flags |= SNF_BOARD;

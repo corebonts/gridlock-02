@@ -13,6 +13,7 @@ GAME_UNITS=(
   "cameras:$ROOT_DIR/src/gameplay/cameras.cpp"
   "moments:$ROOT_DIR/src/gameplay/moments.cpp"
   "places:$ROOT_DIR/src/gameplay/places.cpp"
+  "golf_game:$ROOT_DIR/src/gameplay/golf_game.cpp"
   "destruction:$ROOT_DIR/src/world/destruction.cpp"
   "fittings:$ROOT_DIR/src/world/fittings.cpp"
   "fracture_runtime:$ROOT_DIR/src/world/fracture_runtime.cpp"

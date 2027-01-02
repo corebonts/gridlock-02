@@ -4692,6 +4692,11 @@ float sfxReach(int s) {
     case SX_CREAK:
     case SX_TRAIN_HORN:
       return 42;
+    case SX_GOLF_DRIVE:
+      return 16;
+    case SX_GOLF_PUTT:
+    case SX_GOLF_CUP:
+      return 6;
     case SX_SHOT:
       return 38;
     case SX_SMG:

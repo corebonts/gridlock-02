@@ -125,6 +125,7 @@ struct Snap {
   int flags = 0, mode = PM_BOARD, veh = -1, item = 0;
   TrainS train[TRAIN_N];
   vec3 aim, glide;  // item: what is in the player's hand (a Weapon), + 16 while the muzzle flashes; aim: where he points a gun, 0 when he does not; glide: {open, bank, pitch}
+  vec4 golf;  // the golf ball in play: where it is, and its size, 0 for none
   NpcS npc[NPC_ALL];
   BirdS bird[BIRD_N];
   VehS veh_[VEH_MAX];

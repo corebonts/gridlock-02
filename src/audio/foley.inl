@@ -349,6 +349,75 @@ struct Workshop : Noises {
           add(w, .34f);
         }
         break;
+      case SX_GOLF_DRIVE:
+        for (int v = 0; v < 3; v++) {  // a hollow titanium head: a hard crack that rings for an instant, up where a bell would be, and the tee goes flying
+          Wave w = len(.42f), f(w.size(), 0.f);
+          shock(w, 0, .00022f, 1.6f);
+          hit(f, .0004f, 1, .00022f), hit(f, .0011f, .35f, .0003f);
+          ringOut(w, f, body(9, 2700 + 130 * v, 9200, 46, 60, .22f), 1.1f);
+          ringOut(w, f, body(7, 620, 2100, 130, 110, .3f), 1.5f);
+          puff(w, 0, .0003f, .0055f, 900, 9000, 1.5f, .6f);
+          puff(w, .004f, .010f, .050f, 300, 1800, .10f, .7f);
+          add(w, .26f);
+        }
+        break;
+      case SX_GOLF_IRON:
+        for (int v = 0; v < 3; v++) {  // a forged blade takes the ball first, a click, and then the turf
+          Wave w = len(.45f), f(w.size(), 0.f);
+          hit(f, .0004f, 1, .00032f);
+          ringOut(w, f, body(8, 1750 + 110 * v, 6800, 75, 80, .25f), 1.2f);
+          puff(w, 0, .0003f, .0045f, 700, 7000, 1.1f, .6f);
+          Wave g(w.size(), 0.f);
+          hit(g, .005f, .9f, .0048f);
+          ringOut(w, g, meat(.8f), 1.5f);
+          tear(w, .004f, .006f, .032f, 350, 3200, .55f, 800, .0025f, .6f);
+          add(w, .21f);
+        }
+        break;
+      case SX_GOLF_PUTT:
+        for (int v = 0; v < 3; v++) {  // a tap of milled brass
+          Wave w = len(.16f), f(w.size(), 0.f);
+          hit(f, .0005f, 1, .0006f);
+          ringOut(w, f, body(6, 980 + 60 * v, 3900, 120, 130, .35f), 1);
+          puff(w, 0, .0008f, .004f, 400, 2600, .35f, .6f);
+          add(w, .10f);
+        }
+        break;
+      case SX_GOLF_SAND:
+        for (int v = 0; v < 3; v++) {  // the club goes in behind the ball, and a handful of sand comes down again
+          Wave w = len(.95f);
+          thump(w, 0, 190, 80, .030f, .9f);
+          tear(w, 0, .004f, .055f, 300, 4200, 2.2f, 900, .0030f, .6f);
+          tear(w, .22f + .03f * v, .10f, .13f, 1100, 6500, .30f, 420, .0016f, .8f);
+          add(w, .17f);
+        }
+        break;
+      case SX_GOLF_CUP:
+        for (int v = 0; v < 3; v++) {  // it drops into a plastic cup and rattles round the bottom
+          Wave w = len(.62f), f(w.size(), 0.f);
+          hit(f, .002f, .45f, .0009f);
+          bounce(f, .085f + .01f * v, 1, .0008f, 6, .085f);
+          ringOut(w, f, body(9, 410 + 25 * v, 2900, 62, 70, .40f), 1.2f);
+          ringOut(w, f, body(5, 2200, 5200, 150, 120, .2f), .25f);
+          add(w, .15f);
+        }
+        break;
+      case SX_APPLAUSE:
+        for (int v = 0; v < 2; v++) {  // a dozen people clap politely, each at his own pace, and stop one after the other
+          Wave w = len(3.9f);
+          for (int k = 0; k < 13; k++) {
+            const float far_ = r.r(.35f, 1), tone = r.r(780, 1500), gap = r.r(.19f, .29f), stop_ = r.r(1.9f, 3.3f);
+            for (float t = r.r(.02f, .55f); t < stop_; t += gap * r.r(.88f, 1.14f)) {
+              const float a = far_ * r.r(.6f, 1) * smooth(stop_ + .2f, stop_ - .9f, t);
+              puff(w, t, .0012f, r.r(.0055f, .0085f), tone * .62f, tone * 2.1f, a);
+              puff(w, t + .004f, .002f, .016f, tone * .4f, tone * 1.3f, a * .22f);
+            }
+          }
+          for (int at : {1411, 2269, 3517})
+            for (size_t i = w.size(); i-- > (size_t)at;) w[i] += w[i - at] * .10f;
+          add(w, .11f);
+        }
+        break;
       case SX_RIFLE:  // a .50: a harder crack, a heavier and longer blow, the street answering, and then the bolt worked by hand
         for (int v = 0; v < 3; v++) {
           Wave w = len(2.1f);

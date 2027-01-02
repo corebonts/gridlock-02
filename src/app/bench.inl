@@ -141,6 +141,7 @@ static const Scene SCENES[] = {
      },
      drive, nullptr},
     {"crash", 14, 0, 540, [] { stand({avX(3) + 10.5f, CURB, -236}, -PI * .62f); }, crash, nullptr},
+    {"golf", 11, 0, 480, [] { stand({-2620, terrainY(-2620, -1010), -1010}, -2.3f); }, lookAbout, nullptr},  // over the lake
 };
 
 static std::string only;      // names with commas between, empty: all

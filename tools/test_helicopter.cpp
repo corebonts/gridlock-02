@@ -199,8 +199,9 @@ static void crashes() {
   c.rpm = 6000;
   c.airborne = true;
   game.in.lt = 1;
-  run(10);
-  check(c.wrecked, "water ruins it");
+  bool ruined = false;  // looked at right away: once the wreck is gone its place may belong to another car
+  for (int i = 0; i < 100 && !ruined; i++) run(.1f), ruined = c.kind == VK_HELI && c.wrecked;
+  check(ruined, "water ruins it");
   leave(c);
 }
 static void pads() {

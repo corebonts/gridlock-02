@@ -25,7 +25,7 @@ inline const Hole HOLE[HOLES] = {
     {"THE TURNPIKE", 5, {{-3010, -1000}, {-2980, -1210}, {-3005, -1425}}, {4.8f, -1.2f, 2.6f}, 13, 12, .022f, 1.4f, 1},
     {"HUMPBACK", 4, {{-2960, -1430}, {-2820, -1408}, {-2670, -1425}}, {3.2f, 7.5f, 1.6f}, 11, 11, .018f, .3f, 1},
     {"WISHING WELL", 3, {{-2625, -1435}, {-2545, -1418}, {-2465, -1400}}, {3.0f, -.2f, 1.6f}, 13, 10, .020f, 2.9f, 1},
-    {"CASINO MILE", 4, {{-2400, -1410}, {-2395, -1240}, {-2370, -1070}}, {5.5f, 1.8f, .2f}, 11, 12, .018f, -1.4f, 1},
+    {"CASINO MILE", 4, {{-2400.6f, -1410.5f}, {-2395, -1240}, {-2370, -1070}}, {5.5f, 1.8f, .2f}, 11, 12, .018f, -1.4f, 1},
     {"THE LONG WAY HOME", 5, {{-2435, -1045}, {-2600, -1215}, {-2800, -1290}}, {.3f, -2.4f, 4.6f}, 14, 11, .024f, .6f, 1},
     {"LOOKOUT", 3, {{-2850, -1260}, {-2865, -1185}, {-2880, -1110}}, {11.5f, 5.5f, 1.2f}, 12, 11, .020f, 1.3f, -1},
     {"LAST CALL", 4, {{-2880, -1060}, {-2700, -985}, {-2530, -935}}, {3.6f, -3.2f, -1.2f}, 14, 11, .022f, 2.4f, 1},
@@ -458,7 +458,9 @@ struct Land {
         const bool low = fabsf(a + 2340) < 85 && b > -900;  // below the approach to the airfield
         const int kind = r.chance(.16f) ? 2 : r.chance(.25f) ? 1 : 0;
         const float t = kind == 2 ? r.r(8, 15) : r.r(7.5f, 12) + 5 * wood;
-        all.push_back({a, b, low ? std::min(t, 7.5f) : t, kind, r.i(4096)});
+        int seed = r.i(4096);
+        for (const vec2 q : {vec2{-2480, -800}, vec2{-2482, -1016}, vec2{-2773, -951}, vec2{-2844, -1304}}) seed += len2(q - vec2{a, b}) < 49;  // these grew two limbs in one plane
+        all.push_back({a, b, low ? std::min(t, 7.5f) : t, kind, seed});
       }
     bin.assign(BNX * BNZ + 1, 0);
     auto cell = [](const Tree &t) { return std::min(BNZ - 1, int((t.z - Z0) / BIN)) * BNX + std::min(BNX - 1, int((t.x - X0) / BIN)); };

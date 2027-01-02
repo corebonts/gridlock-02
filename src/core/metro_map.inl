@@ -397,7 +397,7 @@ struct Map {
     int line, seg;
   };
   static constexpr float CELL = 32, BUCKET = 20;
-  static constexpr int CX = 145, CZ = 156;
+  static constexpr int CX = (3850 + NJ_EXTENSION) / 32 + 2, CZ = 156;  // from MAP_X0 to MAP_X1
   std::vector<std::vector<Ref>> cell;
   std::vector<std::vector<int>> cut;
   std::vector<std::vector<std::vector<int>>> near_;  // [line][piece of BUCKET metres]: the spaces there

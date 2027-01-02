@@ -46,6 +46,9 @@ static void onFoot(vec3 p) {
 
 // The land is continuous, joins the plain around it without a step, and holds its water.
 static void ground() {
+  // the wider map must not push the far side out of a grid: stairs down to the metro near the East River
+  for (float x : {1724.5f, 1799.5f})
+    for (float z : {370.f, 390.f}) CHECK(openCut(x, z), "no metro stairs at %.0f %.0f", x, z);
   float step = 0;
   for (float x = Golf::X0 - 20; x < Golf::X1 + 20; x += 1.3f)
     for (float z = Golf::Z0 - 20; z < Golf::Z1 + 20; z += 1.3f) step = std::max(step, fabsf(terrainY(x + .1f, z) - terrainY(x, z)));

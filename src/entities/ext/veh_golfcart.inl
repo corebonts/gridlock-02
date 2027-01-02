@@ -128,7 +128,7 @@ inline void buildArt(CarBuildT &b) {
   m.st = steel;
   for (float s : {-1.f, 1.f}) {
     m.cyl({-.47f, .70f, s * .40f}, {-.500f, 1.07f, s * .40f}, .014f, .014f, 6);
-    m.tube({{-.30f, .68f, s * .565f}, {-.30f, .89f, s * .565f}, {-.06f, .89f, s * .565f}, {.02f, .70f, s * .565f}}, .013f, 6);  // hip rail
+    m.tube({{-.30f, .68f, s * .572f}, {-.30f, .89f, s * .572f}, {-.06f, .89f, s * .572f}, {.02f, .70f, s * .572f}}, .013f, 6);  // hip rail
   }
 
   // roof, posts and a folding windscreen

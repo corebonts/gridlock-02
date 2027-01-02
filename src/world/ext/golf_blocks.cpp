@@ -303,7 +303,8 @@ void Kit::golfWater(const Rect &t, bool fine) {
       if (!brook && landNoise(a * .07f + 5, b * .07f) < .46f) {
         if (r.chance(.22f)) {
           m.st = S(rgb(0x7d776c) * r.r(.8f, 1.15f), M_ROCK, .95f);
-          m.ball({a, y + .05f, b}, {r.r(.3f, .7f), r.r(.2f, .42f), r.r(.3f, .7f)}, 8, 5);
+          const float u = lerp(x, a, .3f), v = lerp(z, b, .3f);  // apart from each other
+          m.ball({u, terrainY(u, v) + .05f, v}, {r.r(.3f, .7f), r.r(.2f, .42f), r.r(.3f, .7f)}, 7, 4);
         }
         continue;
       }
@@ -388,10 +389,15 @@ void Kit::golfWild(const Rect &t, bool fine) {
         m.X = mTrans({0, 0, 0});
         if (fine) solid(SOL_CYL, c, {s * .92f, 0, s * .92f}, 0, c.y - 1, c.y + h.y * .85f, c.y + h.y * .85f, SF_CONCRETE);
       }
+      std::vector<vec3> lie;  // x, z and radius of those around it
       for (int k = 0; k < 4; k++) {
         const float a = r.r(0, TAU), d = R * r.r(1.15f, 1.8f), bx = x + cosf(a) * d * 1.2f, bz = z + sinf(a) * d, s = r.r(.3f, 1.1f);
         if (!fine && s < .7f) continue;
-        if (wild(bx, bz, 1)) boulder(bx, bz, s, r);
+        bool free_ = wild(bx, bz, 1);
+        for (const vec3 &q : lie) free_ &= Golf::Land::len2({q.x - bx, q.y - bz}) > (q.z + s * 1.3f) * (q.z + s * 1.3f);
+        if (!free_) continue;
+        lie.push_back({bx, bz, s * 1.3f});
+        boulder(bx, bz, s, r);
       }
     }
   // stones in and along the brook
@@ -476,8 +482,8 @@ void Kit::golfHoles(const Rect &t, bool fine) {
           const vec3 b = golfOn(p.x, p.y);
           m.st = S(0xf4f0e4, M_PLAIN, .7f);
           m.bbox(b + vec3{-.05f, -.2f, -.05f}, b + vec3{.05f, 1.1f, .05f}, 4);
-          decal(m, b + vec3{.055f, .72f, .13f}, {0, 0, -.26f}, {0, .2f, 0}, tGolf150);
-          m.bbox(b + vec3{-.052f, .7f, -.14f}, b + vec3{.05f, .94f, .14f});
+          decal(m, b + vec3{.062f, .72f, .13f}, {0, 0, -.26f}, {0, .2f, 0}, tGolf150);
+          m.bbox(b + vec3{-.056f, .7f, -.14f}, b + vec3{.056f, .94f, .14f});
           solid(SOL_BOX, b, {.06f, 0, .06f}, 0, b.y - .2f, b.y + 1.1f, b.y + 1.1f, SF_WOOD, true);
         }
         break;

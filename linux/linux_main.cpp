@@ -1663,6 +1663,7 @@ static int auditDestruction(const std::string &outDir, int pw, int ph, float sca
   testDistrict({-2054.f, NJ_Y, -56.f}, TK_JERSEY, "Palisade Airpark foundry", false);
   testDistrict({-2046.f, NJ_Y, -370.f}, TK_JERSEY, "Palisade Air Cargo drive-through", false);
   testDistrict({-1232.f, NJ_LOW, 814.f}, TK_JERSEY, "South Port Refinery tank", false);
+  testDistrict({-2450.f, NJ_Y, -870.f}, TK_JERSEY, "golf clubhouse", false);
   // Engine integration: explosive refinery tank farm, RoadMap connectivity, overhead clearances, DIY skateparks & new tapes
   {
     blasts.clear();
